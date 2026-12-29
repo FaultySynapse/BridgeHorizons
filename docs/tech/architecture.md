@@ -14,7 +14,7 @@ app/src/main.ts          wires the parts together
 
 | Part | Owns | Must not know about |
 | --- | --- | --- |
-| [`bh-fea`](../../crates/bh-fea/src/lib.rs) | Elasticity now, the solver next | The game |
+| [`bh-fea`](../../crates/bh-fea/src/lib.rs) | Meshes, joints between them, the [stress solver](analysis.md) | The game |
 | [`bh-model`](../../crates/bh-model/src/lib.rs) | Members, materials, cost | Analysis, rendering, UI |
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |

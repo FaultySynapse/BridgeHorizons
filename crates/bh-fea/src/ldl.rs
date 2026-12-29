@@ -1,0 +1,204 @@
+//! Sparse LDLᵀ factorisation of a symmetric positive definite matrix.
+//!
+//! The up-looking method of Davis, "Algorithm 849: A concise sparse Cholesky
+//! factorization package", ACM TOMS 31(4), 2005.
+
+/// A pivot this small next to its diagonal entry is rounding error, not stiffness.
+const SINGULAR: f64 = 1e-14;
+
+/// The upper triangle, diagonal included, by columns. Row order within a column is free.
+pub(crate) struct UpperColumns {
+    pub starts: Vec<usize>,
+    pub rows: Vec<usize>,
+    pub values: Vec<f64>,
+}
+
+impl UpperColumns {
+    /// Sums repeated entries. Every `(row, column, value)` must have `row <= column`.
+    pub fn from_triplets(size: usize, triplets: &[(usize, usize, f64)]) -> Self {
+        let mut starts = vec![0; size + 1];
+        for &(_, column, _) in triplets {
+            starts[column + 1] += 1;
+        }
+        for i in 0..size {
+            starts[i + 1] += starts[i];
+        }
+        let mut next = starts.clone();
+        let mut sorted = vec![(0, 0.0); triplets.len()];
+        for &(row, column, value) in triplets {
+            sorted[next[column]] = (row, value);
+            next[column] += 1;
+        }
+        let (mut rows, mut values) = (Vec::new(), Vec::new());
+        let mut place = vec![usize::MAX; size];
+        let mut merged = vec![0];
+        for column in 0..size {
+            let first = rows.len();
+            for &(row, value) in &sorted[starts[column]..starts[column + 1]] {
+                if place[row] != usize::MAX && place[row] >= first {
+                    values[place[row]] += value;
+                } else {
+                    place[row] = rows.len();
+                    rows.push(row);
+                    values.push(value);
+                }
+            }
+            merged.push(rows.len());
+        }
+        Self {
+            starts: merged,
+            rows,
+            values,
+        }
+    }
+}
+
+pub(crate) struct Ldl {
+    /// Strictly lower triangle of L by columns.
+    starts: Vec<usize>,
+    rows: Vec<u32>,
+    values: Vec<f64>,
+    inverse_diagonal: Vec<f64>,
+}
+
+impl Ldl {
+    /// Fails with the first column whose pivot shows no stiffness.
+    pub fn new(a: &UpperColumns) -> Result<Self, usize> {
+        const NONE: usize = usize::MAX;
+        let n = a.starts.len() - 1;
+        let column = |k: usize| a.starts[k]..a.starts[k + 1];
+
+        // The elimination tree, and how many entries each column of L will have.
+        let mut parent = vec![NONE; n];
+        let mut seen = vec![NONE; n];
+        let mut starts = vec![0; n + 1];
+        for k in 0..n {
+            seen[k] = k;
+            for &row in &a.rows[column(k)] {
+                let mut i = row;
+                while seen[i] != k {
+                    if parent[i] == NONE {
+                        parent[i] = k;
+                    }
+                    starts[i + 1] += 1;
+                    seen[i] = k;
+                    i = parent[i];
+                }
+            }
+        }
+        for i in 0..n {
+            starts[i + 1] += starts[i];
+        }
+
+        let mut rows = vec![0u32; starts[n]];
+        let mut values = vec![0.0; starts[n]];
+        let mut inverse_diagonal = vec![0.0; n];
+        let mut end = starts.clone();
+        let mut work = vec![0.0; n];
+        let mut pattern = vec![0; n];
+        seen.fill(NONE);
+        for k in 0..n {
+            // Row k of L is non-zero along tree paths, visited here from leaves to root.
+            let mut top = n;
+            seen[k] = k;
+            for p in column(k) {
+                let mut i = a.rows[p];
+                work[i] = a.values[p];
+                let mut length = 0;
+                while seen[i] != k {
+                    pattern[length] = i;
+                    length += 1;
+                    seen[i] = k;
+                    i = parent[i];
+                }
+                while length > 0 {
+                    length -= 1;
+                    top -= 1;
+                    pattern[top] = pattern[length];
+                }
+            }
+            let diagonal = std::mem::take(&mut work[k]);
+            let mut pivot = diagonal;
+            for &i in &pattern[top..] {
+                let y = std::mem::take(&mut work[i]);
+                let filled = starts[i]..end[i];
+                for (&row, value) in rows[filled.clone()].iter().zip(&values[filled]) {
+                    work[row as usize] -= value * y;
+                }
+                let l = y * inverse_diagonal[i];
+                pivot -= l * y;
+                rows[end[i]] = k as u32;
+                values[end[i]] = l;
+                end[i] += 1;
+            }
+            if pivot.is_nan() || pivot <= SINGULAR * diagonal {
+                return Err(k);
+            }
+            inverse_diagonal[k] = 1.0 / pivot;
+        }
+        Ok(Self {
+            starts,
+            rows,
+            values,
+            inverse_diagonal,
+        })
+    }
+
+    pub fn solve_in_place(&self, x: &mut [f64]) {
+        let column = |j: usize| {
+            let range = self.starts[j]..self.starts[j + 1];
+            self.rows[range.clone()].iter().zip(&self.values[range])
+        };
+        for j in 0..x.len() {
+            let xj = x[j];
+            for (&row, value) in column(j) {
+                x[row as usize] -= value * xj;
+            }
+        }
+        for (x, d) in x.iter_mut().zip(&self.inverse_diagonal) {
+            *x *= d;
+        }
+        for j in (0..x.len()).rev() {
+            let sum: f64 = column(j).map(|(&row, value)| value * x[row as usize]).sum();
+            x[j] -= sum;
+        }
+    }
+
+    pub fn stored_entries(&self) -> usize {
+        self.values.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn solves_a_small_system_with_repeated_entries_and_fill() {
+        // [4 1 1; 1 3 0; 1 0 2], with the first entry given in two parts.
+        let a = UpperColumns::from_triplets(
+            3,
+            &[
+                (0, 0, 3.0),
+                (0, 1, 1.0),
+                (1, 1, 3.0),
+                (0, 2, 1.0),
+                (2, 2, 2.0),
+                (0, 0, 1.0),
+            ],
+        );
+        let ldl = Ldl::new(&a).unwrap();
+        assert_eq!(ldl.stored_entries(), 3);
+        let mut x = [4.0 + 2.0 + 3.0, 1.0 + 6.0, 1.0 + 6.0];
+        ldl.solve_in_place(&mut x);
+        for (x, expected) in x.iter().zip([1.0, 2.0, 3.0]) {
+            assert!((x - expected).abs() < 1e-14);
+        }
+    }
+
+    #[test]
+    fn reports_a_singular_column() {
+        let a = UpperColumns::from_triplets(2, &[(0, 0, 1.0), (0, 1, -1.0), (1, 1, 1.0)]);
+        assert_eq!(Ldl::new(&a).err(), Some(1));
+    }
+}
