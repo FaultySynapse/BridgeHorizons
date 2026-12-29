@@ -8,7 +8,7 @@ import {
   finishMember,
   removeSelected,
 } from './editor';
-import type { JointSetting, Member } from './engine';
+import type { JointSetting, JointShape, Member } from './engine';
 
 /** One metre is this many pixels, and the origin is at pixel 0, 0 with y down. */
 const SCALE = 40;
@@ -30,7 +30,7 @@ const DESIGN: Design = {
 /** Where the fake camera sees the top of the second member, though its front face is elsewhere. */
 const TOP_FACE = pixel(5, 8);
 
-function setup(design: Design = DESIGN) {
+function setup(design: Design = DESIGN, joints: JointShape[] = []) {
   let drawn = design.structure.members;
   const onPreview = vi.fn();
   const mode = { canEdit: true };
@@ -45,6 +45,7 @@ function setup(design: Design = DESIGN) {
       fitView: vi.fn(),
     },
     gridStep: 1,
+    pinStep: 0.25,
     height: 1,
     drawn: () => ({
       members: drawn,
@@ -54,6 +55,7 @@ function setup(design: Design = DESIGN) {
           outline: new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5]),
           holes: [],
         })),
+      joints,
     }),
     canEdit: () => mode.canEdit,
     onPreview,
@@ -262,4 +264,94 @@ test('a press on a point changes nothing until it moves', () => {
   expect(tools.subject).toEqual({ ...DESIGN.structure, active: null });
   tools.move(pixel(12, 5), true);
   expect(tools.subject.active).not.toBeNull();
+});
+
+/** A joint a metre wide and half a metre high, with its pin in the middle. */
+function jointAt(x: number, y: number, type: 'fixed' | 'pinned', anchor: number): JointShape {
+  const [left, right, low, high] = [x - 0.5, x + 0.5, y - 0.25, y + 0.25];
+  return {
+    between: [{ member: 1 }, { anchor }],
+    near: at(x, y),
+    joint: type === 'fixed' ? { type } : { type, at: null },
+    pin: at(x, y),
+    region: {
+      outline: new Float64Array([left, low, right, low, right, high, left, high]),
+      holes: [],
+    },
+  };
+}
+
+test('pressing a place again goes through its joints and then to the member', () => {
+  // The third is out of reach.
+  const joints = [
+    jointAt(5, 5, 'fixed', 0),
+    jointAt(5.4, 5, 'fixed', 1),
+    jointAt(8, 5, 'fixed', 2),
+  ];
+  const { editor, tools } = setup(DESIGN, joints);
+  for (const joint of joints.slice(0, 2)) {
+    tools.tap(pixel(5, 5));
+    expect(tools.joint).toBe(joint);
+    expect(editor.design.selection).toBeNull();
+  }
+  tools.tap(pixel(5, 5));
+  expect(tools.joint).toBeNull();
+  expect(editor.design.selection).toEqual({ member: 1, point: null });
+  tools.tap(pixel(5, 5));
+  expect(tools.joint).toBe(joints[0]);
+  tools.tap(pixel(5, 30));
+  expect(editor.design).toMatchObject({ selection: null, joint: null });
+  expect(editor.canUndo).toBe(false);
+});
+
+test('a joint under a point of the selected member is reached by pressing the point again', () => {
+  const joint = jointAt(10, 5, 'fixed', 0);
+  const { editor, tools } = setup(SELECTED, [joint]);
+  const press = () => {
+    tools.grab(pixel(10, 5));
+    tools.drop(pixel(10, 5), false);
+  };
+  press();
+  expect(editor.design.selection).toEqual({ member: 1, point: 1 });
+  press();
+  expect(tools.joint).toBe(joint);
+});
+
+test('joints wait until what is drawn has the members of the design', () => {
+  const joint = jointAt(5, 5, 'fixed', 0);
+  const { editor, tools, draw } = setup(DESIGN, [joint]);
+  const members = [...DESIGN.structure.members];
+  editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
+  tools.tap(pixel(5, 20));
+  expect(tools.joint).toBeNull();
+  tools.tap(pixel(5, 5.4));
+  draw();
+  tools.tap(pixel(5, 5));
+  expect(tools.joint).toBe(joint);
+});
+
+test('dragging a pin moves it in small steps and never out of its joint', () => {
+  const joint = jointAt(5, 5, 'pinned', 0);
+  const { editor, tools } = setup(DESIGN, [joint]);
+  tools.tap(pixel(5, 5));
+  expect(tools.handles).toEqual({ points: [], current: at(5, 5) });
+  tools.grab(pixel(5, 5));
+  tools.move(pixel(5.3, 5), true);
+  expect(tools.handles.current).toEqual(at(5.25, 5));
+  // The member stays as it is meanwhile.
+  expect(tools.subject.active).toBeNull();
+  tools.move(pixel(7, 5), true);
+  tools.drop(pixel(7, 5), true);
+  expect(editor.design.structure.joints).toEqual([
+    { between: joint.between, near: joint.near, joint: { type: 'pinned', at: at(5.25, 5) } },
+  ]);
+  editor.undo();
+  expect(editor.design.structure.joints).toEqual([]);
+});
+
+test('the pin of a fixed joint cannot be dragged', () => {
+  const { tools } = setup(DESIGN, [jointAt(5, 5, 'fixed', 0)]);
+  tools.tap(pixel(5, 5));
+  expect(tools.handles.current).toBeNull();
+  expect(tools.grab(pixel(5, 5))).toBe(false);
 });

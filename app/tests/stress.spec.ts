@@ -148,7 +148,7 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   expect(await glows(page, 0.52, 0.5)).toBe(false);
   // Build shows no results, so nothing is wrong there.
   await press(page, 'Build');
-  await expect(page.locator('.hint')).not.toHaveText(/nothing holds/);
+  await expect(page.locator('.hint')).not.toHaveText(/nothing stops/);
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(false);
   await press(page, 'Check');
   await press(page, 'Undo');

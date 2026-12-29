@@ -1,4 +1,5 @@
-import type { JointSetting, PartId } from '../engine';
+import type { JointSetting, JointShape, JointType, PartId } from '../engine';
+import { type Design, type JointPlace, samePoint } from './design';
 
 /** Follows members to their new indices, and drops the choices for joints of those that are gone. */
 export function renumberJoints(
@@ -14,4 +15,55 @@ export function renumberJoints(
     const [a, b] = [renumber(joint.between[0]), renumber(joint.between[1])];
     return a && b ? [{ ...joint, between: [a, b] }] : [];
   });
+}
+
+export function selectJoint(design: Design, { between, near }: JointPlace): Design {
+  if (design.draft || (design.joint && sameJoint(design.joint, { between, near }))) return design;
+  return { ...design, selection: null, joint: { between, near } };
+}
+
+/**
+ * The selected joint among those of the design, or null. An edit undone or redone can have moved
+ * it, so this takes the nearest one of the same parts.
+ */
+export function selectedJoint({ joint }: Design, all: readonly JointShape[]): JointShape | null {
+  if (!joint) return null;
+  const distance = ({ near }: JointShape) =>
+    Math.hypot(near.x - joint.near.x, near.y - joint.near.y);
+  return all
+    .filter(({ between }) => sameParts(between, joint.between))
+    .reduce<JointShape | null>(
+      (best, other) => (best && distance(best) <= distance(other) ? best : other),
+      null,
+    );
+}
+
+/** Chooses how a joint holds. */
+export function setJoint(design: Design, { between, near }: JointPlace, joint: JointType): Design {
+  const { structure } = design;
+  const index = structure.joints.findIndex((setting) => sameJoint(setting, { between, near }));
+  const old = structure.joints[index];
+  if (old && sameType(old.joint, joint)) return design;
+  const setting: JointSetting = { between: [...between], near, joint };
+  const joints = old ? structure.joints.with(index, setting) : [...structure.joints, setting];
+  return { ...design, structure: { ...structure, joints } };
+}
+
+function sameType(a: JointType, b: JointType): boolean {
+  if (a.type === 'pinned' && b.type === 'pinned') return samePoint(a.at, b.at);
+  return a.type === b.type;
+}
+
+function sameJoint(a: JointPlace, b: JointPlace): boolean {
+  return samePoint(a.near, b.near) && sameParts(a.between, b.between);
+}
+
+/** In either order, as in the core. */
+function sameParts([a, b]: JointPlace['between'], [c, d]: JointPlace['between']): boolean {
+  return (samePart(a, c) && samePart(b, d)) || (samePart(a, d) && samePart(b, c));
+}
+
+function samePart(a: PartId, b: PartId): boolean {
+  if ('member' in a) return 'member' in b && a.member === b.member;
+  return 'anchor' in b && a.anchor === b.anchor;
 }

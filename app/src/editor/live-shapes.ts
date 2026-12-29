@@ -1,4 +1,12 @@
-import type { Engine, JointSetting, Member, MemberShape, Site, Structure } from '../engine';
+import type {
+  Engine,
+  JointSetting,
+  JointShape,
+  Member,
+  MemberShape,
+  Site,
+  Structure,
+} from '../engine';
 import type { Editor } from './index';
 
 /** What to show: finished members, and one that is still being shaped. */
@@ -15,6 +23,8 @@ export interface Shapes {
   members: MemberShape[];
   /** The member being shaped, or null when it has no possible shape. */
   active: MemberShape | null;
+  /** In terms of the subject's members, with the active one after the last. */
+  joints: JointShape[];
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   cost: number;
@@ -119,6 +129,7 @@ export class LiveShapes {
       subject,
       members: evaluation.members.slice(0, members.length),
       active: evaluation.members[members.length] ?? null,
+      joints: evaluation.joints,
       problem,
       cost: evaluation.cost,
     });

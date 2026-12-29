@@ -43,6 +43,7 @@ test('draws a member point by point', () => {
       joints: [],
     },
     draft: null,
+    joint: null,
     selection: { member: 0, point: null },
   });
 });

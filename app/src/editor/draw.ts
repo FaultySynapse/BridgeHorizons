@@ -5,7 +5,7 @@ import { type Design, type MemberStyle, samePoint } from './design';
 
 export function beginMember(design: Design, { material, curve }: MemberStyle): Design {
   if (design.draft) return design;
-  return { ...design, draft: { material, curve, stations: [] }, selection: null };
+  return { ...design, draft: { material, curve, stations: [] }, selection: null, joint: null };
 }
 
 /** Adds a point to the draft. Placing the last point twice finishes the member. */
@@ -28,6 +28,7 @@ export function finishMember(design: Design): Design {
     structure: { ...structure, members: [...structure.members, draft] },
     draft: null,
     selection: { member: structure.members.length, point: null },
+    joint: null,
   };
 }
 

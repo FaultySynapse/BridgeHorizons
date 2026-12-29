@@ -26,6 +26,7 @@ export type {
   Evaluation,
   HeightProfile,
   JointSetting,
+  JointShape,
   JointType,
   MaterialId,
   Member,

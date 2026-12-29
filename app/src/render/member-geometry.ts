@@ -2,12 +2,16 @@ import { ExtrudeGeometry, Path, Shape, Vector2 } from 'three';
 import type { MemberArea, Outline } from '../engine';
 
 /** Extrudes a member to a solid centred on the design plane (z = 0). */
-export function memberGeometry({ outline, holes }: MemberArea, width: number): ExtrudeGeometry {
-  const shape = new Shape(points(outline));
-  shape.holes.push(...holes.map((hole) => new Path(points(hole))));
-  const geometry = new ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
+export function memberGeometry(area: MemberArea, width: number): ExtrudeGeometry {
+  const geometry = new ExtrudeGeometry(memberShape(area), { depth: width, bevelEnabled: false });
   geometry.translate(0, 0, -width / 2);
   return geometry;
+}
+
+export function memberShape({ outline, holes }: MemberArea): Shape {
+  const shape = new Shape(points(outline));
+  shape.holes.push(...holes.map((hole) => new Path(points(hole))));
+  return shape;
 }
 
 function points(ring: Outline): Vector2[] {

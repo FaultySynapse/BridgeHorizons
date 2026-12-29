@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { JointSetting, Member, PartId } from '../engine';
+import type { JointSetting, JointShape, Member, PartId } from '../engine';
 import {
   changeHeight,
   type Design,
@@ -8,6 +8,10 @@ import {
   movePoint,
   removeMember,
   replaceMember,
+  select,
+  selectedJoint,
+  selectJoint,
+  setJoint,
 } from '.';
 
 const at = (x: number, y = 0) => ({ x, y });
@@ -50,4 +54,37 @@ test('changing or adding a member keeps the choices for joints', () => {
 test('removing a member drops its choices and the others follow their members', () => {
   const { joints } = removeMember(DESIGN).structure;
   expect(joints).toEqual([pin(first, second), pin(second, ground)]);
+});
+
+test('choosing a type again replaces the first choice', () => {
+  const place = { between: [second, first], near: at(0) } as const;
+  const fixed = setJoint(DESIGN, place, { type: 'fixed' });
+  expect(fixed.structure.joints).toHaveLength(3);
+  expect(fixed.structure.joints[0]?.joint).toEqual({ type: 'fixed' });
+  expect(setJoint(fixed, place, { type: 'fixed' })).toBe(fixed);
+  expect(setJoint(DESIGN, place, { type: 'pinned', at: null })).toBe(DESIGN);
+  expect(setJoint(DESIGN, place, { type: 'pinned', at: at(1) })).not.toBe(DESIGN);
+  // Another place where the same two meet.
+  const other = setJoint(DESIGN, { ...place, near: at(9) }, { type: 'fixed' });
+  expect(other.structure.joints).toHaveLength(4);
+});
+
+test('only one of a joint and a member is selected', () => {
+  const place = { between: [first, second], near: at(0) } as const;
+  const joint = selectJoint(DESIGN, place);
+  expect(joint).toMatchObject({ selection: null, joint: place });
+  expect(selectJoint(joint, place)).toBe(joint);
+  expect(select(joint, null).joint).toBeNull();
+  expect(select(joint, { member: 0, point: null }).joint).toBeNull();
+  const drawing = { ...DESIGN, selection: null, draft: member(5) };
+  expect(selectJoint(drawing, place)).toBe(drawing);
+});
+
+test('the selected joint is the nearest of the same parts', () => {
+  const shape = (between: [PartId, PartId], x: number) => ({ between, near: at(x) }) as JointShape;
+  const all = [shape([first, third], 1), shape([first, second], 7), shape([first, second], 2)];
+  const design = selectJoint(DESIGN, { between: [first, second], near: at(0) });
+  expect(selectedJoint(design, all)).toBe(all[2]);
+  expect(selectedJoint(design, all.slice(0, 1))).toBeNull();
+  expect(selectedJoint(DESIGN, all)).toBeNull();
 });

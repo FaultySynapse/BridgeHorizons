@@ -39,6 +39,7 @@ class SlowEngine {
             outline: new Float64Array(),
             holes: [],
           })),
+          joints: [],
           cost: stations.length,
         });
       });
