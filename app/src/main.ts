@@ -28,13 +28,18 @@ import {
   SHOWN_MOVEMENT,
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
+  TEST_MEMORY,
+  TEST_SPEEDS,
 } from './placeholders';
 import { chooseExaggeration } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
 import { sampleAnalysis } from './sample-analysis';
+import { sampleTest } from './sample-test';
+import { TestPlayer } from './test-player';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
+import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
 import { type SelectedState, Toolbar } from './ui/toolbar';
@@ -49,10 +54,14 @@ const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
 const hud = new Hud(ui);
+const dock = document.createElement('div');
+dock.className = 'dock';
+ui.append(dock);
 
-// PLACEHOLDER: made-up results for one beam, at ?sample=stress, until designs are analysed (#5).
-const sample =
-  new URLSearchParams(location.search).get('sample') === 'stress' ? sampleAnalysis() : null;
+// PLACEHOLDER: made-up results for one beam, until designs are analysed (#5) and tested (#44).
+// ?sample=stress shows it at rest, and ?sample=test shows it breaking.
+const sampleName = new URLSearchParams(location.search).get('sample');
+const sample = sampleName === 'stress' || sampleName === 'test' ? sampleAnalysis() : null;
 const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
 const editor = new Editor(start, () => {
   tools.designChanged();
@@ -93,9 +102,28 @@ const profiles = new ProfileFiller(
   },
 );
 
-const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
-  viewport.setLayers({ stress, exaggeration: movement ? exaggeration : 0 }),
-);
+const layers = new LayersPanel(ui, stressSwatches(), (choice) => {
+  if (player.active) player.setLayers(choice);
+  else {
+    const { stress, movement } = choice;
+    viewport.setLayers({
+      stress,
+      exaggeration: movement ? exaggeration : 0,
+      outline: movement,
+    });
+  }
+});
+const player: TestPlayer = new TestPlayer({
+  view: viewport,
+  controls: new PlaybackPanel(dock, TEST_SPEEDS, {
+    toggle: (direction) => player.toggle(direction),
+    seek: (time) => player.seek(time),
+    setSpeed: (speed) => player.setSpeed(speed),
+  }),
+  memory: TEST_MEMORY,
+  shownMovement: SHOWN_MOVEMENT,
+  onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
+});
 let exaggeration = 0;
 let analysisShown = false;
 
@@ -113,8 +141,11 @@ const commands = {
     else editor.undo();
   },
   redo: () => editor.redo(),
+  playPause: () => {
+    if (player.active) player.playPause();
+  },
 };
-const toolbar = new Toolbar(ui, FIRST_STYLE, {
+const toolbar = new Toolbar(dock, FIRST_STYLE, {
   ...commands,
   draw: (style) => editor.apply((design) => beginMember(design, style)),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
@@ -136,6 +167,14 @@ function showAnalysis(): void {
     tools.subject.members === structure.members;
   if (valid === analysisShown) return;
   analysisShown = valid;
+  if (sampleName === 'test') {
+    if (valid) player.start(sampleTest(), true);
+    else {
+      player.stop();
+      layers.show(null);
+    }
+    return;
+  }
   viewport.setAnalysisMesh(valid ? sample.mesh : null);
   if (valid) {
     viewport.setAnalysisResult(sample.result);

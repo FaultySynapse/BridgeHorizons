@@ -13,6 +13,8 @@ test.each([
   [{ key: 'Delete' }, 'remove'],
   [{ key: 'Backspace' }, 'remove'],
   [{ key: 'Delete', repeat: true }, null],
+  [{ key: ' ' }, 'playPause'],
+  [{ key: ' ', repeat: true }, null],
   [{ key: 'z' }, null],
   [{ key: 'z', ctrlKey: true, altKey: true }, null],
 ])('%o runs %s', (keys, command) => {
