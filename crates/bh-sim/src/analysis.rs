@@ -12,6 +12,9 @@ use crate::sweep::{ACROSS, sweep};
 /// m/s²
 const GRAVITY: f64 = 9.81;
 
+/// Limits memory where many members lie on top of each other, to around 400 MB.
+const MAX_TIES: usize = 100_000;
+
 /// A structure on its site, ready to be asked what loads do to it.
 ///
 /// Building one does most of the work. Each load after that is cheap.
@@ -45,6 +48,9 @@ impl Analysis {
                 .map_err(|reason| blame(index, member_count, reason))?;
             for other in &bodies {
                 model.ties.extend(weld(other, &body, width));
+                if model.ties.len() > MAX_TIES {
+                    return Err(SimError::TooMuchOverlap);
+                }
             }
             let (nodes, elements) = (model.mesh.nodes.len(), model.mesh.elements.len());
             parts.push(Part {
@@ -141,7 +147,8 @@ fn explain(error: FeaError, parts: &[Part], member_count: usize) -> SimError {
             parts.iter().position(|p| p.nodes.contains(&node)),
             |member| SimError::TooSlender { member },
         ),
-        FeaError::MissingReference | FeaError::InvalidNumber | FeaError::UnusedNode { .. } => {
+        FeaError::InvalidNumber => return SimError::OutOfRange,
+        FeaError::MissingReference | FeaError::UnusedNode { .. } => {
             unreachable!("the model is built from valid shapes: {error}")
         }
     };

@@ -65,7 +65,8 @@ impl Member {
     }
 
     /// The shape of [`Member::outline`] cut at its corners, with its curves followed more
-    /// closely, for building a mesh. Fails whenever the outline does.
+    /// closely, for building a mesh. Fails whenever the outline does, and rarely when only
+    /// the closer look finds that a bend is too tight.
     pub fn strips(&self) -> Result<Vec<Strip>, ModelError> {
         self.outline()?;
         let (heights, pieces) = (self.heights(), self.pieces());

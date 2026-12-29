@@ -241,3 +241,67 @@ fn nothing_built_gives_an_empty_answer() {
         assert!(result.stress.is_empty());
     }
 }
+
+#[test]
+fn anchor_is_held_underneath_only() {
+    // A soft, tall block squashes under its own weight. In the middle of a wide one the sides
+    // cannot spread, so the top sinks by wh²/2E, times (1 - ν²).
+    let height = 4.0;
+    let anchor = Anchor {
+        body: straight(
+            MaterialId::Timber,
+            &[(-20.0, 0.0, height), (20.0, 0.0, height)],
+        ),
+    };
+    // A thin plate that rides on top without adding much.
+    let plate = straight(MaterialId::Timber, &[(-1.0, 1.95, 0.1), (1.0, 1.95, 0.1)]);
+    let (mesh, result) = own_weight(vec![plate], vec![anchor]);
+    let sunk = -result.displacements[node_at(&mesh, 0, 0.0, 1.95)][1];
+    let timber = MaterialId::Timber.properties();
+    let free = timber.density * GRAVITY * height * height / (2.0 * timber.youngs_modulus);
+    let expected = free * (1.0 - timber.poisson_ratio.powi(2));
+    assert_within(sunk, expected, 0.08);
+}
+
+#[test]
+fn width_does_not_change_the_answer_under_own_weight() {
+    let results = [1.0, 20.0].map(|width| {
+        let members = vec![
+            straight(MaterialId::Timber, &[(-9.0, 0.0, 1.0), (9.0, 0.0, 1.0)]),
+            straight(MaterialId::Steel, &[(0.0, 0.0, 0.5), (0.0, 3.0, 0.5)]),
+        ];
+        let site = Site {
+            anchors: vec![block(-12.0, -6.0, 0.0, 3.0), block(6.0, 12.0, 0.0, 3.0)],
+        };
+        let analysis = Analysis::new(&Structure { members }, &site, width).unwrap();
+        let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+        result.displacements[node_at(&mesh, 1, 0.0, 3.0)][1]
+    });
+    assert_within(results[1], results[0], 1e-6);
+}
+
+#[test]
+fn stress_does_not_depend_on_which_way_a_member_points() {
+    // At 45° half of the bending stress shows up as shear.
+    let beam = straight(MaterialId::Timber, &[(0.0, 0.0, 1.0), (20.0, 20.0, 1.0)]);
+    let (mesh, result) = own_weight(vec![beam], vec![block(-3.0, 3.0, 0.0, 6.0)]);
+    let timber = MaterialId::Timber.properties();
+    let weight = timber.density * GRAVITY;
+    // 10√2 m of the member hangs beyond the middle, with its weight centred 5 m out.
+    let beyond = 10.0 * 2f64.sqrt();
+    let bending = weight * beyond * 5.0 * 6.0;
+    let push = weight * beyond / 2f64.sqrt();
+    let half = 0.5 / 2f64.sqrt();
+    let top = result.stress[node_at(&mesh, 0, 10.0 - half, 10.0 + half)];
+    assert_within(top, (bending - push) / timber.tensile_strength, 0.02);
+}
+
+#[test]
+fn stacked_members_are_refused_before_memory_runs_out() {
+    let stack = |count| {
+        let beam = straight(MaterialId::Steel, &[(-5.0, 0.0, 0.2), (35.0, 0.0, 0.2)]);
+        analyse(vec![beam; count], vec![block(-6.0, 0.0, 0.0, 3.0)]).err()
+    };
+    assert_eq!(stack(2), None);
+    assert_eq!(stack(30), Some(SimError::TooMuchOverlap));
+}

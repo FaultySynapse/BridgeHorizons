@@ -94,6 +94,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Bends tighter than half the depth fold the inner edge.** The solver reports an inverted element. Outlines must avoid this ([#2](https://github.com/FaultySynapse/BridgeHorizons/issues/2)).
 - **Parts that can move freely are an error**, with a node on the loose part, so the game can show it. The check treats each member as rigid.
 - **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
-- **Corners sharper than about 150° can fail** when the height changes there, because the fan folds. The player is told which member.
+- **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member.
+- **Many members on top of each other are refused**, to limit memory.
 - **Steel in pure shear is judged 1.7 times too kindly**, because pull and push are judged alone.
 - Small movements and linear materials only. No buckling yet.

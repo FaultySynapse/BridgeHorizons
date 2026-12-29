@@ -62,6 +62,7 @@ pub(crate) fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
                 })
             })
         };
+        let before = ties.len();
         for part in 0..TIES * TIES {
             if let Some((local, other, share)) = middle_of_overlap(part, find) {
                 ties.push(Tie {
@@ -70,6 +71,25 @@ pub(crate) fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
                         local,
                     },
                     b: other,
+                    stiffness: Stiffness::uniform(per_element * share),
+                });
+            }
+        }
+        if ties.len() > before {
+            continue;
+        }
+        // The probes can miss an overlap that only just reaches into the element.
+        for &e in &near {
+            if let Some((local, other, share)) = sliver(&fine.mesh, element, &coarse.mesh, e) {
+                ties.push(Tie {
+                    a: MaterialPoint {
+                        element: fine.first_element + element,
+                        local,
+                    },
+                    b: MaterialPoint {
+                        element: coarse.first_element + e,
+                        local: other,
+                    },
                     stiffness: Stiffness::uniform(per_element * share),
                 });
             }
@@ -101,21 +121,65 @@ fn middle_of_overlap(
     Some((local, other, share))
 }
 
+/// The middle of what two elements share, in the local coordinates of each, and its share of the
+/// first. Treats their sides as straight.
+fn sliver(mesh: &Mesh, element: usize, other: &Mesh, near: usize) -> Option<(Vec2, Vec2, f64)> {
+    /// A smaller share than this is rounding between edges that only touch.
+    const TOUCHING: f64 = 1e-6;
+    let whole = corners(mesh, element);
+    let shared = clip(&whole, &corners(other, near));
+    let share = area(&shared) / area(&whole);
+    if share.is_nan() || share < TOUCHING {
+        return None;
+    }
+    let count = shared.len() as f64;
+    let middle = [0, 1].map(|c| shared.iter().map(|p| p[c]).sum::<f64>() / count);
+    Some((
+        mesh.locate(element, middle)?,
+        other.locate(near, middle)?,
+        share,
+    ))
+}
+
+/// The part of a polygon inside a convex, anticlockwise one.
+fn clip(polygon: &[Vec2], inside: &[Vec2; 4]) -> Vec<Vec2> {
+    let mut kept = polygon.to_vec();
+    for i in 0..4 {
+        let (a, b) = (inside[i], inside[(i + 1) % 4]);
+        let height = |p: Vec2| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+        let corners = std::mem::take(&mut kept);
+        for (j, &p) in corners.iter().enumerate() {
+            let q = corners[(j + 1) % corners.len()];
+            let (hp, hq) = (height(p), height(q));
+            if hp >= 0.0 {
+                kept.push(p);
+            }
+            if (hp >= 0.0) != (hq >= 0.0) {
+                let share = hp / (hp - hq);
+                kept.push([0, 1].map(|c| p[c] + (q[c] - p[c]) * share));
+            }
+        }
+    }
+    kept
+}
+
+fn corners(mesh: &Mesh, element: usize) -> [Vec2; 4] {
+    let nodes = mesh.elements[element].nodes;
+    [0, 1, 2, 3].map(|i| mesh.nodes[nodes[i]])
+}
+
+fn area(polygon: &[Vec2]) -> f64 {
+    let next = polygon.iter().cycle().skip(1);
+    let twice: f64 = (polygon.iter().zip(next))
+        .map(|(p, q)| p[0] * q[1] - p[1] * q[0])
+        .sum();
+    twice / 2.0
+}
+
 /// Average area of an element.
 fn element_size(mesh: &Mesh) -> f64 {
-    let twice_area = |corners: [Vec2; 4]| -> f64 {
-        (0..4)
-            .map(|i| (corners[i], corners[(i + 1) % 4]))
-            .map(|(p, q)| p[0] * q[1] - p[1] * q[0])
-            .sum()
-    };
-    let corners = |nodes: [usize; 8]| [0, 1, 2, 3].map(|i| mesh.nodes[nodes[i]]);
-    let total: f64 = mesh
-        .elements
-        .iter()
-        .map(|e| twice_area(corners(e.nodes)))
-        .sum();
-    total / 2.0 / mesh.elements.len() as f64
+    let count = mesh.elements.len();
+    (0..count).map(|e| area(&corners(mesh, e))).sum::<f64>() / count as f64
 }
 
 /// The smallest upright box around some points.
@@ -143,5 +207,48 @@ impl Bounds {
 
     fn meets(&self, other: &Self) -> bool {
         (0..2).all(|c| self.min[c] <= other.max[c] && other.min[c] <= self.max[c])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Square elements half a metre wide, 1 m high.
+    fn bar(from: Vec2, length: usize, youngs_modulus: f64) -> Body {
+        let shape = |s: f64, t: f64| [from[0] + s * length as f64, from[1] + t];
+        Body {
+            mesh: Mesh::mapped(2 * length, 2, 0, shape),
+            first_element: 0,
+            youngs_modulus,
+        }
+    }
+
+    fn total(ties: &[Tie]) -> f64 {
+        ties.iter().map(|t| t.stiffness.xx).sum()
+    }
+
+    #[test]
+    fn stiffness_follows_the_shared_area_width_and_softer_material() {
+        let (soft, stiff) = (10e9, 200e9);
+        let beam = bar([0.0, 0.0], 4, soft);
+        // Per element of a quarter square metre.
+        let per_area = 1000.0 * soft / 4.0 / 0.25;
+        // From half of the beam's height down to 1% of it.
+        for depth in [0.5, 0.25, 0.01] {
+            let post = bar([1.0, 1.0 - depth], 2, stiff);
+            for ties in [weld(&beam, &post, 3.0), weld(&post, &beam, 3.0)] {
+                let expected = per_area * 2.0 * depth * 3.0;
+                assert!((total(&ties) / expected - 1.0).abs() < 1e-6, "{depth}");
+            }
+        }
+    }
+
+    #[test]
+    fn touching_edges_are_not_joined() {
+        let beam = bar([0.0, 0.0], 4, 1e9);
+        for from in [[1.0, 1.0], [4.0, 0.0], [4.0, 1.0], [0.1 + 0.2 + 3.7, 0.0]] {
+            assert!(weld(&beam, &bar(from, 2, 1e9), 1.0).is_empty());
+        }
     }
 }

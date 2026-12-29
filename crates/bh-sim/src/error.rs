@@ -23,6 +23,10 @@ pub enum SimError {
     TooSlender {
         member: usize,
     },
+    /// So many members overlap that the analysis would run out of memory.
+    TooMuchOverlap,
+    /// Sizes beyond anything that can be calculated with.
+    OutOfRange,
     /// An anchor cannot be used. This is a mistake in the scenario, not the player's.
     Anchor {
         anchor: usize,
@@ -42,6 +46,8 @@ impl fmt::Display for SimError {
             Self::TooSlender { member } => {
                 write!(f, "member {} is too slender to analyse", member + 1)
             }
+            Self::TooMuchOverlap => f.write_str("too many members lie on top of each other"),
+            Self::OutOfRange => f.write_str("the structure is too large to analyse"),
             Self::Anchor { anchor } => write!(f, "anchor {} is not usable", anchor + 1),
         }
     }
