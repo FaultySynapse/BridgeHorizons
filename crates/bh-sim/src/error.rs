@@ -66,7 +66,11 @@ impl fmt::Display for SimError {
             Self::Unmeshable { member } => {
                 write!(f, "member {} bends too sharply to analyse", member + 1)
             }
-            Self::NotHeld { member } => write!(f, "nothing holds member {} in place", member + 1),
+            Self::NotHeld { member } => write!(
+                f,
+                "nothing stops member {} from falling or turning",
+                member + 1
+            ),
             Self::TooSlender { member } => {
                 write!(f, "member {} is too slender to analyse", member + 1)
             }

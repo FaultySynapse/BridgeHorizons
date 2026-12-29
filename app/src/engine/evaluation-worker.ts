@@ -3,8 +3,8 @@ import { serve } from './serve';
 import type { Evaluation, EvaluationRequest, Outline } from './types';
 
 serve(
-  ({ structure, width, achievements }: EvaluationRequest): Evaluation => {
-    const cost = structureCost(structure, width);
+  ({ structure, site, width, achievements }: EvaluationRequest): Evaluation => {
+    const cost = structureCost(structure, site, width);
     return {
       members: structure.members.map((member) => {
         // The core copies each ring into its own buffer, which is never shared.

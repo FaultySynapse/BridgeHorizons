@@ -1,7 +1,8 @@
 //! Designs as a player would draw them, against results known from theory.
 
 use bh_model::{
-    Anchor, CurveType, MaterialId, Member, ModelError, Point, Site, Station, Structure, TestLoad,
+    Anchor, CurveType, JointSetting, JointType, MaterialId, Member, ModelError, PartId, Point,
+    Site, Station, Structure, TestLoad,
 };
 use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, SimError};
 
@@ -34,7 +35,7 @@ fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
 }
 
 fn analyse(members: Vec<Member>, anchors: Vec<Anchor>) -> Result<Analysis, SimError> {
-    Analysis::new(&Structure { members }, &Site { anchors }, WIDTH)
+    Analysis::new(&Structure::from(members), &Site { anchors }, WIDTH)
 }
 
 fn assert_within(actual: f64, expected: f64, tolerance: f64) {
@@ -277,7 +278,7 @@ fn width_does_not_change_the_answer_under_own_weight() {
         let site = Site {
             anchors: vec![block(-12.0, -6.0, 0.0, 3.0), block(6.0, 12.0, 0.0, 3.0)],
         };
-        let analysis = Analysis::new(&Structure { members }, &site, width).unwrap();
+        let analysis = Analysis::new(&Structure::from(members), &site, width).unwrap();
         let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
         result.displacements[node_at(&mesh, 1, 0.0, 3.0)][1]
     });
@@ -545,4 +546,86 @@ fn sag_is_how_far_the_tip_of_a_leaning_beam_moves() {
     let [x, y] = result.displacements[node_at(&mesh, 0, 0.0, 10.0)];
     assert!(x.abs() > 0.5 * y.abs());
     assert_within(analysis.sag(), x.hypot(y), 0.01);
+}
+
+const PIN: JointType = JointType::Pinned { at: None };
+
+/// A pin in the only joint of two parts, at its default place.
+fn pin(a: PartId, b: PartId) -> JointSetting {
+    JointSetting {
+        between: [a, b],
+        near: Point { x: 0.0, y: 0.0 },
+        joint: PIN,
+    }
+}
+
+fn analyse_pinned(
+    members: Vec<Member>,
+    joints: Vec<JointSetting>,
+    anchors: Vec<Anchor>,
+) -> Result<Analysis, SimError> {
+    Analysis::new(&Structure { members, joints }, &Site { anchors }, WIDTH)
+}
+
+#[test]
+fn beam_on_two_pins_turns_freely_at_its_ends() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    // Pinned in the middle of each block, with 1 m of the beam beyond each pin.
+    let blocks = vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)];
+    let pins = [0, 1].map(|i| pin(PartId::Member(0), PartId::Anchor(i)));
+    let analysis = analyse_pinned(vec![beam], pins.to_vec(), blocks).unwrap();
+    let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+
+    let timber = MaterialId::Timber.properties();
+    let weight = timber.density * GRAVITY;
+    let (gap, beyond) = (24.0f64, 1.0f64);
+    let shear_modulus = timber.youngs_modulus / (2.0 * (1.0 + timber.poisson_ratio));
+    let bending = timber.youngs_modulus / 12.0;
+    // Free to turn: wL²/8 at midspan, and 5wL⁴/384EI plus shear. The ends hold it up a little.
+    let end_moment = weight * beyond * beyond / 2.0;
+    let moment = weight * gap * gap / 8.0 - end_moment;
+    let drop = 5.0 * weight * gap.powi(4) / (384.0 * bending)
+        - end_moment * gap * gap / (8.0 * bending)
+        + weight * gap * gap / (8.0 * 5.0 / 6.0 * shear_modulus);
+    let stress = |x: f64, y: f64| result.stress[node_at(&mesh, 0, x, y)] * timber.tensile_strength;
+    assert_within(stress(0.0, -0.5), moment * 6.0, 0.01);
+    let sunk = -result.displacements[node_at(&mesh, 0, 0.0, 0.0)][1];
+    assert_within(sunk, drop, 0.01);
+    // The pin itself does not strain the beam much.
+    for y in [-0.5, 0.0, 0.5] {
+        assert!(stress(-12.0, y).abs() < 0.05 * stress(0.0, -0.5));
+    }
+}
+
+#[test]
+fn bars_pinned_at_three_points_push_along_their_length() {
+    // Two bars lean on each other. Each is drawn from the ground to where they meet.
+    let bar = |x: f64| straight(MaterialId::Timber, &[(x, 0.0, 0.5), (0.0, 6.0, 0.5)]);
+    let feet = vec![block(-8.0, -4.0, 0.0, 2.0), block(4.0, 8.0, 0.0, 2.0)];
+    let (left, right) = (PartId::Member(0), PartId::Member(1));
+    let pins = vec![
+        pin(left, PartId::Anchor(0)),
+        pin(right, PartId::Anchor(1)),
+        pin(left, right),
+    ];
+    let analysis = analyse_pinned(vec![bar(-6.0), bar(6.0)], pins, feet).unwrap();
+    let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+    let timber = MaterialId::Timber.properties();
+    // They push each other sideways with half the weight of one. Halfway down a bar at 45°, that
+    // and half of its own weight act along it. Bending cancels in the middle of its depth.
+    let length = 6.0 * 2f64.sqrt();
+    let push = timber.density * GRAVITY * length / 2f64.sqrt();
+    for (member, x) in [(0, -3.0), (1, 3.0)] {
+        let share = result.stress[node_at(&mesh, member, x, 3.0)];
+        assert_within(-share, push / timber.compressive_strength, 0.01);
+    }
+}
+
+#[test]
+fn a_member_that_can_turn_on_its_only_pin_is_not_held() {
+    let beam = straight(MaterialId::Steel, &[(-4.0, 0.0, 1.0), (8.0, 0.0, 1.0)]);
+    let ground = vec![block(-6.0, -2.0, 0.0, 3.0)];
+    let pins = vec![pin(PartId::Member(0), PartId::Anchor(0))];
+    let error = analyse_pinned(vec![beam], pins, ground).err();
+    assert_eq!(error, Some(SimError::NotHeld { member: 0 }));
 }

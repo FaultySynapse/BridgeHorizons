@@ -94,18 +94,25 @@ let drawn: Drawn = { members: [], shapes: [] };
 let problem: string | null = null;
 /** What the design could still earn. */
 let withinReach: AchievementStanding[] = CHALLENGE.achievements.map(() => 'possible');
-const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, CHALLENGE.achievements, (latest) => {
-  drawn = { members: latest.subject.members, shapes: latest.members };
-  problem = latest.problem;
-  viewport.setMembers(latest.members);
-  viewport.setDraft(latest.active);
-  showAnalysis();
-  hud.setCost(latest.cost);
-  withinReach = latest.achievements;
-  showScore();
-  showToolbar();
-  tools.membersDrawn();
-});
+const shapes = new LiveShapes(
+  engine,
+  editor,
+  SITE,
+  STRUCTURE_WIDTH,
+  CHALLENGE.achievements,
+  (latest) => {
+    drawn = { members: latest.subject.members, shapes: latest.members };
+    problem = latest.problem;
+    viewport.setMembers(latest.members);
+    viewport.setDraft(latest.active);
+    showAnalysis();
+    hud.setCost(latest.cost);
+    withinReach = latest.achievements;
+    showScore();
+    showToolbar();
+    tools.membersDrawn();
+  },
+);
 const tools = new BuildTools({
   editor,
   camera: viewport,
@@ -237,7 +244,8 @@ show();
 
 async function showGround(): Promise<void> {
   const members = SITE.anchors.map(({ body }) => body);
-  const ground = await engine.evaluate({ members }, STRUCTURE_WIDTH);
+  const nowhere = { anchors: [] };
+  const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
   if (ground) viewport.setGround(ground.members);
 }
 

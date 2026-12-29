@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { Achievement, Evaluation, Point, Structure } from '../engine';
+import type { Achievement, Evaluation, Point, Site, Structure } from '../engine';
 import {
   beginMember,
   changeHeight,
@@ -28,6 +28,7 @@ class SlowEngine {
 
   evaluate(
     structure: Structure,
+    _site: Site,
     _width: number,
     achievements: Achievement[] = [],
   ): Promise<Evaluation | null> {
@@ -71,11 +72,14 @@ async function setup() {
   const engine = new SlowEngine();
   const shown: Shapes[] = [];
   const editor: Editor = new Editor(EMPTY_DESIGN, () => aim(null));
-  const live = new LiveShapes(engine, editor, 4, [WOOD], (latest) => shown.push(latest));
+  const live = new LiveShapes(engine, editor, { anchors: [] }, 4, [WOOD], (latest) =>
+    shown.push(latest),
+  );
   const aim = (cursor: Point | null) =>
     live.refresh({
       members: editor.design.structure.members,
       active: previewDraft(editor.design, cursor, 1),
+      joints: editor.design.structure.joints,
     });
   editor.apply((design) => beginMember(design, STEEL));
   for (const x of [0, 5]) editor.apply((design) => placePoint(design, at(x), 1));
@@ -189,7 +193,10 @@ test('a rejected edit says why until something else happens', async () => {
   await engine.answerAll();
   editor.apply((design) => ({
     ...design,
-    structure: { members: [{ ...STEEL, stations: [{ position: IMPOSSIBLE, height: 1 }] }] },
+    structure: {
+      ...EMPTY_DESIGN.structure,
+      members: [{ ...STEEL, stations: [{ position: IMPOSSIBLE, height: 1 }] }],
+    },
   }));
   await engine.answerAll();
   expect(editor.design.structure.members[0]?.stations).toHaveLength(2);

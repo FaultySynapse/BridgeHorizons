@@ -36,9 +36,10 @@ pub fn with_height_profile(member: JsValue, profile: JsValue) -> Result<JsValue,
 }
 
 #[wasm_bindgen(js_name = structureCost)]
-pub fn structure_cost(structure: JsValue, width: f64) -> Result<f64, JsError> {
+pub fn structure_cost(structure: JsValue, site: JsValue, width: f64) -> Result<f64, JsError> {
     Ok(bh_model::structure_cost(
         &read::<Structure>(structure)?,
+        &read::<Site>(site)?,
         width,
     )?)
 }

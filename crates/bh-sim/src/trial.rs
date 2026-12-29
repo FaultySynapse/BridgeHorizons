@@ -30,7 +30,7 @@ impl Trial {
             achievements,
         } = challenge;
         let crossing = Crossing::new(structure, site, width, vehicle, route)?;
-        let cost = structure_cost(structure, width).map_err(|_| SimError::OutOfRange)?;
+        let cost = structure_cost(structure, site, width).map_err(|_| SimError::OutOfRange)?;
         let score =
             Score::new(goal, achievements, 1, 0, structure, cost).ok_or(SimError::InvalidGoal)?;
         Ok(Self {

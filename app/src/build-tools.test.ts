@@ -8,6 +8,7 @@ import {
   finishMember,
   removeSelected,
 } from './editor';
+import type { JointSetting, Member } from './engine';
 
 /** One metre is this many pixels, and the origin is at pixel 0, 0 with y down. */
 const SCALE = 40;
@@ -22,6 +23,7 @@ const DESIGN: Design = {
       curve: 'straight',
       stations: [0, 10].map((x) => ({ position: at(x, y), height: 1 })),
     })),
+    joints: [],
   },
 };
 
@@ -165,6 +167,21 @@ test('dragging a point previews the move, then makes it one undo step', () => {
   expect(editor.canUndo).toBe(false);
 });
 
+test('choices for joints follow a dragged member, which is shown after the others', () => {
+  const choice = (a: number, b: number): JointSetting => ({
+    between: [{ member: a }, { member: b }],
+    near: at(0),
+    joint: { type: 'fixed' },
+  });
+  const [member] = DESIGN.structure.members as [Member, Member];
+  const structure = { members: [member, member, member], joints: [choice(0, 1), choice(1, 2)] };
+  const { tools } = setup({ ...DESIGN, structure, selection: { member: 1, point: null } });
+  expect(tools.subject.joints).toEqual([choice(0, 1), choice(1, 2)]);
+  tools.grab(pixel(10, 0));
+  tools.move(pixel(12, 0), true);
+  expect(tools.subject.joints).toEqual([choice(0, 2), choice(2, 1)]);
+});
+
 test('a point grabbed off its centre moves by as much as the pointer does', () => {
   const { tools, position } = setup(SELECTED);
   tools.grab(pixel(10.45, 5));
@@ -211,7 +228,7 @@ test('an unfinished member is out of sight without editing, and still there afte
   mode.canEdit = false;
   tools.hover(pixel(8, 2));
   expect(tools.grab(pixel(8, 2))).toBe(false);
-  expect(tools.subject).toEqual({ members: DESIGN.structure.members, active: null });
+  expect(tools.subject).toEqual({ ...DESIGN.structure, active: null });
   mode.canEdit = true;
   expect(tools.subject.active?.stations).toEqual(stations);
   expect(editor.design.draft?.stations).toEqual(stations);
@@ -242,7 +259,7 @@ test('a drag that is cancelled by a switch moves nothing when it ends', () => {
 test('a press on a point changes nothing until it moves', () => {
   const { tools } = setup(SELECTED);
   expect(tools.grab(pixel(10, 5))).toBe(true);
-  expect(tools.subject).toEqual({ members: DESIGN.structure.members, active: null });
+  expect(tools.subject).toEqual({ ...DESIGN.structure, active: null });
   tools.move(pixel(12, 5), true);
   expect(tools.subject.active).not.toBeNull();
 });

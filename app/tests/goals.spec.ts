@@ -31,7 +31,7 @@ test('says while building what the design rules out', async ({ page }) => {
   await drawStrongBridge(page);
   await press(page, 'Goals');
   await expect(mark(page, /timber/)).toHaveAccessibleName('missed');
-  await expect(mark(page, /\$6/)).toHaveAccessibleName('missed');
+  await expect(mark(page, /\$7/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('open');
   await expect(mark(page, /across/)).toHaveAccessibleName('open');
   // Undo makes it unfinished again, and Escape drops it.

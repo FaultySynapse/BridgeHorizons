@@ -25,7 +25,7 @@ export function finishMember(design: Design): Design {
   const { structure, draft } = design;
   if (!draft || !canFinish(design)) return design;
   return {
-    structure: { members: [...structure.members, draft] },
+    structure: { ...structure, members: [...structure.members, draft] },
     draft: null,
     selection: { member: structure.members.length, point: null },
   };

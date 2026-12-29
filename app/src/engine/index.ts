@@ -31,12 +31,15 @@ export type {
   FailureReason,
   GoalPart,
   HeightProfile,
+  JointSetting,
+  JointType,
   MaterialId,
   Member,
   MemberArea,
   MemberShape,
   Outcome,
   Outline,
+  PartId,
   Point,
   Route,
   Site,
@@ -56,11 +59,12 @@ export type {
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */
 export interface Engine {
   /**
-   * Shape and cost of a structure, and which achievements it could still earn. Safe to call on every edit: resolves to `null` if a newer call
-   * replaced this one before it started.
+   * Shape and cost of a structure on its site, and which achievements it could still earn. Safe to
+   * call on every edit: resolves to `null` if a newer call replaced this one before it started.
    */
   evaluate(
     structure: Structure,
+    site: Site,
     width: number,
     achievements?: Achievement[],
   ): Promise<Evaluation | null>;
@@ -109,8 +113,8 @@ export function startEngine(): Engine {
   let analyses: LatestClient<AnalysisRequest, AnalysisReply> | undefined;
   let lastMesh: AnalysisMesh | null = null;
   return {
-    evaluate: (structure, width, achievements = []) =>
-      evaluations.request({ structure, width, achievements }),
+    evaluate: (structure, site, width, achievements = []) =>
+      evaluations.request({ structure, site, width, achievements }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
     async analyse(structure, loads, site, width) {
       analyses ??= new LatestClient(

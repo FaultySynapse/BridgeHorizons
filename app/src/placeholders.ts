@@ -57,12 +57,12 @@ export const CHALLENGE: Challenge = {
   // Across a 20 m gap with 4 m of ground on each side.
   route: { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } },
   goal: [{ type: 'vehiclesCross', within: 40 }],
-  // Each can be earned, but the last two rule each other out: a wooden bridge costs at least $4,000.
+  // Each can be earned, but the last two rule each other out: a timber bridge costs at least $5,000.
   achievements: [
-    { type: 'costsAtMost', cost: 6000 },
+    { type: 'costsAtMost', cost: 7000 },
     { type: 'keepsClearOfFailure', margin: 0.1 },
     { type: 'madeOnlyOf', materials: ['timber'] },
-    { type: 'costsAtMost', cost: 3500 },
+    { type: 'costsAtMost', cost: 4500 },
   ],
 };
 

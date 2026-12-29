@@ -71,7 +71,7 @@ const ROUTE: Route = Route {
 };
 
 fn start(members: Vec<Member>, vehicle: &Vehicle) -> Crossing {
-    Crossing::new(&Structure { members }, &banks(), WIDTH, vehicle, &ROUTE).unwrap()
+    Crossing::new(&Structure::from(members), &banks(), WIDTH, vehicle, &ROUTE).unwrap()
 }
 
 fn seconds(seconds: f64) -> usize {
@@ -344,7 +344,7 @@ fn a_sturdy_deck_keeps_clear_of_failure_and_a_slender_one_only_carries_the_truck
         let members = vec![deck(MaterialId::Timber, height)];
         let judge = judge(members.clone(), &truck(40.0));
         assert_eq!(judge.verdict(), Verdict::Passed, "{height}");
-        clear.standing(&Structure { members }, 0.0, Some(&judge.so_far()))
+        clear.standing(&Structure::from(members), 0.0, Some(&judge.so_far()))
     };
     assert_eq!(standing(0.5), Standing::Earned);
     // It breaks at 0.3 m.
@@ -418,7 +418,7 @@ fn trial(members: Vec<Member>, vehicle: Vehicle, achievements: Vec<Achievement>)
         goal: vec![PassRule::VehiclesCross { within: 20.0 }],
         achievements,
     };
-    Trial::new(&Structure { members }, &banks(), WIDTH, &challenge).unwrap()
+    Trial::new(&Structure::from(members), &banks(), WIDTH, &challenge).unwrap()
 }
 
 /// How long the test takes, and how it ends.
@@ -472,13 +472,7 @@ fn a_test_ends_even_if_the_vehicle_never_gets_there() {
 #[test]
 fn a_trial_scores_the_design_by_what_it_costs_and_how_it_holds() {
     let members = vec![deck(MaterialId::Timber, 0.33)];
-    let cost = structure_cost(
-        &Structure {
-            members: members.clone(),
-        },
-        WIDTH,
-    )
-    .unwrap();
+    let cost = structure_cost(&Structure::from(members.clone()), &banks(), WIDTH).unwrap();
     let achievements = vec![
         Achievement::CostsAtMost { cost: 1.01 * cost },
         Achievement::CostsAtMost { cost: 0.99 * cost },

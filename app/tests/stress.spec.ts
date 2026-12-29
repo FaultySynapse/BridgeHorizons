@@ -142,7 +142,7 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect(layers(page)).toBeVisible();
   // Clear of the beam, and of the panel on a phone.
   await draw(page, 0.3, 0.7, 0.35);
-  await expect(page.locator('.hint')).toHaveText(/nothing holds member 2/);
+  await expect(page.locator('.hint')).toHaveText(/nothing stops member 2 from falling/);
   await expect(layers(page)).toBeHidden();
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(true);
   expect(await glows(page, 0.52, 0.5)).toBe(false);
@@ -218,14 +218,21 @@ test('hides results while a point is dragged', async ({ page, browserName, hasTo
 });
 
 test('analyses an edit only once its shapes are known to be possible', async ({ page }) => {
-  // Holds back questions about shapes, and counts those to the solver, which name a site.
+  // Holds back questions about shapes, and counts those to the solver, which has a worker of its own.
   await page.addInitScript(() => {
     const send = Worker.prototype.postMessage;
     const waiting: (() => void)[] = [];
     const state = { hold: false, analyses: 0 };
     Object.assign(window, { state });
+    const solvers = new WeakSet<Worker>();
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (String(url).includes('analysis-worker')) solvers.add(this);
+      }
+    };
     Worker.prototype.postMessage = function (this: Worker, ...message: [object]) {
-      if ('site' in message[0]) state.analyses++;
+      if (solvers.has(this)) state.analyses++;
       else if (state.hold) {
         waiting.push(() => send.apply(this, message));
         return;

@@ -2,8 +2,10 @@ import type {
   Achievement,
   AchievementStanding,
   Engine,
+  JointSetting,
   Member,
   MemberShape,
+  Site,
   Structure,
 } from '../engine';
 import type { Editor } from './index';
@@ -12,6 +14,8 @@ import type { Editor } from './index';
 export interface Subject {
   members: Member[];
   active: Member | null;
+  /** The player's choices for joints. The active member counts as the one after the last. */
+  joints: JointSetting[];
 }
 
 export interface Shapes {
@@ -39,11 +43,12 @@ export interface Shapes {
 export class LiveShapes {
   private readonly engine: Pick<Engine, 'evaluate'>;
   private readonly editor: Editor;
+  private readonly site: Site;
   private readonly width: number;
   private readonly achievements: Achievement[];
   private readonly onShapes: (shapes: Shapes) => void;
   private readonly accepted: WeakSet<Structure>;
-  private subject: Subject = { members: [], active: null };
+  private subject: Subject = { members: [], active: null, joints: [] };
   /** Why the last edit was rolled back, until something else happens. */
   private rejection: string | null = null;
   private stale = false;
@@ -53,12 +58,14 @@ export class LiveShapes {
   constructor(
     engine: Pick<Engine, 'evaluate'>,
     editor: Editor,
+    site: Site,
     width: number,
     achievements: Achievement[],
     onShapes: (shapes: Shapes) => void,
   ) {
     this.engine = engine;
     this.editor = editor;
+    this.site = site;
     this.width = width;
     this.achievements = achievements;
     this.onShapes = onShapes;
@@ -96,7 +103,7 @@ export class LiveShapes {
       structure = this.editor.findStructure(isNew)
     ) {
       try {
-        await this.engine.evaluate(structure, this.width);
+        await this.engine.evaluate(structure, this.site, this.width);
         this.accepted.add(structure);
       } catch (error) {
         // Nothing to roll back if the player has already undone it.
@@ -107,18 +114,19 @@ export class LiveShapes {
 
   private async show(): Promise<void> {
     const { subject } = this;
-    const { members, active } = subject;
+    const { members, active, joints } = subject;
     let problem = this.rejection;
     let evaluation = null;
     try {
       const all = active ? [...members, active] : members;
-      evaluation = await this.evaluate(all);
+      evaluation = await this.evaluate({ members: all, joints });
     } catch (error) {
       if (this.stale) return;
       if (!active) throw error;
       // An impossible shape is not drawn, and the player is told why.
       problem = reasonFor(error);
-      evaluation = await this.evaluate(members);
+      // The core passes over choices for a member that is not there.
+      evaluation = await this.evaluate({ members, joints });
     }
     if (!evaluation) return;
     this.onShapes({
@@ -131,8 +139,8 @@ export class LiveShapes {
     });
   }
 
-  private evaluate(members: Member[]) {
-    return this.engine.evaluate({ members }, this.width, this.achievements);
+  private evaluate(structure: Structure) {
+    return this.engine.evaluate(structure, this.site, this.width, this.achievements);
   }
 }
 

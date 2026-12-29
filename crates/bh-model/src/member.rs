@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::curve::Piece;
-use crate::outline::{Centreline, Outline, Strip, outline, strips};
-use crate::{CurveType, HeightProfile, MaterialId, ModelError, Point};
+use crate::outline::{Centreline, HEIGHT_STEPS, Outline, Strip, outline, strips};
+use crate::{CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Point};
 
 /// A point the player placed, with the member's height there.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -23,6 +23,18 @@ pub struct Member {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Structure {
     pub members: Vec<Member>,
+    /// The player's choices, for some of the joints. [`crate::joints`] finds them all.
+    pub joints: Vec<JointSetting>,
+}
+
+/// Every joint is of the default type.
+impl From<Vec<Member>> for Structure {
+    fn from(members: Vec<Member>) -> Self {
+        Self {
+            members,
+            joints: Vec::new(),
+        }
+    }
 }
 
 impl Member {
@@ -101,6 +113,18 @@ impl Member {
         }
         member.validate()?;
         Ok(member)
+    }
+
+    /// Short straight steps along the middle, through every station, with the height at each.
+    pub(crate) fn centreline(&self) -> Vec<(Point, f64)> {
+        let heights = self.heights();
+        // Heights are needed between stations, even where they change evenly.
+        let steps = if heights.windows(2).all(|w| w[0] == w[1]) {
+            1
+        } else {
+            HEIGHT_STEPS
+        };
+        Centreline::new(&self.pieces(), |_| steps).with_heights(&heights)
     }
 
     fn heights(&self) -> Vec<f64> {
