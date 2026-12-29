@@ -8,18 +8,16 @@ import {
   Editor,
   EMPTY_DESIGN,
   finishMember,
-  type ProfileType,
-  profileFor,
   removeMember,
   removePoint,
   removeSelected,
-  replaceMember,
   restyle,
   select,
   selectedHeights,
   selectedMember,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
+import { ProfileFiller } from './editor/profile-filler';
 import { startEngine } from './engine';
 import {
   DEFAULT_HEIGHT,
@@ -84,6 +82,16 @@ const tools = new BuildTools({
   onPreview: show,
 });
 
+const profiles = new ProfileFiller(
+  engine,
+  editor,
+  { slenderShare: SLENDER_SHARE, lowest: LOWEST_HEIGHT },
+  (reason) => {
+    problem = reason;
+    showToolbar();
+  },
+);
+
 const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
   viewport.setLayers({ stress, exaggeration: movement ? exaggeration : 0 }),
 );
@@ -99,7 +107,10 @@ const commands = {
   remove: () => editor.apply(removeSelected),
   removePoint: () => editor.apply(removePoint),
   removeMember: () => editor.apply(removeMember),
-  undo: () => editor.undo(),
+  undo: () => {
+    if (profiles.cancel()) showToolbar();
+    else editor.undo();
+  },
   redo: () => editor.redo(),
 };
 const toolbar = new Toolbar(ui, FIRST_STYLE, {
@@ -108,20 +119,12 @@ const toolbar = new Toolbar(ui, FIRST_STYLE, {
   restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
-  fillHeights: (type) => void fillHeights(type),
+  fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
 });
 listenToShortcuts((command) => commands[command]());
 listenToPointer(canvas, tools);
 show();
-
-async function fillHeights(type: ProfileType): Promise<void> {
-  const before = selectedMember(editor.design);
-  if (!before) return;
-  const profile = profileFor(before, type, SLENDER_SHARE, LOWEST_HEIGHT);
-  const after = await engine.withHeightProfile(before, profile);
-  if (after) editor.apply((design) => replaceMember(design, before, after));
-}
 
 /** Shows results only for the structure they belong to, never for one edited or being dragged. */
 function showAnalysis(): void {
@@ -170,6 +173,7 @@ function selectedState(): SelectedState | null {
     material: member.material,
     curve: member.curve,
     heights,
+    profile: profiles.current,
     point: typeof design.selection?.point === 'number',
     canRemovePoint: canRemovePoint(design),
   };

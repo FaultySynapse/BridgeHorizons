@@ -23,6 +23,8 @@ export interface SelectedState extends Style {
   heights: [number, number];
   /** Whether a single point is selected. */
   point: boolean;
+  /** The profile that the heights came from, or null once they are tuned. */
+  profile: HeightProfile['type'] | null;
   canRemovePoint: boolean;
 }
 
@@ -61,6 +63,7 @@ export class Toolbar {
   private readonly adjust = row();
   private readonly heights = document.createElement('output');
   private readonly removePoint: HTMLButtonElement;
+  private readonly profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
   private readonly curve = picker('Curve', CURVE_NAMES);
   private readonly material = picker('Material', MATERIAL_NAMES);
   private readonly draw: HTMLButtonElement;
@@ -86,11 +89,9 @@ export class Toolbar {
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
     this.heights.className = 'heights';
-    // A profile fills in the heights once and is not kept, so this goes back to its title.
-    const profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
-    profile.addEventListener('change', () => {
-      if (profile.value) actions.fillHeights(profile.value as HeightProfile['type']);
-      profile.value = '';
+    this.profile.addEventListener('change', () => {
+      const { value } = this.profile;
+      if (value) actions.fillHeights(value as HeightProfile['type']);
     });
     this.adjust.append(
       button('−', () => actions.changeHeight(-1), 'Lower'),
@@ -98,7 +99,7 @@ export class Toolbar {
       button('+', () => actions.changeHeight(1), 'Higher'),
       // Two buttons that stay in place, so that a double press cannot go on to the member.
       this.removePoint,
-      profile,
+      this.profile,
       button('Delete member', actions.removeMember),
     );
     const bar = row();
@@ -131,6 +132,7 @@ export class Toolbar {
     if (selected) {
       this.showStyle(selected);
       this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
+      this.profile.value = selected.profile ?? '';
       this.removePoint.disabled = !selected.canRemovePoint;
     }
 

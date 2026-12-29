@@ -120,7 +120,7 @@ test('fills in the heights from a profile', async ({ page, hasTouch }) => {
   await profile.selectOption('Arched');
   await expect(page.getByText('Height 0.5 to 1 m', { exact: true })).toBeVisible();
   await expect(cost(page)).not.toHaveText(constant ?? '');
-  await expect(profile).toHaveValue('');
+  await expect(profile).toHaveValue('arched');
   // An arch gave the member a point in the middle, where it is slender.
   await tap(page, hasTouch, 0.5, 0.4);
   await expect(page.getByText('Point height 0.5 m')).toBeVisible();
@@ -131,6 +131,17 @@ test('fills in the heights from a profile', async ({ page, hasTouch }) => {
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(constant ?? '');
   await expect(page.getByText('Height 1 m', { exact: true })).toBeVisible();
+});
+
+test('the keyboard reaches every height profile', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Needs a keyboard.');
+  await drawAcross(page, hasTouch);
+  const profile = page.getByRole('combobox', { name: 'Height profile' });
+  await profile.focus();
+  for (const name of ['constant', 'tapered', 'arched']) {
+    await page.keyboard.press('ArrowDown');
+    await expect(profile).toHaveValue(name);
+  }
 });
 
 test('selects a member again to restyle or delete it', async ({ page, hasTouch }) => {
