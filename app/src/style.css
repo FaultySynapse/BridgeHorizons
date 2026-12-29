@@ -548,6 +548,27 @@ body {
   }
 }
 
+/*
+ * A level bridge sits halfway up the view. On an upright phone these controls would reach that far, so
+ * they stay in one row that scrolls sideways.
+ */
+@media (max-width: 34.99rem) and (max-height: 50rem) {
+  .toolbar.adjust {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    box-sizing: border-box;
+    max-width: calc(100% - 1rem);
+    overflow-x: auto;
+    /* Fades out, to show that there is more. The space lets the last button scroll clear of that. */
+    padding-right: 2rem;
+    mask-image: linear-gradient(to left, transparent, #000 2rem);
+  }
+
+  .toolbar.adjust > * {
+    flex-shrink: 0;
+  }
+}
+
 /* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
 @media (max-width: 22rem) {
   .layers {

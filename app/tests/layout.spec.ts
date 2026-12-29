@@ -119,6 +119,24 @@ test('nothing covers anything else in Build with a member selected, at any phone
   await expectRoomWithGoals(page, 'Build');
 });
 
+test('the controls for a level bridge leave its points in view on phones', async ({ page }) => {
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  for (const [width, height] of [
+    [320, 568],
+    [360, 560],
+    [375, 553],
+    [393, 692],
+    [412, 799],
+    [412, 801],
+    [844, 390],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const hint = await page.locator('.hint').boundingBox();
+    // The points are halfway up the view, and a fingertip reaches 22 px.
+    expect.soft(hint?.y, `${width}×${height}`).toBeGreaterThan(height / 2 + 22);
+  }
+});
+
 test('nothing covers anything else in Check with a member selected, at any phone size', async ({
   page,
 }) => {
