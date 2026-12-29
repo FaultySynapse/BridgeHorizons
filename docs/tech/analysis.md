@@ -49,7 +49,7 @@ Two 40 m beams joined by posts, in WebAssembly in desktop Chromium on a cloud ma
 | 5 | 2 | 3,279 | 6 ms | 0.3 ms |
 | 13 | 2 | 5,151 | 13 ms | 0.3 ms |
 | 30 | 2 | 9,129 | 30 ms | 0.6 ms |
-| 30 | 4 | 31,449 | 155–230 ms | 3–5 ms |
+| 30 | 4 | 31,449 | 155–230 ms | 3–7 ms |
 
 Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
 
