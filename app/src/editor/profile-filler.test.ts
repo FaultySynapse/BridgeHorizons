@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import type { HeightProfile, Member } from '../engine';
-import { changeHeight, type Design, Editor, EMPTY_DESIGN, select } from '.';
+import { changeHeight, type Design, Editor, EMPTY_DESIGN, removeMember, select } from '.';
 import { ProfileFiller } from './profile-filler';
 
 const MEMBER: Member = {
@@ -33,10 +33,10 @@ function setup() {
         });
       }),
   };
-  const editor = new Editor(DESIGN, () => {});
+  const editor: Editor = new Editor(DESIGN, () => filler.designChanged());
   const onProblem = vi.fn();
   const limits = { slenderShare: 0.5, lowest: 0.25 };
-  const filler = new ProfileFiller(engine, editor, limits, onProblem);
+  const filler: ProfileFiller = new ProfileFiller(engine, editor, limits, onProblem);
   const next = async (how: 'answer' | 'fail' = 'answer') => {
     waiting.shift()?.[how]();
     await new Promise((done) => setTimeout(done));
@@ -90,14 +90,24 @@ test('a cancelled profile never arrives', async () => {
   expect(filler.cancel()).toBe(false);
 });
 
-test('selecting another member drops an answer only if the first has changed', async () => {
+test('a waiting profile is dropped when the player moves on to another member', async () => {
   const { editor, filler, next, height, waiting } = setup();
   filler.fill('arched');
-  editor.apply((design) => changeHeight(design, 1, 0));
   editor.apply((design) => select(design, { member: 1, point: null }), false);
+  expect(filler.current).toBeNull();
   await next();
-  expect(height()).toBe(3);
+  expect(height()).toBe(2);
   expect(waiting).toHaveLength(0);
+});
+
+test("a waiting profile does not go to the member that takes a deleted one's number", async () => {
+  const { editor, filler, next, height } = setup();
+  filler.fill('arched');
+  editor.apply(removeMember);
+  editor.apply((design) => select(design, { member: 0, point: null }), false);
+  await next();
+  await next();
+  expect(height()).toBe(2);
   expect(filler.current).toBeNull();
 });
 

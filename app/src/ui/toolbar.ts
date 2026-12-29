@@ -23,7 +23,7 @@ export interface SelectedState extends Style {
   heights: [number, number];
   /** Whether a single point is selected. */
   point: boolean;
-  /** The profile that the heights came from, or null once they are tuned. */
+  /** The profile that the heights came from, or null once the member has changed. */
   profile: HeightProfile['type'] | null;
   canRemovePoint: boolean;
 }

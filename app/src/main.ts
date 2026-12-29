@@ -56,6 +56,7 @@ const sample =
 const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
 const editor = new Editor(start, () => {
   tools.designChanged();
+  profiles.designChanged();
   show();
 });
 let drawn: Drawn = { members: [], outlines: [] };

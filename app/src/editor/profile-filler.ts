@@ -19,7 +19,7 @@ export class ProfileFiller {
   private readonly editor: Editor;
   private readonly limits: ProfileLimits;
   private readonly onProblem: (reason: string) => void;
-  private waiting: { type: ProfileType } | null = null;
+  private waiting: { type: ProfileType; index: number } | null = null;
   private last: { type: ProfileType; member: Member | undefined } | null = null;
 
   constructor(
@@ -34,7 +34,7 @@ export class ProfileFiller {
     this.onProblem = onProblem;
   }
 
-  /** The profile of the selected member, until its heights or points are changed by hand. */
+  /** The profile of the selected member, until something else about it changes. */
   get current(): ProfileType | null {
     if (this.waiting) return this.waiting.type;
     const member = selectedMember(this.editor.design);
@@ -44,17 +44,21 @@ export class ProfileFiller {
   async fill(type: ProfileType): Promise<void> {
     const index = this.editor.design.selection?.member;
     if (index === undefined) return;
-    const request = { type };
+    const request = { type, index };
     this.waiting = request;
     try {
-      while (this.editor.design.selection?.member === index) {
-        const before = this.editor.design.structure.members[index];
-        if (!before) break;
+      let before = selectedMember(this.editor.design);
+      while (before) {
         const { slenderShare, lowest } = this.limits;
         const profile = profileFor(before, type, slenderShare, lowest);
         const after = await this.engine.withHeightProfile(before, profile);
+        // The selection has not moved, or this would no longer be waiting.
         if (this.waiting !== request || !after) return;
-        if (this.editor.design.structure.members[index] !== before) continue;
+        const now = selectedMember(this.editor.design);
+        if (now !== before) {
+          before = now;
+          continue;
+        }
         const next = replaceMember(this.editor.design, before, after);
         this.last = { type, member: next.structure.members[index] };
         this.waiting = null;
@@ -69,6 +73,11 @@ export class ProfileFiller {
     } finally {
       if (this.waiting === request) this.waiting = null;
     }
+  }
+
+  /** Call when the design changes. A waiting profile is only for the member it was picked for. */
+  designChanged(): void {
+    if (this.waiting?.index !== this.editor.design.selection?.member) this.waiting = null;
   }
 
   /** Forgets a profile that is still waiting. Returns whether there was one. */
