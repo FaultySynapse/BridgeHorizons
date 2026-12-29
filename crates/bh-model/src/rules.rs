@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Point;
+use crate::{Point, TestSoFar};
 
 /// A vehicle that nothing has held up for this many seconds has fallen, and not just hopped over a
 /// bump. It is about 5 m further down by then.
@@ -45,6 +45,9 @@ pub struct Moment {
     pub vehicles: Vec<Progress>,
     /// Where each stationary load is, always in the same order.
     pub loads: Vec<Point>,
+    /// The most that anything is stressed, as a share of what it can take. Infinite once something
+    /// has broken.
+    pub stress: f64,
 }
 
 /// How a vehicle is doing.
@@ -109,6 +112,7 @@ pub struct Judge {
     load_count: usize,
     /// Where the loads were at the first moment.
     loads_began: Option<Vec<Point>>,
+    peak_stress: f64,
 }
 
 impl Judge {
@@ -128,6 +132,7 @@ impl Judge {
             in_the_air_since: vec![None; vehicles],
             load_count: loads,
             loads_began: None,
+            peak_stress: 0.0,
         })
     }
 
@@ -141,6 +146,10 @@ impl Judge {
     pub fn see(&mut self, moment: &Moment) {
         assert_eq!(moment.vehicles.len(), self.in_the_air_since.len());
         assert_eq!(moment.loads.len(), self.load_count);
+        // What happens after the verdict no longer counts.
+        if self.verdict() == Verdict::Undecided {
+            self.peak_stress = self.peak_stress.max(moment.stress);
+        }
         for (since, progress) in self.in_the_air_since.iter_mut().zip(&moment.vehicles) {
             *since = match progress {
                 Progress::InTheAir => since.or(Some(moment.time)),
@@ -165,6 +174,14 @@ impl Judge {
     /// One for each rule, in the same order.
     pub fn outcomes(&self) -> &[Outcome] {
         &self.outcomes
+    }
+
+    /// What [achievements](crate::Achievement) need to know.
+    pub fn so_far(&self) -> TestSoFar {
+        TestSoFar {
+            verdict: self.verdict(),
+            peak_stress: self.peak_stress,
+        }
     }
 
     pub fn verdict(&self) -> Verdict {
@@ -228,6 +245,7 @@ mod tests {
             time,
             vehicles: vehicles.to_vec(),
             loads: vec![],
+            stress: 0.5,
         }
     }
 
@@ -236,6 +254,7 @@ mod tests {
             time,
             vehicles: vec![],
             loads: vec![Point { x, y }],
+            stress: 0.5,
         }
     }
 
@@ -318,6 +337,7 @@ mod tests {
                 time,
                 vehicles: vec![],
                 loads: vec![Point { x: -4.0, y: 0.0 }, Point { x: 4.0, y }],
+                stress: 0.5,
             });
         }
         let reason = Reason::LoadMoved {
@@ -345,6 +365,26 @@ mod tests {
     }
 
     #[test]
+    fn the_highest_stress_counts_until_the_verdict() {
+        let mut judge = Judge::new(&[CROSS], 1, 0).unwrap();
+        for (time, progress, stress, peak) in [
+            (0.0, OnTheWay, 0.2, 0.2),
+            (1.0, OnTheWay, 0.7, 0.7),
+            (2.0, OnTheWay, 0.3, 0.7),
+            // The moment that decides still counts.
+            (3.0, Arrived, 0.8, 0.8),
+            (4.0, Arrived, f64::INFINITY, 0.8),
+        ] {
+            judge.see(&Moment {
+                stress,
+                ..vehicles(time, &[progress])
+            });
+            assert_eq!(judge.so_far().peak_stress, peak);
+        }
+        assert_eq!(judge.so_far().verdict, Verdict::Passed);
+    }
+
+    #[test]
     fn a_decision_stands() {
         let mut passed = judge_load(&[(0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (6.0, 0.0, -9.0)]);
         assert_eq!(passed.verdict(), Verdict::Passed);
@@ -361,6 +401,7 @@ mod tests {
                 time,
                 vehicles: vec![progress],
                 loads: vec![Point { x: 0.0, y }],
+                stress: 0.5,
             });
         };
         let new = || Judge::new(&[CROSS, STAYS], 1, 1).unwrap();
