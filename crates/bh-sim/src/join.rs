@@ -23,8 +23,9 @@ pub(crate) struct Body {
     /// Its first element in the whole mesh.
     pub first_element: usize,
     pub youngs_modulus: f64,
-    /// How much of the full thickness each element has. Less than 1 where the body lies over
-    /// itself, so that its layers add up to one solid.
+    /// How much of the full thickness each element has as far as the body itself goes. Less than 1
+    /// where it lies over itself, so that its layers add up to one solid. It is held to others by
+    /// that much, even where it makes room for them.
     pub shares: Vec<f64>,
 }
 
@@ -38,7 +39,7 @@ pub(crate) fn connect(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> 
         .filter(|joint| matches!(joint.joint, JointType::Pinned { .. }))
         .filter_map(|joint| pin(a, b, joint.pin, &ties, thickness))
         .collect();
-    // Ties that hold all over stay only in fixed joints. The two may also touch elsewhere, which
+    // Ties that hold all over stay only in rigid joints. The two may also touch elsewhere, which
     // joins nothing.
     let reach = OFF_THE_MESH * element_size(&a.mesh).min(element_size(&b.mesh)).sqrt();
     ties.retain(|tie| {
@@ -47,17 +48,17 @@ pub(crate) fn connect(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> 
         (joints.iter())
             .map(|joint| (distance(&joint), joint.joint))
             .min_by(|i, j| i.0.total_cmp(&j.0))
-            .is_some_and(|(distance, joint)| distance <= reach && joint == JointType::Fixed)
+            .is_some_and(|(distance, joint)| distance <= reach && joint.is_rigid())
     });
     ties.extend(pins);
     ties
 }
 
 /// A single tie, which lets both bodies turn about it. It is as stiff as the ties of one element in
-/// a fixed joint. The elements around it spread its force, about as a real pin of a quarter of the
+/// a rigid joint. The elements around it spread its force, about as a real pin of a quarter of the
 /// depth would.
 ///
-/// `ties` are those of a fixed joint. The nearest gives the place if a mesh does not quite reach the
+/// `ties` are those of a rigid joint. The nearest gives the place if a mesh does not quite reach the
 /// pin, as at the inside of a tight curve. None if there are none.
 fn pin(a: &Body, b: &Body, at: Point, ties: &[Tie], thickness: f64) -> Option<Tie> {
     let at = [at.x, at.y];
@@ -447,6 +448,7 @@ mod tests {
                 boundary: corners.map(|(x, y)| Point { x, y }).to_vec(),
                 holes: vec![],
             },
+            choices: vec![joint],
         }
     }
 
@@ -458,7 +460,7 @@ mod tests {
         above.mesh.append(&bar([5.0, 0.5], 3, 1e9).mesh);
         above.first_element = below.mesh.elements.len();
         let pinned = JointType::Pinned { at: None };
-        let left = joint(JointType::Fixed, (0.0, 2.0), Point { x: 1.0, y: 0.75 });
+        let left = joint(JointType::Merged, (0.0, 2.0), Point { x: 1.0, y: 0.75 });
         let right = joint(pinned, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
 
         let ties = connect(&below, &above, &[&left, &right], 3.0);
@@ -475,6 +477,11 @@ mod tests {
         assert!((total(&all) / expected - 1.0).abs() < 1e-6);
 
         assert!(connect(&below, &above, &[], 3.0).is_empty());
+        let apart = [left, right].map(|j| Joint {
+            joint: JointType::Separate,
+            ..j
+        });
+        assert!(connect(&below, &above, &[&apart[0], &apart[1]], 3.0).is_empty());
     }
 
     #[test]
@@ -484,7 +491,7 @@ mod tests {
         let mut above = bar([0.0, 0.99], 2, 1e9);
         above.mesh.append(&bar([5.0, 0.5], 3, 1e9).mesh);
         above.first_element = below.mesh.elements.len();
-        let right = joint(JointType::Fixed, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
+        let right = joint(JointType::Bolted, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
         let ties = connect(&below, &above, &[&right], 1.0);
         assert!(!ties.is_empty());
         assert!((ties.iter()).all(|tie| position(&below, &above, tie.a)[0] > 4.9));

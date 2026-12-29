@@ -58,14 +58,14 @@ test('removing a member drops its choices and the others follow their members', 
 
 test('choosing a type again replaces the first choice', () => {
   const place = { between: [second, first], near: at(0) } as const;
-  const fixed = setJoint(DESIGN, place, { type: 'fixed' });
-  expect(fixed.structure.joints).toHaveLength(3);
-  expect(fixed.structure.joints[0]?.joint).toEqual({ type: 'fixed' });
-  expect(setJoint(fixed, place, { type: 'fixed' })).toBe(fixed);
+  const bolted = setJoint(DESIGN, place, { type: 'bolted' });
+  expect(bolted.structure.joints).toHaveLength(3);
+  expect(bolted.structure.joints[0]?.joint).toEqual({ type: 'bolted' });
+  expect(setJoint(bolted, place, { type: 'bolted' })).toBe(bolted);
   expect(setJoint(DESIGN, place, { type: 'pinned', at: null })).toBe(DESIGN);
   expect(setJoint(DESIGN, place, { type: 'pinned', at: at(1) })).not.toBe(DESIGN);
   // Another place where the same two meet.
-  const other = setJoint(DESIGN, { ...place, near: at(9) }, { type: 'fixed' });
+  const other = setJoint(DESIGN, { ...place, near: at(9) }, { type: 'bolted' });
   expect(other.structure.joints).toHaveLength(4);
 });
 

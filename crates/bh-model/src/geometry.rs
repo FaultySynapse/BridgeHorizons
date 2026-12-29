@@ -174,6 +174,28 @@ pub(crate) fn intersection<'a>(
         .collect()
 }
 
+/// The area that shapes cover together. Each is an outer ring and its holes. All outer rings must run
+/// one way and all holes the other, as those from [`intersection`] do.
+pub(crate) fn covered_area<'a, R>(shapes: &[R]) -> f64
+where
+    R: Iterator<Item = &'a [Point]> + Clone,
+{
+    let Some(snap) = Snap::around(shapes.iter().cloned().flatten().flatten()) else {
+        return 0.0;
+    };
+    let snapped: IntShapes<i64> = shapes.iter().map(|s| snap.shape(s.clone())).collect();
+    Overlay::<i64>::from_subj(&snapped)
+        .overlay(OverlayRule::Subject, FillRule::NonZero)
+        .into_iter()
+        .map(|shape| {
+            let areas: Vec<f64> = (snap.restore(shape).iter())
+                .map(|ring| polygon_area(ring))
+                .collect();
+            2.0 * areas[0] - areas.iter().sum::<f64>()
+        })
+        .sum()
+}
+
 /// Rounds positions to whole steps for merging, and back.
 struct Snap {
     scale: f64,
@@ -393,6 +415,27 @@ mod tests {
             assert!((areas[0] - 25.0).abs() < 1e-9 && (areas[1] - 9.0).abs() < 1e-9);
         }
         assert_eq!(union(&frame.concat(), 9.5).len(), 1);
+    }
+
+    #[test]
+    fn area_covered_twice_counts_once() {
+        let square =
+            |x: f64, size: f64| polygon(&[(x, 0.0), (x + size, 0.0), (x + size, size), (x, size)]);
+        // With a hole of 1 m, and one that covers half of the hole.
+        let mut hole = polygon(&[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
+        hole.reverse();
+        let framed = vec![square(0.0, 3.0), hole];
+        let other = vec![square(1.5, 3.0)];
+        let area = |shapes: &[&Vec<Vec<Point>>]| {
+            let rings: Vec<_> = (shapes.iter())
+                .map(|s| s.iter().map(Vec::as_slice))
+                .collect();
+            covered_area(&rings)
+        };
+        assert!((area(&[&framed]) - 8.0).abs() < 1e-9);
+        assert!((area(&[&framed, &other]) - (9.0 + 4.5 - 0.5)).abs() < 1e-9);
+        assert!((area(&[&other, &other]) - 9.0).abs() < 1e-9);
+        assert_eq!(area(&[]), 0.0);
     }
 
     #[test]

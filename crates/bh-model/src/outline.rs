@@ -300,7 +300,7 @@ impl Outline {
     }
 
     /// Opposite corners of the smallest upright box around it.
-    pub(crate) fn bounds(&self) -> (Point, Point) {
+    pub fn bounds(&self) -> (Point, Point) {
         let corner = |pick: fn(f64, f64) -> f64| {
             (self.boundary.iter()).fold(self.boundary[0], |c, p| Point {
                 x: pick(c.x, p.x),

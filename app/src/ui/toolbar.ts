@@ -17,7 +17,7 @@ export interface ToolbarState {
   /** The member being adjusted, or null. */
   selected: SelectedState | null;
   /** The type of the joint being set up, or null. */
-  joint: JointType['type'] | null;
+  joint: { type: JointType['type']; choices: JointType['type'][] } | null;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   /** Why own weight cannot be shown, or null. */
@@ -76,7 +76,19 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
 
 const CURVE_NAMES: Record<CurveType, string> = { straight: 'Straight', smooth: 'Smooth' };
 
-const JOINT_NAMES: Record<JointType['type'], string> = { fixed: 'Fixed', pinned: 'Pinned' };
+const JOINT_NAMES: Record<JointType['type'], string> = {
+  merged: 'Merged',
+  bolted: 'Bolted',
+  separate: 'No interaction',
+  pinned: 'Pinned',
+};
+
+const JOINT_HINTS: Record<JointType['type'], string> = {
+  merged: 'They are one solid piece here',
+  bolted: 'Both are kept whole and held together',
+  separate: 'They pass each other without touching',
+  pinned: 'They turn about the pin. Drag it to move it',
+};
 
 const PROFILE_NAMES: Record<HeightProfile['type'], string> = {
   constant: 'Constant',
@@ -188,7 +200,13 @@ export class Toolbar {
     }
 
     this.joints.hidden = !editing || !state.joint;
-    if (state.joint) this.joint.value = state.joint;
+    if (state.joint) {
+      const { type, choices } = state.joint;
+      for (const option of this.joint.options) {
+        option.hidden = option.disabled = !choices.includes(option.value as JointType['type']);
+      }
+      this.joint.value = type;
+    }
 
     const { loads } = state;
     this.addLoad.hidden = !loads || drawing;
@@ -228,8 +246,7 @@ function hintFor(state: ToolbarState): string {
   if (loads?.placing) return 'Press where the load should stand';
   if (loads?.hanging) return 'A load has nothing under it, so it does not count';
   if (loads?.selected) return 'Drag the load to move it';
-  if (joint === 'fixed') return 'Choose how these are joined';
-  if (joint === 'pinned') return 'They turn about the pin. Drag it to move it';
+  if (joint) return JOINT_HINTS[joint.type];
   if (selected) return 'Drag a point, or a small dot to add one. Press a point to set its height';
   if (pointsPlaced === null) return note;
   if (pointsPlaced === 0) return 'Choose where the member starts';

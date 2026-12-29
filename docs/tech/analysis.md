@@ -7,7 +7,7 @@ Chosen in December 2026 for [#1](https://github.com/FaultySynapse/BridgeHorizons
 ## Why
 
 - **No general meshing.** A member is already a curve with a height, so its mesh is a mapped grid that follows both edges exactly.
-- **An overlap becomes a joint, not a merged shape.** Weld, pin, slide and embed differ only in where the ties are and which way they hold. The player can change a joint without anything being remeshed.
+- **An overlap becomes a joint, not a new shape.** Types differ in where the ties are, which way they hold, and whose material stays. The player can change a joint without anything being remeshed.
 - **It is accurate with few unknowns.** Below, a sloping cantilever ten times longer than deep, against its exact solution. "Edge" is the worst error in edge stress as a share of the peak.
 
 | Method | Elements through depth | Unknowns | Tip error | Edge error |
@@ -64,7 +64,9 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 
 1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
 2. [Tie](../../crates/bh-sim/src/join.rs) it to others at each of its [joints](../../crates/bh-model/src/joint.rs). Edges that only touch are not joined, and neither are overlaps thinner than 2% of the member.
-   - A fixed joint has ties all over.
+   - A merged or bolted joint has ties all over.
+   - Where members merge, the one drawn later makes room: its elements there keep a thousandth of their thickness, and one partly inside keeps the part that is outside. Its stress there is still that of the solid, because it stretches along.
+   - Members that ignore each other have no ties.
    - A pinned joint has a single tie, so both parts can turn about it. The elements around it spread its force.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
@@ -72,7 +74,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 4. Load it with its own weight. [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
 6. Report strain in the directions where the material becomes longest and shortest. It is measured against the shape as built, with what has given way.
-7. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground. A fixed joint also twists the member, which is not reported.
+7. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground. A merged or bolted joint also twists the member, which is not reported.
 
 [`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
 
@@ -86,6 +88,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Beam on two posts: push in the posts | 1% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
 | Beam on two pins: midspan stress, deflection | under 0.1% |
+| Two merged beams, against one as deep: weight, sag, edge stress | 0.1%, 2%, 2% |
 | Beam on two pins: midspan strain, along and across | 1%, 2% |
 | Two bars leaning on each other, pinned at three points: push along them | under 0.1% |
 | Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
@@ -101,7 +104,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 
 ## Limits
 
-- **Overlaps count twice.** Two tied members are both there, like lapped plates, so the joint has the stiffness and weight of both. [#16](https://github.com/FaultySynapse/BridgeHorizons/issues/16) asks how that should be priced.
+- **Bolted overlaps count twice.** Both members are there, like lapped plates, so the joint has the stiffness and weight of both.
+- **Merging ends at an element, not exactly at an edge.** An element partly inside another member is thinner all over instead of cut.
 - **Stress inside a joint is per member**, and at the sharp corner of a joint it grows as the mesh is refined. Do not judge failure on that single point.
 - **Tie stiffness is a compromise.** Use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
 - **On a curve tighter than half the depth**, the inner edge stops just short of the centre of the curve, so elements there are thin wedges. Do not judge failure on their stress alone. Lines across the member are shortened where they would run into each other, and a few such curves are still refused.

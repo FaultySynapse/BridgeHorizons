@@ -56,6 +56,7 @@ struct JointShape {
     near: Point,
     joint: JointType,
     pin: Point,
+    choices: Vec<JointType>,
     rings: Vec<Vec<f64>>,
 }
 
@@ -70,6 +71,7 @@ pub fn structure_joints(structure: JsValue, site: JsValue) -> Result<JsValue, Js
             near: joint.near,
             joint: joint.joint,
             pin: joint.pin,
+            choices: joint.choices,
             rings: std::iter::once(&joint.region.boundary)
                 .chain(&joint.region.holes)
                 .map(|ring| flatten(ring))

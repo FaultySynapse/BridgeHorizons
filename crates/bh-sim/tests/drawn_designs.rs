@@ -119,8 +119,9 @@ fn posts_carry_the_whole_beam_through_their_joints() {
     let feet = vec![block(-8.0, -4.0, -9.0, 3.0), block(4.0, 8.0, -9.0, 3.0)];
     let (mesh, result) = own_weight(vec![beam, post(-6.0), post(6.0)], feet);
     let concrete = MaterialId::Concrete.properties();
-    // Half the beam and 4 m of post. Bending cancels in the middle of the post's depth.
-    let push = concrete.density * GRAVITY * (10.0 + 4.0);
+    // Half the beam and the 3.5 m of post below it. Bending cancels in the middle of the post's
+    // depth.
+    let push = concrete.density * GRAVITY * (10.0 + 3.5);
     for (member, x) in [(1, -6.0), (2, 6.0)] {
         let share = result.stress[node_at(&mesh, member, x, -4.0)].signed();
         assert_within(-share, push / concrete.compressive_strength, 0.02);
@@ -563,7 +564,7 @@ fn pin(a: PartId, b: PartId) -> JointSetting {
     }
 }
 
-fn analyse_pinned(
+fn analyse_joined(
     members: Vec<Member>,
     joints: Vec<JointSetting>,
     anchors: Vec<Anchor>,
@@ -577,7 +578,7 @@ fn beam_on_two_pins_turns_freely_at_its_ends() {
     // Pinned in the middle of each block, with 1 m of the beam beyond each pin.
     let blocks = vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)];
     let pins = [0, 1].map(|i| pin(PartId::Member(0), PartId::Anchor(i)));
-    let analysis = analyse_pinned(vec![beam], pins.to_vec(), blocks).unwrap();
+    let analysis = analyse_joined(vec![beam], pins.to_vec(), blocks).unwrap();
     let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
 
     let timber = MaterialId::Timber.properties();
@@ -618,7 +619,7 @@ fn bars_pinned_at_three_points_push_along_their_length() {
         pin(right, PartId::Anchor(1)),
         pin(left, right),
     ];
-    let analysis = analyse_pinned(vec![bar(-6.0), bar(6.0)], pins, feet).unwrap();
+    let analysis = analyse_joined(vec![bar(-6.0), bar(6.0)], pins, feet).unwrap();
     let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
     let timber = MaterialId::Timber.properties();
     // They push each other sideways with half the weight of one. Halfway down a bar at 45°, that
@@ -632,11 +633,57 @@ fn bars_pinned_at_three_points_push_along_their_length() {
 }
 
 #[test]
+fn merged_members_are_as_heavy_and_as_stiff_as_one_solid() {
+    // Two beams, one half a metre higher, against one with the depth of both.
+    let beam =
+        |y: f64, height: f64| straight(MaterialId::Timber, &[(-27.0, y, height), (0.0, y, height)]);
+    let ground = || vec![block(-30.0, -20.0, 0.0, 6.0)];
+    let measure = |members: Vec<Member>, joints: Vec<JointSetting>| {
+        let analysis = analyse_joined(members, joints, ground()).unwrap();
+        let result = analysis.under_own_weight();
+        let mesh = analysis.mesh();
+        let bottom = result.stress[node_at(&mesh, 0, -9.0, -0.75)].signed();
+        (total(&result.weights)[1], analysis.sag(), bottom)
+    };
+    let solid = measure(vec![beam(0.0, 1.5)], vec![]);
+    let pair = || vec![beam(-0.25, 1.0), beam(0.25, 1.0)];
+    let merged = measure(pair(), vec![]);
+    assert_within(merged.0, solid.0, 0.001);
+    assert_within(merged.1, solid.1, 0.02);
+    assert_within(merged.2, solid.2, 0.02);
+
+    // Bolted, both keep the half metre they share.
+    let bolts = JointSetting {
+        joint: JointType::Bolted,
+        ..pin(PartId::Member(0), PartId::Member(1))
+    };
+    let bolted = measure(pair(), vec![bolts]);
+    assert_within(bolted.0, solid.0 * 2.0 / 1.5, 1e-6);
+    // The middle adds little stiffness, but much weight.
+    assert!(bolted.1 > 1.2 * solid.1, "{} and {}", bolted.1, solid.1);
+}
+
+#[test]
+fn members_that_ignore_each_other_do_not_hold_each_other() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let post = straight(MaterialId::Timber, &[(0.0, -5.0, 1.0), (0.0, 5.0, 1.0)]);
+    let blocks = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    let apart = JointSetting {
+        joint: JointType::Separate,
+        ..pin(PartId::Member(0), PartId::Member(1))
+    };
+    let pair = vec![beam, post];
+    assert!(analyse_joined(pair.clone(), vec![], blocks()).is_ok());
+    let error = analyse_joined(pair, vec![apart], blocks()).err();
+    assert_eq!(error, Some(SimError::NotHeld { member: 1 }));
+}
+
+#[test]
 fn a_member_that_can_turn_on_its_only_pin_is_not_held() {
     let beam = straight(MaterialId::Steel, &[(-4.0, 0.0, 1.0), (8.0, 0.0, 1.0)]);
     let ground = vec![block(-6.0, -2.0, 0.0, 3.0)];
     let pins = vec![pin(PartId::Member(0), PartId::Anchor(0))];
-    let error = analyse_pinned(vec![beam], pins, ground).err();
+    let error = analyse_joined(vec![beam], pins, ground).err();
     assert_eq!(error, Some(SimError::NotHeld { member: 0 }));
 }
 
@@ -649,7 +696,7 @@ fn the_ground_holds_up_a_loaded_beam_as_statics_says() {
     let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
     let blocks = vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)];
     let pins = [0, 1].map(|i| pin(PartId::Member(0), PartId::Anchor(i)));
-    let analysis = analyse_pinned(vec![beam], pins.to_vec(), blocks).unwrap();
+    let analysis = analyse_joined(vec![beam], pins.to_vec(), blocks).unwrap();
     let mass = 20e3;
     let result = analysis.under(&[load(6.0, 0.5, mass)]).unwrap().result;
 

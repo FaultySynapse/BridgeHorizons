@@ -4,7 +4,14 @@ The player should feel they are shaping material, not assembling sticks.
 
 ## Stated
 
-- Overlapping members create a joining region that the player can select and configure.
+- Overlapping members create a joining region that the player can select and configure. What happens there is one of five things:
+  - **Merged**: similar materials become one solid. This is the default for them.
+  - **Bolted**: both are kept and held together. This is the default for different materials. The player never deals with single bolts. We assume a reasonable size and spacing, so stress does not gather around them. What holds the two has properties of its own, as glue does.
+  - **Glued**: one of the two is kept where they overlap, and the player picks which. The bond between them has a strength. Embedding, like steel in concrete, is a glued joint.
+  - **Sliding**: the same as glued, without the bond. The two push on each other and can lift off. There is no version that holds them down.
+  - **No interaction**: they pass each other as if the other were not there.
+- A pin is not a joint of its own. A tool makes it easy to add a circle that slides against what is around it. Its size spreads the load, and its centre is what things turn about.
+- The player should not have to draw matching edges, or waste material, to make parts slide.
 - A member that crosses itself, or is too thick for its bends, becomes one solid shape. Nothing is counted twice where it meets itself. Some limits are fine.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
@@ -29,7 +36,13 @@ One limit remains: a smooth member that turns straight back along its own line c
 
 Some materials bring their own settings, such as preload or a road deck.
 
-Joint types v imagines: a pin at a position the player picks, bolted or welded, sliding, and embedded, like steel in concrete.
+How we read v's five joints, to be tried out:
+
+- Merged members have the material they share once, in weight and in price. Bolted members keep and pay for both, because both are there.
+- In a glued or sliding joint the other member is cut back to the edge of the one that is kept, so nobody pays twice. It starts with the stiffer material kept.
+- Sliding is only offered where that edge is straight or a circular arc. A part that slides past its end runs off and can fall. There is no friction yet.
+- Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
+- The circle that replaces a pin is a real member with its own material and price. The members it goes through slide around it and ignore each other.
 
 What works now, as a placeholder:
 
@@ -45,11 +58,14 @@ What works now, as a placeholder:
 
 Joints so far, as a placeholder:
 
-- Every overlap is joined, between members and with the ground. It starts out **fixed**, as if the parts were cast in one piece.
-- A **pinned** joint holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.
+- Every overlap is joined, between members and with the ground. It starts out **merged** if both are of the same material, and **bolted** if not. Only the same material counts as similar.
+- The player can choose **bolted** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default.
+- Two members that ignore each other show in the same place. A member that nothing holds is reported, as before.
+- Merging with the ground does not make a member cheaper.
+- A **pinned** joint, which stays until the circle replaces it, holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.
 - Where three members meet there is a joint for each pair.
 - Joints are marked on the front of the structure in Build and Check. Pressing one selects it, and the player picks its type. Pressing the same place again goes on to the next joint there, and then to the member.
-- The player can drag the pin of a selected joint in steps of 0.25 m. It stops at the edge of the joint. A pin left outside by a later change goes back to its usual place, and so does one whose joint was made fixed in between.
+- The player can drag the pin of a selected joint in steps of 0.25 m. It stops at the edge of the joint. A pin left outside by a later change goes back to its usual place, and so does one whose joint was given another type in between.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
 ## Open
@@ -60,8 +76,6 @@ Joints so far, as a placeholder:
 - [How should players add points to a finished member?](https://github.com/FaultySynapse/BridgeHorizons/issues/93)
 - [How should players set a member's height?](https://github.com/FaultySynapse/BridgeHorizons/issues/32)
 - [What if an arched profile on three or more points has none near the middle?](https://github.com/FaultySynapse/BridgeHorizons/issues/29)
-- [Should members that cross be joined automatically?](https://github.com/FaultySynapse/BridgeHorizons/issues/14)
-- [How do welded, bolted and embedded joints differ for the player?](https://github.com/FaultySynapse/BridgeHorizons/issues/80)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [Does the player control how wide the structure is?](https://github.com/FaultySynapse/BridgeHorizons/issues/15)
 

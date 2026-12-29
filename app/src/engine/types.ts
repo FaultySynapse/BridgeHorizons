@@ -30,7 +30,12 @@ export type HeightProfile =
 export type PartId = { member: number } | { anchor: number };
 
 export type JointType =
-  | { type: 'fixed' }
+  /** One solid piece, with the material they share there once. */
+  | { type: 'merged' }
+  /** Both keep all of their material and are held together all over. */
+  | { type: 'bolted' }
+  /** They pass each other without any effect. */
+  | { type: 'separate' }
   /** `at` is where the player put the pin, or null for the default place. */
   | { type: 'pinned'; at: Point | null };
 
@@ -159,6 +164,8 @@ export interface JointShape {
   /** Where the pin is, or where it would go in a joint of another type. */
   pin: Point;
   region: MemberArea;
+  /** The types it could be. The first is what it is until the player chooses. */
+  choices: JointType[];
 }
 
 export interface MemberShape extends MemberArea {

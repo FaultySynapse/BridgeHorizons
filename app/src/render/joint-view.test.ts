@@ -6,8 +6,9 @@ import { JointView } from './joint-view';
 const joint = (x: number): JointShape => ({
   between: [{ member: 0 }, { member: 1 }],
   near: { x, y: 0 },
-  joint: { type: 'fixed' },
+  joint: { type: 'bolted' },
   pin: { x, y: 0 },
+  choices: [{ type: 'bolted' }],
   region: { outline: new Float64Array([x, 0, x + 1, 0, x + 1, 1]), holes: [] },
 });
 
