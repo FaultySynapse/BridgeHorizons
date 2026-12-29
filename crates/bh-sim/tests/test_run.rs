@@ -526,6 +526,7 @@ fn a_standing_load_passes_if_the_beam_is_stiff_enough() {
                 time: frame as f64 / FRAMES_PER_SECOND as f64,
                 vehicles: vec![],
                 loads: vec![Point { x, y }],
+                stress: 0.0,
             });
         }
         judge.verdict()

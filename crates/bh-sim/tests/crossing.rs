@@ -1,8 +1,8 @@
 //! Vehicles driving over designs as a player would draw them.
 
 use bh_model::{
-    Anchor, Axle, CurveType, Judge, MaterialId, Member, Outcome, PassRule, Point, Reason, Route,
-    Site, Station, Structure, Vehicle, Verdict,
+    Achievement, Anchor, Axle, CurveType, Judge, MaterialId, Member, Outcome, PassRule, Point,
+    Reason, Route, Site, Standing, Station, Structure, Vehicle, Verdict,
 };
 use bh_sim::{
     AnalysisMesh, Crossing, CrossingRecording, Driving, FRAMES_PER_SECOND, SimError, Support,
@@ -335,6 +335,20 @@ fn a_test_is_passed_when_the_truck_gets_across() {
 }
 
 #[test]
+fn a_sturdy_deck_keeps_clear_of_failure_and_a_slender_one_only_carries_the_truck() {
+    let clear = Achievement::KeepsClearOfFailure { margin: 0.1 };
+    let standing = |height: f64| {
+        let members = vec![deck(MaterialId::Timber, height)];
+        let judge = judge(members.clone(), &truck(40.0));
+        assert_eq!(judge.verdict(), Verdict::Passed, "{height}");
+        clear.standing(&Structure { members }, 0.0, Some(&judge.so_far()))
+    };
+    assert_eq!(standing(0.5), Standing::Earned);
+    // It breaks at 0.3 m.
+    assert_eq!(standing(0.33), Standing::Missed);
+}
+
+#[test]
 fn a_test_is_failed_when_the_truck_falls() {
     let judge = judge(vec![deck(MaterialId::Timber, 0.25)], &truck(60.0));
     let [
@@ -347,6 +361,7 @@ fn a_test_is_failed_when_the_truck_falls() {
         panic!("{judge:?}")
     };
     assert!(*time < 6.0, "{time}");
+    assert_eq!(judge.so_far().peak_stress, f64::INFINITY);
 }
 
 #[test]
