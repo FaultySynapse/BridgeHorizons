@@ -2,6 +2,8 @@ import { LatestClient } from './latest-client';
 import type { Evaluation, EvaluationRequest, Structure } from './types';
 
 export type {
+  AnalysisMesh,
+  AnalysisResult,
   CurveType,
   Evaluation,
   MaterialId,

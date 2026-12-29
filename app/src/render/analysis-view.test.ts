@@ -1,0 +1,100 @@
+import { type LineSegments, type Mesh, type MeshBasicMaterial, Vector3 } from 'three';
+import { expect, test } from 'vitest';
+import { AnalysisView } from './analysis-view';
+import { stressCoordinate } from './stress-scale';
+
+/** A 2 m by 1 m rectangle of two triangles. */
+const mesh = {
+  nodes: new Float64Array([0, 0, 2, 0, 2, 1, 0, 1]),
+  triangles: new Uint32Array([0, 1, 2, 0, 2, 3]),
+};
+const result = {
+  stress: new Float32Array([0, 0.5, -0.5, 1]),
+  displacements: new Float64Array([0, 0, 0.01, 0, 0.01, -0.02, 0, 0]),
+};
+
+function view() {
+  const view = new AnalysisView(4);
+  const [surface, outline] = view.object.children as [Mesh, LineSegments];
+  return { view, surface, outline };
+}
+
+/** Volume inside a closed surface. Positive only if every face points outwards. */
+function volume({ geometry }: Mesh): number {
+  const at = geometry.getAttribute('position');
+  const index = geometry.index?.array ?? [];
+  let sum = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) =>
+      new Vector3().fromBufferAttribute(at, index[i + k] ?? 0),
+    ) as [Vector3, Vector3, Vector3];
+    sum += a.dot(b.cross(c)) / 6;
+  }
+  return sum;
+}
+
+test('makes a closed solid of the right size, facing outwards', () => {
+  const { view: v, surface, outline } = view();
+  v.setMesh(mesh);
+  expect(volume(surface)).toBeCloseTo(2 * 1 * 4);
+  surface.geometry.computeBoundingBox();
+  expect(surface.geometry.boundingBox?.min.z).toBe(-2);
+  expect(surface.geometry.boundingBox?.max.z).toBe(2);
+  // Four outer sides. The one the triangles share is not an edge.
+  expect(outline.geometry.getAttribute('position').count).toBe(8);
+});
+
+test('shows only when there is a result and a layer is on', () => {
+  const { view: v } = view();
+  v.setLayers({ stress: true, exaggeration: 0 });
+  expect(v.object.visible).toBe(false);
+  v.setMesh(mesh);
+  expect(v.object.visible).toBe(false);
+  v.setResult(result);
+  expect(v.object.visible).toBe(true);
+  v.setLayers({ stress: false, exaggeration: 0 });
+  expect(v.object.visible).toBe(false);
+  v.setLayers({ stress: false, exaggeration: 10 });
+  expect(v.object.visible).toBe(true);
+  v.setMesh(mesh);
+  expect(v.object.visible).toBe(false);
+});
+
+test('moves every copy of a node by the enlarged displacement, and back', () => {
+  const { view: v, surface, outline } = view();
+  v.setMesh(mesh);
+  v.setResult(result);
+  const at = () => surface.geometry.getAttribute('position');
+  v.setLayers({ stress: true, exaggeration: 50 });
+  for (const copy of [0, 1, 2, 3]) {
+    expect(at().getX(4 * copy + 2)).toBeCloseTo(2.5);
+    expect(at().getY(4 * copy + 2)).toBeCloseTo(0);
+  }
+  expect(outline.visible).toBe(true);
+  v.setLayers({ stress: true, exaggeration: 0 });
+  expect(at().getX(2)).toBe(2);
+  expect(outline.visible).toBe(false);
+});
+
+test('colours by the newest result, or plainly when stress is off', () => {
+  const { view: v, surface } = view();
+  const material = surface.material as MeshBasicMaterial;
+  v.setMesh(mesh);
+  v.setLayers({ stress: true, exaggeration: 1 });
+  v.setResult(result);
+  v.setResult({ ...result, stress: new Float32Array([0, 0.25, 0, 0]) });
+  const uv = surface.geometry.getAttribute('uv');
+  for (const copy of [0, 1, 2, 3]) {
+    expect(uv.getX(4 * copy + 1)).toBeCloseTo(stressCoordinate(0.25));
+  }
+  expect(material.map).not.toBeNull();
+  v.setLayers({ stress: false, exaggeration: 1 });
+  expect(material.map).toBeNull();
+});
+
+test('rejects a result for another mesh', () => {
+  const { view: v } = view();
+  expect(() => v.setResult(result)).toThrow('another mesh');
+  v.setMesh(mesh);
+  expect(() => v.setResult({ ...result, stress: new Float32Array(3) })).toThrow('another mesh');
+});

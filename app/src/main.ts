@@ -10,10 +10,20 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { type Point, startEngine } from './engine';
-import { DEFAULT_HEIGHT, FIRST_MATERIAL, GRID_STEP, STRUCTURE_WIDTH } from './placeholders';
+import {
+  DEFAULT_HEIGHT,
+  FIRST_MATERIAL,
+  GRID_STEP,
+  SHOWN_MOVEMENT,
+  STRUCTURE_WIDTH,
+} from './placeholders';
+import { chooseExaggeration } from './render/deformation';
+import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
+import { sampleAnalysis } from './sample-analysis';
 import type { ScreenPoint } from './ui/gestures';
 import { Hud } from './ui/hud';
+import { LayersPanel } from './ui/layers-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
 import { Toolbar } from './ui/toolbar';
@@ -30,7 +40,11 @@ const ui = element('ui', HTMLDivElement);
 
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
 const hud = new Hud(ui);
-const editor = new Editor(EMPTY_DESIGN, showDesign);
+// PLACEHOLDER: made-up results for one beam, at ?sample=stress, until designs are analysed (#5).
+const sample =
+  new URLSearchParams(location.search).get('sample') === 'stress' ? sampleAnalysis() : null;
+const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
+const editor = new Editor(start, showDesign);
 let cursor: Point | null = null;
 let problem: string | null = null;
 const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, DEFAULT_HEIGHT, (latest) => {
@@ -40,6 +54,12 @@ const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, DEFAULT_HEIGHT, (
   problem = latest.problem;
   showToolbar();
 });
+
+const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
+  viewport.setLayers({ stress, exaggeration: movement ? exaggeration : 0 }),
+);
+let exaggeration = 0;
+let analysisShown = false;
 
 const commands = {
   finish: () => shapes.apply(finishMember),
@@ -91,7 +111,21 @@ function aim(at: ScreenPoint | null): void {
   if (editor.design.draft) showDesign();
 }
 
+/** Shows results only for the structure they belong to, never for one edited since. */
+function showAnalysis(): void {
+  const valid = sample !== null && editor.design.structure === sample.structure;
+  if (valid === analysisShown) return;
+  analysisShown = valid;
+  viewport.setAnalysisMesh(valid ? sample.mesh : null);
+  if (valid) {
+    viewport.setAnalysisResult(sample.result);
+    exaggeration = chooseExaggeration(sample.mesh, sample.result, SHOWN_MOVEMENT);
+  }
+  layers.show(valid ? { exaggeration, note: 'Sample data' } : null);
+}
+
 function showDesign(): void {
+  showAnalysis();
   const { draft } = editor.design;
   viewport.setPoints(draft?.stations.map(({ position }) => position) ?? [], draft && cursor);
   showToolbar();

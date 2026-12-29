@@ -14,7 +14,8 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { MaterialId, MemberShape, Point } from '../engine';
+import type { AnalysisMesh, AnalysisResult, MaterialId, MemberShape, Point } from '../engine';
+import { AnalysisView, type Layers } from './analysis-view';
 import { Grid } from './grid';
 import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
@@ -52,6 +53,7 @@ export class Viewport {
   private readonly raycaster = new Raycaster();
   private readonly members = new Group();
   private readonly draft = new Group();
+  private readonly analysis: AnalysisView;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly cursor = new Markers(22, 0xe0701a);
@@ -68,6 +70,7 @@ export class Viewport {
     this.scene.background = new Color(0xdfe9f1);
     const sun = new DirectionalLight(0xffffff, 2.5);
     sun.position.set(-4, 10, 8);
+    this.analysis = new AnalysisView(width);
     this.grid = new Grid(gridStep);
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
@@ -79,6 +82,7 @@ export class Viewport {
       this.grid.object,
       this.members,
       this.draft,
+      this.analysis.object,
       this.points.object,
       this.cursor.object,
     );
@@ -101,6 +105,25 @@ export class Viewport {
     this.points.set(points);
     this.cursor.set(cursor ? [cursor] : []);
     this.requestFrame();
+  }
+
+  /**
+   * The mesh that results refer to, or null when there is no analysis of the members shown.
+   * Call `setAnalysisResult` as often as needed after this, for example as a load moves.
+   */
+  setAnalysisMesh(mesh: AnalysisMesh | null): void {
+    this.analysis.setMesh(mesh);
+    this.showAnalysis();
+  }
+
+  setAnalysisResult(result: AnalysisResult): void {
+    this.analysis.setResult(result);
+    this.showAnalysis();
+  }
+
+  setLayers(layers: Layers): void {
+    this.analysis.setLayers(layers);
+    this.showAnalysis();
   }
 
   /** The point on the drawing plane under a pixel, or null if the plane is not there. */
@@ -164,6 +187,12 @@ export class Viewport {
       });
       group.add(new Mesh(memberGeometry(outline, this.width), surface));
     }
+    this.requestFrame();
+  }
+
+  /** The analysed structure takes the place of the members while any layer is on. */
+  private showAnalysis(): void {
+    this.members.visible = !this.analysis.object.visible;
     this.requestFrame();
   }
 
