@@ -18,7 +18,7 @@ export interface ToolbarState {
   selected: SelectedState | null;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
-  /** Why it cannot be, or null. */
+  /** Why own weight cannot be shown, or null. */
   ownWeightProblem: string | null;
   canUndo: boolean;
   canRedo: boolean;

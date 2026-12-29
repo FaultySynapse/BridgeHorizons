@@ -35,19 +35,19 @@ test('results of a design show in Check only', async ({ page }) => {
   await expect(layers(page)).toBeHidden();
 });
 
-test('a test shows in Test only', async ({ page }) => {
+test('a test gives way to own weight in Check, and comes back', async ({ page }) => {
   const playback = page.getByRole('region', { name: 'Playback' });
   await page.goto('./?sample=test');
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  for (const [name, shown] of [
-    ['Test', true],
-    ['Check', false],
-    ['Test', true],
-    ['Build', false],
+  for (const [name, results, plays] of [
+    ['Test', true, true],
+    ['Check', true, false],
+    ['Test', true, true],
+    ['Build', false, false],
   ] as const) {
     await mode(page, name).click();
-    await expect(layers(page)).toBeVisible({ visible: shown });
-    await expect(playback).toBeVisible({ visible: shown });
+    await expect(layers(page)).toBeVisible({ visible: results });
+    await expect(playback).toBeVisible({ visible: plays });
   }
 });
 

@@ -53,6 +53,19 @@ test('never shows an answer for another structure', async () => {
   expect(ownWeight.analysisOf(second)).toEqual(refusal('second'));
 });
 
+test('keeps the answer when an edit is undone before its own answer arrives', async () => {
+  const { ownWeight, answers, analyse, onChange } = setUp();
+  const [before, edited] = [structure(), structure()];
+  ownWeight.analysisOf(before);
+  await answers[0]?.(refusal('before'));
+  ownWeight.analysisOf(edited);
+  ownWeight.analysisOf(before);
+  await answers[1]?.(refusal('edited'));
+  expect(ownWeight.analysisOf(before)).toEqual(refusal('before'));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(analyse).toHaveBeenCalledTimes(2);
+});
+
 test('reports a broken engine instead of asking forever', async () => {
   const { ownWeight, answers, analyse } = setUp();
   const built = structure();

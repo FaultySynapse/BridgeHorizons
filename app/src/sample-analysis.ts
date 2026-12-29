@@ -10,7 +10,7 @@ export interface SampleAnalysis {
 
 export const SAMPLE = {
   /** Metres. */
-  span: 20,
+  span: 22,
   depth: 2,
   /** Peak stress as a share of the limit. Above 1, so that overload shows too. */
   peak: 1.2,

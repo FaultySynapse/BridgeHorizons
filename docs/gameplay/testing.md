@@ -23,7 +23,7 @@ What works now, as a placeholder:
 
 - The player switches modes at any time, with one press. Build and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
 - In Check, results follow each finished edit. Test loads come later.
-- If a member is not held, it glows red in Check and the player is told why there are no results.
+- If a member stops the structure from being checked, for example because nothing holds it, it glows red in Check and the player is told why.
 - Two layers in Check and Test, each switched on or off: **Stress** and **Movement**.
 - Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed.
 - Movement is enlarged enough to see, and the player is told by how much. A thin outline shows where the structure was built.

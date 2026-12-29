@@ -20,7 +20,11 @@ export class OwnWeight {
   /** The analysis of exactly this structure, or null when not ready or nothing is built. */
   analysisOf(structure: Structure): Analysis | null {
     if (structure.members.length === 0) return null;
-    if (this.answer?.structure === structure) return this.answer.analysis;
+    if (this.answer?.structure === structure) {
+      // An answer still on its way, to an edit undone since, must not replace this one.
+      this.asked = null;
+      return this.answer.analysis;
+    }
     if (this.asked !== structure) void this.ask(structure);
     return null;
   }

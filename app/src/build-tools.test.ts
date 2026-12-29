@@ -235,3 +235,11 @@ test('a drag that is cancelled by a switch moves nothing when it ends', () => {
   expect(position(1)).toEqual(at(10, 5));
   expect(editor.canUndo).toBe(false);
 });
+
+test('a press on a point changes nothing until it moves', () => {
+  const { tools } = setup(SELECTED);
+  expect(tools.grab(pixel(10, 5))).toBe(true);
+  expect(tools.subject).toEqual({ members: DESIGN.structure.members, active: null });
+  tools.move(pixel(12, 5), true);
+  expect(tools.subject.active).not.toBeNull();
+});
