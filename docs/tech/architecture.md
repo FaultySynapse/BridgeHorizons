@@ -6,7 +6,9 @@ A Rust core holds everything that decides an outcome. A TypeScript app draws it 
 app/src/main.ts          wires the parts together
   modes.ts               which mode the player is in, and what it allows
   build-tools.ts         what pressing on the view does
+  test-player.ts         plays a recorded test in the view
   editor/                the design being edited, with undo
+  playback/              saved frames of a test, and where the player is in it
   ui/                    panels and input
   render/                3D view (three.js)
   engine/                the only door to WebAssembly
@@ -24,6 +26,7 @@ app/src/main.ts          wires the parts together
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
+| [`playback/`](../../app/src/playback/index.ts) | Key frames of a test, time, direction, speed | The editor, rendering, UI, WebAssembly |
 | [`render/`](../../app/src/render/viewport.ts) | Drawing, camera, what is under a pixel | The editor, UI, WebAssembly |
 | [`ui/`](../../app/src/ui/hud.ts) | Panels, input | Rendering, WebAssembly |
 
@@ -35,6 +38,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only caller for the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
 - [`Modes`](../../app/src/modes.ts) is the only place that knows the current mode. Ask its rules what is allowed instead of comparing modes, and start or stop what belongs to a mode in `modeChanged` in `main.ts`.
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
+- A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
 - One worker answers one kind of question. Give the solver its own worker, so that shapes keep updating while it runs.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. Cost and drawing use it as `Member::outline`, and analysis as `Member::strips`, which cuts it at corners and follows curves more finely.

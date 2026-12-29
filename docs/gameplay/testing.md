@@ -25,6 +25,8 @@ What works now, as a placeholder:
 - Two layers in Check and Test, each switched on or off: **Stress** and **Movement**.
 - Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed.
 - Movement is enlarged enough to see, and the player is told by how much. A thin outline shows where the structure was built.
+- A test can be played, paused, reversed, slowed down, and dragged to any moment. Red marks on the timeline show when something broke. Layers can be switched at any moment.
+- During a test the structure moves at its real size. The Movement layer enlarges it until something breaks, then brings it back to real size within half a second, so that the collapse looks right.
 - Results disappear as soon as the structure changes, because they no longer describe it.
 
 ## Open
@@ -36,4 +38,4 @@ What works now, as a placeholder:
 
 Only building works so far. Check and Test can be entered, but say that they do nothing yet. The rest is tracked as [Check](https://github.com/FaultySynapse/BridgeHorizons/issues/43), [a vehicle crossing](https://github.com/FaultySynapse/BridgeHorizons/issues/6), [collapse](https://github.com/FaultySynapse/BridgeHorizons/issues/44) and [playback](https://github.com/FaultySynapse/BridgeHorizons/issues/45).
 
-Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). The analysis works on its own but is not connected to designs yet ([#5](https://github.com/FaultySynapse/BridgeHorizons/issues/5)), so the layers appear only on a sample beam with made-up results, at `?sample=stress`.
+Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). The analysis works on its own but is not connected to designs yet ([#5](https://github.com/FaultySynapse/BridgeHorizons/issues/5)), so the layers appear only on a sample beam with made-up results, at `?sample=stress`. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts). It has only a made-up test so far, at `?sample=test`.
