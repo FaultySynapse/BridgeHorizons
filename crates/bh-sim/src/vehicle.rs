@@ -386,6 +386,31 @@ mod tests {
     }
 
     #[test]
+    fn progress_tells_a_hop_from_having_arrived() {
+        let state = |driving, pressing: [f64; 2]| VehicleState {
+            position: [0.0; 2],
+            angle: 0.0,
+            velocity: [0.0; 2],
+            wheels: (pressing.iter())
+                .map(|&pressing| Wheel {
+                    bottom: [0.0; 2],
+                    shift: [0.0; 2],
+                    pressing,
+                })
+                .collect(),
+            driving,
+        };
+        for (driving, pressing, expected) in [
+            (Driving::Crossing, [1.0, 1.0], Progress::OnTheWay),
+            (Driving::Crossing, [0.0, 1.0], Progress::OnTheWay),
+            (Driving::Crossing, [0.0, 0.0], Progress::InTheAir),
+            (Driving::Arrived, [0.0, 0.0], Progress::Arrived),
+        ] {
+            assert_eq!(state(driving, pressing).progress(), expected);
+        }
+    }
+
+    #[test]
     fn reactions_and_moment_follow_the_influence_lines() {
         const SPAN: f64 = 12.0;
         const HEIGHT: f64 = 1.0;

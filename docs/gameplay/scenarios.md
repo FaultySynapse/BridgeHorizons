@@ -8,14 +8,14 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - **Loads** are test vehicles that apply loads through their axles. (v wrote "axial loads". We read this as axle loads.)
 - **Passing** is decided by a [test](testing.md), and what counts depends on the scenario. The aim is a balance between realistic and fun.
   - In a transport scenario, every test vehicle has to make it across.
-  - A stationary load, such as an observation deck, may have a limit on how far it moves. It should still be in about the same position at a given time.
+  - A stationary load, may have a limit on how far it moves. For example, is the observation deck still in about the same position at a given time? (v wrote "make it across while stationary. The load might have a displacement limit". We read this as two rules: vehicles make it across, and stationary loads may have a limit.)
 - **Cost** is a price per volume for each material and a price for each joint. It should be predictable and should not penalise strange shapes.
 
 ## Current direction
 
 - What happens to the structure does not decide a transport scenario by itself. If the bridge breaks but every vehicle still arrives, it is passed.
-- A vehicle that falls fails the test about a second later. One that gets stuck fails it when the scenario's time runs out.
-- A stationary load is measured from where it stands when the test begins, so sagging under the structure's own weight does not count against the player. Sideways counts as much as down. It may move further before the moment that counts.
+- A vehicle fails the test once nothing has held it up for a second, which also rules out very long jumps. One that gets stuck fails it when the scenario's time runs out.
+- A stationary load is measured from where it stands when the test begins, so sagging under the structure's own weight does not count against the player. The exception for now is a structure with a part that can swing, which [starts before it has settled](https://github.com/FaultySynapse/BridgeHorizons/issues/66). Sideways counts as much as down. It may move further before the moment that counts.
 - A scenario can ask for several things. All have to be met, and the player learns which were not and why.
 - If the simulation has to give up, the test is neither passed nor failed.
 - Loads that are not transport, such as a port crane or an observation deck, add variety.

@@ -8,7 +8,8 @@ use crate::Point;
 
 /// A vehicle that nothing has held up for this many seconds has fallen, and not just hopped over a
 /// bump. It is about 5 m further down by then.
-/// PLACEHOLDER: not tuned.
+/// PLACEHOLDER: not tuned. A longer jump counts as a fall even if it would land on the other side,
+/// which takes the speed of a train. Touching falling pieces starts the second again.
 const FALL_TIME: f64 = 1.0;
 
 /// One thing a test has to show. A scenario has one or more, and passes when all of them are met.
@@ -131,7 +132,8 @@ impl Judge {
     }
 
     /// Shows it the next moment. Call this from the start of the test, in order of time. A load has
-    /// moved from where it was at the first moment, when the structure already carries itself.
+    /// moved from where it was at the first moment. The structure usually carries itself by then, but
+    /// not if a part of it can swing (#66). Its own sag then counts as well.
     ///
     /// # Panics
     ///
@@ -301,6 +303,45 @@ mod tests {
             distance: 0.75,
         };
         assert_eq!(far.outcomes(), [Outcome::NotMet { time: 5.1, reason }]);
+    }
+
+    #[test]
+    fn each_load_is_measured_from_its_own_start() {
+        let rule = |load| PassRule::LoadStays {
+            load,
+            limit: 0.5,
+            at: 5.0,
+        };
+        let mut judge = Judge::new(&[rule(1), rule(0)], 0, 2).unwrap();
+        for (time, y) in [(0.0, 3.0), (5.0, 1.0)] {
+            judge.see(&Moment {
+                time,
+                vehicles: vec![],
+                loads: vec![Point { x: -4.0, y: 0.0 }, Point { x: 4.0, y }],
+            });
+        }
+        let reason = Reason::LoadMoved {
+            load: 1,
+            distance: 2.0,
+        };
+        assert_eq!(
+            judge.outcomes(),
+            [
+                Outcome::NotMet { time: 5.0, reason },
+                Outcome::Met { time: 5.0 }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_vehicle_that_hopped_as_it_arrived_has_not_fallen() {
+        let judge = judge_vehicles(&[
+            (4.0, [InTheAir, OnTheWay]),
+            (4.5, [Arrived, OnTheWay]),
+            (6.0, [Arrived, OnTheWay]),
+            (7.0, [Arrived; 2]),
+        ]);
+        assert_eq!(judge.outcomes(), [Outcome::Met { time: 7.0 }]);
     }
 
     #[test]
