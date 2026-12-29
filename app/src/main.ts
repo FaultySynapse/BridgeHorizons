@@ -90,7 +90,7 @@ const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const goals = new GoalPanel(header, dock, CHALLENGE.goal, CHALLENGE.achievements);
+const goals = new GoalPanel(ui, header, dock, CHALLENGE.goal, CHALLENGE.achievements);
 
 const engine = startEngine();
 const editor = new Editor(EMPTY_DESIGN, () => {

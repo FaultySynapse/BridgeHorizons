@@ -1,4 +1,12 @@
-import { OrthographicCamera, Scene, WebGLRenderer } from 'three';
+import {
+  BoxGeometry,
+  Mesh,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Scene,
+  WebGLRenderer,
+} from 'three';
 import type { AnalysisMesh } from '../../src/engine';
 import { AnalysisView } from '../../src/render/analysis-view';
 import { LoadView } from '../../src/render/load-view';
@@ -12,11 +20,13 @@ export interface Picture {
   stress: number[];
   /** Puts a test load of 1 m on this place. */
   load?: { x: number; y: number };
+  /** Puts green ground just behind the front, and looks from afar and above as the game does. */
+  ground?: boolean;
 }
 
 /** Draws a structure and returns the colours as CSS, row by row from the bottom. */
-function draw({ width, height, mesh, stress, load }: Picture): string[] {
-  const renderer = new WebGLRenderer({ antialias: false });
+function draw({ width, height, mesh, stress, load, ground }: Picture): string[] {
+  const renderer = new WebGLRenderer({ antialias: ground === true });
   renderer.setSize(width, height);
   const view = new AnalysisView(1);
   const nodes: AnalysisMesh['nodes'] = new Float64Array(mesh.nodes);
@@ -26,9 +36,20 @@ function draw({ width, height, mesh, stress, load }: Picture): string[] {
     displacements: new Float64Array(nodes.length),
   });
   view.setLayers({ stress: true, exaggeration: 0, outline: false });
-  const camera = new OrthographicCamera(0, width / 100, height / 100, 0, 1, 100);
-  camera.position.z = 10;
   const scene = new Scene();
+  const camera = ground
+    ? new PerspectiveCamera(40, width / height, 4, 400)
+    : new OrthographicCamera(0, width / 100, height / 100, 0, 1, 100);
+  camera.position.z = 10;
+  if (ground) {
+    camera.position.set(0, 9.7, 39.3);
+    camera.lookAt(0, 0, 0.5);
+    const block = new Mesh(
+      new BoxGeometry(40, 40, 0.992),
+      new MeshBasicMaterial({ color: 0x00ff00 }),
+    );
+    scene.add(block);
+  }
   scene.add(view.object);
   if (load) {
     const loads = new LoadView(1);

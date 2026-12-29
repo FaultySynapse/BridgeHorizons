@@ -20,7 +20,7 @@ export interface Layers {
   outline: boolean;
 }
 
-/** How bright the faces that run away from the viewer are, next to the front. */
+/** How bright the faces that run away from the viewer are, next to the front, which is 1. */
 const SIDE_SHADE = 0.6;
 
 /**

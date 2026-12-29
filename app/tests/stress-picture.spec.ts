@@ -107,6 +107,36 @@ test('keeps a test load in front of stressed members', async ({ page }) => {
   expect(seen.filter((colour) => overload.includes(colour))).toEqual([]);
 });
 
+test('lets no ground through between its triangles', async ({ page }) => {
+  // A long beam of many small triangles, seen as in the game, with stress that varies a little.
+  const [along, across] = [104, 4];
+  const nodes: number[] = [];
+  const triangles: number[] = [];
+  const stress: number[] = [];
+  for (let i = 0; i <= along; i++) {
+    for (let j = 0; j <= across; j++) {
+      nodes.push((i / along - 0.5) * 26, (j / across - 0.5) * 4);
+      stress.push(0.0001 * i, 0.01 * j);
+      const a = i * (across + 1) + j;
+      const b = a + across + 1;
+      if (i < along && j < across) triangles.push(a, b, b + 1, a, b + 1, a + 1);
+    }
+  }
+  const [width, height] = [844, 390];
+  const picture = { width, height, mesh: { nodes, triangles }, stress, ground: true };
+  const seen = await draw(page, picture);
+  const middle = seen.filter((_, i) => {
+    const [x, y] = [i % width, Math.floor(i / width)];
+    return Math.abs(x - width / 2) < 100 && Math.abs(y - height / 2) < 15;
+  });
+  expect(middle).toContain(legend(await swatches(page), -0.05));
+  const green = middle.filter((colour) => {
+    const [r = 0, g = 0, b = 0] = (colour.match(/\d+/g) ?? []).map(Number);
+    return g > Math.max(r, b);
+  });
+  expect(green).toEqual([]);
+});
+
 test('marks a spot over the limit that is too small for a stripe, and none below it', async ({
   page,
 }) => {
