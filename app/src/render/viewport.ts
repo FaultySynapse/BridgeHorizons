@@ -212,13 +212,13 @@ export class Viewport {
       }
     }
     group.clear();
-    for (const { outline, material } of members) {
+    for (const member of members) {
       const surface = new MeshStandardMaterial({
-        color: color ?? MATERIAL_COLORS[material],
+        color: color ?? MATERIAL_COLORS[member.material],
         transparent: opacity < 1,
         opacity,
       });
-      group.add(new Mesh(memberGeometry(outline, this.width), surface));
+      group.add(new Mesh(memberGeometry(member, this.width), surface));
     }
     this.requestFrame();
   }
