@@ -1,4 +1,4 @@
-export type Command = 'undo' | 'redo' | 'finish' | 'cancel';
+export type Command = 'undo' | 'redo' | 'finish' | 'cancel' | 'remove';
 
 type Keys = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
 
@@ -8,6 +8,7 @@ export function commandFor({ key, ctrlKey, metaKey, shiftKey, altKey }: Keys): C
     if (key.toLowerCase() === 'z') return shiftKey ? 'redo' : 'undo';
     return key.toLowerCase() === 'y' ? 'redo' : null;
   }
+  if (key === 'Delete' || key === 'Backspace') return 'remove';
   if (key === 'Enter') return 'finish';
   return key === 'Escape' ? 'cancel' : null;
 }

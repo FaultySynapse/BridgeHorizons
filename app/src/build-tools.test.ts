@@ -1,0 +1,107 @@
+import { expect, test, vi } from 'vitest';
+import { BuildTools } from './build-tools';
+import { type Design, Editor, EMPTY_DESIGN } from './editor';
+
+/** One metre is this many pixels, and the origin is at pixel 0, 0 with y down. */
+const SCALE = 40;
+const at = (x: number, y = 0) => ({ x, y });
+const pixel = (x: number, y = 0) => ({ x: x * SCALE, y: -y * SCALE });
+
+const DESIGN: Design = {
+  ...EMPTY_DESIGN,
+  structure: {
+    members: [0, 5].map((y) => ({
+      material: 'steel',
+      curve: 'straight',
+      stations: [0, 10].map((x) => ({ position: at(x, y), height: 1 })),
+    })),
+  },
+};
+
+function setup(design: Design = DESIGN) {
+  const onPreview = vi.fn();
+  const editor: Editor = new Editor(design, () => tools.designChanged());
+  const tools: BuildTools = new BuildTools({
+    editor,
+    camera: {
+      pointAt: ({ x, y }) => at(x / SCALE, -y / SCALE),
+      pan: vi.fn(),
+      zoom: vi.fn(),
+    },
+    gridStep: 1,
+    height: 1,
+    apply: (edit, recorded) => editor.apply(edit, recorded),
+    outlines: () =>
+      [0, 5].map((y) => new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5])),
+    onPreview,
+  });
+  const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
+  return { editor, tools, onPreview, position };
+}
+
+const SELECTED: Design = { ...DESIGN, selection: { member: 1, point: null } };
+
+test('pressing a member selects it, and pressing away from all of them deselects', () => {
+  const { editor, tools } = setup();
+  tools.tap(pixel(5, 5));
+  expect(editor.design.selection).toEqual({ member: 1, point: null });
+  expect(tools.handles.points).toEqual([at(0, 5), at(10, 5)]);
+  tools.tap(pixel(5, 2.5));
+  expect(editor.design.selection).toBeNull();
+  expect(editor.canUndo).toBe(false);
+});
+
+test('only the points of the selected member can be grabbed', () => {
+  const { tools } = setup(SELECTED);
+  expect(tools.grab(pixel(10, 0))).toBe(false);
+  expect(tools.grab(pixel(5, 5))).toBe(false);
+  expect(tools.grab(pixel(10, 5))).toBe(true);
+});
+
+test('dragging a point previews the move, then makes it one undo step', () => {
+  const { editor, tools, onPreview, position } = setup(SELECTED);
+  tools.grab(pixel(10, 5));
+  tools.move(pixel(12, 7), true);
+  expect(onPreview).toHaveBeenCalled();
+  expect(position(1)).toEqual(at(10, 5));
+  expect(tools.subject.members).toEqual([DESIGN.structure.members[0]]);
+  expect(tools.subject.active?.stations[1]?.position).toEqual(at(12, 7));
+  expect(tools.handles.current).toEqual(at(12, 7));
+
+  tools.drop(pixel(13, 7), true);
+  expect(position(1)).toEqual(at(13, 7));
+  expect(tools.subject.active).toBeNull();
+  editor.undo();
+  expect(position(1)).toEqual(at(10, 5));
+  expect(editor.canUndo).toBe(false);
+});
+
+test('a point grabbed off its centre moves by as much as the pointer does', () => {
+  const { tools, position } = setup(SELECTED);
+  tools.grab(pixel(10.45, 5));
+  tools.move(pixel(10.6, 5), true);
+  tools.drop(pixel(10.6, 5), true);
+  expect(position(1)).toEqual(at(10, 5));
+});
+
+test('pressing a point without moving selects it', () => {
+  const { editor, tools } = setup(SELECTED);
+  tools.grab(pixel(10, 5));
+  tools.drop(pixel(10.1, 5), false);
+  expect(editor.design.selection).toEqual({ member: 1, point: 1 });
+  expect(tools.handles.current).toEqual(at(10, 5));
+  expect(editor.canUndo).toBe(false);
+});
+
+test('a second finger or an undo during a drag leaves the point where it was', () => {
+  for (const interrupt of ['cancel', 'designChanged'] as const) {
+    const { tools, position } = setup(SELECTED);
+    tools.grab(pixel(10, 5));
+    tools.move(pixel(12, 5), true);
+    tools[interrupt]();
+    expect(tools.subject.active).toBeNull();
+    tools.move(pixel(14, 5), true);
+    tools.drop(pixel(14, 5), true);
+    expect(position(1)).toEqual(at(10, 5));
+  }
+});

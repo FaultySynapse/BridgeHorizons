@@ -1,7 +1,9 @@
-import type { Design } from './design';
+import type { Design, Edit } from './design';
 import { type History, record, redo, startHistory, undo } from './history';
 
+export * from './adjust';
 export * from './design';
+export * from './draw';
 
 /** Holds the design and its undo history, and reports every change. */
 export class Editor {
@@ -25,9 +27,11 @@ export class Editor {
     return this.history.future.length > 0;
   }
 
-  /** Applies one edit as one undo step. */
-  apply(edit: (design: Design) => Design): void {
-    this.replace(record(this.history, edit(this.design)));
+  /** Applies one edit as one undo step, or as none, such as for a change of selection. */
+  apply(edit: Edit, recorded = true): void {
+    const present = edit(this.design);
+    if (present === this.design) return;
+    this.replace(recorded ? record(this.history, present) : { ...this.history, present });
   }
 
   undo(): void {

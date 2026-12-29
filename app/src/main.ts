@@ -1,22 +1,34 @@
+import { BuildTools } from './build-tools';
 import {
   beginMember,
   cancelMember,
   canFinish,
+  changeHeight,
   Editor,
   EMPTY_DESIGN,
   finishMember,
-  placePoint,
-  snapToGrid,
+  removeSelected,
+  removesPoint,
+  restyle,
+  select,
+  selectedHeights,
+  selectedMember,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
-import { type Point, startEngine } from './engine';
-import { DEFAULT_HEIGHT, FIRST_MATERIAL, GRID_STEP, STRUCTURE_WIDTH } from './placeholders';
+import { type Outline, startEngine } from './engine';
+import {
+  DEFAULT_HEIGHT,
+  FIRST_STYLE,
+  GRID_STEP,
+  HEIGHT_STEP,
+  LOWEST_HEIGHT,
+  STRUCTURE_WIDTH,
+} from './placeholders';
 import { Viewport } from './render/viewport';
-import type { ScreenPoint } from './ui/gestures';
 import { Hud } from './ui/hud';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
-import { Toolbar } from './ui/toolbar';
+import { type SelectedState, Toolbar } from './ui/toolbar';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -24,87 +36,90 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
   return found;
 }
 
-const engine = startEngine();
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
-
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
 const hud = new Hud(ui);
-const editor = new Editor(EMPTY_DESIGN, showDesign);
-let cursor: Point | null = null;
+
+const editor = new Editor(EMPTY_DESIGN, () => {
+  tools.designChanged();
+  show();
+});
+let outlines: Outline[] = [];
 let problem: string | null = null;
-const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, DEFAULT_HEIGHT, (latest) => {
-  viewport.setMembers(latest.members);
-  viewport.setDraft(latest.draft);
-  hud.setCost(latest.cost);
+const shapes = new LiveShapes(startEngine(), editor, STRUCTURE_WIDTH, (latest) => {
+  // While a member is dragged it is missing here, and the others would answer to its number.
+  if (latest.members.length === editor.design.structure.members.length) {
+    outlines = latest.members.map(({ outline }) => outline);
+  }
   problem = latest.problem;
+  viewport.setMembers(latest.members);
+  viewport.setDraft(latest.active);
+  hud.setCost(latest.cost);
   showToolbar();
+});
+const tools = new BuildTools({
+  editor,
+  camera: viewport,
+  gridStep: GRID_STEP,
+  height: DEFAULT_HEIGHT,
+  apply: (edit, recorded) => shapes.apply(edit, recorded),
+  outlines: () => outlines,
+  onPreview: show,
 });
 
 const commands = {
   finish: () => shapes.apply(finishMember),
-  cancel: () => editor.apply(cancelMember),
-  undo: () => editor.undo(),
-  redo: () => editor.redo(),
+  cancel: () => {
+    if (editor.design.draft) shapes.apply(cancelMember);
+    else shapes.apply((design) => select(design, null), false);
+  },
+  remove: () => shapes.apply(removeSelected),
+  undo: () => shapes.undo(),
+  redo: () => shapes.redo(),
 };
-const toolbar = new Toolbar(ui, FIRST_MATERIAL, {
+const toolbar = new Toolbar(ui, FIRST_STYLE, {
   ...commands,
-  draw: (material) => editor.apply((design) => beginMember(design, material)),
+  draw: (style) => shapes.apply((design) => beginMember(design, style)),
+  restyle: (style) => shapes.apply((design) => restyle(design, style)),
+  changeHeight: (direction) =>
+    shapes.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
   fitView: () => viewport.fitView(),
 });
 listenToShortcuts((command) => commands[command]());
-listenToPointer(canvas, {
-  hover: aim,
-  grab(at) {
-    if (!editor.design.draft) return false;
-    aim(at);
-    return true;
-  },
-  move: aim,
-  drop(at) {
-    const point = gridPointAt(at);
-    cursor = null;
-    if (point) shapes.apply((design) => placePoint(design, point, DEFAULT_HEIGHT));
-    // Placing a point may change nothing, but the cursor still has to go.
-    showDesign();
-  },
-  cancel: () => aim(null),
-  pan: (from, to) => viewport.pan(from, to),
-  pinch(from, to, scale) {
-    viewport.pan(from, to);
-    viewport.zoom(to, scale);
-  },
-  zoom: (at, scale) => viewport.zoom(at, scale),
-});
-showDesign();
+listenToPointer(canvas, tools);
+show();
 
-function gridPointAt(at: ScreenPoint): Point | null {
-  const point = viewport.pointAt(at);
-  return point && snapToGrid(point, GRID_STEP);
-}
-
-/** Shows where a point would go. */
-function aim(at: ScreenPoint | null): void {
-  const next = at && gridPointAt(at);
-  if (next?.x === cursor?.x && next?.y === cursor?.y) return;
-  cursor = next;
-  if (editor.design.draft) showDesign();
-}
-
-function showDesign(): void {
-  const { draft } = editor.design;
-  viewport.setPoints(draft?.stations.map(({ position }) => position) ?? [], draft && cursor);
+function show(): void {
+  const { points, current } = tools.handles;
+  viewport.setPoints(points, current);
   showToolbar();
   // Shapes and cost follow a moment later, because the engine works in the background.
-  shapes.refresh(cursor);
+  shapes.refresh(tools.subject);
 }
 
 function showToolbar(): void {
+  const { design, canUndo, canRedo } = editor;
   toolbar.update({
-    pointsPlaced: editor.design.draft?.stations.length ?? null,
+    pointsPlaced: design.draft?.stations.length ?? null,
+    canFinish: canFinish(design),
+    selected: selectedState(),
     problem,
-    canFinish: canFinish(editor.design),
-    canUndo: editor.canUndo,
-    canRedo: editor.canRedo,
+    canUndo,
+    canRedo,
   });
+}
+
+function selectedState(): SelectedState | null {
+  const { design } = editor;
+  const member = selectedMember(design);
+  const heights = selectedHeights(design);
+  if (!member || !heights) return null;
+  return {
+    material: member.material,
+    curve: member.curve,
+    heights,
+    point: typeof design.selection?.point === 'number',
+    removesPoint: removesPoint(design),
+  };
 }

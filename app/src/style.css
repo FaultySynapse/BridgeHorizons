@@ -79,6 +79,12 @@ body {
   touch-action: manipulation;
 }
 
+.heights {
+  align-self: center;
+  min-width: 9em;
+  text-align: center;
+}
+
 .toolbar .primary {
   border-color: #1f5fa8;
   background: #1f5fa8;

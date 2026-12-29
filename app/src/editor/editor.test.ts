@@ -16,7 +16,7 @@ const place =
   (x: number, y = 0) =>
   (design: Design) =>
     placePoint(design, at(x, y), 1);
-const begin = (design: Design) => beginMember(design, 'steel');
+const begin = (design: Design) => beginMember(design, { material: 'steel', curve: 'smooth' });
 
 function editorWith(...edits: ((design: Design) => Design)[]) {
   const onChange = vi.fn();
@@ -32,7 +32,7 @@ test('draws a member point by point', () => {
       members: [
         {
           material: 'steel',
-          curve: 'straight',
+          curve: 'smooth',
           stations: [
             { position: at(0), height: 1 },
             { position: at(5, 2), height: 1 },
@@ -42,6 +42,7 @@ test('draws a member point by point', () => {
       ],
     },
     draft: null,
+    selection: { member: 0, point: null },
   });
 });
 
