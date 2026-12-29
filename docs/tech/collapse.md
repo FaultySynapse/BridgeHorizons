@@ -37,7 +37,7 @@ It knows nothing about vehicles, pass criteria or playback.
 - **Start:** at rest under its own weight. Loose members start as built and fall, rather than being an error as they are for the stress analysis. If something can swing or buckles, everything starts as built and the weight comes on over a second. That sways a long flexible structure, so one close to its limit may break where it would have stood.
 - **Loads** implement `LoadCase`. Before every step they are given the structure, with the position and speed of its surface, and answer with forces at points on it. [Vehicles](vehicle.md) are one.
 - **`record`** computes the next few frames, 30 for each second. Ask for a few at a time to play while computing. A break adds a new mesh and an extra frame, with the pieces still in place, so that playback can blend any two frames on one mesh.
-- **Pass criteria** ([#46](https://github.com/FaultySynapse/BridgeHorizons/issues/46)) can read the frames, or `structure()` between them.
+- **Whether it is passed** is up to a `Judge` in [`rules.rs`](../../crates/bh-model/src/rules.rs), which knows nothing of the simulation. Show it every moment from the start, for example with `CrossingRecording::show_to`. Each outcome has the time it was decided, so that playback can reveal it then. If `is_stuck` and the verdict is undecided, the test says nothing about the design.
 
 [Its tests](../../crates/bh-sim/tests/test_run.rs) run whole designs: one that stands, one that snaps in the middle, one where the failure of a lower beam brings down the deck, and one with a loose member.
 

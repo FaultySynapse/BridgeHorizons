@@ -1,0 +1,361 @@
+//! What a scenario asks of a test, and whether a test has met it.
+//!
+//! The judge is only told what can be seen of a test. It knows nothing about how that is simulated.
+
+use serde::{Deserialize, Serialize};
+
+use crate::Point;
+
+/// A vehicle that nothing has held up for this many seconds has fallen, and not just hopped over a
+/// bump. It is about 5 m further down by then.
+/// PLACEHOLDER: not tuned.
+const FALL_TIME: f64 = 1.0;
+
+/// One thing a test has to show. A scenario has one or more, and passes when all of them are met.
+///
+/// A rule about a time is judged at the first moment seen at or after it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum PassRule {
+    /// Every test vehicle gets to the other side. What happens to the structure does not count.
+    VehiclesCross {
+        /// Seconds into the test by which the last one has to be there. Ends a test in which one is
+        /// stuck.
+        within: f64,
+    },
+    /// A stationary load is still near the place where it began. Before that moment it may move
+    /// further.
+    LoadStays {
+        /// Counted from zero.
+        load: usize,
+        /// The furthest it may be from where it began, in metres and in any direction.
+        limit: f64,
+        /// When to look, in seconds into the test.
+        at: f64,
+    },
+}
+
+/// What can be seen of a test at one moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moment {
+    /// Seconds since the test began.
+    pub time: f64,
+    /// One for each test vehicle, always in the same order.
+    pub vehicles: Vec<Progress>,
+    /// Where each stationary load is, always in the same order.
+    pub loads: Vec<Point>,
+}
+
+/// How a vehicle is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Progress {
+    OnTheWay,
+    /// Nothing holds it up at this moment.
+    InTheAir,
+    Arrived,
+}
+
+/// What became of one rule. Once decided, it does not change.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Outcome {
+    Undecided,
+    /// `time` is when it was decided, so that playback can show it at the right moment.
+    Met {
+        time: f64,
+    },
+    NotMet {
+        time: f64,
+        reason: Reason,
+    },
+}
+
+/// Why a rule was not met. Vehicles and loads are counted from zero.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Reason {
+    VehicleFell {
+        vehicle: usize,
+    },
+    /// It was still on the way when time ran out.
+    VehicleTooLate {
+        vehicle: usize,
+    },
+    LoadMoved {
+        load: usize,
+        /// Metres from where it began.
+        distance: f64,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Verdict {
+    /// If the test cannot go on, it says nothing about the design.
+    Undecided,
+    Passed,
+    /// Decided by the first rule that is not met. The others can still be decided.
+    Failed,
+}
+
+/// Watches one test from its start.
+#[derive(Debug, Clone)]
+pub struct Judge {
+    rules: Vec<PassRule>,
+    outcomes: Vec<Outcome>,
+    /// For each vehicle, since when nothing has held it up.
+    in_the_air_since: Vec<Option<f64>>,
+    load_count: usize,
+    /// Where the loads were at the first moment.
+    loads_began: Option<Vec<Point>>,
+}
+
+impl Judge {
+    /// `None` if the rules make no sense for a test with this many vehicles and stationary loads,
+    /// or if there are none, since such a test would pass whatever is built.
+    pub fn new(rules: &[PassRule], vehicles: usize, loads: usize) -> Option<Self> {
+        let positive = |v: f64| v.is_finite() && v > 0.0;
+        let usable = |rule: &PassRule| match *rule {
+            PassRule::VehiclesCross { within } => vehicles > 0 && positive(within),
+            PassRule::LoadStays { load, limit, at } => {
+                load < loads && positive(limit) && positive(at)
+            }
+        };
+        (!rules.is_empty() && rules.iter().all(usable)).then(|| Self {
+            rules: rules.to_vec(),
+            outcomes: vec![Outcome::Undecided; rules.len()],
+            in_the_air_since: vec![None; vehicles],
+            load_count: loads,
+            loads_began: None,
+        })
+    }
+
+    /// Shows it the next moment. Call this from the start of the test, in order of time. A load has
+    /// moved from where it was at the first moment, when the structure already carries itself.
+    ///
+    /// # Panics
+    ///
+    /// If the moment has another number of vehicles or loads than the test.
+    pub fn see(&mut self, moment: &Moment) {
+        assert_eq!(moment.vehicles.len(), self.in_the_air_since.len());
+        assert_eq!(moment.loads.len(), self.load_count);
+        for (since, progress) in self.in_the_air_since.iter_mut().zip(&moment.vehicles) {
+            *since = match progress {
+                Progress::InTheAir => since.or(Some(moment.time)),
+                Progress::OnTheWay | Progress::Arrived => None,
+            };
+        }
+        let began = (self.loads_began).get_or_insert_with(|| moment.loads.clone());
+        for (rule, outcome) in self.rules.iter().zip(&mut self.outcomes) {
+            if *outcome == Outcome::Undecided {
+                *outcome = match *rule {
+                    PassRule::VehiclesCross { within } => {
+                        vehicles_cross(moment, &self.in_the_air_since, within)
+                    }
+                    PassRule::LoadStays { load, limit, at } => {
+                        load_stays(moment, began[load], load, limit, at)
+                    }
+                };
+            }
+        }
+    }
+
+    /// One for each rule, in the same order.
+    pub fn outcomes(&self) -> &[Outcome] {
+        &self.outcomes
+    }
+
+    pub fn verdict(&self) -> Verdict {
+        let any = |test: fn(&Outcome) -> bool| self.outcomes.iter().any(test);
+        if any(|o| matches!(o, Outcome::NotMet { .. })) {
+            Verdict::Failed
+        } else if any(|o| matches!(o, Outcome::Undecided)) {
+            Verdict::Undecided
+        } else {
+            Verdict::Passed
+        }
+    }
+}
+
+fn vehicles_cross(moment: &Moment, in_the_air_since: &[Option<f64>], within: f64) -> Outcome {
+    let time = moment.time;
+    let Some(missing) = (moment.vehicles.iter()).position(|&p| p != Progress::Arrived) else {
+        return Outcome::Met { time };
+    };
+    let fallen = (in_the_air_since.iter())
+        .position(|since| since.is_some_and(|since| time - since >= FALL_TIME));
+    let reason = match fallen {
+        Some(vehicle) => Reason::VehicleFell { vehicle },
+        None if time >= within => Reason::VehicleTooLate { vehicle: missing },
+        None => return Outcome::Undecided,
+    };
+    Outcome::NotMet { time, reason }
+}
+
+fn load_stays(moment: &Moment, began: Point, load: usize, limit: f64, at: f64) -> Outcome {
+    let time = moment.time;
+    if time < at {
+        return Outcome::Undecided;
+    }
+    let now = moment.loads[load];
+    let distance = (now.x - began.x).hypot(now.y - began.y);
+    if distance <= limit {
+        Outcome::Met { time }
+    } else {
+        Outcome::NotMet {
+            time,
+            reason: Reason::LoadMoved { load, distance },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Progress::{Arrived, InTheAir, OnTheWay};
+    use super::*;
+
+    const CROSS: PassRule = PassRule::VehiclesCross { within: 10.0 };
+    const STAYS: PassRule = PassRule::LoadStays {
+        load: 0,
+        limit: 0.5,
+        at: 5.0,
+    };
+
+    fn vehicles(time: f64, vehicles: &[Progress]) -> Moment {
+        Moment {
+            time,
+            vehicles: vehicles.to_vec(),
+            loads: vec![],
+        }
+    }
+
+    fn load(time: f64, x: f64, y: f64) -> Moment {
+        Moment {
+            time,
+            vehicles: vec![],
+            loads: vec![Point { x, y }],
+        }
+    }
+
+    fn judge_vehicles(moments: &[(f64, [Progress; 2])]) -> Judge {
+        let mut judge = Judge::new(&[CROSS], 2, 0).unwrap();
+        for (time, progress) in moments {
+            judge.see(&vehicles(*time, progress));
+        }
+        judge
+    }
+
+    fn judge_load(moments: &[(f64, f64, f64)]) -> Judge {
+        let mut judge = Judge::new(&[STAYS], 0, 1).unwrap();
+        for &(time, x, y) in moments {
+            judge.see(&load(time, x, y));
+        }
+        judge
+    }
+
+    #[test]
+    fn passes_only_once_every_vehicle_is_across() {
+        let mut judge = judge_vehicles(&[(0.0, [OnTheWay; 2]), (6.0, [Arrived, OnTheWay])]);
+        assert_eq!(judge.verdict(), Verdict::Undecided);
+        judge.see(&vehicles(8.0, &[Arrived; 2]));
+        assert_eq!(judge.verdict(), Verdict::Passed);
+        assert_eq!(judge.outcomes(), [Outcome::Met { time: 8.0 }]);
+    }
+
+    #[test]
+    fn a_vehicle_that_is_stuck_fails_when_time_runs_out() {
+        let mut judge = judge_vehicles(&[(0.0, [OnTheWay; 2]), (9.9, [Arrived, OnTheWay])]);
+        assert_eq!(judge.verdict(), Verdict::Undecided);
+        judge.see(&vehicles(10.0, &[Arrived, OnTheWay]));
+        assert_eq!(judge.verdict(), Verdict::Failed);
+        let reason = Reason::VehicleTooLate { vehicle: 1 };
+        assert_eq!(judge.outcomes(), [Outcome::NotMet { time: 10.0, reason }]);
+    }
+
+    #[test]
+    fn a_fall_fails_at_once_but_hops_do_not() {
+        let mut judge = judge_vehicles(&[
+            (0.0, [OnTheWay; 2]),
+            (1.0, [OnTheWay, InTheAir]),
+            (1.9, [OnTheWay, InTheAir]),
+            // It lands, and hops again.
+            (2.0, [OnTheWay; 2]),
+            (2.1, [OnTheWay, InTheAir]),
+            (3.0, [OnTheWay, InTheAir]),
+        ]);
+        assert_eq!(judge.verdict(), Verdict::Undecided);
+        judge.see(&vehicles(3.2, &[OnTheWay, InTheAir]));
+        let reason = Reason::VehicleFell { vehicle: 1 };
+        assert_eq!(judge.outcomes(), [Outcome::NotMet { time: 3.2, reason }]);
+    }
+
+    #[test]
+    fn a_load_may_move_in_the_meantime_but_not_be_far_off_when_it_counts() {
+        // It does not begin at zero, and moves by 0.3 and 0.4, which is just within 0.5.
+        let near = judge_load(&[(0.0, 2.0, 1.0), (3.0, 2.0, -1.0), (5.0, 2.3, 0.6001)]);
+        assert_eq!(near.outcomes(), [Outcome::Met { time: 5.0 }]);
+
+        let far = judge_load(&[(0.0, 2.0, 1.0), (4.9, 2.0, 1.0), (5.1, 2.0, 0.25)]);
+        let reason = Reason::LoadMoved {
+            load: 0,
+            distance: 0.75,
+        };
+        assert_eq!(far.outcomes(), [Outcome::NotMet { time: 5.1, reason }]);
+    }
+
+    #[test]
+    fn a_decision_stands() {
+        let mut passed = judge_load(&[(0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (6.0, 0.0, -9.0)]);
+        assert_eq!(passed.verdict(), Verdict::Passed);
+        passed = judge_vehicles(&[(1.0, [Arrived; 2]), (20.0, [InTheAir; 2])]);
+        assert_eq!(passed.outcomes(), [Outcome::Met { time: 1.0 }]);
+        let failed = judge_vehicles(&[(10.0, [OnTheWay; 2]), (11.0, [Arrived; 2])]);
+        assert_eq!(failed.verdict(), Verdict::Failed);
+    }
+
+    #[test]
+    fn every_rule_has_to_be_met() {
+        let see = |judge: &mut Judge, time, progress, y| {
+            judge.see(&Moment {
+                time,
+                vehicles: vec![progress],
+                loads: vec![Point { x: 0.0, y }],
+            });
+        };
+        let new = || Judge::new(&[CROSS, STAYS], 1, 1).unwrap();
+
+        let mut both = new();
+        see(&mut both, 0.0, OnTheWay, 0.0);
+        see(&mut both, 5.0, OnTheWay, 0.0);
+        assert_eq!(both.verdict(), Verdict::Undecided);
+        see(&mut both, 7.0, Arrived, 0.0);
+        assert_eq!(both.verdict(), Verdict::Passed);
+
+        let mut one = new();
+        see(&mut one, 0.0, OnTheWay, 0.0);
+        see(&mut one, 5.0, OnTheWay, -1.0);
+        assert_eq!(one.verdict(), Verdict::Failed);
+        // The player still gets to know about the other.
+        see(&mut one, 7.0, Arrived, -1.0);
+        assert_eq!(one.verdict(), Verdict::Failed);
+        assert_eq!(one.outcomes()[0], Outcome::Met { time: 7.0 });
+    }
+
+    #[test]
+    fn rules_that_make_no_sense_are_refused() {
+        assert!(Judge::new(&[], 1, 1).is_none());
+        // Nothing to watch.
+        assert!(Judge::new(&[CROSS], 0, 1).is_none());
+        assert!(Judge::new(&[STAYS], 1, 0).is_none());
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let stays = |limit, at| PassRule::LoadStays { load: 0, limit, at };
+            for rule in [
+                PassRule::VehiclesCross { within: bad },
+                stays(bad, 1.0),
+                stays(1.0, bad),
+            ] {
+                assert!(Judge::new(&[STAYS, rule], 1, 1).is_none(), "{rule:?}");
+            }
+        }
+    }
+}

@@ -1,7 +1,10 @@
 //! Tests of designs as a player would draw them, from the first moment to the last piece falling.
 
 use bh_fea::{MaterialPoint, Motion, Vec2};
-use bh_model::{Anchor, CurveType, MaterialId, Member, Point, Site, Station, Structure};
+use bh_model::{
+    Anchor, CurveType, Judge, MaterialId, Member, Moment, PassRule, Point, Site, Station,
+    Structure, Verdict,
+};
 use bh_sim::{
     Analysis, AnalysisMesh, FRAMES_PER_SECOND, Force, LoadCase, OwnWeightOnly, Recording, SimError,
     TestRun,
@@ -344,4 +347,55 @@ fn loose_members_joined_together_fall_without_strain() {
                 .all(|u| (u[1] / fall - 1.0).abs() < 0.01)
         );
     }
+}
+
+/// A load that is put on gently and then stays.
+struct Standing {
+    at: MaterialPoint,
+    newtons: f64,
+}
+
+impl LoadCase for Standing {
+    fn forces(&mut self, _: &Motion, time: f64) -> Vec<Force> {
+        vec![Force {
+            at: self.at,
+            newtons: [0.0, -self.newtons * (time / 2.0).min(1.0)],
+        }]
+    }
+}
+
+#[test]
+fn a_standing_load_passes_if_the_beam_is_stiff_enough() {
+    let newtons = 1e6;
+    let steel = MaterialId::Steel.properties();
+    // Built in at both ends: PL³/192EI. The span is 20 times the depth, so shear adds about 3%, and
+    // the banks give way a little.
+    let inertia = WIDTH / 12.0;
+    let expected = newtons * 20f64.powi(3) / (192.0 * steel.youngs_modulus * inertia);
+    let verdict = |limit: f64| {
+        let mut run = start(vec![beam(MaterialId::Steel)], banks());
+        let at = Growing::on(&run, [0.0, 0.0], 0.0).at;
+        let rule = PassRule::LoadStays {
+            load: 0,
+            limit,
+            at: 4.0,
+        };
+        let mut judge = Judge::new(&[rule], 0, 1).unwrap();
+        let mut load = Standing { at, newtons };
+        for frame in 0..=4 * FRAMES_PER_SECOND {
+            if frame > 0 {
+                run.record(1, &mut load);
+            }
+            let [x, y] = run.structure().displacement_at(at);
+            judge.see(&Moment {
+                time: frame as f64 / FRAMES_PER_SECOND as f64,
+                vehicles: vec![],
+                loads: vec![Point { x, y }],
+            });
+        }
+        judge.verdict()
+    };
+    // The beam already sags by more than this under its own weight, which does not count.
+    assert_eq!(verdict(1.1 * expected), Verdict::Passed);
+    assert_eq!(verdict(0.95 * expected), Verdict::Failed);
 }
