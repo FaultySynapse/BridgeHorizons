@@ -1,7 +1,13 @@
-import { type LineSegments, type Mesh, type MeshBasicMaterial, Vector3 } from 'three';
+import {
+  type BufferAttribute,
+  type LineSegments,
+  type Mesh,
+  type MeshBasicMaterial,
+  Vector3,
+} from 'three';
 import { expect, test } from 'vitest';
 import { AnalysisView } from './analysis-view';
-import { stressCoordinate } from './stress-scale';
+import { stressCoordinate, stripeCoordinate } from './stress-scale';
 
 /** A 2 m by 1 m rectangle of two triangles. */
 const mesh = {
@@ -82,10 +88,16 @@ test('colours by the newest result, or plainly when stress is off', () => {
   v.setMesh(mesh);
   v.setLayers({ stress: true, exaggeration: 1 });
   v.setResult(result);
+  const uv = surface.geometry.getAttribute('uv') as BufferAttribute;
+  const position = surface.geometry.getAttribute('position') as BufferAttribute;
+  const uploaded = [uv.version, position.version] as const;
   v.setResult({ ...result, stress: new Float32Array([0, 0.25, 0, 0]) });
-  const uv = surface.geometry.getAttribute('uv');
+  // Without a new version, the graphics card would keep drawing the old result.
+  expect(uv.version).toBeGreaterThan(uploaded[0]);
+  expect(position.version).toBeGreaterThan(uploaded[1]);
   for (const copy of [0, 1, 2, 3]) {
     expect(uv.getX(4 * copy + 1)).toBeCloseTo(stressCoordinate(0.25));
+    expect(uv.getY(4 * copy + 1)).toBeCloseTo(stripeCoordinate(2, 0));
   }
   expect(material.map).not.toBeNull();
   v.setLayers({ stress: false, exaggeration: 1 });

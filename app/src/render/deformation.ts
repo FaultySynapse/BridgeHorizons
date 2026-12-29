@@ -1,5 +1,8 @@
 import type { AnalysisMesh, AnalysisResult } from '../engine';
 
+/** Movement below this share of the structure's size is rounding, not something to enlarge. */
+const NEGLIGIBLE = 1e-9;
+
 /**
  * How many times to enlarge movement so that the largest is about `share` of the structure's size.
  *
@@ -22,8 +25,9 @@ export function chooseExaggeration(
       max[axis] = Math.max(max[axis] ?? at, at);
     }
   }
-  if (largest === 0) return 1;
   const size = Math.hypot((max[0] ?? 0) - (min[0] ?? 0), (max[1] ?? 0) - (min[1] ?? 0));
+  // Written so that a result that is not a number also counts as no movement.
+  if (!(largest > NEGLIGIBLE * size)) return 1;
   const ideal = (share * size) / largest;
   if (ideal <= 1) return 1;
   const power = 10 ** Math.floor(Math.log10(ideal));

@@ -48,7 +48,7 @@ export interface Evaluation {
 /**
  * The mesh a structure was analysed on. Nothing in the core returns this yet (#5).
  *
- * Nodes are not shared between members, so results stay sharp where members overlap.
+ * Nodes are not shared between members, because stress jumps from one member to the next.
  */
 export interface AnalysisMesh {
   /** Node positions in metres: x0, y0, x1, y1 and so on. */

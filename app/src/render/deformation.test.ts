@@ -20,4 +20,6 @@ test('enlarges the largest movement to a share of the size, rounded down', () =>
 test('never shrinks movement, and copes with none', () => {
   expect(chooseExaggeration(mesh, moved(20, 0), 0.1)).toBe(1);
   expect(chooseExaggeration(mesh, moved(0, 0), 0.1)).toBe(1);
+  expect(chooseExaggeration(mesh, moved(0, 1e-12), 0.1)).toBe(1);
+  expect(chooseExaggeration(mesh, moved(Number.NaN, 0), 0.1)).toBe(1);
 });

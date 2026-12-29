@@ -14,7 +14,10 @@ const STRIPE: Rgb = [29, 39, 51];
 const STEPS = 10;
 /** The steps in both directions, with an overload column at each end. */
 const COLUMNS = 2 * STEPS + 2;
-/** Size of one light and one dark stripe together, in metres along x + y. */
+/**
+ * Size of one light and one dark stripe together, in metres along x + y.
+ * PLACEHOLDER: an overloaded spot smaller than this can miss the dark stripe (#37).
+ */
 const STRIPE_PERIOD = 0.6;
 
 export interface StressSwatches {
@@ -35,7 +38,7 @@ export function stressSwatches(): StressSwatches {
   };
 }
 
-/** Where a stress falls across the texture. The limits land exactly on the overload edges. */
+/** Where a stress falls across the texture. The limits fall on the edges of the overload columns. */
 export function stressCoordinate(stress: number): number {
   return (stress * STEPS + COLUMNS / 2) / COLUMNS;
 }

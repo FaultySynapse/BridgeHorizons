@@ -3,11 +3,18 @@ import { expect, type Page, test } from '@playwright/test';
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const layer = (page: Page, name: string) => layers(page).getByRole('button', { name });
 
-/** Share of the view's pixels that are clearly red, clearly blue, or neither. */
-async function strongColours(page: Page): Promise<{ red: boolean; blue: boolean }> {
+interface Seen {
+  red: boolean;
+  blue: boolean;
+  /** Dark enough to be an overload stripe. */
+  stripes: boolean;
+}
+
+/** Which strong colours the beam has, and how far down the picture the lowest red is. */
+async function look(page: Page): Promise<{ seen: Seen; lowestRed: number }> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   // The middle of the beam. The panels and buttons stay outside it.
-  const clip = { x: width * 0.3, y: height * 0.42, width: width * 0.4, height: height * 0.16 };
+  const clip = { x: width * 0.3, y: height * 0.42, width: width * 0.4, height: height * 0.22 };
   const png = (await page.screenshot({ clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
@@ -22,14 +29,22 @@ async function strongColours(page: Page): Promise<{ red: boolean; blue: boolean 
     const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
     let red = 0;
     let blue = 0;
+    let dark = 0;
+    let lowestRed = 0;
     for (let i = 0; i < pixels.length; i += 4) {
-      const difference = (pixels[i] ?? 0) - (pixels[i + 2] ?? 0);
-      if (difference > 100) red++;
-      if (difference < -100) blue++;
+      const [r = 0, g = 0, b = 0] = pixels.subarray(i, i + 3);
+      if (r - b > 100) {
+        red++;
+        lowestRed = Math.floor(i / 4 / image.width) / image.height;
+      }
+      if (b - r > 100) blue++;
+      if (r + g + b < 150) dark++;
     }
-    return { red: red > 20, blue: blue > 20 };
+    return { seen: { red: red > 20, blue: blue > 20, stripes: dark > 20 }, lowestRed };
   }, png);
 }
+
+const seen = async (page: Page) => (await look(page)).seen;
 
 test('offers no layers when nothing has been analysed', async ({ page }) => {
   await page.goto('/');
@@ -43,24 +58,24 @@ test.describe('with the sample', () => {
     await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   });
 
-  test('shows tension and compression until stress is switched off', async ({ page }) => {
+  test('shows tension, compression and overload until stress is switched off', async ({ page }) => {
     await expect(layers(page)).toContainText('Sample data');
     await expect(layers(page)).toContainText('Compression');
-    await expect.poll(() => strongColours(page)).toEqual({ red: true, blue: true });
+    await expect.poll(() => seen(page)).toEqual({ red: true, blue: true, stripes: true });
 
     await layer(page, 'Stress').click();
     await expect(layers(page)).not.toContainText('Compression', { useInnerText: true });
-    await expect.poll(() => strongColours(page)).toEqual({ red: false, blue: false });
+    await expect.poll(() => seen(page)).toEqual({ red: false, blue: false, stripes: false });
   });
 
   test('shows movement and says how much it is enlarged', async ({ page }) => {
     await expect(layers(page)).not.toContainText('enlarged', { useInnerText: true });
-    const before = await page.locator('#viewport').screenshot();
+    await expect.poll(async () => (await seen(page)).red).toBe(true);
+    const before = (await look(page)).lowestRed;
     await layer(page, 'Movement').click();
     await expect(layers(page)).toContainText(/enlarged \d+×/, { useInnerText: true });
-    await expect
-      .poll(async () => before.equals(await page.locator('#viewport').screenshot()))
-      .toBe(false);
+    // The middle of the beam sags.
+    await expect.poll(async () => (await look(page)).lowestRed).toBeGreaterThan(before + 0.05);
   });
 
   test('hides results once the structure they belong to changes', async ({ page }) => {

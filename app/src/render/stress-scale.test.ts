@@ -1,5 +1,6 @@
+import { NearestFilter, RepeatWrapping } from 'three';
 import { expect, test } from 'vitest';
-import { stressCoordinate, stressSwatches, stressTexture } from './stress-scale';
+import { stressCoordinate, stressSwatches, stressTexture, stripeCoordinate } from './stress-scale';
 
 /** The colour the graphics card would pick for a stress, on a light or a dark stripe. */
 function colourOf(stress: number, row: 0 | 1 = 0): string {
@@ -41,4 +42,14 @@ test('more stress is always darker, in both directions', () => {
     expect(levels).toEqual([...levels].sort((a, b) => b - a));
     expect(new Set(levels).size).toBe(half);
   }
+});
+
+test('stripes repeat across the structure with sharp edges', () => {
+  const texture = stressTexture();
+  expect(texture.wrapT).toBe(RepeatWrapping);
+  expect([texture.magFilter, texture.minFilter]).toEqual([NearestFilter, NearestFilter]);
+  const row = (x: number) => Math.floor((stripeCoordinate(x, 0) % 1) * 2);
+  const rows = Array.from({ length: 100 }, (_, i) => row(i * 0.05));
+  const changes = rows.filter((r, i) => i > 0 && r !== rows[i - 1]).length;
+  expect(changes).toBeGreaterThan(5);
 });
