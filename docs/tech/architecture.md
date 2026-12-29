@@ -35,5 +35,5 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
 - One worker answers one kind of question. Give the solver its own worker, so that shapes keep updating while it runs.
 - No shared-memory threads, because they need special server headers.
-- A member's shape is computed in one place, `outline.rs`. Cost and drawing use it as `Member::outline`, and analysis as `Member::strips`, which cuts it at corners and follows curves more finely.
+- A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.
 - The types in [`engine/types.ts`](../../app/src/engine/types.ts) mirror `bh-model` by hand. Change both together.

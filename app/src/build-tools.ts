@@ -10,7 +10,7 @@ import {
 } from './editor';
 import { memberWithin, pointWithin } from './editor/hit';
 import type { Subject } from './editor/live-shapes';
-import type { Member, Outline, Point } from './engine';
+import type { Member, MemberArea, Point } from './engine';
 import type { ScreenPoint } from './ui/gestures';
 import type { PointerInputHandlers } from './ui/pointer-input';
 
@@ -43,7 +43,7 @@ export interface Drawn {
   /** The same array as in the design that was drawn, which tells whether it is up to date. */
   readonly members: Member[];
   /** One per member, in the same order. */
-  readonly outlines: Outline[];
+  readonly shapes: MemberArea[];
 }
 
 interface Drag {
@@ -224,12 +224,12 @@ export class BuildTools implements PointerInputHandlers {
   /** Prefers the front face, then the other visible faces, then what is nearly under the pixel. */
   private memberAt(at: ScreenPoint): number | null {
     const { camera, drawn } = this.options;
-    const { outlines } = drawn();
+    const { shapes } = drawn();
     const point = camera.pointAt(at);
     return (
-      (point && memberWithin(outlines, point, 0)) ??
+      (point && memberWithin(shapes, point, 0)) ??
       camera.memberAt(at) ??
-      (point && memberWithin(outlines, point, this.reachAt(at)))
+      (point && memberWithin(shapes, point, this.reachAt(at)))
     );
   }
 

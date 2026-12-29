@@ -46,6 +46,12 @@ impl Analysis {
         for (index, shape) in shapes.enumerate() {
             let body = mesh_body(shape, &mut model, width)
                 .map_err(|reason| blame(index, member_count, reason))?;
+            if shape.outline().is_ok_and(|outline| outline.laps) {
+                return Err(match index.checked_sub(member_count) {
+                    None => SimError::LapsItself { member: index },
+                    Some(anchor) => SimError::Anchor { anchor },
+                });
+            }
             for other in &bodies {
                 model.ties.extend(weld(other, &body, width));
                 if model.ties.len() > MAX_TIES {

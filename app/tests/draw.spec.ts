@@ -186,19 +186,41 @@ test('enter finishes the member after a button was clicked', async ({ page, hasT
   await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
 });
 
-test('a member that crosses itself cannot be finished until it is fixed', async ({
+test('a member can cross itself, and leaves a hole where it loops', async ({ page, hasTouch }) => {
+  await zoomOut(page, 2);
+  const ground = await centreColour(page);
+  await press(page, 'Draw');
+  for (const [x, y] of [
+    [0.1, 0.65],
+    [0.8, 0.65],
+    [0.8, 0.35],
+    [0.2, 0.35],
+    [0.2, 0.75],
+  ] as const) {
+    await tap(page, hasTouch, x, y);
+  }
+  await expect(hint(page)).toHaveText('Add more points, or press Done');
+  await press(page, 'Done');
+  await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
+  // The middle of the loop is open, so pressing there deselects.
+  expect(await centreColour(page)).toBe(ground);
+  await tap(page, hasTouch, 0.5, 0.5);
+  await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
+});
+
+test('a curve that turns straight back cannot be finished until it is fixed', async ({
   page,
   hasTouch,
 }) => {
+  await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   await press(page, 'Draw');
   await tap(page, hasTouch, 0.2, 0.5);
   await tap(page, hasTouch, 0.8, 0.5);
-  await tap(page, hasTouch, 0.8, 0.3);
   await expect(hint(page)).toHaveText('Add more points, or press Done');
-  await tap(page, hasTouch, 0.4, 0.65);
-  await expect(hint(page)).toHaveText(/cross or touch itself/);
+  await tap(page, hasTouch, 0.5, 0.5);
+  await expect(hint(page)).toHaveText(/turns back too sharply/);
   await press(page, 'Done');
-  await expect(hint(page)).toHaveText(/cross or touch itself/);
+  await expect(hint(page)).toHaveText(/turns back too sharply/);
 
   await press(page, 'Undo');
   await expect(hint(page)).toHaveText('Add more points, or press Done');

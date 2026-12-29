@@ -16,11 +16,15 @@ fn flatten(points: &[Point]) -> Vec<f64> {
     points.iter().flat_map(|p| [p.x, p.y]).collect()
 }
 
-/// Copied out of WebAssembly memory, so a worker can transfer it.
+/// The member's boundary, then each of its holes. Copied out of WebAssembly memory, so a worker can
+/// transfer them.
 #[wasm_bindgen(js_name = memberOutline)]
-pub fn member_outline(member: JsValue) -> Result<Float64Array, JsError> {
+pub fn member_outline(member: JsValue) -> Result<Vec<Float64Array>, JsError> {
     let outline = read::<Member>(member)?.outline()?;
-    Ok(Float64Array::from(flatten(&outline).as_slice()))
+    Ok(std::iter::once(&outline.boundary)
+        .chain(&outline.holes)
+        .map(|ring| Float64Array::from(flatten(ring).as_slice()))
+        .collect())
 }
 
 #[wasm_bindgen(js_name = structureCost)]

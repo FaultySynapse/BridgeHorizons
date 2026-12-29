@@ -5,6 +5,7 @@ The player should feel they are shaping material, not assembling sticks.
 ## Stated
 
 - Overlapping members create a joining region that the player can select and configure.
+- A member that crosses itself, or is too thick for its bends, becomes one solid shape. Nothing is counted twice where it meets itself. Some limits are fine.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 
 ## Current direction
@@ -21,9 +22,9 @@ Curve types so far, one per member:
 - **Straight** runs in straight lines with a clean corner at each point.
 - **Smooth** passes through every point without corners. Three points make a circular arc, unless one stretch covers more than about half the circle.
 
-Height profiles so far: constant, tapered, and arched, which is deep at the ends and slender in the middle. A profile sets the height at the points the player placed, so an arch is only fully slender if a point is near the middle. A member with two points gains a middle one. Height changes smoothly from point to point and never bulges beyond the heights the player set.
+Height profiles so far: constant, tapered, and arched, which is deep at the ends and slender in the middle. A profile sets the height at the points the player placed, so an arch is only fully slender if a point is near the middle. A member with two points gains a middle one, which v is happy with. Height changes smoothly from point to point and never bulges beyond the heights the player set.
 
-A member cannot cross or touch itself, or bend more tightly than its height allows. The player is told why, and near which point if it is a bend.
+One limit remains: a smooth member cannot turn straight back along its own line. The player is told near which point.
 
 Some materials bring their own settings, such as preload or a road deck.
 
@@ -45,8 +46,6 @@ What works now, as a placeholder:
 - [What should the view be while building?](https://github.com/FaultySynapse/BridgeHorizons/issues/26)
 - [How should drawing feel on a touch screen?](https://github.com/FaultySynapse/BridgeHorizons/issues/27)
 - [How should players set a member's height?](https://github.com/FaultySynapse/BridgeHorizons/issues/32)
-- [What happens when a member shape is not possible?](https://github.com/FaultySynapse/BridgeHorizons/issues/22)
-- [What if an arched profile has no point in the middle?](https://github.com/FaultySynapse/BridgeHorizons/issues/29)
 - [Should members that cross be joined automatically?](https://github.com/FaultySynapse/BridgeHorizons/issues/14)
 - [Does the player control how wide the structure is?](https://github.com/FaultySynapse/BridgeHorizons/issues/15)
 

@@ -96,6 +96,19 @@ impl Piece {
             .expect("neighbouring stations differ")
     }
 
+    /// One over the radius of the curve, positive when it turns left.
+    pub(crate) fn curvature(&self, t: f64) -> f64 {
+        let Self([a, b, c, d]) = *self;
+        let u = 1.0 - t;
+        let velocity = ((b - a) * (u * u) + (c - b) * (2.0 * u * t) + (d - c) * (t * t)) * 3.0;
+        let acceleration = ((c - b * 2.0 + a) * u + (d - c * 2.0 + b) * t) * 6.0;
+        let turning = velocity.cross(acceleration);
+        if turning == 0.0 {
+            return 0.0;
+        }
+        turning / velocity.length().powi(3)
+    }
+
     /// Upper bound on how far the direction turns along the piece, in radians.
     pub(crate) fn turning(&self) -> f64 {
         let Self([a, b, c, d]) = *self;
@@ -135,6 +148,7 @@ mod tests {
                 let t = f64::from(i) / 20.0;
                 let (position, direction) = (piece.position(t), piece.direction(t));
                 assert!((position.length() - 10.0).abs() < 10.0 * 3e-4);
+                assert!((piece.curvature(t) + 0.1).abs() < 0.1 * 0.03);
                 assert!(position.unit().unwrap().dot(direction).abs() < 2e-3);
             }
         }

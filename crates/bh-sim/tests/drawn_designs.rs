@@ -217,6 +217,12 @@ fn says_which_member_is_the_problem() {
             reason: ModelError::TooFewStations
         })
     );
+    let points = [(-4.0, 0.0), (4.0, 0.0), (4.0, 3.0), (2.0, 3.0), (2.0, -3.0)];
+    let looped = straight(MaterialId::Steel, &points.map(|(x, y)| (x, y, 0.5)));
+    assert_eq!(
+        error(vec![beam(0.0), looped]),
+        Some(SimError::LapsItself { member: 1 })
+    );
     let wire = straight(MaterialId::Steel, &[(-4.0, 0.0, 0.01), (500.0, 0.0, 0.01)]);
     assert_eq!(
         error(vec![beam(0.0), wire]),

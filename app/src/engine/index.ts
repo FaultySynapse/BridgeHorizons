@@ -8,6 +8,7 @@ export type {
   Evaluation,
   MaterialId,
   Member,
+  MemberArea,
   MemberShape,
   Outline,
   Point,

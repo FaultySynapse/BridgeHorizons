@@ -45,9 +45,12 @@ function setup(design: Design = DESIGN) {
     height: 1,
     drawn: () => ({
       members: drawn,
-      outlines: drawn
+      shapes: drawn
         .map(({ stations }) => stations[0]?.position.y ?? 0)
-        .map((y) => new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5])),
+        .map((y) => ({
+          outline: new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5]),
+          holes: [],
+        })),
     }),
     onPreview,
   });

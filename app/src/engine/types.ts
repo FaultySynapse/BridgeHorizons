@@ -33,8 +33,14 @@ export interface EvaluationRequest {
   width: number;
 }
 
-export interface MemberShape {
+/** Where a member has material: inside the outline, and outside the holes. */
+export interface MemberArea {
   outline: Outline;
+  /** Openings left where the member loops around. */
+  holes: Outline[];
+}
+
+export interface MemberShape extends MemberArea {
   material: MaterialId;
 }
 

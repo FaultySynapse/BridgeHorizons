@@ -5,6 +5,7 @@ Chosen in December 2026. Revisit if a reason below stops being true.
 | Need | Choice |
 | --- | --- |
 | Simulation and game rules | Rust, compiled to WebAssembly |
+| Merging outlines | [i_overlay](https://github.com/iShape-Rust/iOverlay), pure Rust |
 | 3D view | three.js on WebGL 2 |
 | Interface | HTML and TypeScript, built with Vite |
 | Hosting | GitHub Pages: static files, no server. [CI](../../.github/workflows/ci.yml) publishes `main` once its checks pass |

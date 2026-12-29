@@ -56,13 +56,10 @@ const editor = new Editor(start, () => {
   tools.designChanged();
   show();
 });
-let drawn: Drawn = { members: [], outlines: [] };
+let drawn: Drawn = { members: [], shapes: [] };
 let problem: string | null = null;
 const shapes = new LiveShapes(startEngine(), editor, STRUCTURE_WIDTH, (latest) => {
-  drawn = {
-    members: latest.subject.members,
-    outlines: latest.members.map(({ outline }) => outline),
-  };
+  drawn = { members: latest.subject.members, shapes: latest.members };
   problem = latest.problem;
   viewport.setMembers(latest.members);
   viewport.setDraft(latest.active);
