@@ -89,4 +89,20 @@ test.describe('with the sample', () => {
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(layers(page)).toBeVisible();
   });
+
+  test('hides results while a point is dragged', async ({ page, hasTouch }) => {
+    test.skip(hasTouch, 'Playwright cannot drag by touch.');
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    await page.mouse.click(width / 2, height / 2);
+    await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+    // The right end of the sample beam, in the view that the game starts with.
+    await page.mouse.move(width * 0.847, height / 2);
+    await page.mouse.down();
+    await page.mouse.move(width * 0.7, height / 2, { steps: 4 });
+    await expect(layers(page)).toBeHidden();
+    // Back where it began, nothing has changed.
+    await page.mouse.move(width * 0.847, height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect(layers(page)).toBeVisible();
+  });
 });

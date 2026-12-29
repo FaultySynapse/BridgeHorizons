@@ -9,27 +9,37 @@ export interface GestureHandlers {
   hover(at: ScreenPoint | null): void;
   /** A press began. Return true to take it over, so that it does not move the view. */
   grab(at: ScreenPoint): boolean;
-  /** A grabbed press moved, ended, or was interrupted. */
-  move(at: ScreenPoint): void;
-  drop(at: ScreenPoint): void;
+  /**
+   * A grabbed press moved, ended, or was interrupted. `moved` is false until the pointer leaves
+   * the place where it went down by more than a finger wobbles.
+   */
+  move(at: ScreenPoint, moved: boolean): void;
+  drop(at: ScreenPoint, moved: boolean): void;
   cancel(): void;
+  /** A press that was not grabbed ended without moving. */
+  tap(at: ScreenPoint): void;
   pan(from: ScreenPoint, to: ScreenPoint): void;
   /** Two fingers moved. `scale` is above 1 when they spread apart. */
   pinch(from: ScreenPoint, to: ScreenPoint, scale: number): void;
 }
 
-type Phase = 'idle' | 'grab' | 'pan' | 'pinch' | 'spent';
+type Phase = 'idle' | 'grab' | 'tap' | 'pan' | 'pinch' | 'spent';
+
+/** How far a press may wobble and still count as a tap, in CSS pixels. */
+const WOBBLE = 8;
 
 /**
  * Turns presses into gestures, the same way for mouse, pen and touch.
  *
- * PLACEHOLDER: one finger draws while drawing and otherwise pans. Two fingers always move the
- * view (#27).
+ * PLACEHOLDER: one finger draws while drawing, and otherwise selects, moves points or pans. Two
+ * fingers always move the view (#27).
  */
 export class Gestures {
   private readonly handlers: GestureHandlers;
   private readonly pointers = new Map<number, ScreenPoint>();
   private phase: Phase = 'idle';
+  private start: ScreenPoint = { x: 0, y: 0 };
+  private moved = false;
 
   constructor(handlers: GestureHandlers) {
     this.handlers = handlers;
@@ -39,7 +49,10 @@ export class Gestures {
   down(id: number, at: ScreenPoint, primary: boolean): void {
     this.pointers.set(id, at);
     if (this.pointers.size === 1) {
-      this.phase = primary && this.handlers.grab(at) ? 'grab' : 'pan';
+      this.start = at;
+      this.moved = false;
+      if (primary) this.phase = this.handlers.grab(at) ? 'grab' : 'tap';
+      else this.phase = 'pan';
       return;
     }
     if (this.phase === 'grab') this.handlers.cancel();
@@ -58,12 +71,20 @@ export class Gestures {
       return;
     }
     this.pointers.set(id, at);
-    if (this.phase === 'grab') this.handlers.move(at);
+    this.moved ||= Math.hypot(at.x - this.start.x, at.y - this.start.y) > WOBBLE;
+    if (this.phase === 'grab') this.handlers.move(at, this.moved);
     if (this.phase === 'pan') this.handlers.pan(from, at);
+    if (this.phase === 'tap' && this.moved) {
+      // Catch up with the movement that could still have been a tap.
+      this.phase = 'pan';
+      this.handlers.pan(this.start, at);
+    }
   }
 
   up(id: number, at: ScreenPoint): void {
-    if (this.release(id) === 'grab') this.handlers.drop(at);
+    const phase = this.release(id);
+    if (phase === 'grab') this.handlers.drop(at, this.moved);
+    if (phase === 'tap') this.handlers.tap(at);
   }
 
   interrupt(id: number): void {

@@ -1,0 +1,53 @@
+import type { Member, Point } from '../engine';
+import { type Design, type MemberStyle, samePoint } from './design';
+
+// Edits for drawing a new member.
+
+export function beginMember(design: Design, { material, curve }: MemberStyle): Design {
+  if (design.draft) return design;
+  return { ...design, draft: { material, curve, stations: [] }, selection: null };
+}
+
+/** Adds a point to the draft. Placing the last point twice finishes the member. */
+export function placePoint(design: Design, position: Point, height: number): Design {
+  const { draft } = design;
+  if (!draft) return design;
+  if (endsAt(draft, position)) return finishMember(design);
+  return { ...design, draft: extend(draft, position, height) };
+}
+
+export function canFinish({ draft }: Design): boolean {
+  return draft !== null && draft.stations.length >= 2;
+}
+
+/** Adds the draft to the structure and selects it, ready to be adjusted. */
+export function finishMember(design: Design): Design {
+  const { structure, draft } = design;
+  if (!draft || !canFinish(design)) return design;
+  return {
+    structure: { members: [...structure.members, draft] },
+    draft: null,
+    selection: { member: structure.members.length, point: null },
+  };
+}
+
+export function cancelMember(design: Design): Design {
+  return design.draft ? { ...design, draft: null } : design;
+}
+
+/** The draft as it would look with a point at the cursor, or null if it has no shape yet. */
+export function previewDraft(design: Design, cursor: Point | null, height: number): Member | null {
+  const { draft } = design;
+  if (!draft) return null;
+  const preview = cursor && !endsAt(draft, cursor) ? extend(draft, cursor, height) : draft;
+  return preview.stations.length >= 2 ? preview : null;
+}
+
+function extend(member: Member, position: Point, height: number): Member {
+  return { ...member, stations: [...member.stations, { position, height }] };
+}
+
+function endsAt(member: Member, position: Point): boolean {
+  const last = member.stations.at(-1);
+  return last !== undefined && samePoint(last.position, position);
+}

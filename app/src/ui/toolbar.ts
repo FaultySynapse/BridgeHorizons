@@ -1,19 +1,40 @@
-import type { MaterialId } from '../engine';
+import type { CurveType, MaterialId } from '../engine';
+import { formatHeights } from './format';
+
+export interface Style {
+  material: MaterialId;
+  curve: CurveType;
+}
 
 export interface ToolbarState {
   /** Points placed in the member being drawn, or null when not drawing. */
   pointsPlaced: number | null;
-  /** Why the shape being drawn is not possible, or null. */
-  problem: string | null;
   canFinish: boolean;
+  /** The member being adjusted, or null. */
+  selected: SelectedState | null;
+  /** Why the latest shape is not possible, or null. */
+  problem: string | null;
   canUndo: boolean;
   canRedo: boolean;
 }
 
+export interface SelectedState extends Style {
+  /** Lowest and highest height in metres, of the selected point or of the whole member. */
+  heights: [number, number];
+  /** Whether a single point is selected. */
+  point: boolean;
+  canRemovePoint: boolean;
+}
+
 export interface ToolbarActions {
-  draw(material: MaterialId): void;
+  draw(style: Style): void;
   finish(): void;
   cancel(): void;
+  restyle(style: Style): void;
+  /** `direction` is 1 for higher and -1 for lower. */
+  changeHeight(direction: 1 | -1): void;
+  removePoint(): void;
+  removeMember(): void;
   undo(): void;
   redo(): void;
   fitView(): void;
@@ -25,36 +46,50 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
   timber: 'Timber',
 };
 
-/** PLACEHOLDER: plain buttons for drawing, until the interface is designed. */
+const CURVE_NAMES: Record<CurveType, string> = { straight: 'Straight', smooth: 'Smooth' };
+
+/** PLACEHOLDER: plain buttons for drawing and adjusting, until the interface is designed. */
 export class Toolbar {
   private readonly hint = document.createElement('p');
-  private readonly material = document.createElement('select');
+  private readonly adjust = row();
+  private readonly heights = document.createElement('output');
+  private readonly removePoint: HTMLButtonElement;
+  private readonly curve = picker('Curve', CURVE_NAMES);
+  private readonly material = picker('Material', MATERIAL_NAMES);
   private readonly draw: HTMLButtonElement;
   private readonly finish: HTMLButtonElement;
   private readonly cancel: HTMLButtonElement;
   private readonly undo: HTMLButtonElement;
   private readonly redo: HTMLButtonElement;
 
-  constructor(root: HTMLElement, material: MaterialId, actions: ToolbarActions) {
-    this.material.setAttribute('aria-label', 'Material');
-    for (const [id, name] of Object.entries(MATERIAL_NAMES)) {
-      this.material.add(new Option(name, id));
+  constructor(root: HTMLElement, style: Style, actions: ToolbarActions) {
+    this.showStyle(style);
+    for (const element of [this.curve, this.material]) {
+      element.addEventListener('change', () => actions.restyle(this.style));
     }
-    this.material.value = material;
-
-    this.draw = button('Draw', () => actions.draw(this.material.value as MaterialId));
+    this.draw = button('Draw', () => actions.draw(this.style));
     this.draw.classList.add('primary');
     this.finish = button('Done', actions.finish);
     this.finish.classList.add('primary');
     this.cancel = button('Cancel', actions.cancel);
     this.undo = button('Undo', actions.undo);
     this.redo = button('Redo', actions.redo);
+    this.removePoint = button('Delete point', actions.removePoint);
 
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
-    const bar = document.createElement('div');
-    bar.className = 'toolbar';
+    this.heights.className = 'heights';
+    this.adjust.append(
+      button('−', () => actions.changeHeight(-1), 'Lower'),
+      this.heights,
+      button('+', () => actions.changeHeight(1), 'Higher'),
+      // Two buttons that stay in place, so that a double press cannot go on to the member.
+      this.removePoint,
+      button('Delete member', actions.removeMember),
+    );
+    const bar = row();
     bar.append(
+      this.curve,
       this.material,
       this.draw,
       this.finish,
@@ -65,35 +100,71 @@ export class Toolbar {
     );
     const dock = document.createElement('div');
     dock.className = 'dock';
-    dock.append(this.hint, bar);
+    dock.append(this.hint, this.adjust, bar);
     root.append(dock);
   }
 
-  update({ pointsPlaced, problem, canFinish, canUndo, canRedo }: ToolbarState): void {
+  update(state: ToolbarState): void {
+    const { pointsPlaced, canFinish, selected, canUndo, canRedo } = state;
     const drawing = pointsPlaced !== null;
-    this.material.hidden = drawing;
-    this.draw.hidden = drawing;
-    this.finish.hidden = !drawing;
-    this.cancel.hidden = !drawing;
+    for (const element of [this.curve, this.material, this.draw]) element.hidden = drawing;
+    for (const element of [this.finish, this.cancel]) element.hidden = !drawing;
     this.finish.disabled = !canFinish;
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
-    this.hint.hidden = !drawing;
-    this.hint.textContent = problem ? `Not possible: ${problem}` : hintFor(pointsPlaced);
+
+    this.adjust.hidden = !selected;
+    if (selected) {
+      this.showStyle(selected);
+      this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
+      this.removePoint.disabled = !selected.canRemovePoint;
+    }
+
+    const hint = hintFor(state);
+    this.hint.hidden = hint === '';
+    this.hint.textContent = hint;
+  }
+
+  private get style(): Style {
+    return {
+      curve: this.curve.value as CurveType,
+      material: this.material.value as MaterialId,
+    };
+  }
+
+  private showStyle({ curve, material }: Style): void {
+    this.curve.value = curve;
+    this.material.value = material;
   }
 }
 
-function hintFor(pointsPlaced: number | null): string {
+function hintFor({ pointsPlaced, selected, problem }: ToolbarState): string {
+  if (problem) return `Not possible: ${problem}`;
+  if (selected) return 'Drag a point, or press it to set its height';
   if (pointsPlaced === null) return '';
   if (pointsPlaced === 0) return 'Choose where the member starts';
   if (pointsPlaced === 1) return 'Add the next point';
   return 'Add more points, or press Done';
 }
 
-function button(label: string, onClick: () => void): HTMLButtonElement {
+function row(): HTMLDivElement {
+  const element = document.createElement('div');
+  element.className = 'toolbar';
+  return element;
+}
+
+function picker(label: string, names: Record<string, string>): HTMLSelectElement {
+  const element = document.createElement('select');
+  element.setAttribute('aria-label', label);
+  for (const [id, name] of Object.entries(names)) element.add(new Option(name, id));
+  return element;
+}
+
+function button(label: string, onClick: () => void, spokenLabel?: string): HTMLButtonElement {
   const element = document.createElement('button');
   element.type = 'button';
   element.textContent = label;
+  if (spokenLabel) element.setAttribute('aria-label', spokenLabel);
   element.addEventListener('click', onClick);
   // A mouse press does not take focus, so that Enter still finishes the member afterwards.
   element.addEventListener('mousedown', (event) => event.preventDefault());
