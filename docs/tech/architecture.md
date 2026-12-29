@@ -22,7 +22,7 @@ app/src/main.ts          wires the parts together
 | Part | Owns | Must not know about |
 | --- | --- | --- |
 | [`bh-fea`](../../crates/bh-fea/src/lib.rs) | Meshes, ties between them, the [stress solver](analysis.md), [movement in time](collapse.md) | The game |
-| [`bh-model`](../../crates/bh-model/src/lib.rs) | Members, anchors, materials, cost | Analysis, rendering, UI |
+| [`bh-model`](../../crates/bh-model/src/lib.rs) | Members, anchors, materials, cost, vehicles, what passes a test | Analysis, rendering, UI |
 | [`bh-sim`](../../crates/bh-sim/src/lib.rs) | Turning a design into a [model](analysis.md#from-a-drawing-to-a-model), running a [test](collapse.md#from-a-drawing-to-a-recording), and answers into something to draw | Rendering, UI |
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
