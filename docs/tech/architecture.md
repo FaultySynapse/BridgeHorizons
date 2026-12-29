@@ -29,7 +29,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - The core runs in a web worker, so the app only ever waits for it with `await`. Results come back as transferred typed arrays.
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only caller for the design being edited. It asks one question at a time and checks a member before it joins the structure.
-- Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know when to show them, so stress can appear live or only in a test ([#12](https://github.com/FaultySynapse/BridgeHorizons/issues/12)).
+- Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
 - One worker answers one kind of question. Give the solver its own worker, so that shapes keep updating while it runs.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed once, by `Member::outline`, and shared by cost, analysis and drawing.
