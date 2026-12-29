@@ -34,7 +34,7 @@ const TOP_FACE = pixel(5, 8);
 function setup(design: Design = DESIGN, joints: JointShape[] = []) {
   let drawn = design.structure.members;
   const onPreview = vi.fn();
-  const mode = { canEdit: true };
+  const mode = { canEdit: true, hasOther: false, extension: 2 };
   const editor: Editor = new Editor(design, () => tools.designChanged());
   const tools: BuildTools = new BuildTools({
     editor,
@@ -48,17 +48,23 @@ function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     gridStep: 1,
     pinStep: 0.25,
     height: 1,
+    get extension() {
+      return mode.extension;
+    },
     drawn: () => ({
       members: drawn,
       shapes: drawn
         .map(({ stations }) => stations[0]?.position.y ?? 0)
         .map((y) => ({
+          material: 'steel',
+          middles: [{ position: at(5, y), height: 1 }],
           outline: new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5]),
           holes: [],
         })),
       joints,
     }),
     canEdit: () => mode.canEdit,
+    hasOther: () => mode.hasOther,
     onPreview,
   });
   const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
@@ -148,7 +154,7 @@ test('a drag never places a point, even if a draft comes back during it', () => 
 test('only the points of the selected member can be grabbed', () => {
   const { tools } = setup(SELECTED);
   expect(tools.grab(pixel(10, 0))).toBe(false);
-  expect(tools.grab(pixel(5, 5))).toBe(false);
+  expect(tools.grab(pixel(3, 5))).toBe(false);
   expect(tools.grab(pixel(10, 5))).toBe(true);
 });
 
@@ -168,6 +174,116 @@ test('dragging a point previews the move, then makes it one undo step', () => {
   editor.undo();
   expect(position(1)).toEqual(at(10, 5));
   expect(editor.canUndo).toBe(false);
+});
+
+test('dragging a dot adds a point, as one undo step, and selects it', () => {
+  const places = [
+    { dot: at(-2, 5), to: at(-3, 6), index: 0 },
+    { dot: at(5, 5), to: at(5, 7), index: 1 },
+    { dot: at(12, 5), to: at(14, 5), index: 2 },
+  ];
+  const dots = places.map(({ dot }) => dot);
+  for (const { dot, to, index } of places) {
+    const { editor, tools, draw, position } = setup(SELECTED);
+    expect(tools.handles.additions).toEqual(dots);
+    expect(tools.grab(pixel(dot.x, dot.y))).toBe(true);
+    expect(tools.subject.active).toBeNull();
+    tools.move(pixel(to.x, to.y), true);
+    expect(tools.subject.active?.stations).toHaveLength(3);
+    expect(tools.handles).toMatchObject({ current: to, additions: [] });
+    expect(tools.handles.points).toHaveLength(3);
+    expect(editor.design).toBe(SELECTED);
+    tools.drop(pixel(to.x, to.y), true);
+    expect(position(index)).toEqual(to);
+    expect(editor.design.selection).toEqual({ member: 1, point: index });
+    // The dots are for the shape on screen.
+    expect(tools.handles.additions).toEqual([]);
+    draw();
+    expect(tools.handles.additions).toHaveLength(3);
+    editor.undo();
+    expect(editor.design).toBe(SELECTED);
+  }
+});
+
+test('a dot dragged back to its place still adds a point', () => {
+  const { tools, position } = setup(SELECTED);
+  tools.grab(pixel(5, 5));
+  tools.move(pixel(5, 6), true);
+  tools.move(pixel(5, 5), true);
+  expect(tools.subject.active?.stations).toHaveLength(3);
+  tools.drop(pixel(5, 5), true);
+  expect(position(1)).toEqual(at(5, 5));
+});
+
+test('pressing a dot without dragging adds nothing, and means what is under it', () => {
+  const joint = jointAt(5, 5, 'fixed', 0);
+  const { editor, tools } = setup(SELECTED, [joint]);
+  const press = (x: number) => {
+    expect(tools.grab(pixel(x, 5))).toBe(true);
+    tools.drop(pixel(x, 5), false);
+  };
+  press(12);
+  expect(editor.design).toBe(SELECTED);
+  press(5);
+  expect(tools.joint).toBe(joint);
+  expect(editor.canUndo).toBe(false);
+});
+
+test('a dot gives way to something else that is there, but a point does not', () => {
+  const { tools, mode } = setup(SELECTED);
+  mode.hasOther = true;
+  expect(tools.grab(pixel(5, 5))).toBe(false);
+  expect(tools.grab(pixel(10, 5))).toBe(true);
+});
+
+test('between a point and a dot, the nearer goes first, but a press on the point is safe', () => {
+  // 22 pixels are 0.55 m.
+  const presses = { '-0.4': null, '-0.26': 0, '-0.2': 0 };
+  for (const [x, point] of Object.entries(presses)) {
+    const { editor, tools, mode } = setup(SELECTED);
+    mode.extension = 0.5;
+    expect(tools.grab(pixel(Number(x), 5))).toBe(true);
+    expect(editor.design.selection).toEqual({ member: 1, point });
+  }
+});
+
+test('a press that misses a point towards a dot still selects the point, then its joint', () => {
+  const joint = jointAt(0, 5, 'fixed', 0);
+  const { editor, tools, mode } = setup(SELECTED, [joint]);
+  mode.extension = 0.5;
+  const press = () => {
+    expect(tools.grab(pixel(-0.4, 5))).toBe(true);
+    tools.drop(pixel(-0.4, 5), false);
+  };
+  press();
+  expect(editor.design.selection).toEqual({ member: 1, point: 0 });
+  press();
+  expect(tools.joint).toBe(joint);
+  expect(editor.canUndo).toBe(false);
+});
+
+test('pressing a middle dot selects the whole member', () => {
+  const { editor, tools } = setup({ ...DESIGN, selection: { member: 1, point: 0 } });
+  expect(tools.grab(pixel(5, 5))).toBe(true);
+  tools.drop(pixel(5, 5), false);
+  expect(editor.design.selection).toEqual({ member: 1, point: null });
+});
+
+test('a small drag of a dot already shows the point that it adds', () => {
+  const { tools } = setup(SELECTED);
+  tools.grab(pixel(5, 5));
+  tools.move(pixel(5.3, 5), true);
+  expect(tools.subject.active?.stations).toHaveLength(3);
+});
+
+test('a cancelled drag of a dot adds nothing', () => {
+  const { editor, tools } = setup(SELECTED);
+  tools.grab(pixel(5, 5));
+  tools.move(pixel(5, 8), true);
+  tools.cancel();
+  tools.drop(pixel(5, 8), true);
+  expect(editor.design).toBe(SELECTED);
+  expect(tools.subject.active).toBeNull();
 });
 
 test('choices for joints follow a dragged member, which is shown after the others', () => {
@@ -218,7 +334,7 @@ test('a second finger or an undo during a drag leaves the point where it was', (
 test('without editing, presses neither select nor grab, and no points show', () => {
   const { editor, tools, mode } = setup(SELECTED);
   mode.canEdit = false;
-  expect(tools.handles).toEqual({ points: [], current: null });
+  expect(tools.handles).toEqual({ points: [], current: null, additions: [] });
   expect(tools.grab(pixel(10, 5))).toBe(false);
   tools.tap(pixel(5, 0));
   expect(editor.design).toBe(SELECTED);
@@ -333,7 +449,7 @@ test('dragging a pin moves it in small steps and never out of its joint', () => 
   const joint = jointAt(5, 5, 'pinned', 0);
   const { editor, tools } = setup(DESIGN, [joint]);
   tools.tap(pixel(5, 5));
-  expect(tools.handles).toEqual({ points: [], current: at(5, 5) });
+  expect(tools.handles).toEqual({ points: [], current: at(5, 5), additions: [] });
   tools.grab(pixel(5, 5));
   tools.move(pixel(5.3, 5), true);
   expect(tools.handles.current).toEqual(at(5.25, 5));

@@ -190,6 +190,24 @@ impl Centreline {
         points
     }
 
+    /// The place halfway along each piece, and the height there. On a curve it is the nearest
+    /// sample to that.
+    pub(crate) fn middles(&self, heights: &[f64]) -> Vec<(Point, f64)> {
+        let curve = HeightCurve::new(&self.distances, heights);
+        (self
+            .pieces
+            .iter()
+            .zip(self.distances.windows(2))
+            .enumerate())
+        .filter_map(|(i, (piece, ends))| {
+            let half = (ends[0] + ends[1]) / 2.0;
+            let off = |s: &&Sample| (s.distance - half).abs();
+            let middle = (piece.iter()).min_by(|a, b| off(a).total_cmp(&off(b)))?;
+            Some((middle.position, curve.at(i, middle.distance)))
+        })
+        .collect()
+    }
+
     /// Steps needed per piece for the outline to follow these heights.
     pub(crate) fn steps_for(heights: &[f64]) -> usize {
         if changes_linearly(heights) {

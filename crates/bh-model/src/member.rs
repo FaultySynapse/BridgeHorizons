@@ -115,6 +115,16 @@ impl Member {
         Ok(member)
     }
 
+    /// A station halfway between each two neighbours. Adding one to a straight member
+    /// or an arc leaves its shape much as it is.
+    pub fn middles(&self) -> Result<Vec<Station>, ModelError> {
+        self.validate()?;
+        // Two steps, so that a straight piece has a sample in the middle.
+        let middles = Centreline::new(&self.pieces(), |_| 2).middles(&self.heights());
+        let station = |(position, height)| Station { position, height };
+        Ok(middles.into_iter().map(station).collect())
+    }
+
     /// Short straight steps along the middle, through every station, with the height at each.
     pub(crate) fn centreline(&self) -> Vec<(Point, f64)> {
         let heights = self.heights();
@@ -229,6 +239,39 @@ mod tests {
                 (0.0, -1.0),
             ],
         );
+    }
+
+    #[test]
+    fn middles_are_halfway_with_the_height_there() {
+        let bent = straight(&[(0.0, 0.0, 1.0), (4.0, 0.0, 1.0), (4.0, 6.0, 3.0)]);
+        let middles = bent.middles().unwrap();
+        assert_eq!(middles[0].position, Point { x: 2.0, y: 0.0 });
+        assert_eq!(middles[1].position, Point { x: 4.0, y: 3.0 });
+        assert_eq!(middles[0].height, 1.0);
+        assert!(middles[1].height > 1.0 && middles[1].height < 3.0);
+
+        // On the arc, not on the chord. Each piece turns 90 degrees.
+        for (middle, x) in half_circle([1.0; 3])
+            .middles()
+            .unwrap()
+            .iter()
+            .zip([-1.0, 1.0])
+        {
+            let expected = Point { x, y: 1.0 } * (10.0 * 0.5f64.sqrt());
+            assert!((middle.position - expected).length() < 0.3, "{middle:?}");
+            assert_relative(middle.position.length(), 10.0, 3e-4);
+        }
+        assert!(straight(&[(0.0, 0.0, 1.0)]).middles().is_err());
+    }
+
+    #[test]
+    fn adding_a_middle_leaves_the_shape_as_it_is() {
+        let tapered = straight(&[(0.0, 0.0, 1.0), (6.0, 8.0, 3.0)]);
+        for (member, tolerance) in [(tapered, 1e-12), (half_circle([2.0; 3]), 1e-3)] {
+            let mut fuller = member.clone();
+            fuller.stations.insert(1, member.middles().unwrap()[0]);
+            assert_relative(fuller.area().unwrap(), member.area().unwrap(), tolerance);
+        }
     }
 
     #[test]

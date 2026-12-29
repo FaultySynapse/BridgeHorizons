@@ -163,6 +163,8 @@ export interface JointShape {
 
 export interface MemberShape extends MemberArea {
   material: MaterialId;
+  /** Halfway between each two neighbouring points, on the member, with its height there. */
+  middles: Station[];
 }
 
 /** What the core works out without an analysis. */

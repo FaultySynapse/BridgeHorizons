@@ -17,10 +17,21 @@ async function zoomOut(page: Page, times: number): Promise<void> {
   for (let i = 0; i < times; i++) await page.locator('#viewport').dispatchEvent('wheel', wheel);
 }
 
-/** Average colour of a small patch in the middle of the view. */
-async function centreColour(page: Page): Promise<string> {
+const centreColour = (page: Page) => colourAt(page, 0.5, 0.5);
+
+/** Waits for a blue dot, which shows once the member is drawn. */
+async function seeDot(page: Page, x: number, y: number): Promise<void> {
+  const blueness = async () => {
+    const [red = 0, , blue = 0] = (await colourAt(page, x, y)).split(',').map(Number);
+    return blue - red;
+  };
+  await expect.poll(blueness).toBeGreaterThan(80);
+}
+
+/** Average colour of a small patch of the view, around a fraction of its width and height. */
+async function colourAt(page: Page, x: number, y: number): Promise<string> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  const clip = { x: width / 2 - 2, y: height / 2 - 2, width: 4, height: 4 };
+  const clip = { x: x * width - 2, y: y * height - 2, width: 4, height: 4 };
   const png = (await page.screenshot({ clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
@@ -80,10 +91,13 @@ test('dragging moves the view when not drawing', async ({ page, browserName, has
   await tap(page, hasTouch, 0.6, 0.5);
   await press(page, 'Done');
   const drawn = await centreColour(page);
-  const drag = await startDrag(page, hasTouch, 0.5, 0.5);
-  await drag.to(0.5, 0.25);
+  const finished = await cost(page).textContent();
+  // Away from the member, which has a dot in the middle to add a point.
+  const drag = await startDrag(page, hasTouch, 0.5, 0.7);
+  await drag.to(0.5, 0.45);
   await drag.lift();
   await expect.poll(() => centreColour(page)).not.toBe(drawn);
+  await expect(cost(page)).toHaveText(finished ?? '');
   await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
 });
 
@@ -167,6 +181,42 @@ test('drags a point of the selected member', async ({ page, browserName, hasTouc
   await expect(cost(page)).not.toHaveText(before ?? '');
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(before ?? '');
+});
+
+test('drags small dots to bend a member and to extend it', async ({
+  page,
+  browserName,
+  hasTouch,
+}) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
+  await press(page, 'Draw');
+  // At first, 33.6 m fit across the middle of the view, and the ground is level with it.
+  const across = (x: number) => 0.5 + x / 33.6;
+  for (const x of [-8, 8]) await tap(page, hasTouch, across(x), 0.5);
+  await press(page, 'Done');
+  await seeDot(page, across(0), 0.5);
+  const remove = page.getByRole('button', { name: 'Delete point' });
+  await expect(remove).toBeDisabled();
+  const straight = await cost(page).textContent();
+  const drag = await startDrag(page, hasTouch, across(0), 0.5);
+  await drag.to(across(0), 0.35);
+  await drag.lift();
+  await expect(cost(page)).not.toHaveText(straight ?? '');
+  await expect(hint(page)).toHaveText(/small dot/);
+  await expect(page.getByText(/^Point height/)).toBeVisible();
+  // The new point is selected, so one press takes it away again.
+  await remove.click();
+  await expect(cost(page)).toHaveText(straight ?? '');
+
+  // The dot past the end is 2 m from it.
+  await seeDot(page, across(10), 0.5);
+  const longer = await startDrag(page, hasTouch, across(10), 0.5);
+  await longer.to(across(13), 0.5);
+  await longer.lift();
+  await expect(cost(page)).not.toHaveText(straight ?? '');
+  await expect(remove).toBeEnabled();
+  await press(page, 'Undo');
+  await expect(cost(page)).toHaveText(straight ?? '');
 });
 
 test('pinching while drawing zooms without placing a point', async ({

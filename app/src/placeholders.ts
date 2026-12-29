@@ -16,6 +16,9 @@ export const DEFAULT_HEIGHT = 1;
 export const HEIGHT_STEP = 0.25;
 export const LOWEST_HEIGHT = 0.25;
 
+/** PLACEHOLDER: how far past an end of a member the dot to extend it is, in metres (#93). */
+export const EXTENSION = 2;
+
 /** PLACEHOLDER: pins snap to a grid of this many metres, which is finer because joints are small. */
 export const PIN_STEP = 0.25;
 

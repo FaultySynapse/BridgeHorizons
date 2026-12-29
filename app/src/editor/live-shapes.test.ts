@@ -44,6 +44,7 @@ class SlowEngine {
             material,
             outline: new Float64Array(),
             holes: [],
+            middles: [],
           })),
           joints: [],
           cost: stations.length,

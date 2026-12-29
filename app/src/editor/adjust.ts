@@ -15,6 +15,48 @@ export function movePoint(design: Design, position: Point): Design {
   return change(design, { stations: stations.with(point, { ...moving, position }) });
 }
 
+/** A point that the selected member could gain. */
+export interface Addition {
+  /** What its index would be. */
+  readonly index: number;
+  readonly station: Station;
+}
+
+/**
+ * Where a member can gain a point: between each two of its points, and `beyond` metres past either
+ * end. `middles` are those of its shape.
+ */
+export function additionsTo({ stations }: Member, middles: Station[], beyond: number): Addition[] {
+  const past = (end: Station | undefined, from: Station | undefined): Station[] => {
+    if (!end || !from) return [];
+    const [dx, dy] = [end.position.x - from.position.x, end.position.y - from.position.y];
+    const scale = beyond / Math.hypot(dx, dy);
+    const position = { x: end.position.x + dx * scale, y: end.position.y + dy * scale };
+    return [{ ...end, position }];
+  };
+  return [
+    ...past(stations[0], middles[0]).map((station) => ({ index: 0, station })),
+    ...middles.map((station, i) => ({ index: i + 1, station })),
+    ...past(stations.at(-1), middles.at(-1)).map((station) => ({
+      index: stations.length,
+      station,
+    })),
+  ];
+}
+
+/** Adds a point to the selected member and selects it. It cannot share a place with a neighbour. */
+export function addPoint(design: Design, { index, station }: Addition): Design {
+  const { selection } = design;
+  const stations = selectedMember(design)?.stations;
+  if (!selection || !stations) return design;
+  const neighbours = [stations[index - 1], stations[index]];
+  if (neighbours.some((other) => samePoint(other?.position, station.position))) return design;
+  return {
+    ...change(design, { stations: stations.toSpliced(index, 0, station) }),
+    selection: { member: selection.member, point: index },
+  };
+}
+
 /** Changes the height at the selected point, or everywhere when no point is selected. */
 export function changeHeight(design: Design, by: number, lowest: number): Design {
   const stations = selectedMember(design)?.stations;

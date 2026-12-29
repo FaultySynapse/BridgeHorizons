@@ -32,6 +32,13 @@ pub fn member_outline(member: JsValue) -> Result<Vec<Float64Array>, JsError> {
         .collect())
 }
 
+/// A station halfway between each two of a member's.
+#[wasm_bindgen(js_name = memberMiddles)]
+pub fn member_middles(member: JsValue) -> Result<JsValue, JsError> {
+    let middles = read::<Member>(member)?.middles()?;
+    Ok(serde_wasm_bindgen::to_value(&middles)?)
+}
+
 #[wasm_bindgen(js_name = withHeightProfile)]
 pub fn with_height_profile(member: JsValue, profile: JsValue) -> Result<JsValue, JsError> {
     let profile = read::<HeightProfile>(profile)?;

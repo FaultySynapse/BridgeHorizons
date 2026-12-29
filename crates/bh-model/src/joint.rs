@@ -410,6 +410,28 @@ mod tests {
     }
 
     #[test]
+    fn a_pin_stays_when_a_member_gains_and_loses_points() {
+        let post = straight(&[(4.0, -5.0), (4.0, 0.0)]);
+        let place = at(4.25, -0.25);
+        let setting = pinned([Beam(0), Beam(1)], at(4.0, -0.25), Some(place));
+        let pins = |beam: &[(f64, f64)]| -> Vec<Point> {
+            let found = joints_of(vec![straight(beam), post.clone()], vec![setting]);
+            found.iter().map(|joint| joint.pin).collect()
+        };
+        for beam in [
+            &[(0.0, 0.0), (10.0, 0.0)][..],
+            // A bend further along, one at the joint, and more length at an end.
+            &[(0.0, 0.0), (6.0, 0.0), (10.0, 3.0)],
+            &[(0.0, 0.0), (4.0, 0.0), (10.0, 2.0)],
+            &[(-2.0, 0.0), (0.0, 0.0), (10.0, 0.0)],
+        ] {
+            assert_eq!(pins(beam), [place]);
+        }
+        // The beam now passes over the post, and the choice waits.
+        assert_eq!(pins(&[(0.0, 0.0), (4.0, 3.0), (10.0, 0.0)]), []);
+    }
+
+    #[test]
     fn a_pin_goes_where_the_player_put_it_while_that_is_in_the_joint() {
         let pin = |place: Point| {
             let members = vec![

@@ -74,6 +74,7 @@ export class Viewport {
   private readonly vehicle = new VehicleView();
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
+  private readonly additions = new Markers(9, 0x1f5fa8);
   private readonly joints = new JointView();
   private readonly pins = new Markers(12, 0xffffff);
   private readonly cursor = new Markers(22, 0xe0701a);
@@ -98,6 +99,7 @@ export class Viewport {
     // A little narrower, so that members show where they reach into the ground.
     this.ground.scale.z = 0.998;
     this.points.object.position.z = width / 2;
+    this.additions.object.position.z = width / 2;
     this.joints.object.position.z = width / 2;
     this.pins.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
@@ -113,6 +115,7 @@ export class Viewport {
       this.vehicle.object,
       this.joints.object,
       this.pins.object,
+      this.additions.object,
       this.points.object,
       this.cursor.object,
     );
@@ -144,9 +147,10 @@ export class Viewport {
     this.fill(this.draft, member ? [member] : [], 0.7);
   }
 
-  /** The points placed so far, and where the next one would go. */
-  setPoints(points: Point[], cursor: Point | null): void {
+  /** The points placed so far, where the next one would go, and where others could be added. */
+  setPoints(points: Point[], cursor: Point | null, additions: Point[]): void {
     this.points.set(points);
+    this.additions.set(additions);
     this.cursor.set(cursor ? [cursor] : []);
     this.requestFrame();
   }
@@ -236,7 +240,7 @@ export class Viewport {
   /** Shows everything, including the member being drawn, or a default area when there is nothing. */
   fitView(): void {
     const bounds = new Box3();
-    for (const object of [this.members, this.draft, this.points.object]) {
+    for (const object of [this.members, this.draft, this.points.object, this.additions.object]) {
       bounds.expandByObject(object);
     }
     const { min, max } = bounds.isEmpty() ? EMPTY_BOUNDS : bounds;
