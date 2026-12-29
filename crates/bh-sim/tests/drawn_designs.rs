@@ -226,6 +226,10 @@ fn says_which_member_is_the_problem() {
     assert_eq!(no_anchor, Some(SimError::NotHeld { member: 0 }));
     let bad_anchor = analyse(vec![beam(0.0)], vec![block(1.0, 1.0, 0.0, 3.0)]).err();
     assert_eq!(bad_anchor, Some(SimError::Anchor { anchor: 0 }));
+    let crossing = [(-4.0, 0.0), (4.0, 0.0), (4.0, 3.0), (2.0, 3.0), (2.0, -3.0)];
+    let body = straight(MaterialId::Steel, &crossing.map(|(x, y)| (x, y, 0.5)));
+    let bad_anchor = analyse(vec![beam(0.0)], vec![Anchor { body }]).err();
+    assert_eq!(bad_anchor, Some(SimError::Anchor { anchor: 0 }));
     let structure = Structure::default();
     for width in [0.0, f64::NAN] {
         let error = Analysis::new(&structure, &Site::default(), width).err();
@@ -357,6 +361,17 @@ fn members_that_lie_over_themselves_can_be_analysed() {
             &[(-6.0, 0.0), (0.7, 7.1), (2.9, 7.7), (2.7, 9.9), (3.6, 7.1)]
                 .map(|(x, y)| (x, y, 1.75)),
         ),
+        member(
+            MaterialId::Timber,
+            CurveType::Smooth,
+            &[
+                (-6.0, 0.0),
+                (8.73593, 5.21108),
+                (3.07159, 3.07387),
+                (7.87568, 7.66),
+            ]
+            .map(|(x, y)| (x, y, 0.8974)),
+        ),
     ];
     for shape in loops {
         let analysis = analyse(vec![shape], vec![block(-6.0, 0.5, -2.0, 4.0)]);
@@ -378,4 +393,27 @@ fn full_circle_is_joined_where_its_ends_meet() {
         -result.displacements[node_at(&mesh, 0, 0.0, 5.0)][1]
     });
     assert_within(drops[0], drops[1], 0.01);
+}
+
+#[test]
+fn ring_is_joined_when_its_ends_do_not_quite_match() {
+    // Held at its right, with its ends at the top.
+    let sag = |last_height: f64, side: f64| {
+        let points = [
+            (0.0, 5.0, 1.0),
+            (5.0, 0.0, 1.0),
+            (0.0, -5.0, 1.0),
+            (-side, 0.0, 1.0),
+            (0.0, 5.0, last_height),
+        ];
+        let ring = member(MaterialId::Timber, CurveType::Smooth, &points);
+        let (_, result) = own_weight(vec![ring], vec![block(4.0, 6.0, 0.0, 2.0)]);
+        let moved = result.displacements.iter().map(|d| d[0].hypot(d[1]));
+        moved.fold(0.0, f64::max)
+    };
+    let circle = sag(1.0, 5.0);
+    assert_within(sag(1.0001, 5.0), circle, 0.01);
+    assert_within(sag(1.0, 5.01), circle, 0.02);
+    // Only slightly thicker, over its last quarter.
+    assert_within(sag(1.2, 5.0), circle, 0.05);
 }

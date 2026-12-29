@@ -60,7 +60,7 @@ pub(crate) fn fuse(body: &mut Body, thickness: f64) -> Vec<Tie> {
     let count = mesh.elements.len();
     let bounds = element_bounds(mesh);
     let sizes: Vec<f64> = (0..count).map(|e| area(&corners(mesh, e))).collect();
-    // Elements that share a node lie side by side.
+    // Elements that share a node lie side by side. Passing over them only saves time.
     let beside = |e: usize, f: usize| {
         let nodes = &mesh.elements[f].nodes;
         mesh.elements[e].nodes.iter().any(|n| nodes.contains(n))
@@ -86,6 +86,50 @@ pub(crate) fn fuse(body: &mut Body, thickness: f64) -> Vec<Tie> {
         ties.extend(tie_element(body, e, body, &larger, stiffness));
     }
     ties
+}
+
+/// Holds the end of a swept body to its start, where one lies along the other.
+pub(crate) fn close(body: &Body, thickness: f64) -> Vec<Tie> {
+    /// Where the ties go along each element. More of them would lock the elements.
+    const ALONG: [f64; 2] = [-0.577, 0.577];
+    let last_column = body.mesh.elements.len() - ACROSS;
+    // The elements along each end, and the side of them that lies on it.
+    let (start, end) = ((0, -1.0), (last_column, 1.0));
+    let at = |(first, side): (usize, f64), row: usize, along: f64| {
+        body.mesh.position(first + row, [side, along])
+    };
+    let line = |end| {
+        let [a, b] = [at(end, 0, -1.0), at(end, ACROSS - 1, 1.0)];
+        (a, [b[0] - a[0], b[1] - a[1]])
+    };
+    let dot = |a: Vec2, b: Vec2| a[0] * b[0] + a[1] * b[1];
+    let squared = |end| dot(line(end).1, line(end).1);
+    let (short, long) = if squared(start) <= squared(end) {
+        (start, end)
+    } else {
+        (end, start)
+    };
+    let (origin, direction) = line(long);
+    // Per length instead of per area, so over the depth instead of its square.
+    let stiffness = TIE_STIFFNESS * body.youngs_modulus * thickness / (ACROSS * ALONG.len()) as f64;
+    (0..ACROSS)
+        .flat_map(|row| ALONG.map(|along| (row, along)))
+        .map(|(row, along)| {
+            let [x, y] = at(short, row, along);
+            let share = dot([x - origin[0], y - origin[1]], direction) / squared(long);
+            let rows = share.clamp(0.0, 1.0) * ACROSS as f64;
+            let other = (rows as usize).min(ACROSS - 1);
+            let point = |(first, side): (usize, f64), row: usize, along: f64| MaterialPoint {
+                element: body.first_element + first + row,
+                local: [side, along],
+            };
+            Tie {
+                a: point(short, row, along),
+                b: point(long, other, 2.0 * (rows - other as f64) - 1.0),
+                stiffness: Stiffness::uniform(stiffness),
+            }
+        })
+        .collect()
 }
 
 /// One over the number of layers, averaged over an element.
@@ -327,6 +371,13 @@ mod tests {
         // Together they cover 4 + 2 square metres, less the one they share.
         assert!((mass - 5.0).abs() < 1e-9, "{mass}");
         let expected = 1000.0 * 1e9 / 4.0 / 0.25 * 1.0 * 3.0 / 2.0;
+        assert!((total(&ties) / expected - 1.0).abs() < 1e-6);
+
+        // Where it shares its thickness, it is held to others by as much less.
+        let mut upper = bar([2.0, 0.5], 2, 1e9);
+        upper.shares = body.shares[8 * 2..].to_vec();
+        let ties = weld(&upper, &bar([2.0, 0.5], 2, 1e9), 3.0);
+        let expected = 1000.0 * 1e9 / 4.0 / 0.25 * 1.5 * 3.0;
         assert!((total(&ties) / expected - 1.0).abs() < 1e-6);
 
         let mut plain = bar([0.0, 0.0], 4, 1e9);

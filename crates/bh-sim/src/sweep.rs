@@ -23,6 +23,9 @@ pub(crate) struct Swept {
     pub mesh: Mesh,
     /// Whether the member lies over itself anywhere.
     pub laps: bool,
+    /// Whether the end of the last grid lies along the start of the first without sharing its
+    /// nodes, as in a ring that is thicker at one end than at the other.
+    pub ends_touch: bool,
 }
 
 pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError> {
@@ -56,15 +59,17 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
     if !(grids.iter().flatten().flatten().flatten()).all(|c| c.is_finite()) {
         return Err(ModelError::NonFinitePosition);
     }
+    let is_ring = align_ends(&mut grids);
     let mut mesh = Mesh::default();
     for ribs in &mut grids {
         unfold(ribs);
         mesh.append(&between(ribs, section));
     }
-    close_ring(&mut mesh);
+    let ends_touch = is_ring && !close_ring(&mut mesh);
     Ok(Swept {
         mesh,
         laps: Strip::any_lap(&strips),
+        ends_touch,
     })
 }
 
@@ -124,15 +129,44 @@ fn between(ribs: &[Rib], section: usize) -> Mesh {
     })
 }
 
-/// Joins the end of a member to its start where they meet exactly, as in a full circle. They only
-/// touch there, so nothing else would.
-fn close_ring(mesh: &mut Mesh) {
+/// Turns the first and last lines of a member onto one line, if it closes into a ring with
+/// hardly any angle between them. Tells whether it does.
+fn align_ends(grids: &mut [Vec<Rib>]) -> bool {
+    /// Largest angle to close, in radians. A wider notch is plain to see, so it is left open.
+    const LARGEST_NOTCH: f64 = 0.1;
+    let first = grids[0][0];
+    let last_grid = grids.len() - 1;
+    let last_rib = grids[last_grid].len() - 1;
+    let last = grids[last_grid][last_rib];
+
+    let heights = [first, last].map(|[right, left]| distance(right, left));
+    let [a, b] = [first, last].map(|[right, left]| {
+        let height = distance(right, left);
+        [0, 1].map(|c| (left[c] - right[c]) / height)
+    });
+    let [from, to] = [first, last].map(|[r, l]| [0, 1].map(|c| (r[c] + l[c]) / 2.0));
+    let angle = (a[0] * b[1] - a[1] * b[0]).atan2(a[0] * b[0] + a[1] * b[1]);
+    if distance(from, to) > 1e-6 * heights[0] || angle.abs() > LARGEST_NOTCH {
+        return false;
+    }
+    let sum = [a[0] + b[0], a[1] + b[1]];
+    let length = sum[0].hypot(sum[1]);
+    let line = |height: f64| {
+        [-0.5, 0.5].map(|side| [0, 1].map(|c| from[c] + side * height * sum[c] / length))
+    };
+    grids[0][0] = line(heights[0]);
+    grids[last_grid][last_rib] = line(heights[1]);
+    true
+}
+
+/// Makes the end of a member share the nodes of its start, if they match. Tells whether they do.
+fn close_ring(mesh: &mut Mesh) -> bool {
     const LINE: usize = 2 * ACROSS + 1;
     let kept = mesh.nodes.len() - LINE;
     let gap = |i: usize| distance(mesh.nodes[i], mesh.nodes[kept + i]);
     let height = distance(mesh.nodes[0], mesh.nodes[LINE - 1]);
     if (0..LINE).any(|i| gap(i) > 1e-6 * height) {
-        return;
+        return false;
     }
     mesh.nodes.truncate(kept);
     for node in mesh.elements.iter_mut().flat_map(|e| &mut e.nodes) {
@@ -140,6 +174,7 @@ fn close_ring(mesh: &mut Mesh) {
             *node -= kept;
         }
     }
+    true
 }
 
 /// A strip whose edges are both measured by the same distance, from `start` to `end`.

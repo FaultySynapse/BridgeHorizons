@@ -5,7 +5,7 @@ use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Solv
 use bh_model::{Material, Member, ModelError, Site, Structure};
 
 use crate::SimError;
-use crate::join::{Body, fuse, weld};
+use crate::join::{Body, close, fuse, weld};
 use crate::results::{AnalysisMesh, AnalysisResult, read_mesh, read_result};
 use crate::sweep::{ACROSS, Swept, sweep};
 
@@ -100,15 +100,25 @@ impl Analysis {
 /// whether it lies over itself.
 fn mesh_body(shape: &Member, model: &mut Model, width: f64) -> Result<(Body, bool), ModelError> {
     let material = shape.material.properties();
-    let Swept { mesh, laps } = sweep(shape, 0)?;
+    let Swept {
+        mesh,
+        laps,
+        ends_touch,
+    } = sweep(shape, 0)?;
     let mut body = Body {
         shares: vec![1.0; mesh.elements.len()],
         mesh,
         first_element: model.mesh.elements.len(),
         youngs_modulus: material.youngs_modulus,
     };
-    if laps {
-        model.ties.extend(fuse(&mut body, width));
+    // The solver refuses a folded mesh, so do not spend time on one.
+    if body.mesh.inverted_element().is_none() {
+        if laps {
+            model.ties.extend(fuse(&mut body, width));
+        }
+        if ends_touch {
+            model.ties.extend(close(&body, width));
+        }
     }
     let first_section = model.sections.len();
     let mut shares: Vec<f64> = Vec::new();
