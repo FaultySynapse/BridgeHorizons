@@ -53,7 +53,7 @@ jobs:
         run: |
           npx playwright install --only-shell chromium
           npm run test:e2e -- --project '*-chromium'
-      # Pull requests only, because every change to main has just passed this as one.
+      # Pull requests only. A WebKit fault that appears only when two changes combine is caught by the next one.
       - name: Install WebKit
         if: github.event_name == 'pull_request'
         # Usually under a minute. A slow package mirror has taken over ten, so give up and re-run.

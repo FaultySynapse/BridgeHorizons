@@ -12,7 +12,7 @@ Run app commands from `app/`. Rust and Node 22.12 or later are required.
 | Play locally | `npm run dev` |
 | Build core and app | `npm run build` |
 | App lint, unit tests | `npm run lint`, `npm test` |
-| Browser tests, after a build | `npm run test:e2e` (one project: `-- --project desktop-chromium`) |
+| Browser tests, after a build | `npm run test:e2e -- --project '*-chromium'` |
 | Fix formatting | `npm run format`, `cargo fmt` |
 | Core lint, tests | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
 
@@ -37,7 +37,7 @@ The first build compiles a WebAssembly tool and can take a few minutes. `@playwr
 - One goal per pull request, kept small. Link the issue it resolves.
 - CI minutes cost money. Open pull requests as drafts, which CI skips. Run the commands above yourself, get the review, fix its findings and merge in `main`, then mark the pull request ready. Convert it back to a draft before a larger round of changes.
 - CI must have run and passed on the last commit. Skipped does not count, except for pull requests that only change docs, where CI does not run. If `main` is broken, fix that first.
-- WebKit, which stands in for iPhones, is tested only on pull requests that are ready.
+- WebKit, which stands in for iPhones, is tested only by CI, and only on pull requests that are ready. If its install step times out, re-run the job: the package mirror is sometimes slow. If `main` gains overlapping code before you merge, merge it in and let CI run again.
 - Update the affected docs in the same pull request.
 
 Reviewers check:
