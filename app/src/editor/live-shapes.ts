@@ -28,7 +28,7 @@ export interface Shapes {
  * order or compete.
  */
 export class LiveShapes {
-  private readonly engine: Engine;
+  private readonly engine: Pick<Engine, 'evaluate'>;
   private readonly editor: Editor;
   private readonly width: number;
   private readonly onShapes: (shapes: Shapes) => void;
@@ -40,7 +40,12 @@ export class LiveShapes {
   private running = false;
 
   /** `width` is the out-of-plane size of the structure. The first design must be possible. */
-  constructor(engine: Engine, editor: Editor, width: number, onShapes: (shapes: Shapes) => void) {
+  constructor(
+    engine: Pick<Engine, 'evaluate'>,
+    editor: Editor,
+    width: number,
+    onShapes: (shapes: Shapes) => void,
+  ) {
     this.engine = engine;
     this.editor = editor;
     this.width = width;

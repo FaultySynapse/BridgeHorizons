@@ -1,11 +1,19 @@
 import { LatestClient } from './latest-client';
-import type { Evaluation, EvaluationRequest, Structure } from './types';
+import type {
+  Evaluation,
+  EvaluationRequest,
+  HeightProfile,
+  Member,
+  ProfileRequest,
+  Structure,
+} from './types';
 
 export type {
   AnalysisMesh,
   AnalysisResult,
   CurveType,
   Evaluation,
+  HeightProfile,
   MaterialId,
   Member,
   MemberShape,
@@ -24,11 +32,27 @@ export interface Engine {
    * replaced this one before it started.
    */
   evaluate(structure: Structure, width: number): Promise<Evaluation | null>;
+
+  /**
+   * The member with its heights filled in. An arch gives a member of two points one in the middle.
+   * Resolves to `null` if a newer call replaced this one before it started.
+   */
+  withHeightProfile(member: Member, profile: HeightProfile): Promise<Member | null>;
 }
 
-/** Starts the core in a worker. If it cannot load, the first call rejects. */
+/**
+ * Starts the core, with a worker for each kind of question. If it cannot load, the first call
+ * rejects.
+ */
 export function startEngine(): Engine {
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-  const evaluations = new LatestClient<EvaluationRequest, Evaluation>(worker);
-  return { evaluate: (structure, width) => evaluations.request({ structure, width }) };
+  const evaluations = new LatestClient<EvaluationRequest, Evaluation>(
+    new Worker(new URL('./evaluation-worker.ts', import.meta.url), { type: 'module' }),
+  );
+  const profiles = new LatestClient<ProfileRequest, Member>(
+    new Worker(new URL('./profile-worker.ts', import.meta.url), { type: 'module' }),
+  );
+  return {
+    evaluate: (structure, width) => evaluations.request({ structure, width }),
+    withHeightProfile: (member, profile) => profiles.request({ member, profile }),
+  };
 }
