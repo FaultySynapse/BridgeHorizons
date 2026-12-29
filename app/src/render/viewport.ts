@@ -301,6 +301,7 @@ export class Viewport {
   /** The analysed structure takes the place of the members while any layer is on. */
   private showAnalysis(): void {
     this.members.visible = !this.analysis.object.visible;
+    this.joints.setFilled(!this.analysis.showsStress);
     this.requestFrame();
   }
 

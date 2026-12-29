@@ -74,8 +74,8 @@ fn beam_between_two_blocks_matches_beam_theory() {
     let shear_modulus = e / (2.0 * (1.0 + timber.poisson_ratio));
     let stress = |moment: f64| moment * (height / 2.0) / inertia / timber.tensile_strength;
 
-    let bottom = result.stress[node_at(&mesh, 0, 0.0, -0.5)];
-    let top = result.stress[node_at(&mesh, 0, 0.0, 0.5)];
+    let bottom = result.stress[node_at(&mesh, 0, 0.0, -0.5)].signed();
+    let top = result.stress[node_at(&mesh, 0, 0.0, 0.5)].signed();
     let middle = -result.displacements[node_at(&mesh, 0, 0.0, 0.0)][1];
     // Built in at both ends: wL²/24 at midspan, and wL⁴/384EI plus shear.
     let moment = weight * height * gap * gap / 24.0;
@@ -103,7 +103,11 @@ fn cantilever_from_a_block_matches_beam_theory() {
         assert_within(tip, drop, 0.05);
         // Halfway out the moment is wL²/8, whatever the block does.
         let stress = weight * 20f64.powi(2) / 8.0 * 6.0 / timber.tensile_strength;
-        assert_within(result.stress[node_at(&mesh, 0, -10.0, 0.5)], stress, 0.03);
+        assert_within(
+            result.stress[node_at(&mesh, 0, -10.0, 0.5)].signed(),
+            stress,
+            0.03,
+        );
     }
 }
 
@@ -118,7 +122,7 @@ fn posts_carry_the_whole_beam_through_their_joints() {
     // Half the beam and 4 m of post. Bending cancels in the middle of the post's depth.
     let push = concrete.density * GRAVITY * (10.0 + 4.0);
     for (member, x) in [(1, -6.0), (2, 6.0)] {
-        let share = result.stress[node_at(&mesh, member, x, -4.0)];
+        let share = result.stress[node_at(&mesh, member, x, -4.0)].signed();
         assert_within(-share, push / concrete.compressive_strength, 0.02);
     }
 }
@@ -134,7 +138,7 @@ fn slender_arch_carries_its_weight_in_compression() {
     let ends = vec![block(-21.0, -19.5, -0.5, 2.0), block(19.5, 21.0, -0.5, 2.0)];
     let (mesh, result) = own_weight(vec![arch], ends);
     let concrete = MaterialId::Concrete.properties();
-    let crown = result.stress[node_at(&mesh, 0, 0.0, 5.0)] * concrete.compressive_strength;
+    let crown = result.stress[node_at(&mesh, 0, 0.0, 5.0)].signed() * concrete.compressive_strength;
     // A parabola with an even load has thrust wL²/8f.
     let push = concrete.density * GRAVITY * 40f64.powi(2) / (8.0 * 5.0);
     assert_within(-crown, push, 0.06);
@@ -297,7 +301,7 @@ fn stress_does_not_depend_on_which_way_a_member_points() {
     let bending = weight * beyond * 5.0 * 6.0;
     let push = weight * beyond / 2f64.sqrt();
     let half = 0.5 / 2f64.sqrt();
-    let top = result.stress[node_at(&mesh, 0, 10.0 - half, 10.0 + half)];
+    let top = result.stress[node_at(&mesh, 0, 10.0 - half, 10.0 + half)].signed();
     assert_within(top, (bending - push) / timber.tensile_strength, 0.02);
 }
 
@@ -453,7 +457,7 @@ fn test_load_at_midspan_matches_beam_theory() {
         + force * gap / (4.0 * 5.0 / 6.0 * shear_modulus);
     let bottom = node_at(&mesh, 0, 0.0, -0.5);
     assert_within(
-        loaded.result.stress[bottom] - alone.stress[bottom],
+        loaded.result.stress[bottom].signed() - alone.stress[bottom].signed(),
         stress,
         0.02,
     );
@@ -475,24 +479,24 @@ fn test_loads_on_a_cantilever_add_up_by_their_distance() {
     let analysis = analyse(vec![beam], vec![block(-30.0, -20.0, 0.0, 3.0)]).unwrap();
     let mesh = analysis.mesh();
     let top = node_at(&mesh, 0, -10.0, 0.5);
-    let alone = analysis.under_own_weight().stress[top];
+    let alone = analysis.under_own_weight().stress[top].signed();
     let timber = MaterialId::Timber.properties();
     // What each adds 10 m from the end is its weight times how much further out it stands.
     let loads = [load(-2.0, 0.5, 3_000.0), load(-6.0, 0.5, 5_000.0)];
     let moment = (3_000.0 * 8.0 + 5_000.0 * 4.0) * GRAVITY / WIDTH;
-    let added = analysis.under(&loads).unwrap().result.stress[top] - alone;
+    let added = analysis.under(&loads).unwrap().result.stress[top].signed() - alone;
     assert_within(added, moment * 6.0 / timber.tensile_strength, 0.01);
     // Half over the edge, all of it still counts, on the half metre that is there.
     let tip = analysis.under(&[load(-0.001, 0.5, 5_000.0)]).unwrap();
     let moment = 5_000.0 * 9.75 * GRAVITY / WIDTH;
     assert_within(
-        tip.result.stress[top] - alone,
+        tip.result.stress[top].signed() - alone,
         moment * 6.0 / timber.tensile_strength,
         0.01,
     );
     // Closer to the block than that, it adds nothing there.
     let near = analysis.under(&[load(-14.0, 0.5, 5_000.0)]).unwrap();
-    assert!((near.result.stress[top] - alone).abs() < 0.01 * added);
+    assert!((near.result.stress[top].signed() - alone).abs() < 0.01 * added);
 }
 
 #[test]
@@ -507,8 +511,8 @@ fn test_loads_that_no_member_carries_change_nothing() {
     let [x, y] = loaded.standing[1].unwrap().position;
     assert!((x + 29.0).abs() < 1e-9 && (y - 1.5).abs() < 1e-9);
     for (with, without) in loaded.result.stress.iter().zip(&alone.stress) {
-        // Where pull and push are equally strong, rounding decides the sign.
-        assert!((with.abs() - without.abs()).abs() < 1e-3);
+        assert!((with.tension - without.tension).abs() < 1e-3);
+        assert!((with.compression - without.compression).abs() < 1e-3);
     }
 }
 
@@ -587,7 +591,8 @@ fn beam_on_two_pins_turns_freely_at_its_ends() {
     let drop = 5.0 * weight * gap.powi(4) / (384.0 * bending)
         - end_moment * gap * gap / (8.0 * bending)
         + weight * gap * gap / (8.0 * 5.0 / 6.0 * shear_modulus);
-    let stress = |x: f64, y: f64| result.stress[node_at(&mesh, 0, x, y)] * timber.tensile_strength;
+    let stress =
+        |x: f64, y: f64| result.stress[node_at(&mesh, 0, x, y)].signed() * timber.tensile_strength;
     assert_within(stress(0.0, -0.5), moment * 6.0, 0.01);
     let sunk = -result.displacements[node_at(&mesh, 0, 0.0, 0.0)][1];
     assert_within(sunk, drop, 0.01);
@@ -616,7 +621,7 @@ fn bars_pinned_at_three_points_push_along_their_length() {
     let length = 6.0 * 2f64.sqrt();
     let push = timber.density * GRAVITY * length / 2f64.sqrt();
     for (member, x) in [(0, -3.0), (1, 3.0)] {
-        let share = result.stress[node_at(&mesh, member, x, 3.0)];
+        let share = result.stress[node_at(&mesh, member, x, 3.0)].signed();
         assert_within(-share, push / timber.compressive_strength, 0.01);
     }
 }

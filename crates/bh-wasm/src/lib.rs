@@ -6,7 +6,7 @@ use bh_model::{
     Achievement, Challenge, HeightProfile, JointType, Member, PartId, Point, Site, Structure,
     TestLoad,
 };
-use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, Trial, VehicleState};
+use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, Share, Trial, VehicleState};
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -172,7 +172,7 @@ pub struct LoadedStructure(Loaded);
 impl LoadedStructure {
     #[wasm_bindgen(getter)]
     pub fn stress(&self) -> Float32Array {
-        rounded(&self.0.result.stress)
+        shares(&self.0.result.stress)
     }
 
     #[wasm_bindgen(getter)]
@@ -270,7 +270,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
     object([
         ("time", frame.time.into()),
         ("mesh", (frame.mesh as u32).into()),
-        ("stress", rounded(stress).into()),
+        ("stress", shares(stress).into()),
         (
             "displacements",
             rounded(displacements.as_flattened()).into(),
@@ -289,6 +289,15 @@ fn object<const N: usize>(entries: [(&str, JsValue); N]) -> JsValue {
 
 fn point([x, y]: [f64; 2]) -> JsValue {
     object([("x", x.into()), ("y", y.into())])
+}
+
+/// The share in tension, then in compression, of each node.
+fn shares(stress: &[Share]) -> Float32Array {
+    let values: Vec<f64> = stress
+        .iter()
+        .flat_map(|s| [s.tension, s.compression])
+        .collect();
+    rounded(&values)
 }
 
 /// Half the memory, and fine enough to draw.

@@ -1,16 +1,15 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  Color,
   Group,
   LineBasicMaterial,
   LineSegments,
   Mesh,
-  MeshBasicMaterial,
 } from 'three';
 import type { AnalysisMesh, AnalysisResult } from '../engine';
 import { boundaryEdges } from './boundary';
-import { stressCoordinate, stressTexture, stripeCoordinate } from './stress-scale';
+import { StressMaterial } from './stress-material';
+import { stripeCoordinate } from './stress-scale';
 
 export interface Layers {
   /** Colour by stress. */
@@ -21,25 +20,20 @@ export interface Layers {
   outline: boolean;
 }
 
-/** PLACEHOLDER: one colour for a structure that shows only movement, until the art direction (#17). */
-const PLAIN = new Color(0xa9b4bf);
 /** How bright the faces that run away from the viewer are, next to the front. */
 const SIDE_SHADE = 0.6;
 
 /**
  * Draws an analysed structure, coloured by stress and moved by the loads.
  *
- * It is not lit, so that the front matches the legend exactly. Darker sides show the depth.
+ * It is not lit, so that the front matches the legend exactly. Darker sides show the depth. Where
+ * members overlap, the one closer to its limit is in front.
  */
 export class AnalysisView {
   /** Visible only when there is something to show. */
   readonly object = new Group();
   private readonly width: number;
-  private readonly scale = stressTexture();
-  private readonly surface = new Mesh(
-    new BufferGeometry(),
-    new MeshBasicMaterial({ vertexColors: true }),
-  );
+  private readonly surface = new Mesh(new BufferGeometry(), new StressMaterial());
   private readonly outline = new LineSegments(
     new BufferGeometry(),
     new LineBasicMaterial({ color: 0x1d2733, transparent: true, opacity: 0.6, depthTest: false }),
@@ -57,6 +51,10 @@ export class AnalysisView {
     this.update();
   }
 
+  get showsStress(): boolean {
+    return this.object.visible && this.layers.stress;
+  }
+
   /** Shows nothing until a result for this mesh follows. */
   setMesh(mesh: AnalysisMesh | null): void {
     this.mesh = mesh;
@@ -72,8 +70,8 @@ export class AnalysisView {
   }
 
   setResult(result: AnalysisResult): void {
-    const count = this.mesh ? this.mesh.nodes.length / 2 : 0;
-    if (result.stress.length !== count || result.displacements.length !== 2 * count) {
+    const count = this.mesh?.nodes.length ?? 0;
+    if (result.stress.length !== count || result.displacements.length !== count) {
       throw new Error('The result belongs to another mesh');
     }
     this.result = result;
@@ -93,12 +91,7 @@ export class AnalysisView {
 
     moveSolid(this.surface.geometry, mesh, result, exaggeration);
     if (stress) colourSolid(this.surface.geometry, result);
-    const { material } = this.surface;
-    const map = stress ? this.scale : null;
-    // Adding or removing a texture needs another shader.
-    if (material.map !== map) material.needsUpdate = true;
-    material.map = map;
-    material.color.set(stress ? 0xffffff : PLAIN);
+    this.surface.material.coloured = stress;
     this.outline.visible = outline;
   }
 }
@@ -110,17 +103,18 @@ const COPIES = 4;
 function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, width: number) {
   const count = nodes.length / 2;
   const positions = new Float32Array(COPIES * count * 3);
-  const shades = new Float32Array(COPIES * count * 3);
-  const coordinates = new Float32Array(COPIES * count * 2);
+  const shades = new Float32Array(COPIES * count);
+  const stripes = new Float32Array(COPIES * count);
   for (let vertex = 0; vertex < COPIES * count; vertex++) {
     const copy = Math.floor(vertex / count);
     const node = vertex % count;
     const x = nodes[2 * node] ?? 0;
     const y = nodes[2 * node + 1] ?? 0;
-    positions.set([x, y, copy % 2 === 0 ? width / 2 : -width / 2], 3 * vertex);
-    shades.fill(copy < 2 ? 1 : SIDE_SHADE, 3 * vertex, 3 * vertex + 3);
+    const z = copy % 2 === 0 ? width / 2 : -width / 2;
+    positions.set([x, y, z], 3 * vertex);
+    shades[vertex] = copy < 2 ? 1 : SIDE_SHADE;
     // Stripes follow the material, not the space it moves through.
-    coordinates[2 * vertex + 1] = stripeCoordinate(x, y);
+    stripes[vertex] = stripeCoordinate(x, y, z);
   }
 
   const index: number[] = [];
@@ -136,8 +130,9 @@ function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, width: nu
 
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new BufferAttribute(shades, 3));
-  geometry.setAttribute('uv', new BufferAttribute(coordinates, 2));
+  geometry.setAttribute('shade', new BufferAttribute(shades, 1));
+  geometry.setAttribute('stripe', new BufferAttribute(stripes, 1));
+  geometry.setAttribute('shares', new BufferAttribute(new Float32Array(COPIES * count * 2), 2));
   geometry.setIndex(index);
   return geometry;
 }
@@ -162,11 +157,9 @@ function moveSolid(
 }
 
 function colourSolid(geometry: BufferGeometry, { stress }: AnalysisResult): void {
-  const coordinates = geometry.getAttribute('uv');
-  for (let vertex = 0; vertex < COPIES * stress.length; vertex++) {
-    coordinates.setX(vertex, stressCoordinate(stress[vertex % stress.length] ?? 0));
-  }
-  coordinates.needsUpdate = true;
+  const shares = geometry.getAttribute('shares');
+  for (let copy = 0; copy < COPIES; copy++) shares.array.set(stress, copy * stress.length);
+  shares.needsUpdate = true;
 }
 
 function frontLines({ nodes }: AnalysisMesh, edges: Uint32Array, width: number): BufferGeometry {

@@ -6,7 +6,7 @@ const mesh = {
   triangles: new Uint32Array([0, 1, 2]),
 };
 const moved = (x: number, y: number) => ({
-  stress: new Float32Array(3),
+  stress: new Float32Array(6),
   displacements: new Float64Array([0, 0, x, y, 0, 0]),
 });
 

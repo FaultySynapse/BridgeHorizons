@@ -48,7 +48,7 @@ test('stripes repeat across the structure with sharp edges', () => {
   const texture = stressTexture();
   expect(texture.wrapT).toBe(RepeatWrapping);
   expect([texture.magFilter, texture.minFilter]).toEqual([NearestFilter, NearestFilter]);
-  const row = (x: number) => Math.floor((stripeCoordinate(x, 0) % 1) * 2);
+  const row = (x: number) => Math.floor((stripeCoordinate(x, 0, 0) % 1) * 2);
   const rows = Array.from({ length: 100 }, (_, i) => row(i * 0.05));
   const changes = rows.filter((r, i) => i > 0 && r !== rows[i - 1]).length;
   expect(changes).toBeGreaterThan(5);

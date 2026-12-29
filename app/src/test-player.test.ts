@@ -86,7 +86,7 @@ function sinking(drop: number): TestRecording {
   const frame = (i: number, number: number, moved: number) => ({
     time: i / 30,
     mesh: number,
-    stress: new Float32Array(number === 0 ? 4 : 5).fill(moved),
+    stress: new Float32Array(number === 0 ? 8 : 10).fill(moved),
     displacements: new Float32Array(number === 0 ? 8 : 10).map((_, at) => (at % 2) * -moved),
   });
   const last = BREAK_AT * 30;
@@ -127,7 +127,7 @@ test('mends the structure when reversed past the break', () => {
   player.toggle('backward');
   run(0.3);
   expect(seen.mesh).toBe(recording.meshes[0]);
-  expect(seen.result?.stress.length).toBe((recording.meshes[0]?.nodes.length ?? 0) / 2);
+  expect(seen.result?.stress.length).toBe(recording.meshes[0]?.nodes.length);
 });
 
 test('does not move while paused, and does not skip the time spent paused', () => {

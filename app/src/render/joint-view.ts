@@ -35,6 +35,12 @@ export class JointView {
     if (selected) this.add(selected.region, this.chosen);
   }
 
+  /** Without a fill only the edges are drawn, so that colours underneath stay true. */
+  setFilled(filled: boolean): void {
+    this.plain.fill.visible = filled;
+    this.chosen.fill.visible = filled;
+  }
+
   private add(region: MemberArea, { fill, line }: Look): void {
     this.object.add(new Mesh(new ShapeGeometry(memberShape(region)), fill));
     for (const ring of [region.outline, ...region.holes]) {

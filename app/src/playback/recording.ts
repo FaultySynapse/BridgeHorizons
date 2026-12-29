@@ -119,7 +119,7 @@ export class Recording {
   private check(frame: TestFrame): void {
     const mesh = this.meshes[frame.mesh];
     const { stress, displacements } = frame;
-    if (stress.length * 2 !== mesh?.nodes.length || displacements.length !== mesh.nodes.length) {
+    if (stress.length !== mesh?.nodes.length || displacements.length !== mesh.nodes.length) {
       throw new Error('A frame does not fit its mesh');
     }
     if (!(frame.time >= this.end)) throw new Error('Frames must be in time order');
