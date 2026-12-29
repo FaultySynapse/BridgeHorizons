@@ -156,6 +156,24 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect(layers(page)).toBeVisible();
 });
 
+test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'The path needs a wide view.');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Draw');
+  for (const [x, y] of [
+    [0.07, 0.5],
+    [0.93, 0.5],
+    [0.93, 0.3],
+    [0.5, 0.3],
+    [0.5, 0.65],
+  ] as const) {
+    await page.mouse.click(x * width, y * height);
+  }
+  await press(page, 'Done');
+  await press(page, 'Check');
+  await expect(layers(page)).toBeVisible();
+});
+
 test('keeps saying why an edit was undone while results arrive', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Playwright cannot drag by touch.');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };

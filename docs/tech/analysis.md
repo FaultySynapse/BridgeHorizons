@@ -64,6 +64,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 
 1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
 2. [Tie](../../crates/bh-sim/src/join.rs) it to every other one it overlaps. Edges that only touch are not joined.
+   - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
+   - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
 3. Hold the underside of each anchor.
 4. Load it with its own weight.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. The strongest pull and the strongest push at a point are each judged alone, and the worse one is kept.
@@ -76,6 +78,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Cantilever: tip deflection | 1% |
 | Beam on two posts: push in the posts | 1% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
+| Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
 
 ## How it extends
 
@@ -91,10 +94,10 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Overlaps count twice.** Two tied members are both there, like lapped plates, so the joint has the stiffness and weight of both. [#16](https://github.com/FaultySynapse/BridgeHorizons/issues/16) asks how that should be priced.
 - **Stress inside a joint is per member**, and at the sharp corner of a joint it grows as the mesh is refined. Do not judge failure on that single point.
 - **Tie stiffness is a compromise.** Use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
-- **Members that cross themselves are refused for now** ([#52](https://github.com/FaultySynapse/BridgeHorizons/issues/52)), because their material would count twice. The same goes for bends with no room on the inside, whose legs overlap. On a curve tighter than half the depth, the inner edge stops just short of the centre of the curve, so elements there are thin wedges.
+- **On a curve tighter than half the depth**, the inner edge stops just short of the centre of the curve, so elements there are thin wedges. Do not judge failure on their stress alone. Lines across the member are shortened where they would run into each other, and a few such curves are still refused.
 - **Parts that can move freely are an error**, with a node on the loose part, so the game can show it. The check treats each member as rigid.
 - **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
-- **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member.
+- **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member. About 1 in 40 random members that lie over themselves are refused, for this or for a tight curve.
 - **Many members on top of each other are refused**, to limit memory.
 - **Steel in pure shear is judged 1.7 times too kindly**, because pull and push are judged alone.
 - Small movements and linear materials only, so no buckling. [`Motion`](collapse.md) handles both large movement and buckling.

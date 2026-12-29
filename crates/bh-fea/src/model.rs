@@ -1,4 +1,3 @@
-use crate::element::{GAUSS_2X2, LOCAL_NODES, determinant, jacobian};
 use crate::{FeaError, IsotropicElastic, Mesh, Vec2};
 
 /// What an element is made of and how deep it is, out of the plane.
@@ -90,12 +89,7 @@ impl Model {
             for n in e.nodes {
                 *used.get_mut(n).ok_or(FeaError::MissingReference)? = true;
             }
-            let corners = self.mesh.corners(i);
-            if GAUSS_2X2
-                .iter()
-                .chain(&LOCAL_NODES)
-                .any(|at| determinant(jacobian(&corners, *at)) <= 0.0)
-            {
+            if self.mesh.is_inverted(i) {
                 return Err(FeaError::InvertedElement { element: i });
             }
         }
