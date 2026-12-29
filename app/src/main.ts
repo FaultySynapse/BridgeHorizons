@@ -1,4 +1,4 @@
-import { loadEngine } from './engine';
+import { type Structure, startEngine } from './engine';
 import { PLACEHOLDER_STRUCTURE, STRUCTURE_WIDTH } from './placeholder-scene';
 import { Viewport } from './render/viewport';
 import { Hud } from './ui/hud';
@@ -9,15 +9,15 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
   return found;
 }
 
-const engine = await loadEngine();
+const engine = startEngine();
 const viewport = new Viewport(element('viewport', HTMLCanvasElement));
 const hud = new Hud(element('ui', HTMLDivElement));
 
-viewport.setMembers(
-  PLACEHOLDER_STRUCTURE.members.map((member) => ({
-    outline: engine.memberOutline(member),
-    material: member.material,
-  })),
-  STRUCTURE_WIDTH,
-);
-hud.setCost(engine.structureCost(PLACEHOLDER_STRUCTURE, STRUCTURE_WIDTH));
+async function show(structure: Structure): Promise<void> {
+  const evaluation = await engine.evaluate(structure, STRUCTURE_WIDTH);
+  if (!evaluation) return;
+  viewport.setMembers(evaluation.members, STRUCTURE_WIDTH);
+  hud.setCost(evaluation.cost);
+}
+
+await show(PLACEHOLDER_STRUCTURE);
