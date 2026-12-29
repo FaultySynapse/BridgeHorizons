@@ -119,7 +119,8 @@ test('nothing covers anything else in Check with a member selected, at any phone
   await expectRoomWithGoals(page, 'Check');
   await press(page, 'Movement');
   await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
-  await expectRoomWithGoals(page, 'Check with movement');
+  await press(page, 'Forces');
+  await expectRoomWithGoals(page, 'Check with every layer');
   await press(page, 'Add load');
   await page.mouse.click(640, 360);
   await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
@@ -145,5 +146,6 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   await expect(page.locator('.verdict')).toBeVisible();
   await expectRoomWithGoals(page, 'Test');
   await press(page, 'Movement');
-  await expectRoomWithGoals(page, 'Test with movement');
+  await press(page, 'Forces');
+  await expectRoomWithGoals(page, 'Test with every layer');
 });

@@ -37,6 +37,7 @@ function setup() {
     layers: null as Layers | null,
     time: 0,
     shown: false,
+    fullForce: 0,
     exaggeration: 0,
   };
   const player = new TestPlayer({
@@ -53,6 +54,9 @@ function setup() {
       setLayers: (layers) => {
         seen.layers = layers;
       },
+      setFullForce: (newtons) => {
+        seen.fullForce = newtons;
+      },
     },
     controls: {
       show: (shown) => {
@@ -65,6 +69,7 @@ function setup() {
     },
     memory: 1e9,
     shownMovement: 0.05,
+    vehicleWeight: 500,
     onExaggeration: (exaggeration) => {
       seen.exaggeration = exaggeration;
     },
@@ -88,6 +93,8 @@ function sinking(drop: number): TestRecording {
     mesh: number,
     stress: new Float32Array(number === 0 ? 8 : 10).fill(moved),
     displacements: new Float32Array(number === 0 ? 8 : 10).map((_, at) => (at % 2) * -moved),
+    weights: new Float32Array([0, 0, 0, -moved, 0, i < 15 ? 0 : -1000]),
+    ground: new Float32Array(),
   });
   const last = BREAK_AT * 30;
   const frames = Array.from({ length: last + 1 }, (_, i) => frame(i, 0, (drop * i) / last));
@@ -147,10 +154,10 @@ test('does not move while paused, and does not skip the time spent paused', () =
 test('moves at real size unless the Movement layer is on, and always once it has broken', () => {
   const { player, seen } = setup();
   player.start(recording, true);
-  player.setLayers({ stress: false, movement: false });
+  player.setLayers({ stress: false, movement: false, forces: false });
   player.seek(1);
-  expect(seen.layers).toEqual({ stress: false, exaggeration: 1, outline: false });
-  player.setLayers({ stress: true, movement: true });
+  expect(seen.layers).toEqual({ stress: false, exaggeration: 1, outline: false, forces: false });
+  player.setLayers({ stress: true, movement: true, forces: false });
   expect(seen.layers?.stress).toBe(true);
   expect(seen.layers?.outline).toBe(true);
   expect(seen.layers?.exaggeration).toBeGreaterThan(1);
@@ -164,7 +171,7 @@ test('moves at real size unless the Movement layer is on, and always once it has
 test('leaves the view alone after a break unless the picture changes', () => {
   const { player, seen } = setup();
   player.start(recording, true);
-  player.setLayers({ stress: true, movement: false });
+  player.setLayers({ stress: true, movement: false, forces: false });
   const { layers } = seen;
   player.seek(BREAK_AT + 0.2);
   expect(seen.exaggeration).toBeGreaterThan(1);
@@ -187,7 +194,7 @@ test('enlarges a moment equally whatever arrives after it, and less once it move
   const { meshes, frames } = sinking(3);
   // Weight that comes on slowly: the first part hardly moves.
   player.start({ meshes, frames: frames.slice(0, 2) }, false);
-  player.setLayers({ stress: true, movement: true });
+  player.setLayers({ stress: true, movement: true, forces: false });
   player.seek(0.02);
   const early = seen.exaggeration;
   player.add({ meshes: [], frames: frames.slice(2) }, true);
@@ -223,4 +230,16 @@ test('clears the view when stopped', () => {
   expect(seen.shown).toBe(false);
   expect(waiting).toBeNull();
   expect(player.active).toBe(false);
+});
+
+test('scales arrows once, by the whole weight and what drives across', () => {
+  const { player, seen } = setup();
+  // The weight comes on during the first half second.
+  player.start(recording, true);
+  expect(seen.fullForce).toBe(1500);
+  player.setLayers({ stress: false, movement: false, forces: true });
+  expect(seen.layers?.forces).toBe(true);
+  seen.fullForce = 0;
+  player.seek(BREAK_AT + 1);
+  expect(seen.fullForce).toBe(0);
 });

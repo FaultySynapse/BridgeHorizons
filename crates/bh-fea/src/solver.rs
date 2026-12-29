@@ -177,13 +177,7 @@ impl Solver {
     }
 
     pub fn displacement_at(&self, solution: &Solution, at: MaterialPoint) -> Vec2 {
-        let nodes = self.model.mesh.elements[at.element].nodes;
-        let mut u = [0.0; 2];
-        for (n, node) in shape(at.local).iter().zip(nodes) {
-            u[0] += n * solution.displacements[node][0];
-            u[1] += n * solution.displacements[node][1];
-        }
-        u
+        self.model.mesh.value_at(&solution.displacements, at)
     }
 
     pub fn stress_at(&self, solution: &Solution, at: MaterialPoint) -> Stress {
@@ -250,11 +244,10 @@ impl Solver {
 
     /// The force a tie applies to its point `a`. Point `b` gets the opposite.
     pub fn tie_force(&self, solution: &Solution, tie: &Tie) -> Vec2 {
-        let a = self.displacement_at(solution, tie.a);
-        let b = self.displacement_at(solution, tie.b);
-        tie.stiffness
-            .rows()
-            .map(|[kx, ky]| kx * (b[0] - a[0]) + ky * (b[1] - a[1]))
+        tie.pull(
+            self.displacement_at(solution, tie.a),
+            self.displacement_at(solution, tie.b),
+        )
     }
 
     fn gauss_stresses(&self, solution: &Solution, element: usize) -> [Stress; 4] {

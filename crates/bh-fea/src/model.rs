@@ -30,6 +30,13 @@ pub struct Tie {
     pub stiffness: Stiffness,
 }
 
+impl Tie {
+    /// The force it applies to `a` once its ends have moved this far. `b` gets the opposite.
+    pub fn pull(&self, a: Vec2, b: Vec2) -> Vec2 {
+        (self.stiffness.rows()).map(|[kx, ky]| kx * (b[0] - a[0]) + ky * (b[1] - a[1]))
+    }
+}
+
 /// A spring's symmetric stiffness matrix, in N/m.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stiffness {

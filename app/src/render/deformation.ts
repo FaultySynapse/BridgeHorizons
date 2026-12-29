@@ -46,7 +46,7 @@ export function exaggerationUnderLoads(
 }
 
 /** From corner to corner. */
-function sizeOf({ nodes }: AnalysisMesh): number {
+export function sizeOf({ nodes }: AnalysisMesh): number {
   const min = [Infinity, Infinity];
   const max = [-Infinity, -Infinity];
   for (let i = 0; i < nodes.length; i += 2) {

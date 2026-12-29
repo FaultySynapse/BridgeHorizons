@@ -7,7 +7,7 @@
 use std::fmt;
 
 use crate::crack::Seams;
-use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, shape};
+use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation};
 use crate::large_movement::{ENTRIES, Friction, LargeElement, NO_STRESS, Nodal, PerPoint};
 use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
@@ -227,21 +227,11 @@ impl Motion {
     }
 
     pub fn displacement_at(&self, at: MaterialPoint) -> Vec2 {
-        self.value_at(&self.now.displacements, at)
+        self.model.mesh.value_at(&self.now.displacements, at)
     }
 
     pub fn velocity_at(&self, at: MaterialPoint) -> Vec2 {
-        self.value_at(&self.now.velocities, at)
-    }
-
-    fn value_at(&self, values: &[Vec2], at: MaterialPoint) -> Vec2 {
-        let nodes = self.model.mesh.elements[at.element].nodes;
-        let mut sum = [0.0; 2];
-        for (n, node) in shape(at.local).iter().zip(nodes) {
-            sum[0] += n * values[node][0];
-            sum[1] += n * values[node][1];
-        }
-        sum
+        self.model.mesh.value_at(&self.now.velocities, at)
     }
 
     /// Stress at an element's eight nodes, from that element alone, without internal friction.

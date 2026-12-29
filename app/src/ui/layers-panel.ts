@@ -1,10 +1,18 @@
 export interface LayerChoice {
   stress: boolean;
   movement: boolean;
+  /** Arrows for what acts on the structure from outside. */
+  forces: boolean;
 }
 
-/** Colours for the legend, as CSS. */
+/** Colours for the legends, as CSS. */
 export interface LegendColours {
+  stress: StressColours;
+  /** What presses on the structure, and the ground that holds it up. */
+  forces: { load: string; ground: string };
+}
+
+export interface StressColours {
   /** From the limit in compression to the limit in tension, in equal steps. */
   steps: string[];
   /** The two stripe colours that mark overload, for each direction. */
@@ -26,15 +34,17 @@ export class LayersPanel {
   private readonly panel = document.createElement('section');
   private readonly note = document.createElement('p');
   private readonly legend: HTMLElement;
+  private readonly forceKey: HTMLElement;
   private readonly movementNote = document.createElement('p');
   /** The same number, in the button, for screens too low for the sentence. */
   private readonly factor = document.createElement('span');
-  private readonly choice: LayerChoice = { stress: true, movement: false };
+  private readonly choice: LayerChoice = { stress: true, movement: false, forces: false };
   private readonly onChange: (choice: LayerChoice) => void;
 
   constructor(root: HTMLElement, colours: LegendColours, onChange: (choice: LayerChoice) => void) {
     this.onChange = onChange;
-    this.legend = stressLegend(colours);
+    this.legend = stressLegend(colours.stress);
+    this.forceKey = forceKey(colours.forces);
     this.panel.className = 'layers';
     this.panel.setAttribute('aria-label', 'Layers');
     const switches = document.createElement('div');
@@ -43,8 +53,12 @@ export class LayersPanel {
     this.factor.className = 'factor';
     this.movementNote.className = 'movement-note';
     movement.append(this.factor);
-    switches.append(this.layerSwitch('Stress', 'stress'), movement);
-    this.panel.append(this.note, switches, this.legend, this.movementNote);
+    switches.append(
+      this.layerSwitch('Stress', 'stress'),
+      movement,
+      this.layerSwitch('Forces', 'forces'),
+    );
+    this.panel.append(this.note, switches, this.legend, this.forceKey, this.movementNote);
     this.panel.hidden = true;
     root.append(this.panel);
   }
@@ -77,12 +91,13 @@ export class LayersPanel {
 
   private update(): void {
     this.legend.hidden = !this.choice.stress;
+    this.forceKey.hidden = !this.choice.forces;
     this.movementNote.hidden = !this.choice.movement;
     this.onChange({ ...this.choice });
   }
 }
 
-function stressLegend({ steps, overload }: LegendColours): HTMLElement {
+function stressLegend({ steps, overload }: StressColours): HTMLElement {
   const legend = document.createElement('div');
   legend.className = 'legend';
   const names = row('names', 'Compression', 'Tension');
@@ -98,6 +113,16 @@ function stressLegend({ steps, overload }: LegendColours): HTMLElement {
   caption.textContent = 'Share of what the material can take. Stripes are over the limit.';
   legend.append(names, bar, limits, caption);
   return legend;
+}
+
+function forceKey({ load, ground }: LegendColours['forces']): HTMLElement {
+  const key = row('force-key', 'Weight and loads', 'Ground');
+  for (const [i, colour] of [load, ground].entries()) {
+    const sample = swatch(colour);
+    sample.className = 'swatch';
+    key.children[i]?.prepend(sample);
+  }
+  return key;
 }
 
 function row(className: string, ...labels: string[]): HTMLElement {

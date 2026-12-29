@@ -201,6 +201,14 @@ export interface AnalysisResult {
   stress: Float32Array<ArrayBuffer>;
   /** How far each node moves, in metres, laid out like the nodes. Always true to scale. */
   displacements: Float32Array<ArrayBuffer> | Float64Array<ArrayBuffer>;
+  /**
+   * The weight of each piece of a member, at its centre of mass. Six numbers each: its place on the
+   * structure as built, x then y, how far that place has moved, and the force in newtons. There are
+   * always as many on one mesh.
+   */
+  weights: Float32Array<ArrayBuffer>;
+  /** What the ground does to each member joined to it, laid out like the weights. */
+  ground: Float32Array<ArrayBuffer>;
 }
 
 /** Where a vehicle is at one moment of a test. All in the design plane, in metres. */
@@ -218,6 +226,8 @@ export interface Wheel {
   bottom: Point;
   /** How far the surface there has moved from where it was built. Zero where there is none. */
   shift: Point;
+  /** What it does to the structure, in newtons. Zero on fixed road and in the air. */
+  onStructure: Point;
 }
 
 /** One saved moment of a test. Its arrays have their own buffers, so that dropping it frees them. */

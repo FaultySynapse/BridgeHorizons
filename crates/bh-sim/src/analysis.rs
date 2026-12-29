@@ -1,8 +1,9 @@
-use bh_fea::{Loads, Solver, Vec2};
+use bh_fea::{Loads, Solution, Solver, Vec2};
 use bh_model::{Site, Structure, TestLoad};
 
 use crate::SimError;
 use crate::build::{GRAVITY, Parts, build};
+use crate::forces::Pieces;
 use crate::loads::Surface;
 use crate::results::{AnalysisMesh, AnalysisResult, read_mesh, read_result};
 
@@ -13,6 +14,7 @@ pub struct Analysis {
     solver: Solver,
     self_weight: Loads,
     parts: Parts,
+    pieces: Pieces,
 }
 
 /// What a structure does under its own weight and test loads.
@@ -38,7 +40,8 @@ impl Analysis {
         let (model, parts) = build(structure, site, width)?;
         let solver = Solver::new(model).map_err(|error| parts.explain(error))?;
         Ok(Self {
-            self_weight: parts.weight(solver.model(), 1.0),
+            self_weight: parts.weight(solver.model()),
+            pieces: Pieces::of(&read_mesh(&solver.model().mesh, parts.members())),
             solver,
             parts,
         })
@@ -52,7 +55,7 @@ impl Analysis {
     /// What the structure does under nothing but its own weight.
     pub fn under_own_weight(&self) -> AnalysisResult {
         let solution = self.solver.solve(&self.self_weight);
-        read_result(&self.solver, &solution, self.parts.members())
+        self.read(&solution)
     }
 
     /// The furthest that any point moves under nothing but its own weight, in metres.
@@ -60,6 +63,16 @@ impl Analysis {
         (self.under_own_weight().displacements.iter())
             .map(|[x, y]| x.hypot(*y))
             .fold(0.0, f64::max)
+    }
+
+    fn read(&self, solution: &Solution) -> AnalysisResult {
+        read_result(
+            &self.solver,
+            solution,
+            &self.parts,
+            &self.pieces,
+            &self.self_weight,
+        )
     }
 
     /// What the structure does under its own weight and these loads.
@@ -86,7 +99,7 @@ impl Analysis {
             })
             .collect();
         Ok(Loaded {
-            result: read_result(&self.solver, &solution, self.parts.members()),
+            result: self.read(&solution),
             standing,
         })
     }

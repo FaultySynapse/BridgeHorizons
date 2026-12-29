@@ -159,6 +159,29 @@ fn a_strong_deck_carries_the_truck_across() {
 }
 
 #[test]
+fn the_ground_holds_up_the_deck_and_the_truck_on_it() {
+    let recording = record(vec![deck(MaterialId::Steel, 1.0)], &truck(40.0), 18.0);
+    let mut moments = 0;
+    for (frame, vehicle) in recording.structure.frames.iter().zip(&recording.vehicle) {
+        // Where it gets on and off, the deck shakes too much to compare.
+        if (vehicle.wheels.iter()).any(|w| w.bottom[0].abs() > SPAN / 2.0 - 1.0) {
+            continue;
+        }
+        moments += 1;
+        let truck = -(vehicle.wheels.iter()).fold(0.0, |sum, w| sum + w.on_structure[1]);
+        let own = -frame.result.weights[0].newtons[1];
+        let held = (frame.result.ground.iter()).fold(0.0, |sum, f| sum + f.newtons[1]);
+        // It still bounces from the edge.
+        assert!((truck / (40e3 * GRAVITY) - 1.0).abs() < 0.2, "{truck}");
+        assert!(((held - own) / truck - 1.0).abs() < 0.02);
+    }
+    assert!(moments > FRAMES_PER_SECOND);
+    // On the roads at both ends it presses on nothing that the player built.
+    let on_road = |state: &VehicleState| state.wheels.iter().all(|w| w.on_structure == [0.0; 2]);
+    assert!(on_road(&recording.vehicle[0]));
+}
+
+#[test]
 fn a_deck_that_breaks_drops_the_truck() {
     let truck = truck(60.0);
     let recording = record(vec![deck(MaterialId::Timber, 0.25)], &truck, 6.0);

@@ -7,8 +7,8 @@ const truck: VehicleState = {
   position: { x: 3, y: 1.38 },
   angle: 0.005,
   wheels: [
-    { bottom: { x: 5, y: -0.01 }, shift: { x: 0, y: -0.01 } },
-    { bottom: { x: 1, y: -0.03 }, shift: { x: 0, y: -0.03 } },
+    { bottom: { x: 5, y: -0.01 }, shift: { x: 0, y: -0.01 }, onStructure: { x: 0, y: 0 } },
+    { bottom: { x: 1, y: -0.03 }, shift: { x: 0, y: -0.03 }, onStructure: { x: 0, y: 0 } },
   ],
 };
 

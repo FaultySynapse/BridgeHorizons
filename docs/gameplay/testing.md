@@ -18,7 +18,7 @@ In Check and Test, the player can switch from the normal view to others, such as
 
 ## Current direction
 
-- Layers that show mass and forces.
+- Layers that show mass and forces. Showing how force flows inside members is [a later step](https://github.com/FaultySynapse/BridgeHorizons/issues/97).
 - Steel that gives way stays bent, and is striped while it stretches. How far it stretches before it snaps is a placeholder.
 
 What works now, as a placeholder:
@@ -32,7 +32,9 @@ What works now, as a placeholder:
 - Test loads cost nothing, are no part of the design, and are only seen in Check. Undo does not affect them. They are still there when the player comes back to Check.
 - If a member stops the structure from being checked, for example because nothing holds it, it glows red in Check and the player is told why.
 - Test does not refuse a loose member. It falls. If a design cannot be tested at all, the player is told why, and the member at fault glows red.
-- Two layers in Check and Test, each switched on or off: **Stress** and **Movement**.
+- Three layers in Check and Test, each switched on or off: **Stress**, **Movement** and **Forces**.
+- Forces draws an arrow for everything that acts on the structure from outside. The weight of each member hangs from its centre, loads and wheels press where they stand, and the ground pushes back at each joint with it. Arrows are longer for stronger forces, so the player sees the ground take more on the side a load is nearer to. They are off until switched on.
+- Arrows keep their scale during a test. Weak forces are drawn a little longer than they should be so that they can be seen, and very strong ones stop at a limit. When a member breaks, each piece has its own weight.
 - Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed, with a dark rim at the edge so that small spots show too.
 - Where members overlap, the player sees the one closer to its limit. Joints are only outlined, so that they do not tint the stress.
 - Material that is pulled one way and pushed the other, as in shear, shows the stronger of the two. It never looks unstressed.
@@ -50,6 +52,7 @@ What works now, as a placeholder:
 - [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
 - [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
+- [How should weight and forces be shown?](https://github.com/FaultySynapse/BridgeHorizons/issues/98)
 - [How technical should the information be?](https://github.com/FaultySynapse/BridgeHorizons/issues/18)
 
-Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts), and how each pixel gets one in [`stress-material.ts`](../../app/src/render/stress-material.ts). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse for Check, [`load-tools.ts`](../../app/src/load-tools.ts) how test loads are placed, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. The truck is drawn by [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) and simulated as [a crossing](../tech/vehicle.md). [`design-test.ts`](../../app/src/design-test.ts) decides when to test. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts).
+Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts), and how each pixel gets one in [`stress-material.ts`](../../app/src/render/stress-material.ts). Arrows are in [`forces.ts`](../../app/src/render/forces.ts), and the forces come from [`bh-sim`](../../crates/bh-sim/src/forces.rs). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse for Check, [`load-tools.ts`](../../app/src/load-tools.ts) how test loads are placed, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. The truck is drawn by [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) and simulated as [a crossing](../tech/vehicle.md). [`design-test.ts`](../../app/src/design-test.ts) decides when to test. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts).
