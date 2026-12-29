@@ -1,4 +1,4 @@
-//! What a scenario asks of a test, and whether a test has met it.
+//! The main goal of a scenario, and whether a test has met it.
 //!
 //! The judge is only told what can be seen of a test. It knows nothing about how that is simulated.
 
@@ -12,7 +12,7 @@ use crate::Point;
 /// which takes the speed of a train. Touching falling pieces starts the second again.
 const FALL_TIME: f64 = 1.0;
 
-/// One thing a test has to show. A scenario has one or more, and passes when all of them are met.
+/// One part of a scenario's main goal. There are one or more, and a test passes when all are met.
 ///
 /// A rule about a time is judged at the first moment seen at or after it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
