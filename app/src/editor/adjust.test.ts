@@ -8,7 +8,9 @@ import {
   Editor,
   EMPTY_DESIGN,
   movePoint,
+  profileFor,
   removeSelected,
+  replaceMember,
   restyle,
   select,
   selectedHeights,
@@ -105,4 +107,26 @@ test('nothing can be selected while drawing, or where there is no member', () =>
   expect(select(drawing, { member: 0, point: null })).toBe(drawing);
   const before = design(null);
   expect(select(before, { member: 7, point: null })).toBe(before);
+});
+
+test('a profile keeps the greatest height, and never goes below the lowest', () => {
+  const uneven = member([0, 1], [5, 4], [10, 2]);
+  expect(profileFor(uneven, 'constant', 0.5, 0.25)).toEqual({ type: 'constant', height: 4 });
+  expect(profileFor(uneven, 'tapered', 0.5, 0.25)).toEqual({ type: 'tapered', start: 4, end: 2 });
+  expect(profileFor(uneven, 'arched', 0.5, 3)).toEqual({ type: 'arched', ends: 4, middle: 3 });
+});
+
+test('a new version replaces only the member it was made from', () => {
+  const before = design(1);
+  const second = before.structure.members[1] as Member;
+  const arched = member([0, 2], [2, 1], [5, 1], [10, 2]);
+  const after = replaceMember(before, second, arched);
+  expect(after.structure.members).toEqual([before.structure.members[0], arched]);
+  expect(after.selection).toEqual({ member: 1, point: null });
+
+  // Edited since, so the new version is out of date.
+  const edited = changeHeight(before, 1, 0);
+  expect(replaceMember(edited, second, arched)).toBe(edited);
+  // The same heights leave no undo step.
+  expect(replaceMember(before, second, structuredClone(second))).toBe(before);
 });

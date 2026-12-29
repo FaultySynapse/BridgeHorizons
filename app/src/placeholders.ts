@@ -8,12 +8,15 @@ export const STRUCTURE_WIDTH = 4;
 /** PLACEHOLDER: points snap to a grid of this many metres (#25). */
 export const GRID_STEP = 1;
 
-/** PLACEHOLDER: height in metres given to every new point, until height profiles exist (#4). */
+/** PLACEHOLDER: height in metres given to every new point. The player picks a profile afterwards. */
 export const DEFAULT_HEIGHT = 1;
 
 /** PLACEHOLDER: how much one press changes a height, and the lowest height, in metres (#32). */
 export const HEIGHT_STEP = 0.25;
 export const LOWEST_HEIGHT = 0.25;
+
+/** PLACEHOLDER: the slender part of a tapered or arched profile, as a share of the deep part. */
+export const SLENDER_SHARE = 0.5;
 
 /** PLACEHOLDER: what is selected at the start. Scenarios may choose it later. */
 export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight' };
