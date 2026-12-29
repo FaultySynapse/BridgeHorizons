@@ -1,0 +1,632 @@
+//! Structures that move in time, any distance.
+//!
+//! Time advances in steps by the second-order backward difference formula. Each step finds the
+//! new shape by Newton's method, keeping a factorised stiffness for as long as it still helps.
+//! The reasons are in `docs/tech/collapse.md`.
+
+use std::fmt;
+
+use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, shape};
+use crate::large_movement::{
+    ENTRIES, Friction, LargeElement, NO_STRAINS, Nodal, Strains, strain_at,
+};
+use crate::ldl::{Ldl, UpperColumns};
+use crate::solver::{number_equations, tie_weights, weighted};
+use crate::stability::{bodies_by_element, find_loose_node};
+use crate::{FeaError, Loads, MaterialPoint, Model, Strain, Stress, Vec2};
+
+/// A step ends when no node is thought to be further than this from its true place, as a share
+/// of the size of its elements. That is about the error in strain, and concrete cracks at 1e-4.
+const TOLERANCE: f64 = 1e-8;
+/// Solving with a kept factorisation until this many more tries would be needed is cheaper than
+/// making a new one.
+const PATIENCE: f64 = 8.0;
+/// Factorisations to try before cutting the step in two.
+const MAX_FACTORS: usize = 12;
+/// A step may be cut in two this many times over.
+const MAX_CUTS: u32 = 10;
+/// The formula can lose stability if a step is longer than the last one by more than this.
+const MAX_GROWTH: f64 = 2.0;
+/// Tries at finding a shape at rest.
+const REST_TRIES: usize = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotionError {
+    /// The model or an input cannot be used.
+    Model(FeaError),
+    /// No shape at rest was found under these loads. Usually a part is loose or buckles, but
+    /// extremely slender parts can also bend too far to follow in one go.
+    NoRest,
+    /// The next moment could not be found, however short the step.
+    Stuck,
+}
+
+impl fmt::Display for MotionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Model(error) => error.fmt(f),
+            Self::NoRest => f.write_str("no shape at rest was found under these loads"),
+            Self::Stuck => f.write_str("the next moment could not be found"),
+        }
+    }
+}
+
+impl std::error::Error for MotionError {}
+
+impl From<FeaError> for MotionError {
+    fn from(error: FeaError) -> Self {
+        Self::Model(error)
+    }
+}
+
+/// A structure at one moment, and what is needed to find the next.
+///
+/// Unlike [`crate::Solver`], parts may be loose, turn over and fall. Ties pull along fixed
+/// directions, so [`crate::Stiffness::along`] is only right while the parts it joins do not turn.
+pub struct Motion {
+    model: Model,
+    elements: Vec<LargeElement>,
+    equations: Equations,
+    /// Seconds. See [`Friction::time`].
+    friction_time: f64,
+    time: f64,
+    now: State,
+    before: State,
+    /// How long ago `before` was, or `None` if speed has jumped since.
+    last_step: Option<f64>,
+    factor: Option<Factor>,
+    work: Work,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct State {
+    displacements: Vec<Vec2>,
+    velocities: Vec<Vec2>,
+}
+
+/// How much solving has been done, for judging speed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Work {
+    pub steps: usize,
+    /// Tries at a new shape. Each needs the forces everywhere and one solve.
+    pub iterations: usize,
+    pub factorisations: usize,
+}
+
+struct Factor {
+    ldl: Ldl,
+    /// The rate it was made for.
+    rate: f64,
+}
+
+/// What stays the same within a step. A rate of change at the end of the step is `rate` times
+/// the end value, plus a part known from the past.
+struct Step<'a> {
+    rate: f64,
+    past_velocity: Vec<Vec2>,
+    past_acceleration: Vec<Vec2>,
+    past_strain_rate: Vec<Strains>,
+    loads: &'a Loads,
+}
+
+impl Motion {
+    /// The structure before anything acts on it, at rest.
+    ///
+    /// `densities` has one entry for each of the model's sections, in kg/m³. Vibrations slower
+    /// than `1 / friction_time` radians per second die away slowly, and faster ones quickly.
+    pub fn new(model: Model, densities: &[f64], friction_time: f64) -> Result<Self, MotionError> {
+        model.validate()?;
+        if densities.len() != model.sections.len() {
+            return Err(FeaError::MissingReference.into());
+        }
+        let usable = |v: f64| v.is_finite() && v >= 0.0;
+        if !densities.iter().all(|&d| usable(d) && d > 0.0) || !usable(friction_time) {
+            return Err(FeaError::InvalidNumber.into());
+        }
+        let elements = (model.mesh.elements.iter().enumerate())
+            .map(|(i, e)| {
+                LargeElement::new(
+                    &model.mesh.corners(i),
+                    &model.sections[e.section],
+                    densities[e.section],
+                )
+            })
+            .collect::<Vec<_>>();
+        let still = State {
+            displacements: vec![[0.0; 2]; model.mesh.nodes.len()],
+            velocities: vec![[0.0; 2]; model.mesh.nodes.len()],
+        };
+        Ok(Self {
+            equations: Equations::new(&model, &elements),
+            model,
+            elements,
+            friction_time,
+            time: 0.0,
+            before: still.clone(),
+            now: still,
+            last_step: None,
+            factor: None,
+            work: Work::default(),
+        })
+    }
+
+    pub fn model(&self) -> &Model {
+        &self.model
+    }
+
+    /// Seconds since the start.
+    pub fn time(&self) -> f64 {
+        self.time
+    }
+
+    /// How far each node is from where it was built, in metres.
+    pub fn displacements(&self) -> &[Vec2] {
+        &self.now.displacements
+    }
+
+    /// m/s, for each node.
+    pub fn velocities(&self) -> &[Vec2] {
+        &self.now.velocities
+    }
+
+    /// Number of unknown displacements.
+    pub fn unknowns(&self) -> usize {
+        self.equations.count
+    }
+
+    pub fn work(&self) -> Work {
+        self.work
+    }
+
+    pub fn displacement_at(&self, at: MaterialPoint) -> Vec2 {
+        self.value_at(&self.now.displacements, at)
+    }
+
+    pub fn velocity_at(&self, at: MaterialPoint) -> Vec2 {
+        self.value_at(&self.now.velocities, at)
+    }
+
+    fn value_at(&self, values: &[Vec2], at: MaterialPoint) -> Vec2 {
+        let nodes = self.model.mesh.elements[at.element].nodes;
+        let mut sum = [0.0; 2];
+        for (n, node) in shape(at.local).iter().zip(nodes) {
+            sum[0] += n * values[node][0];
+            sum[1] += n * values[node][1];
+        }
+        sum
+    }
+
+    /// Stress at an element's eight nodes, from that element alone, without internal friction.
+    /// The axes turn with the material.
+    pub fn nodal_stresses(&self, element: usize) -> [Stress; 8] {
+        let e = &self.model.mesh.elements[element];
+        let nodes = self.model.mesh.corners(element);
+        let moved = e.nodes.map(|n| self.now.displacements[n]);
+        let material = self.model.sections[e.section].material;
+        let sampled = GAUSS_2X2.map(|at| material.stress(strain_at(&nodes, &moved, at)));
+        LOCAL_NODES.map(|at| weighted(&sampled, extrapolation(at)))
+    }
+
+    /// Moves straight to where the structure stays at rest under these loads. Takes no time.
+    ///
+    /// Parts that nothing stops from turning are refused, even if they would hang still. On an
+    /// error, nothing has changed.
+    pub fn rest(&mut self, loads: &Loads) -> Result<(), MotionError> {
+        self.check(loads)?;
+        if find_loose_node(&self.model, &bodies_by_element(&self.model)).is_some() {
+            return Err(MotionError::NoRest);
+        }
+        let count = self.now.displacements.len();
+        let step = Step {
+            rate: 0.0,
+            past_velocity: vec![[0.0; 2]; count],
+            past_acceleration: vec![[0.0; 2]; count],
+            past_strain_rate: vec![NO_STRAINS; self.elements.len()],
+            loads,
+        };
+        let mut u = self.now.displacements.clone();
+        self.factor = None;
+        for _ in 0..REST_TRIES {
+            let matrix = self.matrix(&step, &u, false);
+            let ldl = Ldl::new(&matrix).map_err(|_| MotionError::NoRest)?;
+            let mut change = self.unbalanced(&step, &u);
+            ldl.solve_in_place(&mut change);
+            self.work.factorisations += 1;
+            self.work.iterations += 1;
+            let size = self.apply(&change, &mut u);
+            if !size.is_finite() {
+                break;
+            }
+            // Newton's method squares the error, so the next change would be far smaller.
+            if size <= TOLERANCE.sqrt() / 10.0 {
+                // Balance is not enough: a buckled column balances too, but pushes itself over.
+                Ldl::new(&self.matrix(&step, &u, false)).map_err(|_| MotionError::NoRest)?;
+                self.now = State {
+                    displacements: u,
+                    velocities: vec![[0.0; 2]; count],
+                };
+                self.last_step = None;
+                return Ok(());
+            }
+        }
+        Err(MotionError::NoRest)
+    }
+
+    /// Moves on by `duration` seconds, with the loads there will be at the end of it.
+    ///
+    /// Use steps short enough to follow the movement that matters. This cuts a step up when it
+    /// cannot solve it whole, or when it is much longer than the last, not when it is too long to
+    /// be accurate. On an error, the structure stays at the last moment that could be found.
+    pub fn step(&mut self, loads: &Loads, duration: f64) -> Result<(), MotionError> {
+        self.check(loads)?;
+        if !(duration.is_finite() && duration > 0.0) {
+            return Err(FeaError::InvalidNumber.into());
+        }
+        let end = self.time + duration;
+        self.step_in_parts(loads, duration, MAX_CUTS)?;
+        // Many parts would add up to not quite the same.
+        self.time = end;
+        Ok(())
+    }
+
+    /// Splits off shorter parts first if this is much longer than the last step.
+    fn step_in_parts(
+        &mut self,
+        loads: &Loads,
+        duration: f64,
+        cuts_left: u32,
+    ) -> Result<(), MotionError> {
+        // Kept exact when there is nothing to split off, because a factorisation is only good
+        // for one length of step.
+        let mut left = duration;
+        while let Some(last) = self.last_step
+            && left > MAX_GROWTH * last
+        {
+            // Never leaves a last part shorter than this one.
+            let part = (MAX_GROWTH * last).min(left / 2.0);
+            self.step_or_cut(loads, part, cuts_left)?;
+            left -= part;
+        }
+        self.step_or_cut(loads, left, cuts_left)
+    }
+
+    fn step_or_cut(
+        &mut self,
+        loads: &Loads,
+        duration: f64,
+        cuts_left: u32,
+    ) -> Result<(), MotionError> {
+        if self.try_step(loads, duration) {
+            return Ok(());
+        }
+        let cuts_left = cuts_left.checked_sub(1).ok_or(MotionError::Stuck)?;
+        self.step_in_parts(loads, duration / 2.0, cuts_left)?;
+        self.step_in_parts(loads, duration / 2.0, cuts_left)
+    }
+
+    fn check(&self, loads: &Loads) -> Result<(), FeaError> {
+        if loads.nodal.len() == self.now.displacements.len() {
+            Ok(())
+        } else {
+            Err(FeaError::MissingReference)
+        }
+    }
+
+    /// Returns whether it worked. If not, only the kept factorisation has changed.
+    fn try_step(&mut self, loads: &Loads, duration: f64) -> bool {
+        // The backward difference formula for steps of different lengths. With no history,
+        // `ratio` is zero, which leaves the backward Euler method.
+        let ratio = self.last_step.map_or(0.0, |last| duration / last);
+        let rate = (1.0 + 2.0 * ratio) / (1.0 + ratio) / duration;
+        let now = -(1.0 + ratio) / duration;
+        let before = ratio * ratio / (1.0 + ratio) / duration;
+        let past = |a: &[Vec2], b: &[Vec2]| -> Vec<Vec2> {
+            a.iter()
+                .zip(b)
+                .map(|(a, b)| [0, 1].map(|c| now * a[c] + before * b[c]))
+                .collect()
+        };
+        let past_velocity = past(&self.now.displacements, &self.before.displacements);
+        let past_speed_change = past(&self.now.velocities, &self.before.velocities);
+        let past_acceleration = (past_velocity.iter().zip(&past_speed_change))
+            .map(|(v, a)| [0, 1].map(|c| rate * v[c] + a[c]))
+            .collect();
+        let step = Step {
+            rate,
+            past_velocity,
+            past_acceleration,
+            past_strain_rate: self.past_strain_rate(now, before),
+            loads,
+        };
+        // Going straight on would stretch a part that turns, so the guess curves as before.
+        let curve = self
+            .last_step
+            .map_or(0.0, |last| 0.5 * duration * duration / last);
+        let guess = (self.now.displacements.iter())
+            .zip(&self.now.velocities)
+            .zip(&self.before.velocities)
+            .map(|((u, v), before)| {
+                [0, 1].map(|c| u[c] + duration * v[c] + curve * (v[c] - before[c]))
+            })
+            .collect();
+        let Some(displacements) = self.find_balance(&step, guess) else {
+            return false;
+        };
+        let velocities = (displacements.iter().zip(&step.past_velocity))
+            .map(|(u, past)| [0, 1].map(|c| rate * u[c] + past[c]))
+            .collect();
+        self.before = std::mem::replace(
+            &mut self.now,
+            State {
+                displacements,
+                velocities,
+            },
+        );
+        self.last_step = Some(duration);
+        self.time += duration;
+        self.work.steps += 1;
+        true
+    }
+
+    fn past_strain_rate(&self, now: f64, before: f64) -> Vec<Strains> {
+        if self.friction_time == 0.0 {
+            return vec![NO_STRAINS; self.elements.len()];
+        }
+        (self.elements.iter().zip(&self.model.mesh.elements))
+            .map(|(element, e)| {
+                let a = element.strains(&e.nodes.map(|n| self.now.displacements[n]));
+                let b = element.strains(&e.nodes.map(|n| self.before.displacements[n]));
+                std::array::from_fn(|i| Strain {
+                    xx: now * a[i].xx + before * b[i].xx,
+                    yy: now * a[i].yy + before * b[i].yy,
+                    gamma_xy: now * a[i].gamma_xy + before * b[i].gamma_xy,
+                })
+            })
+            .collect()
+    }
+
+    /// The displacements at which all forces balance, starting from a guess.
+    fn find_balance(&mut self, step: &Step, guess: Vec<Vec2>) -> Option<Vec<Vec2>> {
+        if self.factor.as_ref().is_some_and(|f| f.rate != step.rate) {
+            self.factor = None;
+        }
+        let mut u = guess.clone();
+        let mut factors_left = MAX_FACTORS;
+        let mut last_size: Option<f64> = None;
+        loop {
+            let factor = match self.factor.take() {
+                Some(factor) => factor,
+                None => {
+                    factors_left = factors_left.checked_sub(1)?;
+                    last_size = None;
+                    let ldl = Ldl::new(&self.matrix(step, &u, false))
+                        .or_else(|_| Ldl::new(&self.matrix(step, &u, true)))
+                        .ok()?;
+                    self.work.factorisations += 1;
+                    Factor {
+                        ldl,
+                        rate: step.rate,
+                    }
+                }
+            };
+            let mut change = self.unbalanced(step, &u);
+            factor.ldl.solve_in_place(&mut change);
+            self.work.iterations += 1;
+            let size = self.apply(&change, &mut u);
+            let shrink = last_size.map(|last| size / last);
+            if !size.is_finite() || shrink.is_some_and(|s| s >= 1.0) {
+                if factors_left == MAX_FACTORS {
+                    // The kept factorisation is for a part turned another way, and has spoiled
+                    // the guess.
+                    u.clone_from(&guess);
+                } else if !size.is_finite() {
+                    return None;
+                }
+                continue;
+            }
+            if size <= TOLERANCE {
+                self.factor = Some(factor);
+                return Some(u);
+            }
+            let mut keep = true;
+            // Each change is about `shrink` times the one before, so the rest add up to this.
+            if let Some(shrink) = shrink {
+                if size * shrink / (1.0 - shrink) <= TOLERANCE {
+                    self.factor = Some(factor);
+                    return Some(u);
+                }
+                let tries_left = (TOLERANCE / size).ln() / shrink.ln();
+                keep = tries_left <= PATIENCE;
+            }
+            if keep {
+                self.factor = Some(factor);
+            }
+            last_size = Some(size);
+        }
+    }
+
+    /// Adds a change to the displacements. Returns its largest size next to an element's.
+    fn apply(&self, change: &[f64], u: &mut [Vec2]) -> f64 {
+        let mut largest = 0.0f64;
+        for ((u, equations), size) in u
+            .iter_mut()
+            .zip(&self.equations.of_node)
+            .zip(&self.equations.element_size)
+        {
+            for (u, equation) in u.iter_mut().zip(equations) {
+                if let Some(i) = equation {
+                    *u += change[*i];
+                    let share = change[*i].abs() / size;
+                    // `max` would skip NaN.
+                    if share.is_nan() {
+                        return f64::NAN;
+                    }
+                    largest = largest.max(share);
+                }
+            }
+        }
+        largest
+    }
+
+    fn friction<'a>(&self, step: &'a Step, element: usize) -> Friction<'a> {
+        Friction {
+            time: self.friction_time,
+            rate: step.rate,
+            past: &step.past_strain_rate[element],
+        }
+    }
+
+    /// Loads, less what is needed to hold the shape and to speed it up.
+    fn unbalanced(&self, step: &Step, u: &[Vec2]) -> Vec<f64> {
+        let mut force = step.loads.nodal.clone();
+        let square = step.rate * step.rate;
+        for (i, (element, e)) in (self.elements.iter())
+            .zip(&self.model.mesh.elements)
+            .enumerate()
+        {
+            let moved = e.nodes.map(|n| u[n]);
+            let held = element.force(&moved, self.friction(step, i));
+            let acceleration: Nodal = std::array::from_fn(|a| {
+                let past = step.past_acceleration[e.nodes[a]];
+                [0, 1].map(|c| square * moved[a][c] + past[c])
+            });
+            for ((node, held), mass) in e.nodes.iter().zip(held).zip(&element.mass) {
+                for c in 0..2 {
+                    let inertia: f64 = mass.iter().zip(&acceleration).map(|(m, a)| m * a[c]).sum();
+                    force[*node][c] -= held[c] + inertia;
+                }
+            }
+        }
+        for tie in &self.model.ties {
+            let weights = tie_weights(&self.model, tie.a, tie.b);
+            let mut gap = [0.0; 2];
+            for (node, weight) in weights {
+                gap[0] += weight * u[node][0];
+                gap[1] += weight * u[node][1];
+            }
+            let pull = tie.stiffness.rows().map(|[x, y]| x * gap[0] + y * gap[1]);
+            for (node, weight) in weights {
+                force[node][0] -= weight * pull[0];
+                force[node][1] -= weight * pull[1];
+            }
+        }
+        let mut unbalanced = vec![0.0; self.equations.count];
+        for (equations, force) in self.equations.of_node.iter().zip(&force) {
+            for (equation, f) in equations.iter().zip(force) {
+                if let Some(i) = equation {
+                    unbalanced[*i] = *f;
+                }
+            }
+        }
+        unbalanced
+    }
+
+    /// How the unbalanced force falls with each displacement.
+    fn matrix(&self, step: &Step, u: &[Vec2], only_stiffening: bool) -> UpperColumns {
+        let mut matrix = self.equations.ties.clone();
+        let square = step.rate * step.rate;
+        for (i, ((element, e), places)) in (self.elements.iter())
+            .zip(&self.model.mesh.elements)
+            .zip(&self.equations.places)
+            .enumerate()
+        {
+            let moved = e.nodes.map(|n| u[n]);
+            let k = element.stiffness(&moved, self.friction(step, i), only_stiffening);
+            for (((p, q), place), k) in pairs().zip(places).zip(k) {
+                if *place != HELD {
+                    let mass = if p % 2 == q % 2 {
+                        square * element.mass[p / 2][q / 2]
+                    } else {
+                        0.0
+                    };
+                    matrix.values[*place as usize] += k + mass;
+                }
+            }
+        }
+        matrix
+    }
+}
+
+/// The movements each entry of an element's stiffness is between.
+fn pairs() -> impl Iterator<Item = (usize, usize)> + Clone {
+    (0..16).flat_map(|q| (0..=q).map(move |p| (p, q)))
+}
+
+/// Marks an entry left out because a support holds the node.
+const HELD: u32 = u32::MAX;
+
+/// The layout of the matrix, which depends on what is connected but not on its shape.
+struct Equations {
+    of_node: Vec<[Option<usize>; 2]>,
+    count: usize,
+    /// The whole matrix, with only the ties filled in.
+    ties: UpperColumns,
+    /// Where each entry of each element's stiffness goes.
+    places: Vec<[u32; ENTRIES]>,
+    /// The size of the smallest element at each node.
+    element_size: Vec<f64>,
+}
+
+impl Equations {
+    fn new(model: &Model, elements: &[LargeElement]) -> Self {
+        let (of_node, count) = number_equations(model);
+        let mut entries = Vec::new();
+        for e in &model.mesh.elements {
+            let equation = |p: usize| of_node[e.nodes[p / 2]][p % 2];
+            entries.extend(pairs().filter_map(|(p, q)| {
+                let (a, b) = (equation(p)?, equation(q)?);
+                Some((a.min(b), a.max(b)))
+            }));
+        }
+        let from_elements = entries.len();
+        let mut tie_values = Vec::new();
+        for tie in &model.ties {
+            let weights = tie_weights(model, tie.a, tie.b);
+            for (a, wa) in weights {
+                for (b, wb) in weights {
+                    for (i, row) in tie.stiffness.rows().iter().enumerate() {
+                        for (j, k) in row.iter().enumerate() {
+                            if let (Some(row), Some(column)) = (of_node[a][i], of_node[b][j])
+                                && row <= column
+                                && *k != 0.0
+                            {
+                                entries.push((row, column));
+                                tie_values.push(wa * wb * k);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let (mut ties, places) = UpperColumns::zeros(count, entries.iter().copied());
+        for (place, value) in places[from_elements..].iter().zip(tie_values) {
+            ties.values[*place] += value;
+        }
+        let mut next = places[..from_elements].iter();
+        let places = (model.mesh.elements.iter())
+            .map(|e| {
+                let held = |p: usize| of_node[e.nodes[p / 2]][p % 2].is_none();
+                let mut places = [HELD; ENTRIES];
+                for (place, (p, q)) in places.iter_mut().zip(pairs()) {
+                    if !held(p) && !held(q) {
+                        *place = *next.next().expect("one for each entry") as u32;
+                    }
+                }
+                places
+            })
+            .collect();
+        let mut element_size = vec![f64::INFINITY; model.mesh.nodes.len()];
+        for (e, element) in model.mesh.elements.iter().zip(elements) {
+            for n in e.nodes {
+                element_size[n] = element_size[n].min(element.size);
+            }
+        }
+        Self {
+            of_node,
+            count,
+            ties,
+            places,
+            element_size,
+        }
+    }
+}

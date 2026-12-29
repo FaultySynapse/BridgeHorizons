@@ -1,4 +1,4 @@
-// Point to Structure mirror the serde types in crates/bh-model. Change both together.
+// Point to Site mirror the serde types in crates/bh-model. Change both together.
 
 export interface Point {
   x: number;
@@ -28,6 +28,16 @@ export type HeightProfile =
 
 export interface Structure {
   members: Member[];
+}
+
+/** A part of the ground that members can be built into. */
+export interface Anchor {
+  body: Member;
+}
+
+/** What is there before the player builds. */
+export interface Site {
+  anchors: Anchor[];
 }
 
 /** Closed outline in the design plane, in metres: x0, y0, x1, y1 and so on. */
@@ -63,15 +73,15 @@ export interface Evaluation {
 }
 
 /**
- * The mesh a structure was analysed on. Nothing in the core returns this yet (#5).
+ * The mesh a structure was analysed on.
  *
  * Nodes are not shared between members, because stress jumps from one member to the next.
  */
 export interface AnalysisMesh {
   /** Node positions in metres: x0, y0, x1, y1 and so on. */
-  nodes: Float64Array;
+  nodes: Float64Array<ArrayBuffer>;
   /** Three node indices each, anticlockwise. */
-  triangles: Uint32Array;
+  triangles: Uint32Array<ArrayBuffer>;
 }
 
 /** What the analysis found for one position of the loads. */
@@ -80,7 +90,44 @@ export interface AnalysisResult {
    * One per node, as a share of what the material can take: 1 is its limit in tension and -1 its
    * limit in compression. Where both act, the one closer to its limit.
    */
-  stress: Float32Array;
-  /** How far each node moves, in metres, laid out like the nodes. */
-  displacements: Float64Array;
+  stress: Float32Array<ArrayBuffer>;
+  /** How far each node moves, in metres, laid out like the nodes. Always true to scale. */
+  displacements: Float32Array<ArrayBuffer> | Float64Array<ArrayBuffer>;
 }
+
+/** One saved moment of a test. Its arrays have their own buffers, so that dropping it frees them. */
+export interface TestFrame extends AnalysisResult {
+  /** Seconds since the test began. */
+  time: number;
+  /** Which of the recording's meshes this frame is on. */
+  mesh: number;
+}
+
+/**
+ * A test, or the next part of one. Nothing in the core returns this yet (#44).
+ *
+ * Frames are in time order. Where the structure breaks, a new mesh begins with two frames at one
+ * moment: the last on the old mesh, and the first on the new one with its pieces still in place.
+ */
+export interface TestRecording {
+  /** Every new mesh is added to those of earlier parts, and frames count from the first of all. */
+  meshes: AnalysisMesh[];
+  frames: TestFrame[];
+}
+
+export interface AnalysisRequest {
+  structure: Structure;
+  site: Site;
+  /** Out-of-plane width in metres. */
+  width: number;
+}
+
+/** Results, or why there are none. */
+export type Analysis =
+  | { possible: true; mesh: AnalysisMesh; result: AnalysisResult }
+  | {
+      possible: false;
+      reason: string;
+      /** The index of the member at fault, or null if it is not one member. */
+      member: number | null;
+    };

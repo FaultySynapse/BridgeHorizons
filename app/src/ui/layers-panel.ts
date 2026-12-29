@@ -50,9 +50,9 @@ export class LayersPanel {
     this.note.textContent = summary.note ?? '';
     this.note.hidden = !summary.note;
     this.movementNote.textContent =
-      summary.exaggeration === 1
+      Math.round(summary.exaggeration) === 1
         ? 'Movement at its real size'
-        : `Movement enlarged ${summary.exaggeration}×`;
+        : `Movement enlarged ${Math.round(summary.exaggeration)}×`;
     this.update();
   }
 

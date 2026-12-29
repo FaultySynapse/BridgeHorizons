@@ -33,12 +33,15 @@ const MATERIAL_COLORS: Record<MaterialId, number> = {
   concrete: 0xb9b4aa,
   timber: 0xb07d4b,
 };
+/** PLACEHOLDER: colours for the ground and for a member that needs attention (#17). */
+const GROUND_COLOR = 0x7d8a6a;
+const FAULTY_COLOR = 0xa01808;
 
 /** PLACEHOLDER: a fixed view from slightly above, so that depth shows while level lines stay level (#26). */
 const VIEW_DIRECTION = new Vector3(0, 0.25, 1).normalize();
 
 /** The space shown when there is nothing to frame, in metres. */
-const EMPTY_BOUNDS = new Box3(new Vector3(-12, -5, 0), new Vector3(12, 5, 0));
+const EMPTY_BOUNDS = new Box3(new Vector3(-14, -5, 0), new Vector3(14, 5, 0));
 
 /**
  * Draws the structure in 3D. Redraws only when something changes, to save battery.
@@ -53,6 +56,8 @@ export class Viewport {
   private readonly raycaster = new Raycaster();
   private readonly members = new Group();
   private readonly draft = new Group();
+  private readonly ground = new Group();
+  private faulty: number | null = null;
   private readonly analysis: AnalysisView;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
@@ -74,12 +79,15 @@ export class Viewport {
     this.grid = new Grid(gridStep);
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
+    // A little narrower, so that members show where they reach into the ground.
+    this.ground.scale.z = 0.998;
     this.points.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
     this.scene.add(
       new HemisphereLight(0xffffff, 0x8a8f94, 1.5),
       sun,
       this.grid.object,
+      this.ground,
       this.members,
       this.draft,
       this.analysis.object,
@@ -93,6 +101,20 @@ export class Viewport {
 
   setMembers(members: MemberShape[]): void {
     this.fill(this.members, members, 1);
+    this.colourFaulty();
+  }
+
+  /** The parts of the site that members can be built into. */
+  setGround(anchors: MemberShape[]): void {
+    this.fill(this.ground, anchors, 1, GROUND_COLOR);
+  }
+
+  /** Points out the member with this index, or none. It must be one of those last set. */
+  setFaulty(member: number | null): void {
+    if (member === this.faulty) return;
+    this.faulty = member;
+    this.colourFaulty();
+    this.requestFrame();
   }
 
   /** The member being drawn, or null until it has a shape. */
@@ -182,7 +204,7 @@ export class Viewport {
     this.requestFrame();
   }
 
-  private fill(group: Group, members: MemberShape[], opacity: number): void {
+  private fill(group: Group, members: MemberShape[], opacity: number, color?: number): void {
     for (const child of group.children) {
       if (child instanceof Mesh) {
         child.geometry.dispose();
@@ -192,13 +214,21 @@ export class Viewport {
     group.clear();
     for (const member of members) {
       const surface = new MeshStandardMaterial({
-        color: MATERIAL_COLORS[member.material],
+        color: color ?? MATERIAL_COLORS[member.material],
         transparent: opacity < 1,
         opacity,
       });
       group.add(new Mesh(memberGeometry(member, this.width), surface));
     }
     this.requestFrame();
+  }
+
+  /** Glows, so that taking it away brings back the material's own colour. */
+  private colourFaulty(): void {
+    this.members.children.forEach((child, index) => {
+      if (!(child instanceof Mesh)) return;
+      child.material.emissive.set(index === this.faulty ? FAULTY_COLOR : 0x000000);
+    });
   }
 
   /** The analysed structure takes the place of the members while any layer is on. */

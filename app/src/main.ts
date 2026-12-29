@@ -18,7 +18,9 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { startEngine } from './engine';
+import { type Analysis, startEngine } from './engine';
+import { Modes } from './modes';
+import { OwnWeight } from './own-weight';
 import {
   DEFAULT_HEIGHT,
   FIRST_STYLE,
@@ -26,15 +28,23 @@ import {
   HEIGHT_STEP,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
+  SITE,
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
+  TEST_MEMORY,
+  TEST_SPEEDS,
+  UNFINISHED_MODES,
 } from './placeholders';
 import { chooseExaggeration } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
 import { sampleAnalysis } from './sample-analysis';
+import { sampleTest } from './sample-test';
+import { TestPlayer } from './test-player';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
+import { ModeSwitch } from './ui/mode-switch';
+import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
 import { type SelectedState, Toolbar } from './ui/toolbar';
@@ -48,25 +58,33 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
-const hud = new Hud(ui);
+const header = document.createElement('header');
+ui.append(header);
+const modes = new Modes(modeChanged);
+// Before the cost, whose width changes, so that the switch never moves.
+const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
+const hud = new Hud(header);
+const dock = document.createElement('div');
+dock.className = 'dock';
+ui.append(dock);
 
-// PLACEHOLDER: made-up results for one beam, at ?sample=stress, until designs are analysed (#5).
-const sample =
-  new URLSearchParams(location.search).get('sample') === 'stress' ? sampleAnalysis() : null;
-const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
-const editor = new Editor(start, () => {
+// PLACEHOLDER: a made-up test of one beam, at ?sample=test, until designs are tested (#44).
+const sampled = new URLSearchParams(location.search).get('sample') === 'test';
+const sample = sampled ? sampleAnalysis().structure : null;
+const engine = startEngine();
+const editor = new Editor(sample ? { ...EMPTY_DESIGN, structure: sample } : EMPTY_DESIGN, () => {
   tools.designChanged();
   profiles.designChanged();
   show();
 });
 let drawn: Drawn = { members: [], shapes: [] };
 let problem: string | null = null;
-const engine = startEngine();
 const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
   drawn = { members: latest.subject.members, shapes: latest.members };
   problem = latest.problem;
   viewport.setMembers(latest.members);
   viewport.setDraft(latest.active);
+  showAnalysis();
   hud.setCost(latest.cost);
   showToolbar();
   tools.membersDrawn();
@@ -77,6 +95,7 @@ const tools = new BuildTools({
   gridStep: GRID_STEP,
   height: DEFAULT_HEIGHT,
   drawn: () => drawn,
+  canEdit: () => modes.rules.edit,
   onPreview: show,
 });
 
@@ -90,11 +109,35 @@ const profiles = new ProfileFiller(
   },
 );
 
-const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
-  viewport.setLayers({ stress, exaggeration: movement ? exaggeration : 0 }),
-);
+const layers = new LayersPanel(ui, stressSwatches(), (choice) => {
+  if (player.active) player.setLayers(choice);
+  else {
+    const { stress, movement } = choice;
+    viewport.setLayers({
+      stress,
+      exaggeration: movement ? exaggeration : 0,
+      outline: movement,
+    });
+  }
+});
+const player: TestPlayer = new TestPlayer({
+  view: viewport,
+  controls: new PlaybackPanel(dock, TEST_SPEEDS, {
+    toggle: (direction) => player.toggle(direction),
+    seek: (time) => player.seek(time),
+    setSpeed: (speed) => player.setSpeed(speed),
+  }),
+  memory: TEST_MEMORY,
+  shownMovement: SHOWN_MOVEMENT,
+  onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
+});
 let exaggeration = 0;
-let analysisShown = false;
+let shownAnalysis: Analysis | null = null;
+const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
+  // Not `show`, because no shapes have changed, and asking again would clear a message about them.
+  showAnalysis();
+  showToolbar();
+});
 
 const commands = {
   finish: () => editor.apply(finishMember),
@@ -110,8 +153,11 @@ const commands = {
     else editor.undo();
   },
   redo: () => editor.redo(),
+  playPause: () => {
+    if (player.active) player.playPause();
+  },
 };
-const toolbar = new Toolbar(ui, FIRST_STYLE, {
+const toolbar = new Toolbar(dock, FIRST_STYLE, {
   ...commands,
   draw: (style) => editor.apply((design) => beginMember(design, style)),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
@@ -120,25 +166,68 @@ const toolbar = new Toolbar(ui, FIRST_STYLE, {
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
 });
-listenToShortcuts((command) => commands[command]());
+listenToShortcuts((command) => {
+  if (modes.rules.edit || command === 'playPause') commands[command]();
+});
 listenToPointer(canvas, tools);
+modeSwitch.show(modes.current);
+void showGround();
 show();
 
-/** Shows results only for the structure they belong to, never for one edited or being dragged. */
+async function showGround(): Promise<void> {
+  const members = SITE.anchors.map(({ body }) => body);
+  const ground = await engine.evaluate({ members }, STRUCTURE_WIDTH);
+  if (ground) viewport.setGround(ground.members);
+}
+
+/** The one place to start or stop what belongs to a mode. */
+function modeChanged(): void {
+  modeSwitch.show(modes.current);
+  if (!modes.rules.edit) profiles.cancel();
+  // A press that began in one mode must not finish in another. This also shows everything again.
+  tools.cancel();
+}
+
+/** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
-  const { structure } = editor.design;
-  const valid =
+  const testing =
+    modes.rules.results === 'test' &&
     sample !== null &&
-    structure === sample.structure &&
-    tools.subject.members === structure.members;
-  if (valid === analysisShown) return;
-  analysisShown = valid;
-  viewport.setAnalysisMesh(valid ? sample.mesh : null);
-  if (valid) {
-    viewport.setAnalysisResult(sample.result);
-    exaggeration = chooseExaggeration(sample.mesh, sample.result, SHOWN_MOVEMENT);
+    editor.design.structure === sample &&
+    tools.subject.members === sample.members;
+  // Both draw on the same view, so one leaves before the other enters.
+  if (!testing && player.active) {
+    player.stop();
+    layers.show(null);
   }
-  layers.show(valid ? { exaggeration, note: 'Sample data' } : null);
+  showOwnWeight();
+  if (testing && !player.active) player.start(sampleTest(), true);
+}
+
+function showOwnWeight(): void {
+  const analysis = currentAnalysis();
+  viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
+  if (analysis === shownAnalysis) return;
+  shownAnalysis = analysis;
+  if (!analysis?.possible) {
+    viewport.setAnalysisMesh(null);
+    layers.show(null);
+    return;
+  }
+  const { mesh, result } = analysis;
+  viewport.setAnalysisMesh(mesh);
+  viewport.setAnalysisResult(result);
+  exaggeration = chooseExaggeration(mesh, result, SHOWN_MOVEMENT);
+  layers.show({ exaggeration });
+}
+
+function currentAnalysis(): Analysis | null {
+  if (modes.rules.results !== 'own-weight') return null;
+  const { structure } = editor.design;
+  const { members } = structure;
+  // Members reach the screen only once their shapes are known to be possible.
+  const settled = tools.subject.members === members && drawn.members === members;
+  return settled ? ownWeight.analysisOf(structure) : null;
 }
 
 function show(): void {
@@ -152,11 +241,15 @@ function show(): void {
 
 function showToolbar(): void {
   const { design, canUndo, canRedo } = editor;
+  const analysis = currentAnalysis();
   toolbar.update({
+    editing: modes.rules.edit,
+    note: UNFINISHED_MODES[modes.current] ?? '',
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),
     problem,
+    ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     canUndo,
     canRedo,
   });

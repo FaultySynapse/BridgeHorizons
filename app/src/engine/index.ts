@@ -1,16 +1,21 @@
 import { LatestClient } from './latest-client';
 import type {
+  Analysis,
+  AnalysisRequest,
   Evaluation,
   EvaluationRequest,
   HeightProfile,
   Member,
   ProfileRequest,
+  Site,
   Structure,
 } from './types';
 
 export type {
+  Analysis,
   AnalysisMesh,
   AnalysisResult,
+  Anchor,
   CurveType,
   Evaluation,
   HeightProfile,
@@ -20,8 +25,11 @@ export type {
   MemberShape,
   Outline,
   Point,
+  Site,
   Station,
   Structure,
+  TestFrame,
+  TestRecording,
 } from './types';
 
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */
@@ -37,6 +45,12 @@ export interface Engine {
    * Resolves to `null` if a newer call replaced this one before it started.
    */
   withHeightProfile(member: Member, profile: HeightProfile): Promise<Member | null>;
+
+  /**
+   * What a structure does under its own weight. Runs apart from `evaluate`, so neither holds up
+   * the other. Resolves to `null` in the same case.
+   */
+  analyse(structure: Structure, site: Site, width: number): Promise<Analysis | null>;
 }
 
 /**
@@ -50,8 +64,16 @@ export function startEngine(): Engine {
   const profiles = new LatestClient<ProfileRequest, Member>(
     new Worker(new URL('./profile-worker.ts', import.meta.url), { type: 'module' }),
   );
+  // Loads only when first needed, because many visits never analyse anything.
+  let analyses: LatestClient<AnalysisRequest, Analysis> | undefined;
   return {
     evaluate: (structure, width) => evaluations.request({ structure, width }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
+    analyse(structure, site, width) {
+      analyses ??= new LatestClient(
+        new Worker(new URL('./analysis-worker.ts', import.meta.url), { type: 'module' }),
+      );
+      return analyses.request({ structure, site, width });
+    },
   };
 }

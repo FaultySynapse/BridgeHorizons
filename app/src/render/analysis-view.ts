@@ -17,6 +17,8 @@ export interface Layers {
   stress: boolean;
   /** How many times to enlarge movement, or 0 to draw the structure where it was built. */
   exaggeration: number;
+  /** Outline where the structure was built, to compare with where it moved. */
+  outline: boolean;
 }
 
 /** PLACEHOLDER: one colour for a structure that shows only movement, until the art direction (#17). */
@@ -38,14 +40,13 @@ export class AnalysisView {
     new BufferGeometry(),
     new MeshBasicMaterial({ vertexColors: true }),
   );
-  /** Where the structure was built, to compare with where it moved. */
   private readonly outline = new LineSegments(
     new BufferGeometry(),
     new LineBasicMaterial({ color: 0x1d2733, transparent: true, opacity: 0.6, depthTest: false }),
   );
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
-  private layers: Layers = { stress: false, exaggeration: 0 };
+  private layers: Layers = { stress: false, exaggeration: 0, outline: false };
 
   /** `width` is the out-of-plane size of the structure in metres. */
   constructor(width: number) {
@@ -86,7 +87,7 @@ export class AnalysisView {
 
   private update(): void {
     const { mesh, result } = this;
-    const { stress, exaggeration } = this.layers;
+    const { stress, exaggeration, outline } = this.layers;
     this.object.visible = mesh !== null && result !== null && (stress || exaggeration > 0);
     if (!mesh || !result || !this.object.visible) return;
 
@@ -98,7 +99,7 @@ export class AnalysisView {
     if (material.map !== map) material.needsUpdate = true;
     material.map = map;
     material.color.set(stress ? 0xffffff : PLAIN);
-    this.outline.visible = exaggeration > 0;
+    this.outline.visible = outline;
   }
 }
 

@@ -1,4 +1,6 @@
 import type { MemberStyle } from './editor';
+import type { Anchor, Site } from './engine';
+import type { Mode } from './modes';
 
 // Values that stand in for design decisions v has not made yet.
 
@@ -23,3 +25,23 @@ export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight
 
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;
+
+/** PLACEHOLDER: two blocks of ground with a 20 m gap, until there are scenarios (#10). */
+export const SITE: Site = { anchors: [block(-14, -10), block(10, 14)] };
+
+/** A block with its top at y = 0, held underneath. */
+function block(from: number, to: number): Anchor {
+  const stations = [from, to].map((x) => ({ position: { x, y: -2 }, height: 4 }));
+  return { body: { material: 'concrete', curve: 'straight', stations } };
+}
+
+/** PLACEHOLDER: what to say in modes that do nothing yet. Drop each once it works (#44). */
+export const UNFINISHED_MODES: Partial<Record<Mode, string>> = {
+  test: 'Tests are not here yet',
+};
+
+/** PLACEHOLDER: how fast a test can run, as a share of real time. The first is chosen at the start. */
+export const TEST_SPEEDS = [1, 0.5, 0.25, 0.1] as const;
+
+/** PLACEHOLDER: memory for the saved frames of a test, in bytes, until phones are measured (#8). */
+export const TEST_MEMORY = 48 * 1024 * 1024;
