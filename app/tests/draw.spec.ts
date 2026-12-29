@@ -129,3 +129,24 @@ test('enter finishes the member after a button was clicked', async ({ page, hasT
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
 });
+
+test('a member that crosses itself cannot be finished until it is fixed', async ({
+  page,
+  hasTouch,
+}) => {
+  await press(page, 'Draw');
+  await tap(page, hasTouch, 0.2, 0.5);
+  await tap(page, hasTouch, 0.8, 0.5);
+  await tap(page, hasTouch, 0.8, 0.3);
+  await expect(hint(page)).toHaveText('Add more points, or press Done');
+  await tap(page, hasTouch, 0.4, 0.65);
+  await expect(hint(page)).toHaveText(/cross or touch itself/);
+  await press(page, 'Done');
+  await expect(hint(page)).toHaveText(/cross or touch itself/);
+
+  await press(page, 'Undo');
+  await expect(hint(page)).toHaveText('Add more points, or press Done');
+  await press(page, 'Done');
+  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+});

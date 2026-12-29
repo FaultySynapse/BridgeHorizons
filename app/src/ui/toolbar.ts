@@ -3,6 +3,8 @@ import type { MaterialId } from '../engine';
 export interface ToolbarState {
   /** Points placed in the member being drawn, or null when not drawing. */
   pointsPlaced: number | null;
+  /** Why the shape being drawn is not possible, or null. */
+  problem: string | null;
   canFinish: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -67,7 +69,7 @@ export class Toolbar {
     root.append(dock);
   }
 
-  update({ pointsPlaced, canFinish, canUndo, canRedo }: ToolbarState): void {
+  update({ pointsPlaced, problem, canFinish, canUndo, canRedo }: ToolbarState): void {
     const drawing = pointsPlaced !== null;
     this.material.hidden = drawing;
     this.draw.hidden = drawing;
@@ -77,7 +79,7 @@ export class Toolbar {
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
     this.hint.hidden = !drawing;
-    this.hint.textContent = hintFor(pointsPlaced);
+    this.hint.textContent = problem ? `Not possible: ${problem}` : hintFor(pointsPlaced);
   }
 }
 

@@ -11,9 +11,10 @@ export const EMPTY_DESIGN: Design = { structure: { members: [] }, draft: null };
 
 // Each edit returns the same design when it does not apply, so that it leaves no undo step.
 
+/** PLACEHOLDER: every member is straight until the player can pick a curve type (#4). */
 export function beginMember(design: Design, material: MaterialId): Design {
   if (design.draft) return design;
-  return { ...design, draft: { material, stations: [] } };
+  return { ...design, draft: { material, curve: 'straight', stations: [] } };
 }
 
 /** Adds a point to the draft. Placing the last point twice finishes the member. */

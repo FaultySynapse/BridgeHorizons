@@ -38,7 +38,8 @@ test.each([
   expect(halfHeight).toBeGreaterThan(2);
 });
 
-test('fitting a single point does not put the camera on it', () => {
+test('fitting a single point leaves room to place the next one', () => {
   const point = { x: 3, y: 4 };
-  expect(fitBounds({ min: point, max: point }, 40, 1).distance).toBeGreaterThan(1);
+  const { distance } = fitBounds({ min: point, max: point }, 40, 0.46);
+  expect(distance * Math.tan((20 * Math.PI) / 180) * 0.46).toBeGreaterThanOrEqual(5);
 });

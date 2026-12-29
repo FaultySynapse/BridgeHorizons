@@ -32,6 +32,7 @@ test('draws a member point by point', () => {
       members: [
         {
           material: 'steel',
+          curve: 'straight',
           stations: [
             { position: at(0), height: 1 },
             { position: at(5, 2), height: 1 },

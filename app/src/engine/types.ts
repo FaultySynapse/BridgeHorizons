@@ -12,8 +12,11 @@ export interface Station {
 
 export type MaterialId = 'steel' | 'concrete' | 'timber';
 
+export type CurveType = 'straight' | 'smooth';
+
 export interface Member {
   material: MaterialId;
+  curve: CurveType;
   stations: Station[];
 }
 
