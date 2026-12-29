@@ -12,7 +12,7 @@ async function click(page: Page, x: number, y: number): Promise<void> {
 }
 
 test('starts in Build, and shows which mode is on', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expect(mode(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
   await mode(page, 'Check').click();
   await expect(mode(page, 'Check')).toHaveAttribute('aria-pressed', 'true');
@@ -20,7 +20,7 @@ test('starts in Build, and shows which mode is on', async ({ page }) => {
 });
 
 test('results show in Check and Test, but not in Build', async ({ page }) => {
-  await page.goto('/?sample=stress');
+  await page.goto('./?sample=stress');
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   await expect(layers(page)).toBeHidden();
   await mode(page, 'Check').click();
@@ -32,7 +32,7 @@ test('results show in Check and Test, but not in Build', async ({ page }) => {
 });
 
 test('a design cannot change during a test', async ({ page }) => {
-  await page.goto('/?sample=stress');
+  await page.goto('./?sample=stress');
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   const before = (await cost(page).textContent()) ?? '';
   await click(page, 0.5, 0.5);
@@ -52,7 +52,7 @@ test('a design cannot change during a test', async ({ page }) => {
 });
 
 test('an unfinished member waits while the player looks at a test', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
   await button(page, 'Draw').click();
   await click(page, 0.2, 0.5);

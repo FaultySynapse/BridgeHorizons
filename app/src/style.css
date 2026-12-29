@@ -88,6 +88,11 @@ body {
   touch-action: manipulation;
 }
 
+.modes {
+  display: flex;
+  pointer-events: auto;
+}
+
 /* One joined control. */
 .modes button {
   border-radius: 0;
