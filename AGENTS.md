@@ -27,10 +27,12 @@ The first build compiles a WebAssembly tool and can take a few minutes. `@playwr
 
 ## For now: merge into `development`
 
-GitHub is not running CI until v resolves billing. Until this section is removed, it replaces the CI rules under Pull requests.
+GitHub is not running CI until v resolves billing. Until this section is removed, it replaces every rule here that requires CI.
 
 - Open pull requests against `development`, and leave `main` alone.
 - A separate reviewer is still required.
+- Mark a pull request ready only to merge it. A CI failure does not count if GitHub refused to start the job. Any other failure does.
+- GitHub closes linked issues only for merges into `main`, so close them by hand after merging.
 - Before merging, merge the latest `development` into your branch. Then run every check below on that exact commit, and list the results in the pull request. If `development` moves before you merge, do it again.
 
 ```sh
@@ -45,7 +47,7 @@ npm test
 npm run test:e2e -- --project '*-chromium'
 ```
 
-WebKit cannot run in the cloud containers, so nothing here is tested on it. When billing is resolved, one pull request brings `development` into `main` after CI passes, WebKit included. Merge that one with a merge commit, not a squash, and remove this section in it.
+WebKit cannot run in the cloud containers, so nothing here is tested on it. When billing is resolved, one pull request brings `development` into `main` after CI passes, WebKit included. Merge that one with a merge commit, not a squash, and remove this section in it. Then point any open pull requests at `main` and delete `development`.
 
 ## Code
 
