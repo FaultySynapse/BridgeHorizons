@@ -88,7 +88,10 @@ export class BuildTools implements PointerInputHandlers {
     if (design.draft) {
       return { members, active: previewDraft(design, this.cursor, this.options.height) };
     }
-    if (!this.drag || !design.selection) return { members, active: null };
+    // A press that has not moved the point has changed nothing yet.
+    if (!this.drag || !design.selection || samePoint(this.drag.to, this.drag.start)) {
+      return { members, active: null };
+    }
     const { member } = design.selection;
     return {
       members: members.filter((_, index) => index !== member),

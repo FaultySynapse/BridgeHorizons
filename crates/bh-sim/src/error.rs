@@ -33,6 +33,21 @@ pub enum SimError {
     },
 }
 
+impl SimError {
+    /// The member at fault, if it is one member.
+    pub fn member(&self) -> Option<usize> {
+        match *self {
+            Self::Shape { member, .. }
+            | Self::Unmeshable { member }
+            | Self::NotHeld { member }
+            | Self::TooSlender { member } => Some(member),
+            Self::InvalidWidth | Self::TooMuchOverlap | Self::OutOfRange | Self::Anchor { .. } => {
+                None
+            }
+        }
+    }
+}
+
 impl fmt::Display for SimError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Players count from one.
@@ -54,3 +69,23 @@ impl fmt::Display for SimError {
 }
 
 impl std::error::Error for SimError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_member_only_when_one_is_at_fault() {
+        let reason = ModelError::CrossesItself;
+        for error in [
+            SimError::Shape { member: 3, reason },
+            SimError::Unmeshable { member: 3 },
+            SimError::NotHeld { member: 3 },
+            SimError::TooSlender { member: 3 },
+        ] {
+            assert_eq!(error.member(), Some(3));
+        }
+        assert_eq!(SimError::TooMuchOverlap.member(), None);
+        assert_eq!(SimError::Anchor { anchor: 3 }.member(), None);
+    }
+}

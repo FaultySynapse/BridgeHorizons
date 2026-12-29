@@ -18,8 +18,9 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { startEngine } from './engine';
+import { type Analysis, startEngine } from './engine';
 import { Modes } from './modes';
+import { OwnWeight } from './own-weight';
 import {
   DEFAULT_HEIGHT,
   FIRST_STYLE,
@@ -27,6 +28,7 @@ import {
   HEIGHT_STEP,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
+  SITE,
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
   TEST_MEMORY,
@@ -66,19 +68,17 @@ const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
 
-// PLACEHOLDER: made-up results for one beam, until designs are analysed (#5) and tested (#44).
-// ?sample=stress shows it at rest, and ?sample=test shows it breaking.
-const sampleName = new URLSearchParams(location.search).get('sample');
-const sample = sampleName === 'stress' || sampleName === 'test' ? sampleAnalysis() : null;
-const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
-const editor = new Editor(start, () => {
+// PLACEHOLDER: a made-up test of one beam, at ?sample=test, until designs are tested (#44).
+const sampled = new URLSearchParams(location.search).get('sample') === 'test';
+const sample = sampled ? sampleAnalysis().structure : null;
+const engine = startEngine();
+const editor = new Editor(sample ? { ...EMPTY_DESIGN, structure: sample } : EMPTY_DESIGN, () => {
   tools.designChanged();
   profiles.designChanged();
   show();
 });
 let drawn: Drawn = { members: [], outlines: [] };
 let problem: string | null = null;
-const engine = startEngine();
 const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
   drawn = {
     members: latest.subject.members,
@@ -87,6 +87,7 @@ const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
   problem = latest.problem;
   viewport.setMembers(latest.members);
   viewport.setDraft(latest.active);
+  showAnalysis();
   hud.setCost(latest.cost);
   showToolbar();
   tools.membersDrawn();
@@ -134,7 +135,12 @@ const player: TestPlayer = new TestPlayer({
   onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
 });
 let exaggeration = 0;
-let analysisShown = false;
+let shownAnalysis: Analysis | null = null;
+const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
+  // Not `show`, because no shapes have changed, and asking again would clear a message about them.
+  showAnalysis();
+  showToolbar();
+});
 
 const commands = {
   finish: () => editor.apply(finishMember),
@@ -168,7 +174,14 @@ listenToShortcuts((command) => {
 });
 listenToPointer(canvas, tools);
 modeSwitch.show(modes.current);
+void showGround();
 show();
+
+async function showGround(): Promise<void> {
+  const members = SITE.anchors.map(({ body }) => body);
+  const ground = await engine.evaluate({ members }, STRUCTURE_WIDTH);
+  if (ground) viewport.setGround(ground.members);
+}
 
 /** The one place to start or stop what belongs to a mode. */
 function modeChanged(): void {
@@ -180,28 +193,44 @@ function modeChanged(): void {
 
 /** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
-  const { structure } = editor.design;
-  const valid =
-    modes.rules.results &&
+  const testing =
+    modes.rules.results === 'test' &&
     sample !== null &&
-    structure === sample.structure &&
-    tools.subject.members === structure.members;
-  if (valid === analysisShown) return;
-  analysisShown = valid;
-  if (sampleName === 'test') {
-    if (valid) player.start(sampleTest(), true);
-    else {
-      player.stop();
-      layers.show(null);
-    }
+    editor.design.structure === sample &&
+    tools.subject.members === sample.members;
+  // Both draw on the same view, so one leaves before the other enters.
+  if (!testing && player.active) {
+    player.stop();
+    layers.show(null);
+  }
+  showOwnWeight();
+  if (testing && !player.active) player.start(sampleTest(), true);
+}
+
+function showOwnWeight(): void {
+  const analysis = currentAnalysis();
+  viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
+  if (analysis === shownAnalysis) return;
+  shownAnalysis = analysis;
+  if (!analysis?.possible) {
+    viewport.setAnalysisMesh(null);
+    layers.show(null);
     return;
   }
-  viewport.setAnalysisMesh(valid ? sample.mesh : null);
-  if (valid) {
-    viewport.setAnalysisResult(sample.result);
-    exaggeration = chooseExaggeration(sample.mesh, sample.result, SHOWN_MOVEMENT);
-  }
-  layers.show(valid ? { exaggeration, note: 'Sample data' } : null);
+  const { mesh, result } = analysis;
+  viewport.setAnalysisMesh(mesh);
+  viewport.setAnalysisResult(result);
+  exaggeration = chooseExaggeration(mesh, result, SHOWN_MOVEMENT);
+  layers.show({ exaggeration });
+}
+
+function currentAnalysis(): Analysis | null {
+  if (modes.rules.results !== 'own-weight') return null;
+  const { structure } = editor.design;
+  const { members } = structure;
+  // Members reach the screen only once their shapes are known to be possible.
+  const settled = tools.subject.members === members && drawn.members === members;
+  return settled ? ownWeight.analysisOf(structure) : null;
 }
 
 function show(): void {
@@ -215,6 +244,7 @@ function show(): void {
 
 function showToolbar(): void {
   const { design, canUndo, canRedo } = editor;
+  const analysis = currentAnalysis();
   toolbar.update({
     editing: modes.rules.edit,
     note: UNFINISHED_MODES[modes.current] ?? '',
@@ -222,6 +252,7 @@ function showToolbar(): void {
     canFinish: canFinish(design),
     selected: selectedState(),
     problem,
+    ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     canUndo,
     canRedo,
   });

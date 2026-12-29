@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { drawBridge } from './drawing';
 
 const playback = (page: Page) => page.getByRole('region', { name: 'Playback' });
 const press = (page: Page, name: string) =>
@@ -8,10 +9,11 @@ const time = async (page: Page) => Number(await timeline(page).inputValue());
 const picture = (page: Page) => page.locator('#viewport').screenshot();
 
 test('offers no playback when there is no test', async ({ page }) => {
-  await page.goto('./?sample=stress');
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  await drawBridge(page);
   await page.getByRole('button', { name: 'Test', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
+  await expect(page.locator('.hint')).toHaveText(/not here yet/);
   await expect(playback(page)).toBeHidden();
 });
 
