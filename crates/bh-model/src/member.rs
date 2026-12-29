@@ -244,6 +244,14 @@ mod tests {
     }
 
     #[test]
+    fn end_next_to_a_bend_stays_square_in_either_direction() {
+        let mut bent = straight(&[(0.0, 0.0, 2.0), (1.05, 0.0, 2.0), (1.05, 10.0, 2.0)]);
+        assert_relative(bent.area().unwrap(), 22.1, 1e-12);
+        bent.stations.reverse();
+        assert_relative(bent.area().unwrap(), 22.1, 1e-12);
+    }
+
+    #[test]
     fn changing_height_stays_clean_at_a_corner() {
         let bent = straight(&[(0.0, 0.0, 1.0), (10.0, 0.0, 3.0), (10.0, 10.0, 1.0)]);
         let outline = bent.outline().unwrap();

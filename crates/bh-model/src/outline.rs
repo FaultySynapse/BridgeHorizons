@@ -132,7 +132,7 @@ fn edge(
             }
         }
 
-        if corners[i].bends || !swallowed(centreline.distances[i]) {
+        if i == 0 || corners[i].bends || !swallowed(centreline.distances[i]) {
             edge.extend(&corners[i].points);
         }
         edge.extend(
