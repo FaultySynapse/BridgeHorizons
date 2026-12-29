@@ -68,6 +68,11 @@ test('the list and the verdict fit on a narrow phone', async ({ page }) => {
   await drawStrongBridge(page);
   await runTest(page);
   await page.setViewportSize({ width: 320, height: 640 });
+  const button = await page.getByRole('button', { name: 'Goals' }).boundingBox();
+  const layers = await page.getByRole('region', { name: 'Layers' }).boundingBox();
+  // Beside each other, so that the button takes no height from the view.
+  if (!button || !layers) throw new Error('Not shown');
+  expect(button.x + button.width).toBeLessThanOrEqual(layers.x);
   await press(page, 'Goals');
   const controls = await page.getByRole('region', { name: 'Playback' }).boundingBox();
   const list = await goals(page).boundingBox();
