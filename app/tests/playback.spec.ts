@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge } from './drawing';
+import { drawBridge, drawStrongBridge, press as pressButton } from './drawing';
 
 const playback = (page: Page) => page.getByRole('region', { name: 'Playback' });
 const press = (page: Page, name: string) =>
@@ -8,25 +8,64 @@ const timeline = (page: Page) => playback(page).getByRole('slider', { name: 'Tim
 const time = async (page: Page) => Number(await timeline(page).inputValue());
 const picture = (page: Page) => page.locator('#viewport').screenshot();
 
-test('offers no playback when there is no test', async ({ page }) => {
+const hint = (page: Page) => page.locator('.hint');
+const testing = (page: Page) => page.workers().some((w) => w.url().includes('test-worker'));
+
+/** Opens Test and waits until the whole test has been worked out. */
+async function runTest(page: Page): Promise<void> {
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  // On a phone, the controls of a selected member would cover the view.
+  await page.keyboard.press('Escape');
+  await pressButton(page, 'Test');
+  await expect(playback(page)).toBeVisible();
+  await expect.poll(() => testing(page), { timeout: 20_000 }).toBe(false);
+}
+
+test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
-  await drawBridge(page);
-  await page.getByRole('button', { name: 'Test', exact: true }).click();
-  await expect(page.locator('.hint')).toHaveText(/not here yet/);
+});
+
+test('asks for something to test when nothing is built', async ({ page }) => {
+  await pressButton(page, 'Test');
+  await expect(hint(page)).toHaveText(/Build something/);
   await expect(playback(page)).toBeHidden();
 });
 
-test.describe('with the sample', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('./?sample=test');
-    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
-    await page.getByRole('button', { name: 'Test', exact: true }).click();
-  });
+test('a truck crosses a strong bridge, and nothing breaks', async ({ page }) => {
+  await drawStrongBridge(page);
+  await runTest(page);
+  await expect(playback(page).locator('.marks i')).toHaveCount(0);
+  const end = Number(await timeline(page).getAttribute('max'));
+  // About 32 m at 4 m/s, and two seconds more.
+  expect(end).toBeGreaterThan(8);
+  expect(end).toBeLessThan(20);
+  await timeline(page).fill('1');
+  const before = await picture(page);
+  await timeline(page).fill('5');
+  expect((await picture(page)).equals(before)).toBe(false);
+});
 
-  test('does not say that tests are missing while one plays', async ({ page }) => {
-    await expect(playback(page)).toBeVisible();
-    await expect(page.locator('.hint')).toBeHidden();
+test('leaving Test ends the simulation, and coming back runs it again', async ({ page }) => {
+  await drawStrongBridge(page);
+  await runTest(page);
+  await pressButton(page, 'Build');
+  await expect(playback(page)).toBeHidden();
+  await pressButton(page, 'Test');
+  await pressButton(page, 'Build');
+  await expect.poll(() => testing(page)).toBe(false);
+  await expect(playback(page)).toBeHidden();
+  await pressButton(page, 'Test');
+  await expect(playback(page)).toBeVisible();
+});
+
+test.describe('with a bridge too weak for its own weight', () => {
+  /** Before and after it breaks, in seconds. */
+  const [WHOLE, BROKEN] = ['0.05', '2'];
+
+  test.beforeEach(async ({ page }) => {
+    await drawBridge(page);
+    await runTest(page);
   });
 
   test('plays by itself, then pauses, reverses and slows down', async ({ page }) => {
@@ -46,11 +85,12 @@ test.describe('with the sample', () => {
   });
 
   test('can be pressed on the mark of a break', async ({ page }) => {
-    await timeline(page).fill('1');
-    const mark = await playback(page).locator('.marks i').boundingBox();
+    await timeline(page).fill('3');
+    const mark = await playback(page).locator('.marks i').first().boundingBox();
     if (!mark) throw new Error('No mark');
     await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
-    expect(await time(page)).toBeCloseTo(3, 1);
+    // It gives way as soon as its weight comes on.
+    expect(await time(page)).toBeLessThan(0.5);
   });
 
   test('fits on a narrow phone', async ({ page }) => {
@@ -64,24 +104,24 @@ test.describe('with the sample', () => {
   });
 
   test('shows the same moment again after going past the break and back', async ({ page }) => {
-    await timeline(page).fill('2');
+    await timeline(page).fill(WHOLE);
     const whole = await picture(page);
-    await timeline(page).fill('4');
+    await timeline(page).fill(BROKEN);
     expect((await picture(page)).equals(whole)).toBe(false);
-    await timeline(page).fill('2');
+    await timeline(page).fill(WHOLE);
     expect((await picture(page)).equals(whole)).toBe(true);
   });
 
   test('switches layers while paused', async ({ page }) => {
-    await timeline(page).fill('2');
+    await timeline(page).fill(WHOLE);
     const layers = page.getByRole('region', { name: 'Layers' });
     const before = await picture(page);
     await layers.getByRole('button', { name: 'Movement' }).click();
     await expect(layers).toContainText(/enlarged \d+×/, { useInnerText: true });
     expect((await picture(page)).equals(before)).toBe(false);
-    await timeline(page).fill('4');
+    await timeline(page).fill(BROKEN);
     await expect(layers).toContainText('real size', { useInnerText: true });
-    expect(await time(page)).toBe(4);
+    expect(await time(page)).toBe(Number(BROKEN));
   });
 
   test('plays and pauses with the space bar', async ({ page, isMobile }) => {

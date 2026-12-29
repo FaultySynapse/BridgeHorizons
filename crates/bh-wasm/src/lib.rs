@@ -2,9 +2,9 @@
 //!
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
-use bh_model::{HeightProfile, Member, Point, Site, Structure};
-use bh_sim::{AnalysisMesh, AnalysisResult};
-use js_sys::{Float32Array, Float64Array, Uint32Array};
+use bh_model::{HeightProfile, Member, Point, Route, Site, Structure, Vehicle};
+use bh_sim::{AnalysisMesh, AnalysisResult, Crossing, Frame, VehicleState};
+use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
@@ -88,22 +88,120 @@ impl OwnWeight {
 
     #[wasm_bindgen(getter)]
     pub fn triangles(&self) -> Uint32Array {
-        let indices: Vec<u32> = (self.mesh.triangles.as_flattened().iter())
-            .map(|&node| node as u32)
-            .collect();
-        Uint32Array::from(indices.as_slice())
+        triangles(&self.mesh)
     }
 
     #[wasm_bindgen(getter)]
     pub fn stress(&self) -> Float32Array {
-        let stress: Vec<f32> = self.result.stress.iter().map(|&s| s as f32).collect();
-        Float32Array::from(stress.as_slice())
+        rounded(&self.result.stress)
     }
 
     #[wasm_bindgen(getter)]
     pub fn displacements(&self) -> Float64Array {
         Float64Array::from(self.result.displacements.as_flattened())
     }
+}
+
+/// A test of a structure, which records itself in parts.
+#[wasm_bindgen]
+pub struct RecordedTest(Crossing);
+
+#[wasm_bindgen]
+impl RecordedTest {
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        structure: JsValue,
+        site: JsValue,
+        width: f64,
+        vehicle: JsValue,
+        route: JsValue,
+    ) -> Result<RecordedTest, JsValue> {
+        let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
+        let (vehicle, route): (Vehicle, Route) = (read(vehicle)?, read(route)?);
+        let crossing = Crossing::new(&structure, &site, width, &vehicle, &route);
+        Ok(Self(crossing.map_err(AnalysisProblem)?))
+    }
+
+    /// The next frames, as `TestRecording` in `app/src/engine/types.ts`. Each array has a buffer of
+    /// its own, so a worker can transfer them.
+    pub fn record(&mut self, frames: usize) -> JsValue {
+        let part = self.0.record(frames);
+        let meshes = part.structure.meshes.iter().map(|mesh| {
+            object([
+                (
+                    "nodes",
+                    Float64Array::from(mesh.nodes.as_flattened()).into(),
+                ),
+                ("triangles", triangles(mesh).into()),
+            ])
+        });
+        let frames = (part.structure.frames.iter().zip(&part.vehicle))
+            .map(|(frame, vehicle)| test_frame(frame, vehicle));
+        object([
+            ("meshes", meshes.collect::<Array>().into()),
+            ("frames", frames.collect::<Array>().into()),
+        ])
+    }
+
+    #[wasm_bindgen(js_name = isOver)]
+    pub fn is_over(&self) -> bool {
+        self.0.is_over()
+    }
+
+    /// Whether it ended because the simulation had to give up.
+    #[wasm_bindgen(js_name = isStuck)]
+    pub fn is_stuck(&self) -> bool {
+        self.0.is_stuck()
+    }
+}
+
+fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
+    let wheels = (vehicle.wheels.iter())
+        .map(|w| object([("bottom", point(w.bottom)), ("shift", point(w.shift))]));
+    let vehicle = object([
+        ("position", point(vehicle.position)),
+        ("angle", vehicle.angle.into()),
+        ("wheels", wheels.collect::<Array>().into()),
+    ]);
+    let AnalysisResult {
+        stress,
+        displacements,
+    } = &frame.result;
+    object([
+        ("time", frame.time.into()),
+        ("mesh", (frame.mesh as u32).into()),
+        ("stress", rounded(stress).into()),
+        (
+            "displacements",
+            rounded(displacements.as_flattened()).into(),
+        ),
+        ("vehicle", vehicle),
+    ])
+}
+
+fn object<const N: usize>(entries: [(&str, JsValue); N]) -> JsValue {
+    let object = Object::new();
+    for (key, value) in entries {
+        Reflect::set(&object, &key.into(), &value).expect("a new object takes any value");
+    }
+    object.into()
+}
+
+fn point([x, y]: [f64; 2]) -> JsValue {
+    object([("x", x.into()), ("y", y.into())])
+}
+
+/// Half the memory, and fine enough to draw.
+fn rounded(values: &[f64]) -> Float32Array {
+    let values: Vec<f32> = values.iter().map(|&v| v as f32).collect();
+    Float32Array::from(values.as_slice())
+}
+
+fn triangles(mesh: &AnalysisMesh) -> Uint32Array {
+    let indices: Vec<u32> = (mesh.triangles.as_flattened().iter())
+        .map(|&node| node as u32)
+        .collect();
+    Uint32Array::from(indices.as_slice())
 }
 
 #[cfg(test)]

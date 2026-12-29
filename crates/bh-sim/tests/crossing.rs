@@ -338,3 +338,35 @@ fn a_vehicle_or_route_that_makes_no_sense_is_refused() {
         assert_eq!(result.err(), Some(SimError::InvalidVehicle));
     }
 }
+
+/// How long the test takes, and how it ends.
+fn whole_test(mut crossing: Crossing) -> (f64, Driving) {
+    let mut last = 0.0;
+    while !crossing.is_over() {
+        last = crossing.record(1).structure.frames.last().unwrap().time;
+    }
+    assert!(!crossing.is_stuck());
+    (last, crossing.vehicle().driving)
+}
+
+#[test]
+fn a_test_ends_soon_after_the_vehicle_arrives_falls_or_stops() {
+    let truck = truck(20.0);
+    // About 30 m at 6 m/s, slowing down for the edge of the deck, then two seconds more.
+    let (time, driving) = whole_test(start(vec![deck(MaterialId::Steel, 1.0)], &truck));
+    assert_eq!(driving, Driving::Arrived);
+    assert!((7.0..13.0).contains(&time), "{time}");
+    // Off the end of the bank.
+    let (time, driving) = whole_test(start(vec![], &truck));
+    assert_eq!(driving, Driving::Crossing);
+    assert!((3.0..8.0).contains(&time), "{time}");
+    // In front of a wall.
+    let wall = member(
+        MaterialId::Steel,
+        CurveType::Straight,
+        &[(-12.0, -1.0, 1.0), (-12.0, 5.0, 1.0)],
+    );
+    let (time, driving) = whole_test(start(vec![wall], &truck));
+    assert_eq!(driving, Driving::Crossing);
+    assert!((3.0..12.0).contains(&time), "{time}");
+}

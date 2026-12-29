@@ -1,4 +1,5 @@
 import { LatestClient } from './latest-client';
+import { runTest } from './run-test';
 import type {
   Analysis,
   AnalysisRequest,
@@ -9,6 +10,8 @@ import type {
   ProfileRequest,
   Site,
   Structure,
+  TestMessage,
+  TestSetting,
 } from './types';
 
 export type {
@@ -30,7 +33,9 @@ export type {
   Station,
   Structure,
   TestFrame,
+  TestMessage,
   TestRecording,
+  TestSetting,
   Vehicle,
   VehicleState,
 } from './types';
@@ -54,6 +59,16 @@ export interface Engine {
    * the other. Resolves to `null` in the same case.
    */
   analyse(structure: Structure, site: Site, width: number): Promise<Analysis | null>;
+
+  /**
+   * Tests a structure from start to end, and calls `receive` with each part once it is ready.
+   * Returns how to end it early, after which nothing more is received.
+   */
+  test(
+    structure: Structure,
+    setting: TestSetting,
+    receive: (message: TestMessage) => void,
+  ): () => void;
 }
 
 /**
@@ -78,5 +93,11 @@ export function startEngine(): Engine {
       );
       return analyses.request({ structure, site, width });
     },
+    test: (structure, setting, receive) =>
+      runTest(
+        new Worker(new URL('./test-worker.ts', import.meta.url), { type: 'module' }),
+        { structure, ...setting },
+        receive,
+      ),
   };
 }

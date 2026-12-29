@@ -4,13 +4,25 @@ use bh_fea::Motion;
 use bh_model::{Route, Site, Structure, Vehicle};
 
 use crate::SimError;
-use crate::test_run::{Recording, TestRun};
-use crate::vehicle::{MovingVehicle, VehicleState};
+use crate::test_run::{FRAMES_PER_SECOND, Recording, TestRun};
+use crate::vehicle::{Driving, MovingVehicle, Support, VehicleState};
+
+// PLACEHOLDER: when a test ends, until its scenario decides (#46). In seconds.
+
+/// How long it goes on once nothing more will come of the vehicle, to show what the structure does.
+const LINGER: usize = 2;
+/// The longest a test can take.
+const LONGEST: usize = 40;
+/// A vehicle slower than this has stopped, in m/s.
+const STOPPED: f64 = 0.05;
 
 pub struct Crossing {
     run: TestRun,
     vehicle: MovingVehicle,
     started: bool,
+    frames: usize,
+    /// Frames since the vehicle arrived, fell or stopped.
+    idle_frames: usize,
 }
 
 /// The next part of a test, with where the vehicle is in each frame.
@@ -37,6 +49,8 @@ impl Crossing {
             run: TestRun::new(structure, site, width)?,
             vehicle: MovingVehicle::new(vehicle, route),
             started: false,
+            frames: 0,
+            idle_frames: 0,
         })
     }
 
@@ -55,6 +69,13 @@ impl Crossing {
         self.run.is_stuck()
     }
 
+    /// Whether there is nothing more to see. It can still be carried on.
+    pub fn is_over(&self) -> bool {
+        self.is_stuck()
+            || self.idle_frames >= LINGER * FRAMES_PER_SECOND
+            || self.frames >= LONGEST * FRAMES_PER_SECOND
+    }
+
     /// Carries on for this many frames and returns them. The first part also has the start.
     pub fn record(&mut self, frames: usize) -> CrossingRecording {
         let mut recording = CrossingRecording::default();
@@ -64,6 +85,12 @@ impl Crossing {
         }
         for _ in 0..frames {
             self.add_frames(1, &mut recording);
+            self.frames += 1;
+            let state = self.vehicle.state();
+            let idle = state.driving == Driving::Arrived
+                || state.support() == Support::Nothing
+                || state.velocity[0].hypot(state.velocity[1]) < STOPPED;
+            self.idle_frames = if idle { self.idle_frames + 1 } else { 0 };
         }
         recording
     }

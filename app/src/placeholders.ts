@@ -1,6 +1,5 @@
 import type { MemberStyle } from './editor';
 import type { Anchor, Route, Site, Vehicle } from './engine';
-import type { Mode } from './modes';
 
 // Values that stand in for design decisions v has not made yet.
 
@@ -34,11 +33,6 @@ function block(from: number, to: number): Anchor {
   const stations = [from, to].map((x) => ({ position: { x, y: -2 }, height: 4 }));
   return { body: { material: 'concrete', curve: 'straight', stations } };
 }
-
-/** PLACEHOLDER: what to say in modes that do nothing yet. Drop each once it works (#44). */
-export const UNFINISHED_MODES: Partial<Record<Mode, string>> = {
-  test: 'Tests are not here yet',
-};
 
 /**
  * PLACEHOLDER: a loaded three-axle truck of 24 tonnes, until scenarios bring their own. It goes

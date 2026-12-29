@@ -145,7 +145,7 @@ export interface TestFrame extends AnalysisResult {
 }
 
 /**
- * A test, or the next part of one. Nothing in the core returns this yet (#44).
+ * A test, or the next part of one.
  *
  * Frames are in time order. Where the structure breaks, a new mesh begins with two frames at one
  * moment: the last on the old mesh, and the first on the new one with its pieces still in place.
@@ -155,6 +155,37 @@ export interface TestRecording {
   meshes: AnalysisMesh[];
   frames: TestFrame[];
 }
+
+/** What a test needs besides the structure. */
+export interface TestSetting {
+  site: Site;
+  /** Out-of-plane width in metres. */
+  width: number;
+  vehicle: Vehicle;
+  route: Route;
+}
+
+export interface TestRequest extends TestSetting {
+  structure: Structure;
+}
+
+/** What a running test sends. */
+export type TestMessage =
+  | {
+      type: 'part';
+      part: TestRecording;
+      /** Whether this is the last part. */
+      complete: boolean;
+      /** Whether it ended early because the simulation could not follow it. */
+      gaveUp: boolean;
+    }
+  /** Nothing follows this. */
+  | {
+      type: 'refused';
+      reason: string;
+      /** The index of the member at fault, or null if it is not one member. */
+      member: number | null;
+    };
 
 export interface AnalysisRequest {
   structure: Structure;
