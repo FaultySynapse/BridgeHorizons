@@ -15,6 +15,12 @@ export async function draw(page: Page, from: number, to: number, y: number): Pro
 /** A concrete beam across the gap, which its own weight bends more than concrete can take. */
 export const drawBridge = (page: Page) => draw(page, 0.07, 0.93, 0.5);
 
+/** A steel beam across the gap, which carries the truck. */
+export async function drawStrongBridge(page: Page): Promise<void> {
+  await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
+  await drawBridge(page);
+}
+
 /** One press being dragged. Places are fractions of the view. */
 export interface Drag {
   to(x: number, y: number): Promise<void>;
@@ -70,4 +76,27 @@ async function pressFinger(page: Page, at: Place) {
   };
   await send('touchStart', [at]);
   return { move: (to: Place) => send('touchMove', [to]), lift: () => send('touchEnd', []) };
+}
+
+/** Lets a test keep messages to the engine waiting. Call it before the page loads. */
+export async function holdEngine(page: Page) {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    let hold = false;
+    Worker.prototype.postMessage = function (this: Worker, ...message: [unknown]) {
+      if (hold) waiting.push(() => send.apply(this, message));
+      else send.apply(this, message);
+    };
+    window.addEventListener('hold', () => {
+      hold = true;
+    });
+    window.addEventListener('release', () => {
+      hold = false;
+      for (const run of waiting.splice(0)) run();
+    });
+  });
+  const tell = (event: string) =>
+    page.evaluate((name) => void window.dispatchEvent(new Event(name)), event);
+  return { hold: () => tell('hold'), release: () => tell('release') };
 }

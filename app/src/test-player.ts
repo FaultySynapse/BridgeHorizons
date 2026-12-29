@@ -31,6 +31,8 @@ export interface TestPlayerOptions {
 
 /** PLACEHOLDER: seconds after a break in which enlarged movement returns to its real size (#47). */
 const RETURN_TO_REAL_SIZE = 0.5;
+/** Movement is drawn at most this many times larger than it is at first. */
+const LARGEST_SHARE = 4;
 /** Longest step in seconds, so that a pause by the browser does not skip part of the test. */
 const LONGEST_STEP = 0.1;
 
@@ -42,8 +44,10 @@ export class TestPlayer {
   private shownMesh: AnalysisMesh | null = null;
   private shownLayers: Layers | null = null;
   private layers = { stress: false, movement: false };
-  /** For the Movement layer, before anything breaks. */
-  private enlarged = 1;
+  /** For the Movement layer before anything breaks: how large from each moment on. */
+  private enlarged: { from: number; exaggeration: number }[] = [];
+  /** The most that anything has moved before a break, in metres. */
+  private mostMovement = 0;
   private firstBreak = Infinity;
   private exaggeration = 1;
   private request: number | null = null;
@@ -61,6 +65,8 @@ export class TestPlayer {
   start(first: TestRecording, complete: boolean): void {
     this.stop();
     this.recording = new Recording(this.options.memory);
+    this.enlarged = [];
+    this.mostMovement = 0;
     this.playback.seek(0);
     this.add(first, complete);
     this.options.controls.show(true);
@@ -75,7 +81,7 @@ export class TestPlayer {
     recording.add(part);
     this.playback.setEnd(recording.end, complete);
     this.firstBreak = recording.breaks[0] ?? Infinity;
-    this.enlarged = this.chooseEnlarged(recording);
+    this.chooseEnlarged(part, recording);
     this.options.controls.setBreaks(recording.breaks);
     this.draw();
   }
@@ -147,7 +153,8 @@ export class TestPlayer {
   /** The same at each moment whichever way the test runs. */
   private updateExaggeration(time: number): void {
     const since = Math.min(Math.max(0, time - this.firstBreak) / RETURN_TO_REAL_SIZE, 1);
-    const exaggeration = this.enlarged + (1 - this.enlarged) * since;
+    const enlarged = this.enlarged.findLast(({ from }) => from <= time)?.exaggeration ?? 1;
+    const exaggeration = enlarged + (1 - enlarged) * since;
     if (exaggeration === this.exaggeration) return;
     this.exaggeration = exaggeration;
     this.applyLayers();
@@ -172,17 +179,32 @@ export class TestPlayer {
   }
 
   /**
-   * PLACEHOLDER: looks only at the parts that have arrived, so enlargement can drop when more
-   * arrive. Settle this when real tests come in parts (#44).
+   * PLACEHOLDER (#47): the first part sets the enlargement, so that what follows is seen to move
+   * more or less. Only movement that would be drawn far too large lowers it, from that moment on.
+   * So each moment looks the same whatever arrives later.
    */
-  private chooseEnlarged(recording: Recording): number {
-    let most = 0;
-    let widest = recording.intact[0];
-    for (const frame of recording.intact) {
-      const movement = largestMovement(frame);
-      if (movement > most) [most, widest] = [movement, frame];
-    }
+  private chooseEnlarged({ frames }: TestRecording, recording: Recording): void {
     const mesh = recording.at(0)?.mesh;
-    return mesh && widest ? chooseExaggeration(mesh, widest, this.options.shownMovement) : 1;
+    if (!mesh) return;
+    const { shownMovement } = this.options;
+    const intact = frames.filter((frame) => frame.mesh === 0);
+    if (this.enlarged.length === 0) {
+      const [first, ...others] = intact.map((frame) => ({ frame, most: largestMovement(frame) }));
+      if (!first) return;
+      const widest = others.reduce((a, b) => (b.most > a.most ? b : a), first);
+      this.mostMovement = widest.most;
+      const exaggeration = chooseExaggeration(mesh, widest.frame, shownMovement);
+      this.enlarged.push({ from: 0, exaggeration });
+      return;
+    }
+    for (const frame of intact) {
+      const movement = largestMovement(frame);
+      if (movement <= this.mostMovement) continue;
+      this.mostMovement = movement;
+      const limit = chooseExaggeration(mesh, frame, LARGEST_SHARE * shownMovement);
+      if (limit < (this.enlarged.at(-1)?.exaggeration ?? 1)) {
+        this.enlarged.push({ from: frame.time, exaggeration: limit });
+      }
+    }
   }
 }

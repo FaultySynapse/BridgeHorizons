@@ -1,4 +1,5 @@
 import { LatestClient } from './latest-client';
+import { runTest } from './run-test';
 import type {
   Analysis,
   AnalysisMesh,
@@ -12,6 +13,8 @@ import type {
   Site,
   Structure,
   TestLoad,
+  TestMessage,
+  TestSetting,
 } from './types';
 
 export type {
@@ -35,7 +38,9 @@ export type {
   Structure,
   TestFrame,
   TestLoad,
+  TestMessage,
   TestRecording,
+  TestSetting,
   Vehicle,
   VehicleState,
 } from './types';
@@ -65,6 +70,16 @@ export interface Engine {
     site: Site,
     width: number,
   ): Promise<Analysis | null>;
+
+  /**
+   * Tests a structure from start to end, and calls `receive` with each part once it is ready.
+   * Returns how to end it early, after which nothing more is received.
+   */
+  test(
+    structure: Structure,
+    setting: TestSetting,
+    receive: (message: TestMessage) => void,
+  ): () => void;
 }
 
 /**
@@ -95,5 +110,11 @@ export function startEngine(): Engine {
       lastMesh = mesh;
       return { ...reply, mesh };
     },
+    test: (structure, setting, receive) =>
+      runTest(
+        new Worker(new URL('./test-worker.ts', import.meta.url), { type: 'module' }),
+        { structure, ...setting },
+        receive,
+      ),
   };
 }

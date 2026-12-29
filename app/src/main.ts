@@ -1,4 +1,5 @@
 import { BuildTools, type Drawn } from './build-tools';
+import { DesignTest } from './design-test';
 import {
   beginMember,
   cancelMember,
@@ -37,14 +38,13 @@ import {
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
   TEST_MEMORY,
+  TEST_ROUTE,
   TEST_SPEEDS,
-  UNFINISHED_MODES,
+  TEST_VEHICLE,
 } from './placeholders';
 import { exaggerationUnderLoads } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
-import { sampleAnalysis } from './sample-analysis';
-import { sampleTest } from './sample-test';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
 import { Hud } from './ui/hud';
@@ -77,11 +77,8 @@ const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
 
-// PLACEHOLDER: a made-up test of one beam, at ?sample=test, until designs are tested (#44).
-const sampled = new URLSearchParams(location.search).get('sample') === 'test';
-const sample = sampled ? sampleAnalysis().structure : null;
 const engine = startEngine();
-const editor = new Editor(sample ? { ...EMPTY_DESIGN, structure: sample } : EMPTY_DESIGN, () => {
+const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
   // Only one thing is selected at a time, and nothing while drawing.
   if (editor.design.draft || editor.design.selection) {
@@ -160,7 +157,7 @@ const player: TestPlayer = new TestPlayer({
   }),
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,
-  onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
+  onExaggeration: (now) => layers.show({ exaggeration: now }),
 });
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
@@ -169,6 +166,19 @@ const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
   showAnalysis();
   showToolbar();
 });
+
+const designTest = new DesignTest(
+  engine,
+  { site: SITE, width: STRUCTURE_WIDTH, vehicle: TEST_VEHICLE, route: TEST_ROUTE },
+  ({ part, complete }, first) => {
+    if (first) player.start(part, complete);
+    else player.add(part, complete);
+  },
+  () => {
+    showAnalysis();
+    showToolbar();
+  },
+);
 
 const commands = {
   finish: () => editor.apply(finishMember),
@@ -237,24 +247,25 @@ function modeChanged(): void {
 
 /** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
-  const testing =
-    modes.rules.results === 'test' &&
-    sample !== null &&
-    editor.design.structure === sample &&
-    tools.subject.members === sample.members;
+  const testing = modes.rules.results === 'test' && settled();
   // Both draw on the same view, so one leaves before the other enters.
-  if (!testing && player.active) {
-    player.stop();
-    layers.show(null);
+  if (!testing) {
+    designTest.stop();
+    if (player.active) {
+      player.stop();
+      layers.show(null);
+    }
   }
   showOwnWeight();
   showLoads();
-  if (testing && !player.active) player.start(sampleTest(), true);
+  if (testing) designTest.show(editor.design.structure);
 }
 
 function showOwnWeight(): void {
   const analysis = currentAnalysis();
-  viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
+  const { status } = designTest;
+  if (status.state === 'refused') viewport.setFaulty(status.member);
+  else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
   if (analysis === shownAnalysis) return;
   const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
   shownAnalysis = analysis;
@@ -289,11 +300,29 @@ function footingOf(load: TestLoad): Footing {
 
 function currentAnalysis(): Analysis | null {
   if (modes.rules.results !== 'own-weight') return null;
-  const { structure } = editor.design;
-  const { members } = structure;
-  // Members reach the screen only once their shapes are known to be possible.
-  const settled = tools.subject.members === members && drawn.members === members;
-  return settled ? ownWeight.analysisOf(structure, loads.all) : null;
+  return settled() ? ownWeight.analysisOf(editor.design.structure, loads.all) : null;
+}
+
+/** Whether the structure is what is on screen: its shapes are known to be possible. */
+function settled(): boolean {
+  const { members } = editor.design.structure;
+  return tools.subject.members === members && drawn.members === members;
+}
+
+/** What to say about the test, or an empty string. */
+function testNote(): string {
+  if (modes.rules.results !== 'test') return '';
+  const { status } = designTest;
+  switch (status.state) {
+    case 'none':
+      return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
+    case 'starting':
+      return 'Starting the test';
+    case 'playing':
+      return status.gaveUp ? 'The simulation could not follow this any further' : '';
+    case 'refused':
+      return `Cannot be tested: ${status.reason}`;
+  }
 }
 
 function show(): void {
@@ -310,7 +339,7 @@ function showToolbar(): void {
   const analysis = currentAnalysis();
   toolbar.update({
     editing: modes.rules.edit,
-    note: player.active ? '' : (UNFINISHED_MODES[modes.current] ?? ''),
+    note: testNote(),
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),

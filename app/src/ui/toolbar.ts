@@ -206,8 +206,9 @@ export class Toolbar {
 
 function hintFor(state: ToolbarState): string {
   const { editing, note, pointsPlaced, selected, problem, ownWeightProblem, loads } = state;
-  if (!editing) return note;
+  // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
+  if (!editing) return note;
   if (ownWeightProblem && pointsPlaced === null) return `Cannot show weight: ${ownWeightProblem}`;
   if (loads?.placing) return 'Press where the load should stand';
   if (loads?.hanging) return 'A load has nothing under it, so it does not count';

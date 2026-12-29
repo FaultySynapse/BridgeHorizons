@@ -56,7 +56,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 ## What the game asks of it
 
 - **[Check](../gameplay/testing.md)** needs this solver and a strength per material. A placed load that moves reuses the preparation, so it can follow the finger.
-- **[Test](../gameplay/testing.md)** needs large movement, inertia and breaking, which [Movement and collapse](collapse.md) covers on the same meshes. Until the game uses it, a vehicle crossing is solved as if still at each position ([#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6)).
+- **[Test](../gameplay/testing.md)** needs large movement, inertia and breaking, which [Movement and collapse](collapse.md) covers on the same meshes.
 
 ## From a drawing to a model
 

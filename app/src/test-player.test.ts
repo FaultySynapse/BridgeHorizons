@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { AnalysisMesh, AnalysisResult, VehicleState } from './engine';
+import type { AnalysisMesh, AnalysisResult, TestRecording, VehicleState } from './engine';
 import type { Layers } from './render/analysis-view';
-import { SAMPLE_TEST, sampleTest } from './sample-test';
 import { TestPlayer } from './test-player';
 
 let now = 0;
@@ -73,7 +72,31 @@ function setup() {
   return { player, seen };
 }
 
-const recording = sampleTest();
+/** A 20 m strip that sinks steadily by `drop` metres in all, comes apart, and falls. */
+const BREAK_AT = 3;
+const END = 4.4;
+function sinking(drop: number): TestRecording {
+  const mesh = (nodes: number[], triangles: number[]) => ({
+    nodes: new Float64Array(nodes),
+    triangles: new Uint32Array(triangles),
+  });
+  const whole = [-10, 0, 0, 0, 10, 0, 0, 1];
+  const meshes = [mesh(whole, [0, 1, 3, 1, 2, 3]), mesh([...whole, 0, 0], [0, 1, 3, 4, 2, 3])];
+  const frame = (i: number, number: number, moved: number) => ({
+    time: i / 30,
+    mesh: number,
+    stress: new Float32Array(number === 0 ? 4 : 5).fill(moved),
+    displacements: new Float32Array(number === 0 ? 8 : 10).map((_, at) => (at % 2) * -moved),
+  });
+  const last = BREAK_AT * 30;
+  const frames = Array.from({ length: last + 1 }, (_, i) => frame(i, 0, (drop * i) / last));
+  for (let i = last; i <= END * 30; i++) {
+    frames.push(frame(i, 1, drop + 4.9 * (i / 30 - BREAK_AT) ** 2));
+  }
+  return { meshes, frames };
+}
+
+const recording = sinking(0.01);
 const withVehicle = {
   ...recording,
   frames: recording.frames.map((frame) => ({
@@ -90,7 +113,7 @@ test('runs from the start, breaks, and stops asking for frames at the end', () =
   expect(seen.time).toBeCloseTo(1, 1);
   expect(seen.mesh).toBe(recording.meshes[0]);
   run(10);
-  expect(seen.time).toBeCloseTo(SAMPLE_TEST.end);
+  expect(seen.time).toBeCloseTo(END);
   expect(seen.mesh).toBe(recording.meshes[1]);
   expect(waiting).toBeNull();
 });
@@ -98,7 +121,7 @@ test('runs from the start, breaks, and stops asking for frames at the end', () =
 test('mends the structure when reversed past the break', () => {
   const { player, seen } = setup();
   player.start(recording, true);
-  player.seek(SAMPLE_TEST.breakAt + 0.1);
+  player.seek(BREAK_AT + 0.1);
   expect(seen.mesh).toBe(recording.meshes[1]);
   player.toggle('backward');
   run(0.3);
@@ -131,7 +154,7 @@ test('moves at real size unless the Movement layer is on, and always once it has
   expect(seen.layers?.outline).toBe(true);
   expect(seen.layers?.exaggeration).toBeGreaterThan(1);
   expect(seen.exaggeration).toBe(seen.layers?.exaggeration);
-  player.seek(SAMPLE_TEST.end);
+  player.seek(END);
   expect(seen.layers?.exaggeration).toBe(1);
   player.seek(1);
   expect(seen.layers?.exaggeration).toBeGreaterThan(1);
@@ -142,7 +165,7 @@ test('leaves the view alone after a break unless the picture changes', () => {
   player.start(recording, true);
   player.setLayers({ stress: true, movement: false });
   const { layers } = seen;
-  player.seek(SAMPLE_TEST.breakAt + 0.2);
+  player.seek(BREAK_AT + 0.2);
   expect(seen.exaggeration).toBeGreaterThan(1);
   expect(seen.layers).toBe(layers);
 });
@@ -156,6 +179,29 @@ test('waits for the rest of a test that arrives in parts', () => {
   player.add({ meshes: [], frames: frames.slice(31) }, true);
   run(1);
   expect(seen.time).toBeCloseTo(2, 1);
+});
+
+test('enlarges a moment equally whatever arrives after it, and less once it moves far more', () => {
+  const { player, seen } = setup();
+  const { meshes, frames } = sinking(3);
+  // Weight that comes on slowly: the first part hardly moves.
+  player.start({ meshes, frames: frames.slice(0, 2) }, false);
+  player.setLayers({ stress: true, movement: true });
+  player.seek(0.02);
+  const early = seen.exaggeration;
+  player.add({ meshes: [], frames: frames.slice(2) }, true);
+  player.seek(0.02);
+  expect(seen.exaggeration).toBe(early);
+  let last = early;
+  for (let time = 0; time < BREAK_AT; time += 0.1) {
+    player.seek(time);
+    expect(seen.exaggeration).toBeLessThanOrEqual(last);
+    last = seen.exaggeration;
+    // At most four times the usual 5% of its size, unless it really moves further.
+    const drawn = (time / BREAK_AT) * 3 * last;
+    expect(drawn).toBeLessThan(Math.max(0.21 * 20.1, 3.01));
+  }
+  expect(last).toBeLessThan(early / 5);
 });
 
 test('shows where the vehicle is, and none in a test without one', () => {
