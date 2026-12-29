@@ -2,15 +2,14 @@ import {
   beginMember,
   cancelMember,
   canFinish,
-  type Design,
   Editor,
   EMPTY_DESIGN,
   finishMember,
   placePoint,
-  previewDraft,
   snapToGrid,
 } from './editor';
-import { type Evaluation, type Point, startEngine } from './engine';
+import { LiveShapes } from './editor/live-shapes';
+import { type Point, startEngine } from './engine';
 import { DEFAULT_HEIGHT, FIRST_MATERIAL, GRID_STEP, STRUCTURE_WIDTH } from './placeholders';
 import { Viewport } from './render/viewport';
 import type { ScreenPoint } from './ui/gestures';
@@ -34,9 +33,16 @@ const hud = new Hud(ui);
 const editor = new Editor(EMPTY_DESIGN, showDesign);
 let cursor: Point | null = null;
 let problem: string | null = null;
+const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, DEFAULT_HEIGHT, (latest) => {
+  viewport.setMembers(latest.members);
+  viewport.setDraft(latest.draft);
+  hud.setCost(latest.cost);
+  problem = latest.problem;
+  showToolbar();
+});
 
 const commands = {
-  finish: () => void apply(finishMember),
+  finish: () => shapes.apply(finishMember),
   cancel: () => editor.apply(cancelMember),
   undo: () => editor.undo(),
   redo: () => editor.redo(),
@@ -58,7 +64,7 @@ listenToPointer(canvas, {
   drop(at) {
     const point = gridPointAt(at);
     cursor = null;
-    if (point) void apply((design) => placePoint(design, point, DEFAULT_HEIGHT));
+    if (point) shapes.apply((design) => placePoint(design, point, DEFAULT_HEIGHT));
     // Placing a point may change nothing, but the cursor still has to go.
     showDesign();
   },
@@ -85,31 +91,12 @@ function aim(at: ScreenPoint | null): void {
   if (editor.design.draft) showDesign();
 }
 
-/** Applies an edit, unless it would put an impossible shape in the structure. */
-async function apply(edit: (design: Design) => Design): Promise<void> {
-  const before = editor.design;
-  const after = edit(before);
-  if (after.structure !== before.structure) {
-    try {
-      // A null answer means that a newer question, such as a moved cursor, took this one's place.
-      while (!(await engine.evaluate(after.structure, STRUCTURE_WIDTH))) {
-        if (editor.design !== before) return;
-      }
-    } catch {
-      // Showing the design again shows the reason.
-      showDesign();
-      return;
-    }
-    if (editor.design !== before) return;
-  }
-  editor.apply(() => after);
-}
-
 function showDesign(): void {
   const { draft } = editor.design;
   viewport.setPoints(draft?.stations.map(({ position }) => position) ?? [], draft && cursor);
   showToolbar();
-  void showShapes();
+  // Shapes and cost follow a moment later, because the engine works in the background.
+  shapes.refresh(cursor);
 }
 
 function showToolbar(): void {
@@ -120,27 +107,4 @@ function showToolbar(): void {
     canUndo: editor.canUndo,
     canRedo: editor.canRedo,
   });
-}
-
-/** Shapes and cost follow a moment later, because the engine works in the background. */
-async function showShapes(): Promise<void> {
-  const { members } = editor.design.structure;
-  const preview = previewDraft(editor.design, cursor, DEFAULT_HEIGHT);
-  let evaluation: Evaluation | null;
-  try {
-    const structure = { members: preview ? [...members, preview] : members };
-    evaluation = await engine.evaluate(structure, STRUCTURE_WIDTH);
-    if (!evaluation) return;
-    problem = null;
-  } catch (error) {
-    if (!preview) throw error;
-    // PLACEHOLDER: an impossible shape is not drawn, and the player is told why (#22).
-    problem = error instanceof Error ? error.message : String(error);
-    evaluation = await engine.evaluate({ members }, STRUCTURE_WIDTH);
-    if (!evaluation) return;
-  }
-  viewport.setMembers(evaluation.members.slice(0, members.length));
-  viewport.setDraft(evaluation.members[members.length] ?? null);
-  hud.setCost(evaluation.cost);
-  showToolbar();
 }
