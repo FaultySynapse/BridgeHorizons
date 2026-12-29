@@ -23,13 +23,44 @@ pub struct MaterialPoint {
 
 /// A spring between two points, usually where two separate meshes overlap.
 ///
-/// The force on `a` is `stiffness` times how far `b` has moved relative to `a`. Stiffness is a
-/// symmetric matrix in N/m, so a tie can hold in both directions or only in one.
+/// The force on `a` is `stiffness` times how far `b` has moved relative to `a`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tie {
     pub a: MaterialPoint,
     pub b: MaterialPoint,
-    pub stiffness: [Vec2; 2],
+    pub stiffness: Stiffness,
+}
+
+/// A spring's symmetric stiffness matrix, in N/m.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stiffness {
+    pub xx: f64,
+    pub xy: f64,
+    pub yy: f64,
+}
+
+impl Stiffness {
+    /// Holds equally in every direction.
+    pub fn uniform(k: f64) -> Self {
+        Self {
+            xx: k,
+            xy: 0.0,
+            yy: k,
+        }
+    }
+
+    /// Holds along a unit direction and slides freely across it.
+    pub fn along([x, y]: Vec2, k: f64) -> Self {
+        Self {
+            xx: k * x * x,
+            xy: k * x * y,
+            yy: k * y * y,
+        }
+    }
+
+    pub(crate) fn rows(self) -> [Vec2; 2] {
+        [[self.xx, self.xy], [self.xy, self.yy]]
+    }
 }
 
 /// Everything about a structure except its loads.
@@ -77,10 +108,9 @@ impl Model {
         for tie in &self.ties {
             self.check_point(tie.a)?;
             self.check_point(tie.b)?;
-            let [[xx, xy], [yx, yy]] = tie.stiffness;
-            // Symmetric and never pushing apart, or the structure could gain energy.
+            let Stiffness { xx, xy, yy } = tie.stiffness;
+            // Never pushing apart, or the structure could gain energy.
             let usable = [xx, xy, yy].iter().all(|k| k.is_finite())
-                && xy == yx
                 && xx >= 0.0
                 && yy >= 0.0
                 && xy * xy <= xx * yy * (1.0 + 1e-9);

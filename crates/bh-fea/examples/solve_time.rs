@@ -93,6 +93,7 @@ fn main() {
             let mut loads = Loads::new(solver.model());
             loads
                 .point(
+                    solver.model(),
                     on_top(SPAN, SPAN as usize * cells, cells, 17.3),
                     [0.0, -1e5],
                 )

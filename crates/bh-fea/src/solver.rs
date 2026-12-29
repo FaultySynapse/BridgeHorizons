@@ -1,7 +1,15 @@
-use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, gradients, shape, strain};
+use std::collections::BTreeMap;
+
+use crate::element::{
+    GAUSS_2X2, LOCAL_NODES, extrapolation, gradients, shape, stiffness_rule, strain,
+};
 use crate::ldl::{Ldl, UpperColumns};
-use crate::stability::find_loose_node;
+use crate::stability::{bodies_by_element, find_loose_node};
 use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Stress, Tie, Vec2};
+
+/// How much of a trial load may go missing on its way to the supports before the model counts as
+/// too flexible. Errors in deflection are about the same size.
+const LOST_FORCE: f64 = 0.01;
 
 /// A model with its stiffness factorised. Each solve after that is cheap.
 pub struct Solver {
@@ -10,6 +18,8 @@ pub struct Solver {
     equations: Vec<[Option<usize>; 2]>,
     unknowns: usize,
     factor: Ldl,
+    /// Elements that share no side with another.
+    alone: Vec<bool>,
 }
 
 /// How far each node moves, in metres.
@@ -21,9 +31,15 @@ pub struct Solution {
 impl Solver {
     pub fn new(model: Model) -> Result<Self, FeaError> {
         model.validate()?;
-        if let Some(node) = find_loose_node(&model) {
+        let body_of = bodies_by_element(&model);
+        if let Some(node) = find_loose_node(&model, &body_of) {
             return Err(FeaError::Unstable { node });
         }
+        let mut sizes = vec![0; body_of.len()];
+        for &body in &body_of {
+            sizes[body] += 1;
+        }
+        let alone: Vec<bool> = body_of.iter().map(|&body| sizes[body] == 1).collect();
         let (equations, unknowns) = number_equations(&model);
         let mut triplets = Vec::new();
         let mut add = |a: (usize, usize), b: (usize, usize), value: f64| {
@@ -35,7 +51,7 @@ impl Solver {
             }
         };
         for (i, element) in model.mesh.elements.iter().enumerate() {
-            let k = element_stiffness(&model, i);
+            let k = element_stiffness(&model, i, alone[i]);
             for (a, row) in k.iter().enumerate() {
                 for (b, value) in row.iter().enumerate() {
                     add(
@@ -50,7 +66,7 @@ impl Solver {
             let weights = tie_weights(&model, tie.a, tie.b);
             for (a, wa) in weights {
                 for (b, wb) in weights {
-                    for (i, row) in tie.stiffness.iter().enumerate() {
+                    for (i, row) in tie.stiffness.rows().iter().enumerate() {
                         for (j, k) in row.iter().enumerate() {
                             add((a, i), (b, j), wa * wb * k);
                         }
@@ -59,18 +75,40 @@ impl Solver {
             }
         }
         let matrix = UpperColumns::from_triplets(unknowns, &triplets);
-        // A backstop: loose parts were caught above, so this means stiffness lost to rounding.
-        let factor = Ldl::new(&matrix).map_err(|equation| FeaError::Unstable {
-            node: equations
-                .iter()
-                .position(|e| e.contains(&Some(equation)))
-                .expect("every equation belongs to a node"),
-        })?;
-        Ok(Self {
+        // Loose parts were caught above, so a failure here is stiffness lost to rounding.
+        let factor = Ldl::new(&matrix).map_err(|_| FeaError::TooFlexible)?;
+        let solver = Self {
             model,
             equations,
             unknowns,
             factor,
+            alone,
+        };
+        if solver.loses_force() {
+            return Err(FeaError::TooFlexible);
+        }
+        Ok(solver)
+    }
+
+    /// Whether rounding stops a trial load from reaching the supports in full.
+    fn loses_force(&self) -> bool {
+        let mut loads = Loads::new(&self.model);
+        loads
+            .body(&self.model, |_| [1.0, 1.0])
+            .expect("the load is finite");
+        let reactions = self.reactions(&self.solve(&loads), &loads);
+        [Axis::X, Axis::Y].into_iter().any(|axis| {
+            let applied: f64 = loads.nodal.iter().map(|f| f[axis as usize]).sum();
+            let returned: f64 = self
+                .model
+                .supports
+                .iter()
+                .zip(&reactions)
+                .filter(|((_, a), _)| *a == axis)
+                .map(|(_, r)| r)
+                .sum();
+            let lost = (applied + returned).abs();
+            lost.is_nan() || lost > LOST_FORCE * applied
         })
     }
 
@@ -140,32 +178,47 @@ impl Solver {
     }
 
     /// The force each support applies to the structure, in the order of [`Model::supports`].
+    /// If a support is listed twice, the first gets the force and the second gets zero.
     pub fn reactions(&self, solution: &Solution, loads: &Loads) -> Vec<f64> {
         let model = &self.model;
-        let mut resisting = vec![[0.0; 2]; model.mesh.nodes.len()];
+        // What the structure needs at each supported node, less what the loads supply.
+        let mut needed: BTreeMap<usize, Vec2> = model
+            .supports
+            .iter()
+            .map(|&(node, _)| (node, loads.nodal[node].map(|f| -f)))
+            .collect();
         for (i, element) in model.mesh.elements.iter().enumerate() {
-            let k = element_stiffness(model, i);
-            for (a, row) in k.iter().enumerate() {
-                resisting[element.nodes[a / 2]][a % 2] += row
-                    .iter()
-                    .enumerate()
-                    .map(|(b, k)| k * solution.displacements[element.nodes[b / 2]][b % 2])
-                    .sum::<f64>();
+            if !element.nodes.iter().any(|n| needed.contains_key(n)) {
+                continue;
+            }
+            let k = element_stiffness(model, i, self.alone[i]);
+            for (a, rows) in element.nodes.iter().zip(k.chunks(2)) {
+                if let Some(force) = needed.get_mut(a) {
+                    for (force, row) in force.iter_mut().zip(rows) {
+                        *force += row
+                            .iter()
+                            .enumerate()
+                            .map(|(b, k)| k * solution.displacements[element.nodes[b / 2]][b % 2])
+                            .sum::<f64>();
+                    }
+                }
             }
         }
         for tie in &model.ties {
-            let force = self.tie_force(solution, tie);
+            let pull = self.tie_force(solution, tie);
             for (node, weight) in tie_weights(model, tie.a, tie.b) {
-                resisting[node][0] -= weight * force[0];
-                resisting[node][1] -= weight * force[1];
+                if let Some(force) = needed.get_mut(&node) {
+                    force[0] -= weight * pull[0];
+                    force[1] -= weight * pull[1];
+                }
             }
         }
         model
             .supports
             .iter()
-            .map(|&(node, axis)| {
-                let axis = axis as usize;
-                resisting[node][axis] - loads.nodal[node][axis]
+            .map(|(node, axis)| {
+                let force = needed.get_mut(node).expect("one entry per support");
+                std::mem::take(&mut force[*axis as usize])
             })
             .collect()
     }
@@ -175,6 +228,7 @@ impl Solver {
         let a = self.displacement_at(solution, tie.a);
         let b = self.displacement_at(solution, tie.b);
         tie.stiffness
+            .rows()
             .map(|[kx, ky]| kx * (b[0] - a[0]) + ky * (b[1] - a[1]))
     }
 
@@ -210,13 +264,13 @@ fn tie_weights(model: &Model, a: MaterialPoint, b: MaterialPoint) -> [(usize, f6
 }
 
 /// Rows and columns alternate x and y through the element's nodes.
-fn element_stiffness(model: &Model, element: usize) -> [[f64; 16]; 16] {
+fn element_stiffness(model: &Model, element: usize, alone: bool) -> [[f64; 16]; 16] {
     let section = model.sections[model.mesh.elements[element].section];
     let corners = model.mesh.corners(element);
     let mut k = [[0.0; 16]; 16];
-    for at in GAUSS_2X2 {
+    for (at, weight) in stiffness_rule(alone) {
         let (g, det) = gradients(&corners, at);
-        let volume = det * section.thickness;
+        let volume = weight * det * section.thickness;
         for b in 0..16 {
             let mut unit = [[0.0; 2]; 8];
             unit[b / 2][b % 2] = 1.0;

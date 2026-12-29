@@ -2,7 +2,8 @@
 #![allow(dead_code)]
 
 use bh_fea::{
-    Axis, IsotropicElastic, Loads, MaterialPoint, Mesh, Model, Section, Side, Solver, Tie,
+    Axis, IsotropicElastic, Loads, MaterialPoint, Mesh, Model, Section, Side, Solver, Stiffness,
+    Tie,
 };
 
 pub const E: f64 = 200e9;
@@ -80,7 +81,7 @@ pub fn tie_square(
                     ties.push(Tie {
                         a: find_a(x, y),
                         b: find_b(x, y),
-                        stiffness: [[k, 0.0], [0.0, k]],
+                        stiffness: Stiffness::uniform(k),
                     });
                 }
             }
@@ -90,10 +91,21 @@ pub fn tie_square(
 }
 
 /// A uniform shear and pull on the right end of a bar made of `across` rows.
-pub fn pull_end(loads: &mut Loads, along: usize, across: usize, traction: [f64; 2]) {
+pub fn pull_end(
+    solver: &Solver,
+    loads: &mut Loads,
+    along: usize,
+    across: usize,
+    traction: [f64; 2],
+) {
     for j in 0..across {
         loads
-            .traction((along - 1) * across + j, Side::Right, |_| traction)
+            .traction(
+                solver.model(),
+                (along - 1) * across + j,
+                Side::Right,
+                |_| traction,
+            )
             .unwrap();
     }
 }

@@ -2,7 +2,7 @@
 
 mod support;
 
-use bh_fea::{Axis, FeaError, Loads, MaterialPoint, Mesh, Model, Solver, Tie};
+use bh_fea::{Axis, FeaError, Loads, MaterialPoint, Mesh, Model, Solver, Stiffness, Tie};
 use support::*;
 
 fn model(mesh: Mesh, supports: Vec<(usize, Axis)>) -> Model {
@@ -46,11 +46,114 @@ fn a_very_slender_span_is_still_stable() {
     // 1000 times longer than deep.
     let solver = simple_span(1000.0, 1.0, 200, 1);
     let mut loads = Loads::new(solver.model());
-    loads.body(|_| [0.0, -1.0]).unwrap();
+    loads.body(solver.model(), |_| [0.0, -1.0]).unwrap();
     let middle = node_at(&solver.model().mesh, 500.0, 0.0);
     let deflection = -solver.solve(&loads).displacements[middle][1];
     let expected = 5.0 * 1000f64.powi(4) * 12.0 / (384.0 * E);
     assert!((deflection / expected - 1.0).abs() < 0.001);
+}
+
+#[test]
+fn a_span_too_slender_for_its_mesh_is_refused_rather_than_wrong() {
+    // 10,000 times longer than deep. The answer would be off by most of its value.
+    let mesh = bar(500.0, 0.05, 20_000, 2);
+    let (left, right) = (node_at(&mesh, 0.0, 0.0), node_at(&mesh, 500.0, 0.0));
+    let supports = vec![(left, Axis::X), (left, Axis::Y), (right, Axis::Y)];
+    assert_eq!(error(model(mesh, supports)), Some(FeaError::TooFlexible));
+}
+
+#[test]
+fn a_single_element_works_at_any_shape_and_angle() {
+    for step in 0..60 {
+        let angle = 0.1 * f64::from(step);
+        let (s, c) = angle.sin_cos();
+        let (length, bow) = (1.0 + 0.07 * f64::from(step), 0.004 * f64::from(step));
+        let mesh = Mesh::mapped(1, 1, 0, |along, across| {
+            let x = length * along;
+            let y = (across - 0.5) * (1.0 - 0.4 * along) + bow * along * (1.0 - along);
+            [c * x - s * y, s * x + c * y]
+        });
+        // Pinned at one end, and held across its length at the other.
+        let end = node_at(&mesh, c * length, s * length);
+        let roller = if c.abs() > s.abs() { Axis::Y } else { Axis::X };
+        let supports = vec![
+            (node_at(&mesh, 0.0, 0.0), Axis::X),
+            (node_at(&mesh, 0.0, 0.0), Axis::Y),
+            (end, roller),
+        ];
+        let solver = Solver::new(model(mesh, supports)).unwrap();
+        let mut loads = Loads::new(solver.model());
+        let middle = MaterialPoint {
+            element: 0,
+            local: [0.0, 0.0],
+        };
+        loads.point(solver.model(), middle, [6e4, -8e4]).unwrap();
+        // 100 kN on a steel block a few metres long moves it by well under a millimetre.
+        let solution = solver.solve(&loads);
+        assert!(
+            solution
+                .displacements
+                .iter()
+                .flatten()
+                .all(|u| u.abs() < 1e-3),
+            "{step}"
+        );
+    }
+}
+
+#[test]
+fn a_sliding_tie_is_accepted_at_every_angle() {
+    for degrees in 0..360 {
+        let (s, c) = f64::from(degrees).to_radians().sin_cos();
+        let mut model = model(
+            bar(2.0, 1.0, 2, 1),
+            vec![(0, Axis::X), (0, Axis::Y), (1, Axis::X)],
+        );
+        let at = |element| MaterialPoint {
+            element,
+            local: [0.0, 0.0],
+        };
+        model.ties.push(Tie {
+            a: at(0),
+            b: at(1),
+            stiffness: Stiffness::along([c, s], 1e9),
+        });
+        assert_eq!(error(model), None, "{degrees}");
+    }
+}
+
+#[test]
+fn loads_can_be_kept_and_combined() {
+    struct Prepared {
+        solver: Solver,
+        weight: Loads,
+    }
+    let solver = simple_span(4.0, 1.0, 4, 2);
+    let mut weight = Loads::new(solver.model());
+    weight.body(solver.model(), |_| [0.0, -1e3]).unwrap();
+    let kept = Prepared { solver, weight };
+    let mut doubled = kept.weight.clone();
+    doubled.add(&kept.weight, 1.0).unwrap();
+    let solution = kept.solver.solve(&doubled);
+    let reactions = kept.solver.reactions(&solution, &doubled);
+    assert!((reactions[1] + reactions[2] - 8e3).abs() < 1e-3);
+}
+
+#[test]
+fn a_support_listed_twice_is_not_counted_twice() {
+    let mesh = bar(4.0, 1.0, 4, 2);
+    let (left, right) = (node_at(&mesh, 0.0, 0.0), node_at(&mesh, 4.0, 0.0));
+    let supports = vec![
+        (left, Axis::X),
+        (left, Axis::Y),
+        (left, Axis::Y),
+        (right, Axis::Y),
+    ];
+    let solver = Solver::new(model(mesh, supports)).unwrap();
+    let mut loads = Loads::new(solver.model());
+    loads.body(solver.model(), |_| [0.0, -1e3]).unwrap();
+    let reactions = solver.reactions(&solver.solve(&loads), &loads);
+    assert!((reactions[1..].iter().sum::<f64>() - 4e3).abs() < 1e-3);
 }
 
 #[test]
@@ -77,7 +180,7 @@ fn a_part_that_nothing_holds_is_unstable() {
             element: element + i,
             local: [0.0, 0.0],
         },
-        stiffness: [[1e12, 0.0], [0.0, 1e12]],
+        stiffness: Stiffness::uniform(1e12),
     };
     let one = Model {
         ties: vec![pin(0)],
@@ -138,7 +241,11 @@ fn malformed_models_are_refused() {
     bad.ties.push(Tie {
         a: at(0),
         b: at(1),
-        stiffness: [[-1.0, 0.0], [0.0, 1.0]],
+        stiffness: Stiffness {
+            xx: -1.0,
+            xy: 0.0,
+            yy: 1.0,
+        },
     });
     assert_eq!(error(bad), Some(FeaError::InvalidNumber));
 }
@@ -163,15 +270,15 @@ fn bad_loads_are_refused() {
         local: [x, 0.0],
     };
     assert_eq!(
-        loads.point(at(99, 0.0), [0.0; 2]),
+        loads.point(solver.model(), at(99, 0.0), [0.0; 2]),
         Err(FeaError::MissingReference)
     );
     assert_eq!(
-        loads.point(at(0, 1.5), [0.0; 2]),
+        loads.point(solver.model(), at(0, 1.5), [0.0; 2]),
         Err(FeaError::InvalidNumber)
     );
     assert_eq!(
-        loads.point(at(0, 0.0), [f64::INFINITY, 0.0]),
+        loads.point(solver.model(), at(0, 0.0), [f64::INFINITY, 0.0]),
         Err(FeaError::InvalidNumber)
     );
 }

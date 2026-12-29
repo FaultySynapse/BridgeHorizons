@@ -21,7 +21,7 @@ pub use element::Side;
 pub use error::FeaError;
 pub use loads::Loads;
 pub use mesh::{Element, Mesh};
-pub use model::{Axis, MaterialPoint, Model, Section, Tie};
+pub use model::{Axis, MaterialPoint, Model, Section, Stiffness, Tie};
 pub use solver::{Solution, Solver};
 
 /// A position, displacement, force or traction in the plane: x right, y up.

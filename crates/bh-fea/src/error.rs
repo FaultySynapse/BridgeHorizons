@@ -15,6 +15,8 @@ pub enum FeaError {
         /// A node on the part that is free to move.
         node: usize,
     },
+    /// Held properly, but so slender for its mesh that rounding would swamp the answer.
+    TooFlexible,
 }
 
 impl fmt::Display for FeaError {
@@ -25,6 +27,7 @@ impl fmt::Display for FeaError {
             Self::InvertedElement { element } => write!(f, "element {element} is inverted"),
             Self::UnusedNode { node } => write!(f, "node {node} belongs to no element"),
             Self::Unstable { node } => write!(f, "the structure can move freely at node {node}"),
+            Self::TooFlexible => f.write_str("too slender to analyse accurately"),
         }
     }
 }

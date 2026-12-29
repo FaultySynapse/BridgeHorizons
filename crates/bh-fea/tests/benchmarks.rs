@@ -4,7 +4,9 @@ mod support;
 
 use std::f64::consts::FRAC_PI_2;
 
-use bh_fea::{Axis, Loads, MaterialPoint, Mesh, Model, Side, Solution, Solver, Stress, Vec2};
+use bh_fea::{
+    Axis, Element, Loads, MaterialPoint, Mesh, Model, Side, Solution, Solver, Stress, Vec2,
+};
 use support::*;
 
 #[track_caller]
@@ -90,7 +92,9 @@ fn patch_test_reproduces_constant_stress_on_a_distorted_mesh() {
             (6 + i, Side::Right, [1.0, 0.0]),
         ] {
             loads
-                .traction(element, side, |_| traction_from(applied, normal))
+                .traction(solver.model(), element, side, |_| {
+                    traction_from(applied, normal)
+                })
                 .unwrap();
         }
     }
@@ -122,7 +126,7 @@ fn bar_in_tension_stretches_by_pl_over_ae() {
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
-    pull_end(&mut loads, 4, 2, [stress, 0.0]);
+    pull_end(&solver, &mut loads, 4, 2, [stress, 0.0]);
     let solution = solver.solve(&loads);
     assert_within(solution.displacements[tip][0], stress * length / E, 1e-9);
     let pulled: f64 = solver.reactions(&solution, &loads).iter().sum();
@@ -145,7 +149,7 @@ fn clamped_cantilever(length: f64, along: usize, across: usize) -> f64 {
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
-    pull_end(&mut loads, along, across, [0.0, 1e6]);
+    pull_end(&solver, &mut loads, along, across, [0.0, 1e6]);
     solver.solve(&loads).displacements[tip][1]
 }
 
@@ -184,10 +188,10 @@ fn warping_cantilever_error(length: f64, along: usize, across: usize) -> f64 {
     for j in 0..across {
         let last = (along - 1) * across + j;
         loads
-            .traction(last, Side::Right, |p| [0.0, shear(p[1])])
+            .traction(solver.model(), last, Side::Right, |p| [0.0, shear(p[1])])
             .unwrap();
         loads
-            .traction(j, Side::Left, |p| {
+            .traction(solver.model(), j, Side::Left, |p| {
                 [12.0 * load * length * p[1], -shear(p[1])]
             })
             .unwrap();
@@ -216,7 +220,7 @@ fn simple_span_under_self_weight() {
     let (along, across) = (20, 2);
     let solver = simple_span(length, height, along, across);
     let mut loads = Loads::new(solver.model());
-    loads.body(|_| [0.0, -weight]).unwrap();
+    loads.body(solver.model(), |_| [0.0, -weight]).unwrap();
     let solution = solver.solve(&loads);
 
     let inertia = height.powi(3) / 12.0;
@@ -227,12 +231,13 @@ fn simple_span_under_self_weight() {
     // Includes the small local give at the point supports.
     assert_within(-solution.displacements[middle][1], bending + shear, 0.005);
 
-    let peak = weight * length.powi(2) / 8.0 * (height / 2.0) / inertia;
+    // Mc/I, plus the small share that beam theory leaves out; Timoshenko and Goodier, article 22.
+    let peak = weight * (length.powi(2) / 8.0 * (height / 2.0) / inertia + 0.2);
     let bottom = MaterialPoint {
         element: along / 2 * across,
         local: [-1.0, -1.0],
     };
-    assert_within(solver.stress_at(&solution, bottom).xx, peak, 0.005);
+    assert_within(solver.stress_at(&solution, bottom).xx, peak, 0.001);
 
     let reactions = solver.reactions(&solution, &loads);
     assert!(reactions[0].abs() < 1.0);
@@ -269,7 +274,11 @@ fn moving_load_follows_the_influence_line() {
         let x = 0.5 * f64::from(step);
         let mut loads = Loads::new(solver.model());
         loads
-            .point(on_top(length, along, across, x), [0.0, -load])
+            .point(
+                solver.model(),
+                on_top(length, along, across, x),
+                [0.0, -load],
+            )
             .unwrap();
         let solution = solver.solve(&loads);
         let expected = load * x.min(length - x) / 2.0;
@@ -317,7 +326,7 @@ fn curved_beam_error(along: usize, across: usize) -> f64 {
     let mut loads = Loads::new(solver.model());
     for j in 0..across {
         loads
-            .traction(j, Side::Left, |p| [0.0, -hoop(p[0])])
+            .traction(solver.model(), j, Side::Left, |p| [0.0, -hoop(p[0])])
             .unwrap();
     }
     let solution = solver.solve(&loads);
@@ -391,7 +400,7 @@ fn hole_stress_factor(cells: usize) -> f64 {
     for i in 0..2 * cells {
         let normal = if i < cells { [1.0, 0.0] } else { [0.0, 1.0] };
         loads
-            .traction(i * cells, Side::Bottom, |p| {
+            .traction(solver.model(), i * cells, Side::Bottom, |p| {
                 traction_from(kirsch(p), normal)
             })
             .unwrap();
@@ -449,7 +458,72 @@ fn hung_post(cells: usize) -> f64 {
     let mut loads = Loads::new(solver.model());
     for j in 0..cells {
         loads
-            .traction(first + 4 * cells * cells + j, Side::Right, |_| [1e6, -1e6])
+            .traction(
+                solver.model(),
+                first + 4 * cells * cells + j,
+                Side::Right,
+                |_| [1e6, -1e6],
+            )
+            .unwrap();
+    }
+    let solution = solver.solve(&loads);
+    let foot = node_at(&solver.model().mesh, 4.3, -3.5);
+    solution.displacements[foot][0] - solution.displacements[foot][1]
+}
+
+/// The same post and beam as one mesh, twice as thick where they overlap. No ties involved.
+fn solid_hung_post(cells: usize) -> f64 {
+    // Columns line up with the post, which spans 3.8 to 4.8.
+    let columns = 8 * cells;
+    let mut mesh = Mesh::mapped(columns, cells, 0, |s, t| {
+        let x = 8.0 * s;
+        let x = if x <= 4.0 {
+            x * 0.95
+        } else if x <= 5.0 {
+            x - 0.2
+        } else {
+            4.8 + (x - 5.0) * 3.2 / 3.0
+        };
+        [x, t - 0.5]
+    });
+    for e in &mut mesh.elements[4 * cells * cells..5 * cells * cells] {
+        e.section = 1;
+    }
+    let post = Mesh::mapped(3 * cells, cells, 0, |s, t| [3.8 + t, -0.5 - 3.0 * s]);
+    let numbers: Vec<usize> = post
+        .nodes
+        .iter()
+        .map(|p| {
+            let shared = mesh
+                .nodes
+                .iter()
+                .position(|q| (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-9);
+            shared.unwrap_or_else(|| {
+                mesh.nodes.push(*p);
+                mesh.nodes.len() - 1
+            })
+        })
+        .collect();
+    let last = mesh.elements.len() + (3 * cells - 1) * cells;
+    mesh.elements.extend(post.elements.iter().map(|e| Element {
+        nodes: e.nodes.map(|n| numbers[n]),
+        ..*e
+    }));
+    let supports = (0..mesh.nodes.len())
+        .filter(|&n| mesh.nodes[n][0] == 0.0 || mesh.nodes[n][0] == 8.0)
+        .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+        .collect();
+    let solver = Solver::new(Model {
+        mesh,
+        sections: vec![steel(1.0), steel(2.0)],
+        supports,
+        ties: vec![],
+    })
+    .unwrap();
+    let mut loads = Loads::new(solver.model());
+    for j in 0..cells {
+        loads
+            .traction(solver.model(), last + j, Side::Right, |_| [1e6, -1e6])
             .unwrap();
     }
     let solution = solver.solve(&loads);
@@ -459,10 +533,9 @@ fn hung_post(cells: usize) -> f64 {
 
 #[test]
 fn separate_meshes_tied_where_they_overlap_act_as_one() {
-    // The two meshes do not line up. Refining must not change the answer much,
-    // which it would if the ties were too soft or locked the elements.
-    let fine = hung_post(8);
-    assert_within(hung_post(1), fine, 0.08);
-    assert_within(hung_post(2), fine, 0.04);
-    assert_within(hung_post(4), fine, 0.02);
+    // The tied meshes do not line up. Ties ten times softer, or locked elements, would fail.
+    let solid = solid_hung_post(8);
+    assert_within(hung_post(1), solid, 0.06);
+    assert_within(hung_post(2), solid, 0.03);
+    assert_within(hung_post(4), solid, 0.03);
 }

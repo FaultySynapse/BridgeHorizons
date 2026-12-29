@@ -7,20 +7,20 @@
 use std::collections::BTreeMap;
 
 use crate::element::shape;
-use crate::{MaterialPoint, Model, Vec2};
+use crate::{MaterialPoint, Model, Stiffness, Vec2};
 
 /// The share of a body's restraint that must be left once the others have taken theirs. It goes
 /// with the square of distance: pins 1 mm apart on a 100 m part leave about 1e-10.
 const FREE: f64 = 1e-12;
 
-/// A node on a part that is free to move, if there is one. The model must be valid.
-pub(crate) fn find_loose_node(model: &Model) -> Option<usize> {
-    let body_of = bodies_by_element(model);
+/// A node on a part that is free to move, if there is one. The model must be valid, and
+/// `body_of` must come from [`bodies_by_element`].
+pub(crate) fn find_loose_node(model: &Model, body_of: &[usize]) -> Option<usize> {
     let count = body_of.iter().max().map_or(0, |b| b + 1);
 
     let mut nodes = vec![Vec::new(); count];
     let mut at_node = vec![Vec::new(); model.mesh.nodes.len()];
-    for (element, &body) in model.mesh.elements.iter().zip(&body_of) {
+    for (element, &body) in model.mesh.elements.iter().zip(body_of) {
         for node in element.nodes {
             if !at_node[node].contains(&body) {
                 at_node[node].push(body);
@@ -56,8 +56,8 @@ pub(crate) fn find_loose_node(model: &Model) -> Option<usize> {
     restraint.first_free().map(|body| nodes[body][0])
 }
 
-/// Numbers the pieces of the mesh. Elements belong together if they share a whole side.
-fn bodies_by_element(model: &Model) -> Vec<usize> {
+/// The piece of the mesh each element is in, numbered from 0. Elements belong together if they share a whole side.
+pub(crate) fn bodies_by_element(model: &Model) -> Vec<usize> {
     let elements = &model.mesh.elements;
     let mut parent: Vec<usize> = (0..elements.len()).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
@@ -96,7 +96,7 @@ fn position(model: &Model, at: MaterialPoint) -> Vec2 {
 }
 
 /// Unit directions in which a symmetric stiffness pushes back.
-fn resisted_directions([[xx, xy], [_, yy]]: [Vec2; 2]) -> Vec<Vec2> {
+fn resisted_directions(Stiffness { xx, xy, yy }: Stiffness) -> Vec<Vec2> {
     let (mean, half_gap) = ((xx + yy) / 2.0, ((xx - yy) / 2.0).hypot(xy));
     let (s, c) = (xy.atan2((xx - yy) / 2.0) / 2.0).sin_cos();
     let (strong, weak) = (mean + half_gap, mean - half_gap);
@@ -248,10 +248,9 @@ mod tests {
 
     #[test]
     fn finds_the_directions_a_spring_resists() {
-        assert!(resisted_directions([[0.0; 2]; 2]).is_empty());
-        assert_eq!(resisted_directions([[2.0, 0.0], [0.0, 2.0]]).len(), 2);
-        // Only along (0.6, 0.8).
-        let one = resisted_directions([[0.36, 0.48], [0.48, 0.64]]);
+        assert!(resisted_directions(Stiffness::uniform(0.0)).is_empty());
+        assert_eq!(resisted_directions(Stiffness::uniform(2.0)).len(), 2);
+        let one = resisted_directions(Stiffness::along([0.6, 0.8], 1.0));
         assert_eq!(one.len(), 1);
         assert!((one[0][0] - 0.6).abs() < 1e-12 && (one[0][1] - 0.8).abs() < 1e-12);
     }

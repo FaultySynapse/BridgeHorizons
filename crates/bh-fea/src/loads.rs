@@ -2,38 +2,38 @@ use crate::element::{GAUSS_2X2, GAUSS_3, Side, gradients, jacobian, shape};
 use crate::{FeaError, MaterialPoint, Model, Vec2};
 
 /// Forces on a model, spread to its nodes. Contributions add up.
+///
+/// Pass the same model each time. Loads can be kept, for example to reuse self-weight.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Loads<'m> {
-    model: &'m Model,
+pub struct Loads {
     pub(crate) nodal: Vec<Vec2>,
 }
 
-impl<'m> Loads<'m> {
-    pub fn new(model: &'m Model) -> Self {
+impl Loads {
+    pub fn new(model: &Model) -> Self {
         Self {
-            model,
             nodal: vec![[0.0; 2]; model.mesh.nodes.len()],
         }
     }
 
     /// A force in newtons at a point in the material.
-    pub fn point(&mut self, at: MaterialPoint, force: Vec2) -> Result<(), FeaError> {
-        self.model.check_point(at)?;
+    pub fn point(&mut self, model: &Model, at: MaterialPoint, force: Vec2) -> Result<(), FeaError> {
+        model.check_point(at)?;
         finite(force)?;
-        self.spread(at.element, at.local, force);
+        self.spread(model, at.element, at.local, force);
         Ok(())
     }
 
     /// A force per volume (N/m³) on every element, such as density times gravity.
-    pub fn body(&mut self, force: impl Fn(usize) -> Vec2) -> Result<(), FeaError> {
-        for (i, e) in self.model.mesh.elements.iter().enumerate() {
+    pub fn body(&mut self, model: &Model, force: impl Fn(usize) -> Vec2) -> Result<(), FeaError> {
+        for (i, e) in model.mesh.elements.iter().enumerate() {
             let f = force(i);
             finite(f)?;
-            let corners = self.model.mesh.corners(i);
-            let thickness = self.model.sections[e.section].thickness;
+            let corners = model.mesh.corners(i);
+            let thickness = model.sections[e.section].thickness;
             for at in GAUSS_2X2 {
                 let volume = gradients(&corners, at).1 * thickness;
-                self.spread(i, at, f.map(|c| c * volume));
+                self.spread(model, i, at, f.map(|c| c * volume));
             }
         }
         Ok(())
@@ -42,11 +42,12 @@ impl<'m> Loads<'m> {
     /// A force per area (Pa) along one side of an element, given by position.
     pub fn traction(
         &mut self,
+        model: &Model,
         element: usize,
         side: Side,
         traction: impl Fn(Vec2) -> Vec2,
     ) -> Result<(), FeaError> {
-        let mesh = &self.model.mesh;
+        let mesh = &model.mesh;
         let section = mesh
             .elements
             .get(element)
@@ -57,8 +58,7 @@ impl<'m> Loads<'m> {
             let (at, along) = side.at(s);
             let j = jacobian(&corners, at);
             let tangent = [0, 1].map(|c| along[0] * j[0][c] + along[1] * j[1][c]);
-            let area =
-                tangent[0].hypot(tangent[1]) * weight * self.model.sections[section].thickness;
+            let area = tangent[0].hypot(tangent[1]) * weight * model.sections[section].thickness;
             let mut position = [0.0; 2];
             for (n, p) in shape(at).iter().zip(&corners) {
                 position[0] += n * p[0];
@@ -66,16 +66,26 @@ impl<'m> Loads<'m> {
             }
             let t = traction(position);
             finite(t)?;
-            self.spread(element, at, t.map(|c| c * area));
+            self.spread(model, element, at, t.map(|c| c * area));
         }
         Ok(())
     }
 
-    fn spread(&mut self, element: usize, at: Vec2, force: Vec2) {
-        for (n, node) in shape(at)
-            .iter()
-            .zip(self.model.mesh.elements[element].nodes)
-        {
+    /// Adds another set of loads on the same model, multiplied by `factor`.
+    pub fn add(&mut self, other: &Loads, factor: f64) -> Result<(), FeaError> {
+        if other.nodal.len() != self.nodal.len() {
+            return Err(FeaError::MissingReference);
+        }
+        finite([factor, 0.0])?;
+        for (sum, force) in self.nodal.iter_mut().zip(&other.nodal) {
+            sum[0] += factor * force[0];
+            sum[1] += factor * force[1];
+        }
+        Ok(())
+    }
+
+    fn spread(&mut self, model: &Model, element: usize, at: Vec2, force: Vec2) {
+        for (n, node) in shape(at).iter().zip(model.mesh.elements[element].nodes) {
             self.nodal[node][0] += n * force[0];
             self.nodal[node][1] += n * force[1];
         }
