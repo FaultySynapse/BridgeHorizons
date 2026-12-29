@@ -18,6 +18,7 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { startEngine } from './engine';
+import { Modes } from './modes';
 import {
   DEFAULT_HEIGHT,
   FIRST_STYLE,
@@ -26,6 +27,7 @@ import {
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
   STRUCTURE_WIDTH,
+  UNFINISHED_MODES,
 } from './placeholders';
 import { chooseExaggeration } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
@@ -33,6 +35,7 @@ import { Viewport } from './render/viewport';
 import { sampleAnalysis } from './sample-analysis';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
+import { ModeSwitch } from './ui/mode-switch';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
 import { type SelectedState, Toolbar } from './ui/toolbar';
@@ -46,7 +49,11 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
-const hud = new Hud(ui);
+const header = document.createElement('header');
+ui.append(header);
+const hud = new Hud(header);
+const modes = new Modes(modeChanged);
+const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
 
 // PLACEHOLDER: made-up results for one beam, at ?sample=stress, until designs are analysed (#5).
 const sample =
@@ -76,6 +83,7 @@ const tools = new BuildTools({
   gridStep: GRID_STEP,
   height: DEFAULT_HEIGHT,
   drawn: () => drawn,
+  canEdit: () => modes.rules.edit,
   onPreview: show,
 });
 
@@ -105,14 +113,25 @@ const toolbar = new Toolbar(ui, FIRST_STYLE, {
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
   fitView: () => tools.fitView(),
 });
-listenToShortcuts((command) => commands[command]());
+listenToShortcuts((command) => {
+  if (modes.rules.edit) commands[command]();
+});
 listenToPointer(canvas, tools);
+modeSwitch.show(modes.current);
 show();
 
-/** Shows results only for the structure they belong to, never for one edited or being dragged. */
+/** The one place to start or stop what belongs to a mode. */
+function modeChanged(): void {
+  modeSwitch.show(modes.current);
+  // A press that began in one mode must not finish in another. This also shows everything again.
+  tools.cancel();
+}
+
+/** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
   const { structure } = editor.design;
   const valid =
+    modes.rules.results &&
     sample !== null &&
     structure === sample.structure &&
     tools.subject.members === structure.members;
@@ -138,6 +157,8 @@ function show(): void {
 function showToolbar(): void {
   const { design, canUndo, canRedo } = editor;
   toolbar.update({
+    editing: modes.rules.edit,
+    note: UNFINISHED_MODES[modes.current] ?? '',
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),

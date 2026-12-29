@@ -29,8 +29,15 @@ body {
   pointer-events: none;
 }
 
+#ui > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .hud {
-  display: inline-block;
   padding: 0.5rem 0.75rem;
   border-radius: 0.5rem;
   background: rgb(255 255 255 / 85%);
@@ -66,6 +73,7 @@ body {
 
 .toolbar button,
 .toolbar select,
+.modes button,
 .switches > * {
   /* Large enough to hit with a finger. */
   min-width: 44px;
@@ -80,6 +88,23 @@ body {
   touch-action: manipulation;
 }
 
+/* One joined control. */
+.modes button {
+  border-radius: 0;
+}
+
+.modes button + button {
+  border-left: 0;
+}
+
+.modes button:first-child {
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+
+.modes button:last-child {
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
 .heights {
   align-self: center;
   min-width: 9em;
@@ -87,6 +112,7 @@ body {
 }
 
 .toolbar .primary,
+.modes [aria-pressed="true"],
 .switches [aria-pressed="true"] {
   border-color: #1f5fa8;
   background: #1f5fa8;
@@ -102,9 +128,7 @@ body {
 }
 
 .layers {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
+  margin: 0.5rem 0 0 auto;
   box-sizing: border-box;
   width: 15rem;
   padding: 0.5rem;
@@ -152,11 +176,4 @@ body {
 .legend .bar i:first-child,
 .legend .bar i:last-child {
   flex: 2;
-}
-
-/* On a phone the panel goes below the cost, which can grow wide. */
-@media (max-width: 30rem) {
-  .layers {
-    top: 4.25rem;
-  }
 }

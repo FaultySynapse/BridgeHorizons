@@ -4,6 +4,7 @@ A Rust core holds everything that decides an outcome. A TypeScript app draws it 
 
 ```
 app/src/main.ts          wires the parts together
+  modes.ts               which mode the player is in, and what it allows
   build-tools.ts         what pressing on the view does
   editor/                the design being edited, with undo
   ui/                    panels and input
@@ -30,6 +31,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - The core runs in a web worker, so the app only ever waits for it with `await`. Results come back as transferred typed arrays.
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only caller for the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
+- [`Modes`](../../app/src/modes.ts) is the only place that knows the current mode. Ask its rules what is allowed instead of comparing modes, and start or stop what belongs to a mode in `modeChanged` in `main.ts`.
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
 - One worker answers one kind of question. Give the solver its own worker, so that shapes keep updating while it runs.
 - No shared-memory threads, because they need special server headers.
