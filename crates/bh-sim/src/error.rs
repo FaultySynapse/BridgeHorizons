@@ -69,3 +69,23 @@ impl fmt::Display for SimError {
 }
 
 impl std::error::Error for SimError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_member_only_when_one_is_at_fault() {
+        let reason = ModelError::CrossesItself;
+        for error in [
+            SimError::Shape { member: 3, reason },
+            SimError::Unmeshable { member: 3 },
+            SimError::NotHeld { member: 3 },
+            SimError::TooSlender { member: 3 },
+        ] {
+            assert_eq!(error.member(), Some(3));
+        }
+        assert_eq!(SimError::TooMuchOverlap.member(), None);
+        assert_eq!(SimError::Anchor { anchor: 3 }.member(), None);
+    }
+}

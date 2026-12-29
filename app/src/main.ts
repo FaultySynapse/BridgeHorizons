@@ -83,7 +83,11 @@ const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
 );
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
-const ownWeight = new OwnWeightMode(engine, SITE, STRUCTURE_WIDTH, show);
+const ownWeight = new OwnWeightMode(engine, SITE, STRUCTURE_WIDTH, () => {
+  // Not `show`, because no shapes have changed, and asking again would clear a message about them.
+  showAnalysis();
+  showToolbar();
+});
 
 const commands = {
   finish: () => editor.apply(finishMember),
@@ -123,9 +127,7 @@ async function showGround(): Promise<void> {
 /** Shows results only for the structure they belong to, never for one edited or being dragged. */
 function showAnalysis(): void {
   const analysis = currentAnalysis();
-  // The members on screen can be a moment behind the design that the index refers to.
-  const upToDate = drawn.members === editor.design.structure.members;
-  viewport.setFaulty(analysis?.possible === false && upToDate ? analysis.member : null);
+  viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
   if (analysis === shownAnalysis) return;
   shownAnalysis = analysis;
   if (!analysis?.possible) {
@@ -142,7 +144,10 @@ function showAnalysis(): void {
 
 function currentAnalysis(): Analysis | null {
   const { structure } = editor.design;
-  return tools.subject.members === structure.members ? ownWeight.analysisOf(structure) : null;
+  const { members } = structure;
+  // Members reach the screen only once their shapes are known to be possible.
+  const settled = tools.subject.members === members && drawn.members === members;
+  return settled ? ownWeight.analysisOf(structure) : null;
 }
 
 function show(): void {
