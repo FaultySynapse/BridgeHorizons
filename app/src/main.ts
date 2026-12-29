@@ -8,9 +8,12 @@ import {
   Editor,
   EMPTY_DESIGN,
   finishMember,
+  type ProfileType,
+  profileFor,
   removeMember,
   removePoint,
   removeSelected,
+  replaceMember,
   restyle,
   select,
   selectedHeights,
@@ -25,6 +28,7 @@ import {
   HEIGHT_STEP,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
+  SLENDER_SHARE,
   STRUCTURE_WIDTH,
 } from './placeholders';
 import { chooseExaggeration } from './render/deformation';
@@ -58,7 +62,8 @@ const editor = new Editor(start, () => {
 });
 let drawn: Drawn = { members: [], outlines: [] };
 let problem: string | null = null;
-const shapes = new LiveShapes(startEngine(), editor, STRUCTURE_WIDTH, (latest) => {
+const engine = startEngine();
+const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
   drawn = {
     members: latest.subject.members,
     outlines: latest.members.map(({ outline }) => outline),
@@ -103,11 +108,20 @@ const toolbar = new Toolbar(ui, FIRST_STYLE, {
   restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
+  fillHeights: (type) => void fillHeights(type),
   fitView: () => tools.fitView(),
 });
 listenToShortcuts((command) => commands[command]());
 listenToPointer(canvas, tools);
 show();
+
+async function fillHeights(type: ProfileType): Promise<void> {
+  const before = selectedMember(editor.design);
+  if (!before) return;
+  const profile = profileFor(before, type, SLENDER_SHARE, LOWEST_HEIGHT);
+  const after = await engine.withHeightProfile(before, profile);
+  if (after) editor.apply((design) => replaceMember(design, before, after));
+}
 
 /** Shows results only for the structure they belong to, never for one edited or being dragged. */
 function showAnalysis(): void {

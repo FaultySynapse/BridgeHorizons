@@ -2,7 +2,7 @@
 //!
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
-use bh_model::{Member, Point, Structure};
+use bh_model::{HeightProfile, Member, Point, Structure};
 use js_sys::Float64Array;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -21,6 +21,13 @@ fn flatten(points: &[Point]) -> Vec<f64> {
 pub fn member_outline(member: JsValue) -> Result<Float64Array, JsError> {
     let outline = read::<Member>(member)?.outline()?;
     Ok(Float64Array::from(flatten(&outline).as_slice()))
+}
+
+#[wasm_bindgen(js_name = withHeightProfile)]
+pub fn with_height_profile(member: JsValue, profile: JsValue) -> Result<JsValue, JsError> {
+    let profile = read::<HeightProfile>(profile)?;
+    let shaped = read::<Member>(member)?.with_height_profile(profile)?;
+    Ok(serde_wasm_bindgen::to_value(&shaped)?)
 }
 
 #[wasm_bindgen(js_name = structureCost)]

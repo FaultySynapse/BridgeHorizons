@@ -1,4 +1,4 @@
-import type { CurveType, MaterialId } from '../engine';
+import type { CurveType, HeightProfile, MaterialId } from '../engine';
 import { formatHeights } from './format';
 
 export interface Style {
@@ -33,6 +33,7 @@ export interface ToolbarActions {
   restyle(style: Style): void;
   /** `direction` is 1 for higher and -1 for lower. */
   changeHeight(direction: 1 | -1): void;
+  fillHeights(profile: HeightProfile['type']): void;
   removePoint(): void;
   removeMember(): void;
   undo(): void;
@@ -47,6 +48,12 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
 };
 
 const CURVE_NAMES: Record<CurveType, string> = { straight: 'Straight', smooth: 'Smooth' };
+
+const PROFILE_NAMES: Record<HeightProfile['type'], string> = {
+  constant: 'Constant',
+  tapered: 'Tapered',
+  arched: 'Arched',
+};
 
 /** PLACEHOLDER: plain buttons for drawing and adjusting, until the interface is designed. */
 export class Toolbar {
@@ -79,12 +86,19 @@ export class Toolbar {
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
     this.heights.className = 'heights';
+    // A profile fills in the heights once and is not kept, so this goes back to its title.
+    const profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
+    profile.addEventListener('change', () => {
+      if (profile.value) actions.fillHeights(profile.value as HeightProfile['type']);
+      profile.value = '';
+    });
     this.adjust.append(
       button('−', () => actions.changeHeight(-1), 'Lower'),
       this.heights,
       button('+', () => actions.changeHeight(1), 'Higher'),
       // Two buttons that stay in place, so that a double press cannot go on to the member.
       this.removePoint,
+      profile,
       button('Delete member', actions.removeMember),
     );
     const bar = row();

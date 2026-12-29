@@ -6,6 +6,7 @@ The player should feel they are shaping material, not assembling sticks.
 
 - Overlapping members create a joining region that the player can select and configure.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
+- An arch applied to a member with two points gives it one in the middle.
 
 ## Current direction
 
@@ -34,6 +35,7 @@ What works now, as a placeholder:
 - The player picks a curve type and a material, presses Draw, and places points on a 1 m grid. The shape and cost update before each point is placed.
 - Pressing shows where a point will go, sliding adjusts it, and lifting places it. Done, or pressing the last point again, ends the member and selects it.
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member.
+- A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays.
 - Minus and plus change the height at the selected point, or of the whole member when no point is selected.
 - Undo steps back one point at a time, even into a finished or cancelled member.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to how it was before the change.
@@ -46,8 +48,7 @@ What works now, as a placeholder:
 - [How should drawing feel on a touch screen?](https://github.com/FaultySynapse/BridgeHorizons/issues/27)
 - [How should players set a member's height?](https://github.com/FaultySynapse/BridgeHorizons/issues/32)
 - [What happens when a member shape is not possible?](https://github.com/FaultySynapse/BridgeHorizons/issues/22)
-- [What if an arched profile has no point in the middle?](https://github.com/FaultySynapse/BridgeHorizons/issues/29)
 - [Should members that cross be joined automatically?](https://github.com/FaultySynapse/BridgeHorizons/issues/14)
 - [Does the player control how wide the structure is?](https://github.com/FaultySynapse/BridgeHorizons/issues/15)
 
-Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles. Players cannot pick a height profile yet ([#4](https://github.com/FaultySynapse/BridgeHorizons/issues/4)) or add a point to a finished member ([#33](https://github.com/FaultySynapse/BridgeHorizons/issues/33)).
+Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles. Players cannot add a point to a finished member yet ([#33](https://github.com/FaultySynapse/BridgeHorizons/issues/33)).
