@@ -1,0 +1,347 @@
+//! Tests of designs as a player would draw them, from the first moment to the last piece falling.
+
+use bh_fea::{MaterialPoint, Motion, Vec2};
+use bh_model::{Anchor, CurveType, MaterialId, Member, Point, Site, Station, Structure};
+use bh_sim::{
+    Analysis, AnalysisMesh, FRAMES_PER_SECOND, Force, LoadCase, OwnWeightOnly, Recording, SimError,
+    TestRun,
+};
+
+const GRAVITY: f64 = 9.81;
+const WIDTH: f64 = 4.0;
+
+fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
+    Member {
+        material,
+        curve: CurveType::Straight,
+        stations: points
+            .iter()
+            .map(|&(x, y, height)| Station {
+                position: Point { x, y },
+                height,
+            })
+            .collect(),
+    }
+}
+
+fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
+    Anchor {
+        body: straight(MaterialId::Steel, &[(from, y, height), (to, y, height)]),
+    }
+}
+
+/// Two banks with a 20 m gap between them.
+fn banks() -> Site {
+    Site {
+        anchors: vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)],
+    }
+}
+
+fn beam(material: MaterialId) -> Member {
+    straight(material, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)])
+}
+
+fn start(members: Vec<Member>, site: Site) -> TestRun {
+    TestRun::new(&Structure { members }, &site, WIDTH).unwrap()
+}
+
+/// Presses down where it was put, harder and harder, until that part falls.
+struct Growing {
+    at: MaterialPoint,
+    newtons_per_second: f64,
+}
+
+impl Growing {
+    /// On the first member, near a position.
+    fn on(run: &TestRun, position: Vec2, newtons_per_second: f64) -> Self {
+        let mesh = &run.structure().model().mesh;
+        let at = (0..mesh.elements.len())
+            .find_map(|element| {
+                let local = mesh.locate(element, position)?;
+                Some(MaterialPoint { element, local })
+            })
+            .unwrap();
+        Self {
+            at,
+            newtons_per_second,
+        }
+    }
+}
+
+impl LoadCase for Growing {
+    fn forces(&mut self, structure: &Motion, time: f64) -> Vec<Force> {
+        if structure.velocity_at(self.at)[1] < -6.0 {
+            self.newtons_per_second = 0.0;
+        }
+        let newtons = [0.0, -self.newtons_per_second * time];
+        vec![Force {
+            at: self.at,
+            newtons,
+        }]
+    }
+}
+
+fn node_at(mesh: &AnalysisMesh, x: f64, y: f64) -> usize {
+    mesh.nodes
+        .iter()
+        .position(|p| (p[0] - x).hypot(p[1] - y) < 1e-6)
+        .expect("a node there")
+}
+
+/// Which members gained nodes on a new mesh.
+fn broken_members(recording: &Recording, mesh: usize) -> Vec<usize> {
+    let (old, new) = (&recording.meshes[mesh - 1], &recording.meshes[mesh]);
+    let mut broken: Vec<usize> = (old.triangles.iter().zip(&new.triangles))
+        .filter(|(a, b)| a != b)
+        .map(|(a, _)| {
+            // A copy keeps the position of a node as built, so any corner will do.
+            let built = old.members.last().unwrap().end;
+            a.iter()
+                .find(|&&n| n < built)
+                .and_then(|n| old.members.iter().position(|m| m.contains(n)))
+                .unwrap()
+        })
+        .collect();
+    broken.sort_unstable();
+    broken.dedup();
+    broken
+}
+
+/// What playback relies on.
+fn assert_well_formed(recording: &Recording) {
+    let mut last: Option<&bh_sim::Frame> = None;
+    for frame in &recording.frames {
+        let mesh = &recording.meshes[frame.mesh];
+        assert_eq!(frame.result.stress.len(), mesh.nodes.len());
+        assert_eq!(frame.result.displacements.len(), mesh.nodes.len());
+        if let Some(last) = last.filter(|last| last.mesh != frame.mesh) {
+            assert_eq!((frame.mesh, frame.time), (last.mesh + 1, last.time));
+            // Nothing has moved yet: every corner of every triangle is where it was.
+            let old = &recording.meshes[last.mesh];
+            assert_eq!(old.triangles.len(), mesh.triangles.len());
+            for (a, b) in old.triangles.iter().zip(&mesh.triangles) {
+                for (&a, &b) in a.iter().zip(b) {
+                    assert_eq!(old.nodes[a], mesh.nodes[b]);
+                    assert_eq!(last.result.displacements[a], frame.result.displacements[b]);
+                    assert_eq!(last.result.stress[a], frame.result.stress[b]);
+                }
+            }
+        } else if let Some(last) = last {
+            let step = frame.time - last.time;
+            assert!((step - 1.0 / FRAMES_PER_SECOND as f64).abs() < 1e-9);
+        }
+        last = Some(frame);
+    }
+}
+
+#[test]
+fn a_strong_bridge_stands_still_just_as_the_analysis_says() {
+    let site = banks();
+    let structure = Structure {
+        members: vec![beam(MaterialId::Steel)],
+    };
+    let expected = Analysis::new(&structure, &site, WIDTH)
+        .unwrap()
+        .under_own_weight();
+    let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+    let recording = run.record(60, &mut OwnWeightOnly);
+    assert_well_formed(&recording);
+    assert_eq!((recording.meshes.len(), recording.frames.len()), (1, 61));
+    let middle = node_at(&recording.meshes[0], 0.0, -0.5);
+    for frame in &recording.frames {
+        let (drop, stress) = (
+            frame.result.displacements[middle][1],
+            frame.result.stress[middle],
+        );
+        assert!((drop / expected.displacements[middle][1] - 1.0).abs() < 0.01);
+        assert!((stress / expected.stress[middle] - 1.0).abs() < 0.01);
+    }
+    assert!(!run.is_stuck());
+}
+
+#[test]
+fn a_growing_load_snaps_the_bridge_in_the_middle() {
+    let mut run = start(vec![beam(MaterialId::Timber)], banks());
+    let mut load = Growing::on(&run, [0.0, 0.5], 2.5e6);
+    let recording = run.record(120, &mut load);
+    assert_well_formed(&recording);
+    assert!(recording.meshes.len() > 1);
+    let first = recording.frames.iter().find(|f| f.mesh == 1).unwrap();
+    // Built in at both ends: PL/8 at the banks and at midspan, over bd²/6.
+    let strength = MaterialId::Timber.properties().tensile_strength;
+    let expected = strength * WIDTH / 6.0 * 8.0 / 20.0 / 2.5e6;
+    let ratio = first.time / expected;
+    assert!(
+        (0.75..1.1).contains(&ratio),
+        "{} not {expected}",
+        first.time
+    );
+    let last = recording.frames.last().unwrap();
+    let middle = node_at(&recording.meshes[0], 0.0, -0.5);
+    // It snapped in the middle and the load fell through. Each half now stands out from its
+    // bank alone, and droops by wL⁴/8EI.
+    let timber = MaterialId::Timber.properties();
+    let droop = timber.density * GRAVITY * 10f64.powi(4) / (8.0 * timber.youngs_modulus / 12.0);
+    let drop = -last.result.displacements[middle][1];
+    assert!((drop / droop - 1.0).abs() < 0.2, "{drop} not {droop}");
+}
+
+#[test]
+fn one_failure_leads_to_the_next() {
+    // A timber deck too weak to span alone, held up in the middle by a post on a concrete beam.
+    let deck = straight(MaterialId::Timber, &[(-13.0, 0.0, 0.5), (13.0, 0.0, 0.5)]);
+    let prop = straight(MaterialId::Timber, &[(0.0, 0.2, 0.5), (0.0, -4.2, 0.5)]);
+    let lower = straight(
+        MaterialId::Concrete,
+        &[(-13.0, -4.0, 1.0), (13.0, -4.0, 1.0)],
+    );
+    let mut site = banks();
+    site.anchors.push(block(-16.0, -10.0, -4.0, 3.0));
+    site.anchors.push(block(10.0, 16.0, -4.0, 3.0));
+    let mut run = start(vec![deck, prop, lower], site);
+    let mut load = Growing::on(&run, [0.0, 0.25], 2e5);
+    let recording = run.record(180, &mut load);
+    assert_well_formed(&recording);
+    let order: Vec<Vec<usize>> = (1..recording.meshes.len())
+        .map(|mesh| broken_members(&recording, mesh))
+        .collect();
+    assert_eq!(order[0], [2], "{order:?}");
+    let deck_breaks = order.iter().position(|m| m.contains(&0));
+    assert!(deck_breaks.is_some_and(|at| at > 0), "{order:?}");
+    // The post they were joined by goes down with them.
+    let last = &recording.frames.last().unwrap().result;
+    let post = node_at(&recording.meshes[0], 0.0, -4.2);
+    assert!(last.displacements[post][1] < -5.0);
+}
+
+#[test]
+fn a_loose_member_falls_and_the_rest_stands() {
+    let loose = straight(MaterialId::Steel, &[(-4.0, 6.0, 0.5), (4.0, 6.0, 0.5)]);
+    let mut run = start(vec![beam(MaterialId::Steel), loose], banks());
+    let recording = run.record(60, &mut OwnWeightOnly);
+    assert_eq!(recording.meshes.len(), 1);
+    let mesh = &recording.meshes[0];
+    let last = &recording.frames.last().unwrap().result;
+    let fall = GRAVITY * 2f64.powi(2) / 2.0;
+    let fallen = -last.displacements[node_at(mesh, 0.0, 6.0)][1];
+    assert!((fallen / fall - 1.0).abs() < 0.01, "{fallen} not {fall}");
+    // The bridge started at rest, so it has not moved at all since.
+    let middle = node_at(mesh, 0.0, 0.0);
+    let at_first = recording.frames[0].result.displacements[middle][1];
+    assert!(at_first < 0.0);
+    assert!((last.displacements[middle][1] / at_first - 1.0).abs() < 1e-3);
+}
+
+#[test]
+fn a_test_recorded_in_parts_is_the_same_test() {
+    let run = || {
+        let run = start(vec![beam(MaterialId::Timber)], banks());
+        let load = Growing::on(&run, [0.0, 0.5], 8e6);
+        (run, load)
+    };
+    let (mut whole, mut load) = run();
+    let expected = whole.record(40, &mut load);
+    assert!(expected.meshes.len() > 1);
+    let (mut parts, mut load) = run();
+    let mut joined = Recording::default();
+    for _ in 0..8 {
+        let part = parts.record(5, &mut load);
+        joined.meshes.extend(part.meshes);
+        joined.frames.extend(part.frames);
+    }
+    assert_eq!(joined, expected);
+}
+
+#[test]
+fn an_impossible_structure_is_refused() {
+    let point = straight(MaterialId::Steel, &[(0.0, 0.0, 1.0)]);
+    let structure = Structure {
+        members: vec![beam(MaterialId::Steel), point],
+    };
+    let error = TestRun::new(&structure, &banks(), WIDTH).err();
+    assert!(matches!(error, Some(SimError::Shape { member: 1, .. })));
+    // Nothing built is fine, and nothing happens.
+    let recording = start(vec![], banks()).record(3, &mut OwnWeightOnly);
+    assert_eq!(recording.frames.len(), 4);
+    assert!(recording.meshes[0].nodes.is_empty());
+}
+
+#[test]
+fn the_ground_never_breaks() {
+    // Weaker than the steel built into it.
+    let weak = |from, to| Anchor {
+        body: straight(MaterialId::Concrete, &[(from, 0.0, 3.0), (to, 0.0, 3.0)]),
+    };
+    let site = Site {
+        anchors: vec![weak(-16.0, -10.0), weak(10.0, 16.0)],
+    };
+    let mut run = start(vec![beam(MaterialId::Steel)], site);
+    let built = run.structure().model().mesh.nodes.len();
+    let mut load = Growing::on(&run, [0.0, 0.5], 1e8);
+    let recording = run.record(45, &mut load);
+    assert!(recording.meshes.len() > 1);
+    assert_well_formed(&recording);
+    // Every copied node is one of the member's.
+    let mesh = &run.structure().model().mesh;
+    for node in built..mesh.nodes.len() {
+        let mut owners = mesh.elements.iter().filter(|e| e.nodes.contains(&node));
+        assert!(owners.all(|e| e.section == 0));
+    }
+}
+
+#[test]
+fn a_test_that_cannot_go_on_says_so() {
+    struct Absurd;
+    impl LoadCase for Absurd {
+        fn forces(&mut self, _: &Motion, time: f64) -> Vec<Force> {
+            let at = MaterialPoint {
+                element: 0,
+                local: [0.0, 0.0],
+            };
+            let newtons = [0.0, if time > 0.2 { -1e20 } else { 0.0 }];
+            vec![Force { at, newtons }]
+        }
+    }
+    let mut run = start(vec![beam(MaterialId::Steel)], banks());
+    let recording = run.record(30, &mut Absurd);
+    assert!(run.is_stuck());
+    assert_well_formed(&recording);
+    assert_eq!(recording.frames.last().unwrap().time, 0.2);
+    assert_eq!(run.record(5, &mut Absurd), Recording::default());
+}
+
+#[test]
+fn a_part_that_can_swing_does_not_prop_up_the_bridge() {
+    // The second member only just overlaps the deck, so it is hinged there.
+    let deck = beam(MaterialId::Timber);
+    let hanger = straight(MaterialId::Steel, &[(0.0, -0.627, 0.5), (3.0, -3.5, 0.5)]);
+    let mut run = start(vec![deck, hanger], banks());
+    let recording = run.record(60, &mut OwnWeightOnly);
+    let middle = node_at(&recording.meshes[0], 0.0, 0.0);
+    let droop = |frame: usize| recording.frames[frame].result.displacements[middle][1];
+    // Its weight comes on slowly. Held at rest it droops 9.8 mm. Let go at once it reaches 13.9.
+    assert_eq!(droop(0), 0.0);
+    let lowest = (0..=60).map(droop).fold(0.0, f64::min);
+    assert!((-0.0125..-0.008).contains(&lowest), "{lowest}");
+}
+
+#[test]
+fn loose_members_joined_together_fall_without_strain() {
+    let post = straight(MaterialId::Steel, &[(-9.5, 9.0, 0.5), (-9.5, 11.0, 0.5)]);
+    let long = straight(
+        MaterialId::Concrete,
+        &[(-10.0, 10.0, 0.5), (10.0, 10.0, 0.5)],
+    );
+    for members in [vec![post.clone(), long.clone()], vec![long, post]] {
+        let recording = start(members, banks()).record(30, &mut OwnWeightOnly);
+        assert_eq!(recording.meshes.len(), 1);
+        let last = &recording.frames.last().unwrap().result;
+        assert!(last.stress.iter().all(|s| s.abs() < 0.01));
+        let fall = -GRAVITY / 2.0;
+        assert!(
+            last.displacements
+                .iter()
+                .all(|u| (u[1] / fall - 1.0).abs() < 0.01)
+        );
+    }
+}

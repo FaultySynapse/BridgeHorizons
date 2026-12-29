@@ -60,7 +60,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 
 ## From a drawing to a model
 
-[`bh-sim`](../../crates/bh-sim/src/analysis.rs) does this for every member and anchor.
+[`bh-sim`](../../crates/bh-sim/src/build.rs) does this for every member and anchor.
 
 1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
 2. [Tie](../../crates/bh-sim/src/join.rs) it to every other one it overlaps. Edges that only touch are not joined.

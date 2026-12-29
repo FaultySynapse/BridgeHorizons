@@ -24,11 +24,22 @@ Steps use the second-order backward difference formula. It takes almost nothing 
 ## Use
 
 1. `Motion::new` with a model, densities and an internal friction time.
-2. `rest` moves straight to where it hangs still under its own weight. It fails if a part is loose, free to turn on one pin, buckles, or is too slender to follow. `step` works regardless.
+2. `rest` moves straight to where it hangs still under its own weight. It fails if a part is loose, free to turn on one pin, buckles, or is too slender to follow. `rest_except_loose` leaves parts that are joined to no support where they are instead. `step` works regardless.
 3. `step` with the loads for each moment. Loads act at points of the material, so they follow it. **Use 120 steps per second.** A step much longer than the last is taken in parts.
 4. Read movement, speed and stress at any time. Movement is true to scale.
 
-It knows nothing about vehicles, pass criteria or playback. A vehicle reads the position and speed of the surface and gives back loads.
+It knows nothing about vehicles, pass criteria or playback.
+
+## From a drawing to a recording
+
+[`TestRun`](../../crates/bh-sim/src/test_run.rs) in `bh-sim` does this for a drawn structure on its site.
+
+- **Start:** at rest under its own weight. Loose members start as built and fall, rather than being an error as they are for the stress analysis. If something can swing or buckles, everything starts as built and the weight comes on over a second. That sways a long flexible structure, so one close to its limit may break where it would have stood.
+- **Loads** implement `LoadCase`. Before every step they are given the structure, with the position and speed of its surface, and answer with forces at points on it. Vehicles belong here ([#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6)).
+- **`record`** computes the next few frames, 30 for each second. Ask for a few at a time to play while computing. A break adds a new mesh and an extra frame, with the pieces still in place, so that playback can blend any two frames on one mesh.
+- **Pass criteria** ([#46](https://github.com/FaultySynapse/BridgeHorizons/issues/46)) can read the frames, or `structure()` between them.
+
+[Its tests](../../crates/bh-sim/tests/test_run.rs) run whole designs: one that stands, one that snaps in the middle, one where the failure of a lower beam brings down the deck, and one with a loose member.
 
 ## Breaking
 
@@ -74,6 +85,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 - Joints never break. Members break beside them ([#14](https://github.com/FaultySynapse/BridgeHorizons/issues/14)).
 - Stress at the sharp corner of a joint grows as the mesh is refined, so the load at which a member breaks there depends on the mesh.
+- Members resist breaking where the lines across them are tilted by more than about 53°, as they can be near very sharp corners.
 - A corner that belongs to one element is not judged. A member held all across its end breaks one element away from there, at slightly more than its true strength.
 - A constant load left on a small loose piece throws it down absurdly fast. Take loads off what is falling.
 - Pieces that spin very fast slow down. At two turns a second they lose about 5% in ten seconds, and the loss climbs steeply above that.

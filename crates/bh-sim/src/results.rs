@@ -5,7 +5,7 @@ use std::ops::Range;
 use bh_fea::{Mesh, Solution, Solver, Stress, Vec2};
 use bh_model::Material;
 
-use crate::analysis::Part;
+use crate::build::Part;
 
 /// The analysed members as triangles. Members do not share nodes, so that results stay sharp
 /// where they overlap.
@@ -14,7 +14,8 @@ pub struct AnalysisMesh {
     pub nodes: Vec<Vec2>,
     /// Anticlockwise.
     pub triangles: Vec<[usize; 3]>,
-    /// The nodes of each member, in the order of the structure.
+    /// The nodes of each member, in the order of the structure. Copies made when something
+    /// breaks are not among them: they come after all of these.
     pub members: Vec<Range<usize>>,
 }
 
@@ -29,7 +30,7 @@ pub struct AnalysisResult {
 }
 
 /// An element's corners cut off at its midsides, then the square that is left.
-const TRIANGLES: [[usize; 3]; 6] = [
+pub(crate) const TRIANGLES: [[usize; 3]; 6] = [
     [0, 4, 7],
     [1, 5, 4],
     [2, 6, 5],
@@ -69,7 +70,7 @@ pub(crate) fn read_result(
     }
 }
 
-fn node_count(members: &[Part]) -> usize {
+pub(crate) fn node_count(members: &[Part]) -> usize {
     members.last().map_or(0, |m| m.nodes.end)
 }
 
@@ -104,7 +105,7 @@ fn average_stresses(solver: &Solver, solution: &Solution, member: &Part) -> Vec<
 ///
 /// Judging each direction alone suits brittle materials. Steel in pure shear gives way at 58%
 /// here.
-fn share_of_limit(stress: &Stress, material: &Material) -> f64 {
+pub(crate) fn share_of_limit(stress: &Stress, material: &Material) -> f64 {
     let middle = (stress.xx + stress.yy) / 2.0;
     let radius = ((stress.xx - stress.yy) / 2.0).hypot(stress.xy);
     let tension = (middle + radius).max(0.0) / material.tensile_strength;

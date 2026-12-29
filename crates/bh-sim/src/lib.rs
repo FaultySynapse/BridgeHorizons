@@ -4,11 +4,14 @@
 //! and held where it meets the ground. `docs/tech/analysis.md` explains why.
 
 mod analysis;
+mod build;
 mod error;
 mod join;
 mod results;
 mod sweep;
+mod test_run;
 
 pub use analysis::Analysis;
 pub use error::SimError;
 pub use results::{AnalysisMesh, AnalysisResult};
+pub use test_run::{FRAMES_PER_SECOND, Force, Frame, LoadCase, OwnWeightOnly, Recording, TestRun};

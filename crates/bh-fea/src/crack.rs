@@ -17,7 +17,7 @@ pub struct Strength {
 }
 
 /// A crack may run at up to about 53° from square to the pull or push. Where lines between
-/// elements cross, there is always one within 45°. This is the cosine.
+/// elements cross at right angles, there is always one within 45°. This is the cosine.
 const MOST_SLANT: f64 = 0.6;
 
 /// A side shared by two elements.

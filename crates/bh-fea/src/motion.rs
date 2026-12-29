@@ -13,8 +13,8 @@ use crate::large_movement::{
 };
 use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
-use crate::stability::{bodies_by_element, find_loose_node};
-use crate::{FeaError, Loads, MaterialPoint, Model, Strain, Stress, Vec2};
+use crate::stability::{bodies_by_element, find_loose_node, unsupported_nodes};
+use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Strain, Stress, Vec2};
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
 /// of the size of its elements. That is about the error in strain, and concrete cracks at 1e-4.
@@ -77,6 +77,8 @@ pub struct Motion {
     last_step: Option<f64>,
     factor: Option<Factor>,
     pub(crate) seams: Seams,
+    /// For each node, the one it was copied from when something broke, or itself.
+    copied_from: Vec<usize>,
     work: Work,
 }
 
@@ -141,6 +143,7 @@ impl Motion {
         Ok(Self {
             equations: Equations::new(&model, &elements),
             seams: Seams::new(&model.mesh),
+            copied_from: (0..model.mesh.nodes.len()).collect(),
             model,
             elements,
             friction_time,
@@ -170,6 +173,15 @@ impl Motion {
     /// m/s, for each node.
     pub fn velocities(&self) -> &[Vec2] {
         &self.now.velocities
+    }
+
+    /// Which node this one was when the structure had only `count` nodes, before some breaks.
+    /// Breaks add nodes at the end and never change the numbers of the others.
+    pub fn node_among_first(&self, count: usize, mut node: usize) -> usize {
+        while node >= count {
+            node = self.copied_from[node];
+        }
+        node
     }
 
     /// Number of unknown displacements.
@@ -247,6 +259,7 @@ impl Motion {
                 }
             }
         }
+        self.copied_from.push(node);
         self.model.mesh.nodes.push(self.model.mesh.nodes[node]);
         let held: Vec<_> = (self.model.supports.iter())
             .filter(|(n, _)| *n == node)
@@ -312,6 +325,24 @@ impl Motion {
             }
         }
         Err(MotionError::NoRest)
+    }
+
+    /// Like [`Motion::rest`], but parts that are not joined to any support, even through others,
+    /// stay as they are while the rest settle. They start to fall with the next step.
+    pub fn rest_except_loose(&mut self, loads: &Loads) -> Result<(), MotionError> {
+        self.check(loads)?;
+        let loose = unsupported_nodes(&self.model);
+        if loose.is_empty() {
+            return self.rest(loads);
+        }
+        let supports = self.model.supports.clone();
+        let held = loose.iter().flat_map(|&n| [(n, Axis::X), (n, Axis::Y)]);
+        self.model.supports.extend(held);
+        self.reconnected();
+        let result = self.rest(loads);
+        self.model.supports = supports;
+        self.reconnected();
+        result
     }
 
     /// Moves on by `duration` seconds, with the loads there will be at the end of it.
