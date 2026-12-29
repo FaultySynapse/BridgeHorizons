@@ -1,4 +1,6 @@
 import type {
+  Achievement,
+  AchievementStanding,
   Engine,
   JointSetting,
   JointShape,
@@ -7,6 +9,7 @@ import type {
   Site,
   Structure,
 } from '../engine';
+
 import type { Editor } from './index';
 
 /** What to show: finished members, and one that is still being shaped. */
@@ -28,6 +31,8 @@ export interface Shapes {
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   cost: number;
+  /** One for each achievement: whether what is shown could still earn it. */
+  achievements: AchievementStanding[];
 }
 
 /**
@@ -44,6 +49,7 @@ export class LiveShapes {
   private readonly editor: Editor;
   private readonly site: Site;
   private readonly width: number;
+  private readonly achievements: Achievement[];
   private readonly onShapes: (shapes: Shapes) => void;
   private readonly accepted: WeakSet<Structure>;
   private subject: Subject = { members: [], active: null, joints: [] };
@@ -58,12 +64,14 @@ export class LiveShapes {
     editor: Editor,
     site: Site,
     width: number,
+    achievements: Achievement[],
     onShapes: (shapes: Shapes) => void,
   ) {
     this.engine = engine;
     this.editor = editor;
     this.site = site;
     this.width = width;
+    this.achievements = achievements;
     this.onShapes = onShapes;
     this.accepted = new WeakSet([editor.design.structure]);
   }
@@ -115,14 +123,14 @@ export class LiveShapes {
     let evaluation = null;
     try {
       const all = active ? [...members, active] : members;
-      evaluation = await this.engine.evaluate({ members: all, joints }, this.site, this.width);
+      evaluation = await this.evaluate({ members: all, joints });
     } catch (error) {
       if (this.stale) return;
       if (!active) throw error;
       // An impossible shape is not drawn, and the player is told why.
       problem = reasonFor(error);
       // The core passes over choices for a member that is not there.
-      evaluation = await this.engine.evaluate({ members, joints }, this.site, this.width);
+      evaluation = await this.evaluate({ members, joints });
     }
     if (!evaluation) return;
     this.onShapes({
@@ -132,7 +140,12 @@ export class LiveShapes {
       joints: evaluation.joints,
       problem,
       cost: evaluation.cost,
+      achievements: evaluation.achievements,
     });
+  }
+
+  private evaluate(structure: Structure) {
+    return this.engine.evaluate(structure, this.site, this.width, this.achievements);
   }
 }
 

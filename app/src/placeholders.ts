@@ -1,5 +1,5 @@
 import type { MemberStyle } from './editor';
-import type { Anchor, Route, Site, Vehicle } from './engine';
+import type { Anchor, Challenge, Site } from './engine';
 
 // Values that stand in for design decisions v has not made yet.
 
@@ -44,22 +44,30 @@ function block(from: number, to: number): Anchor {
 export const LOAD_MASSES = [1, 2, 5, 10, 20, 50, 100, 200].map((tonnes) => 1000 * tonnes);
 export const FIRST_LOAD = 10_000;
 
-/**
- * PLACEHOLDER: a loaded three-axle truck of 24 tonnes, until scenarios bring their own. It goes
- * slowly enough to watch, and not to flip over where an arch leaves the bank.
- */
-export const TEST_VEHICLE: Vehicle = {
-  axles: [
-    { position: 0, mass: 6000 },
-    { position: 3.8, mass: 9000 },
-    { position: 5.1, mass: 9000 },
+/** PLACEHOLDER: stands in for a scenario until there are some (#10). None of its numbers are tuned. */
+export const CHALLENGE: Challenge = {
+  // A loaded truck of 24 tonnes. It goes slowly enough to watch, and not to flip over where an arch
+  // leaves the bank.
+  vehicle: {
+    axles: [
+      { position: 0, mass: 6000 },
+      { position: 3.8, mass: 9000 },
+      { position: 5.1, mass: 9000 },
+    ],
+    centreHeight: 1.4,
+    speed: 4,
+  },
+  // Across a 20 m gap with 4 m of ground on each side.
+  route: { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } },
+  goal: [{ type: 'vehiclesCross', within: 40 }],
+  // Each can be earned, but the last two rule each other out: a timber bridge costs at least $5,000.
+  achievements: [
+    { type: 'costsAtMost', cost: 7000 },
+    { type: 'keepsClearOfFailure', margin: 0.1 },
+    { type: 'madeOnlyOf', materials: ['timber'] },
+    { type: 'costsAtMost', cost: 4500 },
   ],
-  centreHeight: 1.4,
-  speed: 4,
 };
-
-/** PLACEHOLDER: across a 20 m gap with 4 m of ground on each side, until there are scenarios (#10). */
-export const TEST_ROUTE: Route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
 
 /** PLACEHOLDER: how fast a test can run, as a share of real time. The first is chosen at the start. */
 export const TEST_SPEEDS = [1, 0.5, 0.25, 0.1] as const;

@@ -1,0 +1,48 @@
+import type { Achievement, FailureReason, GoalPart, MaterialId } from '../engine';
+import { formatCost, formatHeights, formatPercent, formatTime } from './format';
+
+// PLACEHOLDER: plain words until scenarios have their own.
+
+/** Named as in the toolbar. */
+const MATERIALS: Record<MaterialId, string> = {
+  steel: 'steel',
+  concrete: 'concrete',
+  timber: 'timber',
+};
+
+export function describeGoal(part: GoalPart): string {
+  switch (part.type) {
+    case 'vehiclesCross':
+      return 'Get every vehicle across';
+    case 'loadStays':
+      return `Keep load ${part.load + 1} within ${metres(part.limit)} of its place after ${formatTime(part.at)}`;
+  }
+}
+
+export function describeAchievement(achievement: Achievement): string {
+  switch (achievement.type) {
+    case 'costsAtMost':
+      return `Spend at most ${formatCost(achievement.cost)}`;
+    case 'keepsClearOfFailure':
+      return `Keep all stress below ${formatPercent(1 - achievement.margin)}`;
+    case 'madeOnlyOf':
+      return `Use only ${achievement.materials.map((id) => MATERIALS[id]).join(' and ')}`;
+  }
+}
+
+export function describeFailure(reason: FailureReason): string {
+  switch (reason.type) {
+    case 'vehicleFell':
+      return 'A vehicle fell';
+    case 'vehicleStuck':
+      return 'A vehicle got stuck';
+    case 'vehicleTooLate':
+      return 'A vehicle ran out of time';
+    case 'loadMoved':
+      return `Load ${reason.load + 1} moved ${metres(reason.distance)}`;
+  }
+}
+
+function metres(length: number): string {
+  return formatHeights([length, length]);
+}

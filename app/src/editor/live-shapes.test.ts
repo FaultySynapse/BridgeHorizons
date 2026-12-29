@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { Evaluation, Point, Structure } from '../engine';
+import type { Achievement, Evaluation, Point, Site, Structure } from '../engine';
 import {
   beginMember,
   changeHeight,
@@ -14,6 +14,7 @@ import {
 import { LiveShapes, type Shapes } from './live-shapes';
 
 const at = (x: number) => ({ x, y: 0 });
+const WOOD: Achievement = { type: 'madeOnlyOf', materials: ['timber'] };
 const STEEL = { material: 'steel', curve: 'straight' } as const;
 /** The fake engine finds any member that reaches this point impossible. */
 const IMPOSSIBLE = at(99);
@@ -25,7 +26,12 @@ const settle = () => new Promise((done) => setTimeout(done));
 class SlowEngine {
   private readonly waiting: (() => void)[] = [];
 
-  evaluate(structure: Structure): Promise<Evaluation | null> {
+  evaluate(
+    structure: Structure,
+    _site: Site,
+    _width: number,
+    achievements: Achievement[] = [],
+  ): Promise<Evaluation | null> {
     return new Promise((resolve, reject) => {
       this.waiting.push(() => {
         const stations = structure.members.flatMap((member) => member.stations);
@@ -41,6 +47,7 @@ class SlowEngine {
           })),
           joints: [],
           cost: stations.length,
+          achievements: achievements.map(() => 'possible' as const),
         });
       });
     });
@@ -66,7 +73,9 @@ async function setup() {
   const engine = new SlowEngine();
   const shown: Shapes[] = [];
   const editor: Editor = new Editor(EMPTY_DESIGN, () => aim(null));
-  const live = new LiveShapes(engine, editor, { anchors: [] }, 4, (latest) => shown.push(latest));
+  const live = new LiveShapes(engine, editor, { anchors: [] }, 4, [WOOD], (latest) =>
+    shown.push(latest),
+  );
   const aim = (cursor: Point | null) =>
     live.refresh({
       members: editor.design.structure.members,

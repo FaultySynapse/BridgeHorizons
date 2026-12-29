@@ -1,0 +1,128 @@
+import type { Achievement, AchievementStanding, GoalPart, Outcome } from '../engine';
+import { describeAchievement, describeFailure, describeGoal } from './goal-text';
+
+export interface GoalState {
+  verdict: 'undecided' | 'passed' | 'failed';
+  goal: Outcome[];
+  achievements: AchievementStanding[];
+}
+
+type Mark = 'open' | 'done' | 'missed';
+
+/** Each mark has a shape of its own, so that colour is not needed to tell them apart. */
+const MARKS: Record<Mark, { sign: string; name: string }> = {
+  open: { sign: '○', name: 'open' },
+  done: { sign: '✓', name: 'done' },
+  missed: { sign: '✕', name: 'missed' },
+};
+
+const STANDING_MARKS: Record<AchievementStanding, Mark> = {
+  possible: 'open',
+  earned: 'done',
+  missed: 'missed',
+};
+
+/**
+ * PLACEHOLDER: a plain list of what the scenario asks for, folded away behind a button, and a line
+ * with the verdict of a test.
+ */
+export class GoalPanel {
+  private readonly goalParts: HTMLLIElement[];
+  private readonly achievements: HTMLLIElement[];
+  private readonly verdict = document.createElement('p');
+  private shown = '';
+
+  /** The button goes in `header`, and the verdict in `dock`. */
+  constructor(
+    header: HTMLElement,
+    dock: HTMLElement,
+    goal: readonly GoalPart[],
+    achievements: readonly Achievement[],
+  ) {
+    const list = document.createElement('section');
+    list.className = 'goals';
+    list.id = 'goals';
+    list.setAttribute('aria-label', 'Goals');
+    list.hidden = true;
+    this.goalParts = goal.map(describeGoal).map(item);
+    this.achievements = achievements.map(describeAchievement).map(item);
+    list.append(...group('Goal', this.goalParts));
+    if (achievements.length > 0) list.append(...group('Achievements', this.achievements));
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'goals-button';
+    button.textContent = 'Goals';
+    button.setAttribute('aria-controls', list.id);
+    button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('click', () => {
+      list.hidden = !list.hidden;
+      button.setAttribute('aria-expanded', String(!list.hidden));
+    });
+    // A mouse press does not take focus, so that Enter still finishes a member afterwards.
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    header.append(button, list);
+
+    this.verdict.className = 'verdict';
+    this.verdict.setAttribute('role', 'status');
+    dock.append(this.verdict);
+  }
+
+  /** Cheap to call for every frame of a test. */
+  update(state: GoalState): void {
+    const key = JSON.stringify(state);
+    if (key === this.shown) return;
+    this.shown = key;
+    state.goal.forEach((outcome, i) => {
+      mark(this.goalParts[i], markOf(outcome));
+    });
+    state.achievements.forEach((standing, i) => {
+      mark(this.achievements[i], STANDING_MARKS[standing]);
+    });
+    this.verdict.textContent = describeVerdict(state);
+    this.verdict.setAttribute('data-verdict', state.verdict);
+  }
+}
+
+/** One line on how the test went, or nothing while that is open. */
+export function describeVerdict({ verdict, goal, achievements }: GoalState): string {
+  if (verdict === 'undecided') return '';
+  if (verdict === 'failed') {
+    const reasons = goal.flatMap((o) => (o.type === 'notMet' ? [describeFailure(o.reason)] : []));
+    return `Not passed: ${reasons.join('. ')}`;
+  }
+  if (achievements.length === 0) return 'Passed';
+  const earned = achievements.filter((standing) => standing === 'earned').length;
+  return `Passed, with ${earned} of ${achievements.length} achievements`;
+}
+
+function markOf(outcome: Outcome): Mark {
+  if (outcome.type === 'undecided') return 'open';
+  return outcome.type === 'met' ? 'done' : 'missed';
+}
+
+function mark(item: HTMLLIElement | undefined, to: Mark): void {
+  if (!item) return;
+  item.setAttribute('data-mark', to);
+  const sign = item.querySelector('i');
+  if (!sign) return;
+  sign.textContent = MARKS[to].sign;
+  sign.setAttribute('aria-label', MARKS[to].name);
+}
+
+function item(text: string): HTMLLIElement {
+  const element = document.createElement('li');
+  const sign = document.createElement('i');
+  sign.setAttribute('role', 'img');
+  element.append(sign, text);
+  mark(element, 'open');
+  return element;
+}
+
+function group(title: string, items: HTMLElement[]): HTMLElement[] {
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  const list = document.createElement('ul');
+  list.append(...items);
+  return [heading, list];
+}

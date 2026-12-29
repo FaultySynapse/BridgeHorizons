@@ -1,6 +1,7 @@
 import { LatestClient } from './latest-client';
 import { runTest } from './run-test';
 import type {
+  Achievement,
   Analysis,
   AnalysisMesh,
   AnalysisReply,
@@ -18,12 +19,17 @@ import type {
 } from './types';
 
 export type {
+  Achievement,
+  AchievementStanding,
   Analysis,
   AnalysisMesh,
   AnalysisResult,
   Anchor,
+  Challenge,
   CurveType,
   Evaluation,
+  FailureReason,
+  GoalPart,
   HeightProfile,
   JointSetting,
   JointShape,
@@ -32,6 +38,7 @@ export type {
   Member,
   MemberArea,
   MemberShape,
+  Outcome,
   Outline,
   PartId,
   Point,
@@ -44,6 +51,7 @@ export type {
   TestLoad,
   TestMessage,
   TestRecording,
+  TestReport,
   TestSetting,
   Vehicle,
   VehicleState,
@@ -52,10 +60,15 @@ export type {
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */
 export interface Engine {
   /**
-   * Shape and cost of a structure on its site. Safe to call on every edit: resolves to `null` if a newer call
-   * replaced this one before it started.
+   * Shape and cost of a structure on its site, and which achievements it could still earn. Safe to
+   * call on every edit: resolves to `null` if a newer call replaced this one before it started.
    */
-  evaluate(structure: Structure, site: Site, width: number): Promise<Evaluation | null>;
+  evaluate(
+    structure: Structure,
+    site: Site,
+    width: number,
+    achievements?: Achievement[],
+  ): Promise<Evaluation | null>;
 
   /**
    * The member with its heights filled in. An arch gives a member of two points one in the middle.
@@ -101,7 +114,8 @@ export function startEngine(): Engine {
   let analyses: LatestClient<AnalysisRequest, AnalysisReply> | undefined;
   let lastMesh: AnalysisMesh | null = null;
   return {
-    evaluate: (structure, site, width) => evaluations.request({ structure, site, width }),
+    evaluate: (structure, site, width, achievements = []) =>
+      evaluations.request({ structure, site, width, achievements }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
     async analyse(structure, loads, site, width) {
       analyses ??= new LatestClient(

@@ -27,6 +27,13 @@ export function formatSpeed(speed: number): string {
   return speed < 1 && Number.isInteger(1 / speed) ? `1/${1 / speed}×` : `${speed}×`;
 }
 
+const percent = new Intl.NumberFormat(undefined, { style: 'percent' });
+
+/** A share of one, as a whole percentage. */
+export function formatPercent(share: number): string {
+  return percent.format(share);
+}
+
 /** A mass in kilograms, as tonnes. */
 export function formatMass(kilograms: number): string {
   return `${number.format(kilograms / 1000)} t`;

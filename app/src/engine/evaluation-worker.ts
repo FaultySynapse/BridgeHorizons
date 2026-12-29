@@ -1,22 +1,31 @@
-import { memberOutline, structureCost, structureJoints } from './pkg/bh_wasm.js';
+import {
+  achievementsWithinReach,
+  memberOutline,
+  structureCost,
+  structureJoints,
+} from './pkg/bh_wasm.js';
 import { serve } from './serve';
 import type { Evaluation, EvaluationRequest, JointShape, Outline } from './types';
 
 type PlainJoint = Omit<JointShape, 'region'> & { rings: number[][] };
 
 serve(
-  ({ structure, site, width }: EvaluationRequest): Evaluation => ({
-    members: structure.members.map((member) => {
-      // The core copies each ring into its own buffer, which is never shared.
-      const [outline, ...holes] = memberOutline(member) as [Outline, ...Outline[]];
-      return { outline, holes, material: member.material };
-    }),
-    joints: (structureJoints(structure, site) as PlainJoint[]).map(({ rings, ...joint }) => {
-      const [outline, ...holes] = rings.map((ring) => new Float64Array(ring));
-      return { ...joint, region: { outline: outline as Outline, holes } };
-    }),
-    cost: structureCost(structure, site, width),
-  }),
+  ({ structure, site, width, achievements }: EvaluationRequest): Evaluation => {
+    const cost = structureCost(structure, site, width);
+    return {
+      members: structure.members.map((member) => {
+        // The core copies each ring into its own buffer, which is never shared.
+        const [outline, ...holes] = memberOutline(member) as [Outline, ...Outline[]];
+        return { outline, holes, material: member.material };
+      }),
+      joints: (structureJoints(structure, site) as PlainJoint[]).map(({ rings, ...joint }) => {
+        const [outline, ...holes] = rings.map((ring) => new Float64Array(ring));
+        return { ...joint, region: { outline: outline as Outline, holes } };
+      }),
+      cost,
+      achievements: achievementsWithinReach(achievements, structure, cost),
+    };
+  },
   ({ members, joints }) =>
     [...members, ...joints.map(({ region }) => region)].flatMap(({ outline, holes }) =>
       [outline, ...holes].map((ring) => ring.buffer),

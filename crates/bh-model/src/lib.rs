@@ -15,6 +15,7 @@ mod material;
 mod member;
 mod outline;
 mod rules;
+mod score;
 mod site;
 mod vehicle;
 
@@ -30,5 +31,6 @@ pub use material::{Material, MaterialId};
 pub use member::{Member, Station, Structure};
 pub use outline::{EdgePoint, Outline, Strip};
 pub use rules::{Judge, Moment, Outcome, PassRule, Progress, Reason, Verdict};
+pub use score::{Challenge, Decided, Report, Score};
 pub use site::{Anchor, Site};
 pub use vehicle::{Axle, Route, Vehicle};

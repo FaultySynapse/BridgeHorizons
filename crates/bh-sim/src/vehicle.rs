@@ -44,6 +44,9 @@ const FACE: f64 = 1.9;
 /// Wheels no longer reach the ground once it leans over further than this. Cosine of the angle.
 const TIPPED: f64 = 0.4;
 
+/// A vehicle slower than this has stopped, in m/s.
+const STOPPED: f64 = 0.05;
+
 /// Where a vehicle is at one moment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VehicleState {
@@ -104,6 +107,7 @@ impl VehicleState {
         match (self.driving, self.support()) {
             (Driving::Arrived, _) => Progress::Arrived,
             (Driving::Crossing, Support::Nothing) => Progress::InTheAir,
+            _ if self.velocity[0].hypot(self.velocity[1]) < STOPPED => Progress::Stopped,
             (Driving::Crossing, Support::AllWheels | Support::SomeWheels) => Progress::OnTheWay,
         }
     }
@@ -446,11 +450,11 @@ mod tests {
     }
 
     #[test]
-    fn progress_tells_a_hop_from_having_arrived() {
-        let state = |driving, pressing: [f64; 2]| VehicleState {
+    fn progress_tells_a_hop_and_a_stop_from_having_arrived() {
+        let state = |driving, pressing: [f64; 2], speed| VehicleState {
             position: [0.0; 2],
             angle: 0.0,
-            velocity: [0.0; 2],
+            velocity: [speed, 0.0],
             wheels: (pressing.iter())
                 .map(|&pressing| Wheel {
                     bottom: [0.0; 2],
@@ -460,13 +464,15 @@ mod tests {
                 .collect(),
             driving,
         };
-        for (driving, pressing, expected) in [
-            (Driving::Crossing, [1.0, 1.0], Progress::OnTheWay),
-            (Driving::Crossing, [0.0, 1.0], Progress::OnTheWay),
-            (Driving::Crossing, [0.0, 0.0], Progress::InTheAir),
-            (Driving::Arrived, [0.0, 0.0], Progress::Arrived),
+        for (driving, pressing, speed, expected) in [
+            (Driving::Crossing, [1.0, 1.0], 1.0, Progress::OnTheWay),
+            (Driving::Crossing, [0.0, 1.0], -1.0, Progress::OnTheWay),
+            (Driving::Crossing, [1.0, 1.0], 0.0, Progress::Stopped),
+            (Driving::Crossing, [0.0, 0.0], 0.0, Progress::InTheAir),
+            (Driving::Arrived, [0.0, 0.0], 1.0, Progress::Arrived),
+            (Driving::Arrived, [1.0, 1.0], 0.0, Progress::Arrived),
         ] {
-            assert_eq!(state(driving, pressing).progress(), expected);
+            assert_eq!(state(driving, pressing, speed).progress(), expected);
         }
     }
 

@@ -52,7 +52,8 @@ impl Achievement {
     /// An achievement that the design already rules out is missed before any test.
     pub fn standing(&self, structure: &Structure, cost: f64, test: Option<&TestSoFar>) -> Standing {
         let within_reach = match self {
-            Self::CostsAtMost { cost: target } => cost <= *target,
+            // Players see whole amounts, and what they see has to agree with this.
+            Self::CostsAtMost { cost: target } => cost.round() <= *target,
             Self::KeepsClearOfFailure { margin } => {
                 test.is_none_or(|test| test.peak_stress <= 1.0 - margin)
             }
@@ -98,7 +99,9 @@ mod tests {
             target.standing(&Structure::default(), cost, passed.as_ref())
         };
         assert_eq!(standing(500.0), Standing::Earned);
-        assert_eq!(standing(500.1), Standing::Missed);
+        // Shown as 500.
+        assert_eq!(standing(500.4), Standing::Earned);
+        assert_eq!(standing(500.6), Standing::Missed);
     }
 
     #[test]

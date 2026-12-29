@@ -1,15 +1,17 @@
 import { expect, test, vi } from 'vitest';
 import { DesignTest } from './design-test';
-import type { Structure, TestMessage, TestSetting } from './engine';
+import type { Structure, TestMessage, TestReport, TestSetting } from './engine';
 
 const structure = (): Structure => ({
   members: [{ material: 'steel', curve: 'straight', stations: [] }],
   joints: [],
 });
 const setting = {} as TestSetting;
+const report: TestReport = { verdict: 'undecided', goal: [], achievements: [] };
 const part = (complete = false, gaveUp = false) => ({
   type: 'part' as const,
   part: { meshes: [], frames: [] },
+  report,
   complete,
   gaveUp,
 });
@@ -40,7 +42,7 @@ test('starts once for each structure, and says which part is the first', () => {
   // It stays on screen, and does not run again by itself.
   designTest.show(built);
   expect(start).toHaveBeenCalledTimes(1);
-  expect(designTest.status).toEqual({ state: 'playing', gaveUp: false });
+  expect(designTest.status).toEqual({ state: 'playing', gaveUp: false, report });
 });
 
 test('ends a test that is no longer wanted, and runs a new one next time', () => {
@@ -76,7 +78,7 @@ test('keeps a test that broke down on the way', () => {
   designTest.show(structure());
   tests[0]?.send(part());
   tests[0]?.send({ type: 'refused', reason: 'crashed', member: null });
-  expect(designTest.status).toEqual({ state: 'playing', gaveUp: true });
+  expect(designTest.status).toEqual({ state: 'playing', gaveUp: true, report });
   // Playback stops waiting for more.
   expect(onPart).toHaveBeenLastCalledWith(expect.objectContaining({ complete: true }), false);
 });

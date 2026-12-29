@@ -22,6 +22,7 @@ function setUp() {
 const part = (complete: boolean): TestMessage => ({
   type: 'part',
   part: { meshes: [], frames: [] },
+  report: { verdict: 'undecided', goal: [], achievements: [] },
   complete,
   gaveUp: false,
 });

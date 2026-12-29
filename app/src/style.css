@@ -30,6 +30,9 @@ body {
 }
 
 #ui > header {
+  position: relative;
+  /* The list of goals lies over the panels. */
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -75,6 +78,7 @@ body {
 .toolbar button,
 .toolbar select,
 .modes button,
+.goals-button,
 .playback button,
 .playback select,
 .switches > * {
@@ -173,6 +177,78 @@ body {
   background: #c8362e;
 }
 
+.goals-button {
+  pointer-events: auto;
+}
+
+.goals {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  box-sizing: border-box;
+  width: min(17rem, 100vw - 2rem);
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  pointer-events: auto;
+}
+
+.goals[hidden] {
+  display: none;
+}
+
+.goals h2 {
+  margin: 0 0 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.goals ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.goals ul + h2 {
+  margin-top: 0.75rem;
+}
+
+.goals li {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.125rem 0;
+}
+
+.goals i {
+  width: 1em;
+  font-style: normal;
+  text-align: center;
+}
+
+.goals [data-mark="done"] i {
+  color: #1c7a3d;
+}
+
+.goals [data-mark="missed"] i {
+  color: #c8362e;
+}
+
+.verdict {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: #c8362e;
+  color: #fff;
+  font-weight: 600;
+}
+
+.verdict[data-verdict="passed"] {
+  background: #1c7a3d;
+}
+
+.verdict:empty {
+  display: none;
+}
+
 .modes {
   display: flex;
   pointer-events: auto;
@@ -198,7 +274,8 @@ body {
 .toolbar .primary,
 .toolbar [aria-pressed="true"],
 .modes [aria-pressed="true"],
-.switches [aria-pressed="true"] {
+.switches [aria-pressed="true"],
+.goals-button[aria-expanded="true"] {
   border-color: #1f5fa8;
   background: #1f5fa8;
   color: #fff;
@@ -277,6 +354,29 @@ body {
   }
 }
 
+/* Where there is not, the button for the goals goes beside the panel, so that it takes no height. */
+@media (max-width: 34.99rem) {
+  .goals-button {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    left: 0;
+  }
+
+  .goals {
+    top: calc(100% + 1rem + 44px);
+  }
+}
+
+/* On a phone held sideways, the verdict keeps clear of the layers. */
+@media (min-width: 35rem) and (max-height: 27rem) {
+  .verdict {
+    align-self: flex-start;
+    margin-left: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+  }
+}
+
 /* On a small phone the explanation would run under the buttons. */
 @media (max-width: 35rem) and (max-height: 36rem) {
   .legend p {
@@ -286,6 +386,16 @@ body {
 
 /* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
 @media (max-width: 22rem) {
+  .layers {
+    /* Leaves room for the button beside it. */
+    width: 13rem;
+  }
+
+  .goals {
+    padding: 0.5rem;
+    font-size: 0.875rem;
+  }
+
   .toolbar {
     gap: 0.25rem;
     margin: 0;

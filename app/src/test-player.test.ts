@@ -68,6 +68,7 @@ function setup() {
     onExaggeration: (exaggeration) => {
       seen.exaggeration = exaggeration;
     },
+    onTime: () => {},
   });
   return { player, seen };
 }
