@@ -103,19 +103,24 @@ impl Parts {
         0..self.members().last().map_or(0, |part| part.sections.end)
     }
 
+    /// Members in their order in the structure, then anchors.
+    pub fn all(&self) -> &[Part] {
+        &self.all
+    }
+
     pub fn members(&self) -> &[Part] {
         &self.all[..self.member_count]
     }
 
-    /// The weight of everything, `share` of it. The model must be the one built with these parts,
+    /// The weight of everything. The model must be the one built with these parts,
     /// though it may have broken since.
-    pub fn weight(&self, model: &Model, share: f64) -> Loads {
+    pub fn weight(&self, model: &Model) -> Loads {
         let materials = self.section_materials();
         let mut weight = Loads::new(model);
         weight
             .body(model, |e| {
                 let density = materials[model.mesh.elements[e].section].density;
-                [0.0, -density * GRAVITY * share]
+                [0.0, -density * GRAVITY]
             })
             .expect("densities are finite and the loads belong to this model");
         weight

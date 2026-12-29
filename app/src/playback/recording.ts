@@ -31,7 +31,12 @@ export class Recording {
   /** The closest that frames may be, in seconds, apart from those at a break. */
   private spacing = 0;
   private bytes = 0;
-  private blended = { stress: new Float32Array(0), displacements: new Float32Array(0) };
+  private readonly blended = {
+    stress: new Float32Array(0),
+    displacements: new Float32Array(0),
+    weights: new Float32Array(0),
+    ground: new Float32Array(0),
+  };
 
   /** `budget` is in bytes. Only the frames at breaks and the meshes can take it over. */
   constructor(budget: number) {
@@ -101,15 +106,13 @@ export class Recording {
   }
 
   private blend(before: TestFrame, after: TestFrame, share: number): AnalysisResult {
-    if (this.blended.stress.length !== before.stress.length) {
-      this.blended = {
-        stress: new Float32Array(before.stress.length),
-        displacements: new Float32Array(before.displacements.length),
-      };
+    const { blended } = this;
+    for (const key of ['stress', 'displacements', 'weights', 'ground'] as const) {
+      const { length } = before[key];
+      if (blended[key].length !== length) blended[key] = new Float32Array(length);
+      mix(before[key], after[key], share, blended[key]);
     }
-    mix(before.stress, after.stress, share, this.blended.stress);
-    mix(before.displacements, after.displacements, share, this.blended.displacements);
-    return this.blended;
+    return blended;
   }
 
   private beginsMesh(frame: TestFrame, i: number): boolean {
@@ -147,8 +150,8 @@ export class Recording {
   }
 }
 
-function size({ stress, displacements }: TestFrame): number {
-  return stress.byteLength + displacements.byteLength;
+function size({ stress, displacements, weights, ground }: TestFrame): number {
+  return stress.byteLength + displacements.byteLength + weights.byteLength + ground.byteLength;
 }
 
 function between(from: VehicleState, to: VehicleState, share: number): VehicleState {
@@ -162,6 +165,7 @@ function between(from: VehicleState, to: VehicleState, share: number): VehicleSt
       return {
         bottom: point(wheel.bottom, next.bottom),
         shift: point(wheel.shift, next.shift),
+        onStructure: point(wheel.onStructure, next.onStructure),
       };
     }),
   };

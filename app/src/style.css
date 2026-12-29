@@ -319,6 +319,7 @@ body {
 }
 
 .switches,
+.force-key,
 .legend .names,
 .legend .limits {
   display: flex;
@@ -326,8 +327,24 @@ body {
   gap: 0.5rem;
 }
 
+.switches {
+  gap: 0.25rem;
+}
+
 .switches > * {
   flex: 1;
+  padding: 0 0.25rem;
+}
+
+.force-key {
+  margin-top: 0.375rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.375rem;
 }
 
 .legend {
@@ -484,9 +501,13 @@ body {
   }
 }
 
-/* The sentence about movement makes way for the number in its button. */
+/*
+ * The sentence about movement makes way for the number in its button. The arrows can do without a key,
+ * because loads point down and the ground pushes up.
+ */
 @media (max-width: 35rem) and (max-height: 36rem), (min-width: 35rem) and (max-height: 30rem) {
-  .layers .movement-note {
+  .layers .movement-note,
+  .layers .force-key {
     display: none;
   }
 

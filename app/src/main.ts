@@ -53,6 +53,8 @@ import {
   TEST_SPEEDS,
 } from './placeholders';
 import { exaggerationUnderLoads } from './render/deformation';
+import { FORCE_COLOURS } from './render/force-view';
+import { fullForce, weightOf } from './render/forces';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
 import { scoreAt, scoreOfDesign } from './score';
@@ -171,17 +173,22 @@ const profiles = new ProfileFiller(
   },
 );
 
-const layers = new LayersPanel(ui, stressSwatches(), (choice) => {
-  if (player.active) player.setLayers(choice);
-  else {
-    const { stress, movement } = choice;
-    viewport.setLayers({
-      stress,
-      exaggeration: movement ? exaggeration : 0,
-      outline: movement,
-    });
-  }
-});
+const layers = new LayersPanel(
+  ui,
+  { stress: stressSwatches(), forces: FORCE_COLOURS },
+  (choice) => {
+    if (player.active) player.setLayers(choice);
+    else {
+      const { stress, movement, forces } = choice;
+      viewport.setLayers({
+        stress,
+        exaggeration: movement ? exaggeration : 0,
+        outline: movement,
+        forces,
+      });
+    }
+  },
+);
 const player: TestPlayer = new TestPlayer({
   view: viewport,
   controls: new PlaybackPanel(dock, TEST_SPEEDS, {
@@ -191,6 +198,7 @@ const player: TestPlayer = new TestPlayer({
   }),
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,
+  vehicleWeight: weightOf(CHALLENGE.vehicle),
   onExaggeration: (now) => layers.show({ exaggeration: now }),
   onTime: showScore,
 });
@@ -339,13 +347,16 @@ function showOwnWeight(): void {
 
 function showLoads(): void {
   if (editor.design.structure.members.length === 0) footings.clear(loads.all);
-  viewport.setLoads(
-    (modes.rules.loads ? loads.all : []).map((load, index) => {
-      const { position, displacement, standing } = footingOf(load);
-      const selected = index === loads.selected;
-      return { foot: position, displacement, mass: load.mass, selected, standing };
-    }),
-  );
+  const shown = (modes.rules.loads ? loads.all : []).map((load, index) => {
+    const { position, displacement, standing } = footingOf(load);
+    const selected = index === loads.selected;
+    return { foot: position, displacement, mass: load.mass, selected, standing };
+  });
+  viewport.setLoads(shown);
+  // Changes with how heavy the loads are, and hardly with where they stand.
+  if (shownAnalysis?.possible) {
+    viewport.setFullForce(fullForce({ result: shownAnalysis.result, loads: shown }));
+  }
 }
 
 function footingOf(load: TestLoad): Footing {

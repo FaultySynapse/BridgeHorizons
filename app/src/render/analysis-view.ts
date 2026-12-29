@@ -18,6 +18,8 @@ export interface Layers {
   exaggeration: number;
   /** Outline where the structure was built, to compare with where it moved. */
   outline: boolean;
+  /** Arrows for what acts on the structure from outside. */
+  forces: boolean;
 }
 
 /** How bright the faces that run away from the viewer are, next to the front, which is 1. */
@@ -40,7 +42,7 @@ export class AnalysisView {
   );
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
-  private layers: Layers = { stress: false, exaggeration: 0, outline: false };
+  private layers: Layers = { stress: false, exaggeration: 0, outline: false, forces: false };
 
   /** `width` is the out-of-plane size of the structure in metres. */
   constructor(width: number) {

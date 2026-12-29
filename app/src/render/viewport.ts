@@ -24,6 +24,9 @@ import type {
   VehicleState,
 } from '../engine';
 import { AnalysisView, type Layers } from './analysis-view';
+import { sizeOf } from './deformation';
+import { ForceView } from './force-view';
+import { forceArrows } from './forces';
 import { Grid } from './grid';
 import { JointView } from './joint-view';
 import { type DrawnLoad, LoadView } from './load-view';
@@ -51,6 +54,9 @@ const FAULTY_COLOR = 0xa01808;
 /** PLACEHOLDER: a fixed view from slightly above, so that depth shows while level lines stay level (#26). */
 const VIEW_DIRECTION = new Vector3(0, 0.25, 1).normalize();
 
+/** PLACEHOLDER: length of the arrow for full force, as a share of the structure's size. */
+const FORCE_LENGTH = 0.13;
+
 /** The space shown when there is nothing to frame, in metres. */
 const EMPTY_BOUNDS = new Box3(new Vector3(-14, -5, 0), new Vector3(14, 5, 0));
 
@@ -72,6 +78,14 @@ export class Viewport {
   private readonly analysis: AnalysisView;
   private readonly loads: LoadView;
   private readonly vehicle = new VehicleView();
+  private readonly forces = new ForceView();
+  /** What the arrows show, or null while there is nothing to show. */
+  private result: AnalysisResult | null = null;
+  private loaded: readonly DrawnLoad[] = [];
+  private driving: VehicleState | null = null;
+  private layers: Layers = { stress: false, exaggeration: 0, outline: false, forces: false };
+  /** The force drawn at full length, in newtons, and that length in metres. */
+  private forceScale = { full: Infinity, length: 1 };
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
@@ -103,6 +117,7 @@ export class Viewport {
     this.joints.object.position.z = width / 2;
     this.pins.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
+    this.forces.object.position.z = width / 2;
     this.scene.add(
       new HemisphereLight(0xffffff, 0x8a8f94, 1.5),
       sun,
@@ -113,6 +128,7 @@ export class Viewport {
       this.analysis.object,
       this.loads.object,
       this.vehicle.object,
+      this.forces.object,
       this.joints.object,
       this.pins.object,
       this.additions.object,
@@ -161,22 +177,37 @@ export class Viewport {
    */
   setAnalysisMesh(mesh: AnalysisMesh | null): void {
     this.analysis.setMesh(mesh);
+    this.result = null;
+    if (mesh) this.forceScale.length = FORCE_LENGTH * sizeOf(mesh);
+    this.showForces();
     this.showAnalysis();
   }
 
   setAnalysisResult(result: AnalysisResult): void {
     this.analysis.setResult(result);
+    this.result = result;
+    this.showForces();
     this.showAnalysis();
+  }
+
+  /** The force to draw at full length, in newtons. Others are shorter or longer. */
+  setFullForce(newtons: number): void {
+    this.forceScale.full = newtons;
+    this.showForces();
   }
 
   /** Where a vehicle is, or null for none. Follows the enlargement of movement. */
   setVehicle(vehicle: VehicleState | null): void {
     this.vehicle.set(vehicle);
+    this.driving = vehicle;
+    this.showForces();
     this.requestFrame();
   }
 
   setLayers(layers: Layers): void {
+    this.layers = layers;
     this.analysis.setLayers(layers);
+    this.showForces();
     this.loads.setExaggeration(layers.exaggeration);
     this.vehicle.setExaggeration(layers.exaggeration);
     this.showAnalysis();
@@ -193,6 +224,8 @@ export class Viewport {
 
   setLoads(loads: readonly DrawnLoad[]): void {
     this.loads.set(loads);
+    this.loaded = loads;
+    this.showForces();
     this.requestFrame();
   }
 
@@ -306,6 +339,16 @@ export class Viewport {
   private showAnalysis(): void {
     this.members.visible = !this.analysis.object.visible;
     this.joints.setFilled(!this.analysis.showsStress);
+    this.requestFrame();
+  }
+
+  private showForces(): void {
+    const { result, loaded: loads, driving: vehicle, layers, forceScale } = this;
+    const arrows =
+      result && layers.forces
+        ? forceArrows({ result, loads, vehicle }, forceScale, layers.exaggeration)
+        : [];
+    this.forces.set(arrows, forceScale.length);
     this.requestFrame();
   }
 

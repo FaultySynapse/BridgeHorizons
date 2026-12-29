@@ -2,6 +2,7 @@ import type { AnalysisMesh, AnalysisResult, TestRecording, VehicleState } from '
 import { type Direction, Playback, Recording } from './playback';
 import type { Layers } from './render/analysis-view';
 import { chooseExaggeration, largestMovement } from './render/deformation';
+import { fullForce } from './render/forces';
 
 /** The parts of the 3D view that a test draws on. */
 interface TestView {
@@ -9,6 +10,7 @@ interface TestView {
   setAnalysisResult(result: AnalysisResult): void;
   setVehicle(vehicle: VehicleState | null): void;
   setLayers(layers: Layers): void;
+  setFullForce(newtons: number): void;
 }
 
 /** The controls that the player uses. */
@@ -25,10 +27,19 @@ export interface TestPlayerOptions {
   memory: number;
   /** How large to draw the largest movement before a break, as a share of the structure's size. */
   shownMovement: number;
+  /** Weight of what drives across, in newtons. */
+  vehicleWeight: number;
   /** Called with how many times larger than life the Movement layer is, whenever that changes. */
   onExaggeration: (exaggeration: number) => void;
   /** Called with the moment on screen, whenever it is drawn. */
   onTime: (time: number) => void;
+}
+
+/** What the player has switched on. */
+interface ShownLayers {
+  stress: boolean;
+  movement: boolean;
+  forces: boolean;
 }
 
 /** PLACEHOLDER: seconds after a break in which enlarged movement returns to its real size (#47). */
@@ -45,7 +56,7 @@ export class TestPlayer {
   private recording: Recording | null = null;
   private shownMesh: AnalysisMesh | null = null;
   private shownLayers: Layers | null = null;
-  private layers = { stress: false, movement: false };
+  private layers: ShownLayers = { stress: false, movement: false, forces: false };
   /** For the Movement layer before anything breaks: how large from each moment on. */
   private enlarged: { from: number; exaggeration: number }[] = [];
   /** The most that anything has moved before a break, in metres. */
@@ -75,6 +86,11 @@ export class TestPlayer {
     this.enlarged = [];
     this.mostMovement = 0;
     this.playback.seek(0);
+    // The first part shows all of the weight, which can take a moment to come on. Arrows then keep
+    // their scale, so that a harder push looks harder.
+    const { view, vehicleWeight } = this.options;
+    const full = first.frames.map((result) => fullForce({ result, loads: [] }));
+    view.setFullForce(Math.max(0, ...full) + vehicleWeight);
     this.add(first, complete);
     this.options.controls.show(true);
     this.options.onExaggeration(this.exaggeration);
@@ -128,7 +144,7 @@ export class TestPlayer {
     this.playback.speed = speed;
   }
 
-  setLayers(layers: { stress: boolean; movement: boolean }): void {
+  setLayers(layers: ShownLayers): void {
     this.layers = layers;
     this.applyLayers();
   }
@@ -170,7 +186,7 @@ export class TestPlayer {
   }
 
   private applyLayers(): void {
-    const { stress, movement } = this.layers;
+    const { stress, movement, forces } = this.layers;
     // Without the Movement layer the test still moves, at its real size.
     const exaggeration = movement ? this.exaggeration : 1;
     const shown = this.shownLayers;
@@ -178,11 +194,12 @@ export class TestPlayer {
     if (
       shown?.stress === stress &&
       shown.outline === movement &&
+      shown.forces === forces &&
       shown.exaggeration === exaggeration
     ) {
       return;
     }
-    this.shownLayers = { stress, exaggeration, outline: movement };
+    this.shownLayers = { stress, exaggeration, outline: movement, forces };
     this.options.view.setLayers(this.shownLayers);
   }
 

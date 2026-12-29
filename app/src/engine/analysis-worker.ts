@@ -24,6 +24,8 @@ function analyse({ structure, loads, site, width }: AnalysisRequest): AnalysisRe
     const result = {
       stress: answer.stress,
       displacements: answer.displacements,
+      weights: answer.weights,
+      ground: answer.ground,
     } as AnalysisResult;
     const standing = readStanding(loads, answer.standing);
     answer.free();
@@ -63,5 +65,6 @@ serve(analyse, (analysis) => {
   if (!analysis.possible) return [];
   const { mesh, result } = analysis;
   const arrays = mesh ? [mesh.nodes, mesh.triangles] : [];
-  return [...arrays, result.stress, result.displacements].map(({ buffer }) => buffer);
+  const { stress, displacements, weights, ground } = result;
+  return [...arrays, stress, displacements, weights, ground].map(({ buffer }) => buffer);
 });

@@ -117,6 +117,11 @@ fn assert_well_formed(recording: &Recording) {
         let mesh = &recording.meshes[frame.mesh];
         assert_eq!(frame.result.stress.len(), mesh.nodes.len());
         assert_eq!(frame.result.displacements.len(), mesh.nodes.len());
+        if let Some(last) = last {
+            let same = last.mesh == frame.mesh;
+            assert!(!same || last.result.weights.len() == frame.result.weights.len());
+            assert_eq!(last.result.ground.len(), frame.result.ground.len());
+        }
         if let Some(last) = last.filter(|last| last.mesh != frame.mesh) {
             assert_eq!((frame.mesh, frame.time), (last.mesh + 1, last.time));
             // Nothing has moved yet: every corner of every triangle is where it was.
@@ -178,6 +183,19 @@ fn a_growing_load_snaps_the_bridge_in_the_middle() {
         first.time
     );
     let last = recording.frames.last().unwrap();
+    // The pieces weigh as much as the whole did, each around its own middle.
+    let weighs = |frame: &bh_sim::Frame| -> f64 {
+        (frame.result.weights.iter()).map(|w| w.newtons[1]).sum()
+    };
+    let start = &recording.frames[0];
+    assert_eq!(start.result.weights.len(), 1);
+    assert!((weighs(last) / weighs(start) - 1.0).abs() < 1e-9);
+    let weights = &last.result.weights;
+    assert!(weights.len() > 1);
+    let half = (weights.iter()).find(|w| (w.newtons[1] / weighs(last) - 0.5).abs() < 0.01);
+    assert!((half.unwrap().at[0].abs() - 6.5).abs() < 0.2, "{weights:?}");
+    let balance: f64 = weights.iter().map(|w| w.at[0] * w.newtons[1]).sum();
+    assert!((balance / weighs(last)).abs() < 1e-6);
     let middle = node_at(&recording.meshes[0], 0.0, -0.5);
     // It snapped in the middle and the load fell through. Each half now stands out from its
     // bank alone, and droops by wL⁴/8EI.
@@ -594,4 +612,17 @@ fn a_member_on_one_pin_swings_down_around_it() {
         lowest = lowest.min(tip[1]);
     }
     assert!(lowest < -4.4, "{lowest}");
+    // Its weight comes on over a second, and stays in the middle of the bar.
+    let own = MaterialId::Steel.properties().density * GRAVITY * 2.5 * WIDTH;
+    for (frame, share) in [(0, 0.0), (15, 0.5), (60, 1.0)] {
+        let frame = &recording.frames[frame];
+        let [weight] = frame.result.weights[..] else {
+            panic!("one bar has one weight");
+        };
+        assert!((weight.newtons[1] + share * own).abs() < 1e-6 * own);
+        let middle = place(frame, 2.5);
+        for c in [0, 1] {
+            assert!((weight.at[c] + weight.shift[c] - middle[c]).abs() < 0.01);
+        }
+    }
 }

@@ -16,6 +16,12 @@ impl Loads {
         }
     }
 
+    /// The force on each node, in newtons. A node's share of a load can point the other way, and only
+    /// their sums mean something.
+    pub fn at_nodes(&self) -> &[Vec2] {
+        &self.nodal
+    }
+
     /// A force in newtons at a point in the material.
     pub fn point(&mut self, model: &Model, at: MaterialPoint, force: Vec2) -> Result<(), FeaError> {
         self.check_model(model)?;

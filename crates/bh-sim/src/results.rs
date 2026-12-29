@@ -2,10 +2,11 @@
 
 use std::ops::Range;
 
-use bh_fea::{Mesh, Solution, Solver, Stress, Vec2};
+use bh_fea::{Loads, Mesh, Solution, Solver, Stress, Vec2};
 use bh_model::Material;
 
-use crate::build::Part;
+use crate::build::{Part, Parts};
+use crate::forces::{OutsideForce, Pieces, from_ground};
 
 /// The analysed members as triangles. Members do not share nodes, so that results stay sharp
 /// where they overlap.
@@ -19,13 +20,18 @@ pub struct AnalysisMesh {
     pub members: Vec<Range<usize>>,
 }
 
-/// One value per node of the [`AnalysisMesh`].
+/// Stress and movement have one value per node of the [`AnalysisMesh`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisResult {
     /// A material that gives way before it breaks goes past 1 while it stretches.
     pub stress: Vec<Share>,
     /// Metres.
     pub displacements: Vec<Vec2>,
+    /// The weight of each piece of a member, at its centre of mass. The number of these depends
+    /// only on the mesh.
+    pub weights: Vec<OutsideForce>,
+    /// What the ground does to each member joined to it. The number of these never changes.
+    pub ground: Vec<OutsideForce>,
 }
 
 /// How much of what a material can take is used at a point, where 1 is the limit.
@@ -80,11 +86,16 @@ pub(crate) fn read_mesh(mesh: &Mesh, members: &[Part]) -> AnalysisMesh {
     }
 }
 
+/// `pieces` are those of the mesh, and `weight` is what the members weigh.
 pub(crate) fn read_result(
     solver: &Solver,
     solution: &Solution,
-    members: &[Part],
+    parts: &Parts,
+    pieces: &Pieces,
+    weight: &Loads,
 ) -> AnalysisResult {
+    let members = parts.members();
+    let model = solver.model();
     let count = node_count(members);
     let mut stress = Vec::with_capacity(count);
     for member in members {
@@ -94,6 +105,12 @@ pub(crate) fn read_result(
     AnalysisResult {
         stress,
         displacements: solution.displacements[..count].to_vec(),
+        weights: pieces.weights(
+            &model.mesh.nodes[..count],
+            &solution.displacements[..count],
+            &weight.at_nodes()[..count],
+        ),
+        ground: from_ground(model, parts, &solution.displacements),
     }
 }
 

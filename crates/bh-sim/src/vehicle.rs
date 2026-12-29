@@ -70,6 +70,8 @@ pub struct Wheel {
     pub shift: Vec2,
     /// Newtons, for the whole width. Zero when it hangs in the air.
     pub pressing: f64,
+    /// Newtons it applies to the structure, with its push to drive or brake. Zero on fixed road.
+    pub on_structure: Vec2,
 }
 
 /// How far it has got.
@@ -180,6 +182,7 @@ impl MovingVehicle {
                 bottom: [position[0] + a.ahead, route.from.y],
                 shift: [0.0; 2],
                 pressing: a.mass * GRAVITY,
+                on_structure: [0.0; 2],
             })
             .collect();
         Self {
@@ -252,6 +255,7 @@ impl MovingVehicle {
                     bottom: hanging,
                     shift: axle.shift,
                     pressing: 0.0,
+                    on_structure: [0.0; 2],
                 });
                 continue;
             };
@@ -277,6 +281,7 @@ impl MovingVehicle {
                 bottom: [hanging[0], height],
                 shift: axle.shift,
                 pressing,
+                on_structure: [0.0; 2],
             });
         }
 
@@ -288,7 +293,7 @@ impl MovingVehicle {
         let mut push = [0.0, -self.mass * GRAVITY];
         let mut turn = 0.0;
         let mut forces = Vec::new();
-        for (wheel, contact) in wheels.iter().zip(&contacts) {
+        for (wheel, contact) in wheels.iter_mut().zip(&contacts) {
             let Some(Contact { ground, pressing }) = contact else {
                 continue;
             };
@@ -312,9 +317,10 @@ impl MovingVehicle {
             turn += (wheel.bottom[0] - position[0]) * force[1]
                 - (wheel.bottom[1] - position[1]) * force[0];
             if let Some(at) = ground.at {
+                wheel.on_structure = force.map(|f| -f);
                 forces.push(Force {
                     at,
-                    newtons: force.map(|f| -f),
+                    newtons: wheel.on_structure,
                 });
             }
         }
@@ -460,6 +466,7 @@ mod tests {
                     bottom: [0.0; 2],
                     shift: [0.0; 2],
                     pressing,
+                    on_structure: [0.0; 2],
                 })
                 .collect(),
             driving,

@@ -6,7 +6,9 @@ use bh_model::{
     Achievement, Challenge, HeightProfile, JointType, Member, PartId, Point, Site, Structure,
     TestLoad,
 };
-use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, Share, Trial, VehicleState};
+use bh_sim::{
+    Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, OutsideForce, Share, Trial, VehicleState,
+};
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -187,6 +189,16 @@ impl LoadedStructure {
         Float64Array::from(self.0.result.displacements.as_flattened())
     }
 
+    #[wasm_bindgen(getter)]
+    pub fn weights(&self) -> Float32Array {
+        outside_forces(&self.0.result.weights)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn ground(&self) -> Float32Array {
+        outside_forces(&self.0.result.ground)
+    }
+
     /// For each load `x, y` and how far the surface moves in each, or four NaN if nothing is
     /// under it.
     #[wasm_bindgen(getter)]
@@ -263,8 +275,13 @@ impl RecordedTest {
 }
 
 fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
-    let wheels = (vehicle.wheels.iter())
-        .map(|w| object([("bottom", point(w.bottom)), ("shift", point(w.shift))]));
+    let wheels = (vehicle.wheels.iter()).map(|w| {
+        object([
+            ("bottom", point(w.bottom)),
+            ("shift", point(w.shift)),
+            ("onStructure", point(w.on_structure)),
+        ])
+    });
     let vehicle = object([
         ("position", point(vehicle.position)),
         ("angle", vehicle.angle.into()),
@@ -273,6 +290,8 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
     let AnalysisResult {
         stress,
         displacements,
+        weights,
+        ground,
     } = &frame.result;
     object([
         ("time", frame.time.into()),
@@ -282,6 +301,8 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
             "displacements",
             rounded(displacements.as_flattened()).into(),
         ),
+        ("weights", outside_forces(weights).into()),
+        ("ground", outside_forces(ground).into()),
         ("vehicle", vehicle),
     ])
 }
@@ -303,6 +324,14 @@ fn shares(stress: &[Share]) -> Float32Array {
     let values: Vec<f64> = stress
         .iter()
         .flat_map(|s| [s.tension, s.compression])
+        .collect();
+    rounded(&values)
+}
+
+/// For each force `x, y` as built, how far that place has moved in each, and newtons in each.
+fn outside_forces(forces: &[OutsideForce]) -> Float32Array {
+    let values: Vec<f64> = (forces.iter())
+        .flat_map(|f| [f.at, f.shift, f.newtons].concat())
         .collect();
     rounded(&values)
 }

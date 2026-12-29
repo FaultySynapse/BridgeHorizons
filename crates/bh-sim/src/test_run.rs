@@ -6,6 +6,7 @@ use bh_model::{Site, Structure};
 
 use crate::SimError;
 use crate::build::{Parts, build};
+use crate::forces::{OutsideForce, Pieces, from_ground};
 use crate::results::{AnalysisMesh, AnalysisResult, Share, TRIANGLES, node_count, share_of_limit};
 
 /// Playback blends between frames, so it can look smoother than this.
@@ -83,8 +84,10 @@ pub struct TestRun {
     strengths: Vec<Strength>,
     /// Nodes in the model before anything broke.
     original_nodes: usize,
+    /// All of it, even while it comes on.
     weight: Loads,
-    /// Whether weight is still coming on, because the structure cannot rest.
+    pieces: Pieces,
+    /// Whether weight comes on over time, because the structure cannot rest.
     eases_in: bool,
     frames_done: usize,
     meshes_done: usize,
@@ -132,7 +135,7 @@ impl TestRun {
                     .map_err(|error| parts.explain(error))?;
             }
         }
-        let weight = parts.weight(motion.model(), 1.0);
+        let weight = parts.weight(motion.model());
         let eases_in = match motion.rest_except_loose(&weight) {
             Ok(()) => false,
             Err(MotionError::NoRest) => true,
@@ -144,6 +147,8 @@ impl TestRun {
             strengths,
             original_nodes,
             weight,
+            // Replaced as soon as the first mesh is recorded.
+            pieces: Pieces::default(),
             eases_in,
             frames_done: 0,
             meshes_done: 0,
@@ -166,8 +171,7 @@ impl TestRun {
     pub fn record(&mut self, frames: usize, load: &mut impl LoadCase) -> Recording {
         let mut recording = Recording::default();
         if self.last_frame.is_none() {
-            recording.meshes.push(self.mesh());
-            self.meshes_done = 1;
+            self.begin_mesh(&mut recording);
             self.save(&mut recording);
         }
         for _ in 0..frames {
@@ -181,8 +185,7 @@ impl TestRun {
             }
             self.frames_done += 1;
             if self.motion.model().mesh.nodes.len() > before {
-                recording.meshes.push(self.mesh());
-                self.meshes_done += 1;
+                self.begin_mesh(&mut recording);
                 recording.frames.extend(self.last_frame_on_new_mesh());
             }
             self.save(&mut recording);
@@ -194,12 +197,10 @@ impl TestRun {
     fn advance(&mut self, load: &mut impl LoadCase) -> Result<(), MotionError> {
         for step in 1..=STEPS_PER_FRAME {
             let time = (self.frames_done * STEPS_PER_FRAME + step) as f64 * STEP;
-            if self.eases_in {
-                let share = (time / EASE_IN).min(1.0);
-                self.weight = self.parts.weight(self.motion.model(), share);
-                self.eases_in = share < 1.0;
-            }
-            let mut loads = self.weight.clone();
+            let mut loads = Loads::new(self.motion.model());
+            loads
+                .add(&self.weight, self.weight_share(time))
+                .expect("both are for the structure as it is now");
             for Force { at, newtons } in load.forces(&self.motion, time) {
                 loads
                     .point(self.motion.model(), at, newtons)
@@ -207,15 +208,35 @@ impl TestRun {
             }
             self.motion.step(&loads, STEP)?;
             if self.motion.crack(&self.strengths)? > 0 {
-                self.weight = self.parts.weight(self.motion.model(), 1.0);
+                self.weight = self.parts.weight(self.motion.model());
             }
         }
         Ok(())
     }
 
+    /// How much of its weight the structure feels, at a time in seconds.
+    fn weight_share(&self, time: f64) -> f64 {
+        if self.eases_in {
+            (time / EASE_IN).min(1.0)
+        } else {
+            1.0
+        }
+    }
+
+    fn now(&self) -> f64 {
+        self.frames_done as f64 / FRAMES_PER_SECOND as f64
+    }
+
+    fn begin_mesh(&mut self, recording: &mut Recording) {
+        let mesh = self.mesh();
+        self.pieces = Pieces::of(&mesh);
+        recording.meshes.push(mesh);
+        self.meshes_done += 1;
+    }
+
     fn save(&mut self, recording: &mut Recording) {
         let frame = Frame {
-            time: self.frames_done as f64 / FRAMES_PER_SECOND as f64,
+            time: self.now(),
             mesh: self.meshes_done - 1,
             result: self.result(),
         };
@@ -257,10 +278,29 @@ impl TestRun {
                 stress[node] = share_of_limit(&averages[node], &part.material);
             }
         }
+        let displacements = self.of_members(self.motion.displacements());
         AnalysisResult {
             stress: self.of_members(&stress),
-            displacements: self.of_members(self.motion.displacements()),
+            weights: self.weights(&displacements, self.now()),
+            displacements,
+            ground: from_ground(
+                self.motion.model(),
+                &self.parts,
+                self.motion.displacements(),
+            ),
         }
+    }
+
+    /// The weight that each piece of the mesh as it is now feels, once its nodes have moved.
+    fn weights(&self, displacements: &[Vec2], time: f64) -> Vec<OutsideForce> {
+        let nodes = self.of_members(&self.motion.model().mesh.nodes);
+        let weight = self.of_members(self.weight.at_nodes());
+        let share = self.weight_share(time);
+        let mut weights = self.pieces.weights(&nodes, displacements, &weight);
+        for force in &mut weights {
+            force.newtons = force.newtons.map(|v| share * v);
+        }
+        weights
     }
 
     /// The frame before a break, with values repeated for the nodes that the break added.
@@ -281,14 +321,17 @@ impl TestRun {
                 }
             })
             .collect();
+        let displacements: Vec<Vec2> = (sources.iter())
+            .map(|&n| last.result.displacements[n])
+            .collect();
         Some(Frame {
             time: last.time,
             mesh: self.meshes_done - 1,
             result: AnalysisResult {
                 stress: sources.iter().map(|&n| last.result.stress[n]).collect(),
-                displacements: (sources.iter())
-                    .map(|&n| last.result.displacements[n])
-                    .collect(),
+                weights: self.weights(&displacements, last.time),
+                displacements,
+                ground: last.result.ground.clone(),
             },
         })
     }

@@ -4,7 +4,7 @@ use bh_model::{
     Anchor, CurveType, JointSetting, JointType, MaterialId, Member, ModelError, PartId, Point,
     Site, Station, Structure, TestLoad,
 };
-use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, SimError};
+use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, OutsideForce, SimError};
 
 const GRAVITY: f64 = 9.81;
 const WIDTH: f64 = 4.0;
@@ -633,4 +633,66 @@ fn a_member_that_can_turn_on_its_only_pin_is_not_held() {
     let pins = vec![pin(PartId::Member(0), PartId::Anchor(0))];
     let error = analyse_pinned(vec![beam], pins, ground).err();
     assert_eq!(error, Some(SimError::NotHeld { member: 0 }));
+}
+
+fn total(forces: &[OutsideForce]) -> [f64; 2] {
+    [0, 1].map(|c| forces.iter().map(|f| f.newtons[c]).sum())
+}
+
+#[test]
+fn the_ground_holds_up_a_loaded_beam_as_statics_says() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let blocks = vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)];
+    let pins = [0, 1].map(|i| pin(PartId::Member(0), PartId::Anchor(i)));
+    let analysis = analyse_pinned(vec![beam], pins.to_vec(), blocks).unwrap();
+    let mass = 20e3;
+    let result = analysis.under(&[load(6.0, 0.5, mass)]).unwrap().result;
+
+    let own = MaterialId::Timber.properties().density * GRAVITY * 26.0 * WIDTH;
+    let [weight] = result.weights[..] else {
+        panic!("one member has one weight");
+    };
+    assert_within(weight.newtons[1], -own, 1e-9);
+    assert!(weight.at[0].hypot(weight.at[1]) < 1e-9);
+    // It sinks with the beam, though less than its middle does.
+    let middle = result.displacements[node_at(&analysis.mesh(), 0, 0.0, 0.0)][1];
+    assert!((0.4..0.9).contains(&(weight.shift[1] / middle)));
+
+    let [left, right] = result.ground[..] else {
+        panic!("one force from each block");
+    };
+    for (force, x) in [(left, -12.0), (right, 12.0)] {
+        assert!((force.at[0] - x).hypot(force.at[1]) < 1e-9);
+        let moved = result.displacements[node_at(&analysis.mesh(), 0, x, 0.0)];
+        assert!(moved[1] != 0.0 && (force.shift[1] / moved[1] - 1.0).abs() < 0.05);
+        // The pins are 24 m apart, so each takes more of a load that is nearer.
+        let share = (12.0 + x.signum() * 6.0) / 24.0;
+        assert_within(force.newtons[1], own / 2.0 + share * mass * GRAVITY, 0.001);
+    }
+    // They push it in from both sides or not at all, and just as hard.
+    assert!((left.newtons[0] + right.newtons[0]).abs() < 1e-6 * own);
+}
+
+#[test]
+fn a_flat_arch_pushes_outwards_against_the_ground() {
+    // A three-pinned arch would push with wL²/8f. Built in, a slender one comes close.
+    let (half, rise) = (12.0f64, 4.0f64);
+    let points: Vec<_> = (-6..=6)
+        .map(|i| {
+            let x = f64::from(i) * 2.0;
+            (x, rise * (1.0 - (x / half).powi(2)), 0.3)
+        })
+        .collect();
+    let arch = member(MaterialId::Steel, CurveType::Smooth, &points);
+    let blocks = vec![block(-14.0, -11.0, 0.0, 3.0), block(11.0, 14.0, 0.0, 3.0)];
+    let (_, result) = own_weight(vec![arch], blocks);
+    let [left, right] = result.ground[..] else {
+        panic!("one force from each block");
+    };
+    let own = -total(&result.weights)[1];
+    assert!(left.newtons[0] > 0.0 && right.newtons[0] < 0.0);
+    assert_within(left.newtons[0], own * 2.0 * half / (8.0 * rise), 0.15);
+    for force in [left, right] {
+        assert_within(force.newtons[1], own / 2.0, 1e-3);
+    }
 }

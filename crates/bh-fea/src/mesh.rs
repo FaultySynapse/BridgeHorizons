@@ -1,5 +1,5 @@
-use crate::Vec2;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, determinant, jacobian, shape};
+use crate::{MaterialPoint, Vec2};
 
 /// An 8-node quadrilateral. Nodes go anticlockwise: four corners, then four midsides,
 /// the first midside lying between the first two corners.
@@ -81,6 +81,16 @@ impl Mesh {
             position[1] += n * p[1];
         }
         position
+    }
+
+    /// A value at a point in the material, from one for each node.
+    pub fn value_at(&self, values: &[Vec2], at: MaterialPoint) -> Vec2 {
+        let mut sum = [0.0; 2];
+        for (n, node) in shape(at.local).iter().zip(self.elements[at.element].nodes) {
+            sum[0] += n * values[node][0];
+            sum[1] += n * values[node][1];
+        }
+        sum
     }
 
     /// The local position of a point in an element, or `None` if it lies outside.

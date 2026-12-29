@@ -71,6 +71,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 3. Hold the underside of each anchor.
 4. Load it with its own weight. [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
+6. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground. A fixed joint also twists the member, which is not reported.
 
 [`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
 
@@ -78,6 +79,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | --- | --- |
 | Beam built in at both ends: midspan stress, deflection | 1%, 1% |
 | Cantilever: tip deflection | 1% |
+| Beam on two pins with a load near one: what each pin holds | 0.1% |
 | Test load on the first beam at midspan: added stress, deflection | 1%, 1% |
 | Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |

@@ -8,6 +8,8 @@ const mesh = {
 const moved = (x: number, y: number) => ({
   stress: new Float32Array(6),
   displacements: new Float64Array([0, 0, x, y, 0, 0]),
+  weights: new Float32Array(),
+  ground: new Float32Array(),
 });
 
 test('enlarges the largest movement to a share of the size, rounded down', () => {
