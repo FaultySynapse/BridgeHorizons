@@ -11,7 +11,7 @@ use crate::height::HeightCurve;
 /// An arc's area then comes out at most 0.05% small.
 const MAX_TURN: f64 = std::f64::consts::PI / 60.0;
 /// Edges per piece that follow a changing height.
-const HEIGHT_STEPS: usize = 16;
+pub(crate) const HEIGHT_STEPS: usize = 16;
 /// Edges per height along a piece that is not straight-sided, when the shape is to be meshed.
 /// The kinks between them must be small next to an element.
 const STEPS_PER_HEIGHT: f64 = 8.0;
@@ -179,9 +179,14 @@ impl Centreline {
         is_bend(before.direction, after.direction)
     }
 
-    pub(crate) fn points(&self) -> Vec<Point> {
-        let mut points: Vec<Point> = (self.pieces.iter().flatten()).map(|s| s.position).collect();
-        points.dedup();
+    /// Every position along it, and the height there.
+    pub(crate) fn with_heights(&self, heights: &[f64]) -> Vec<(Point, f64)> {
+        let curve = HeightCurve::new(&self.distances, heights);
+        let mut points: Vec<(Point, f64)> = (self.pieces.iter().enumerate())
+            .flat_map(|(i, piece)| piece.iter().map(move |s| (i, s)))
+            .map(|(i, s)| (s.position, curve.at(i, s.distance)))
+            .collect();
+        points.dedup_by_key(|(position, _)| *position);
         points
     }
 

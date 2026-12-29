@@ -13,7 +13,7 @@ const TOUCHING: f64 = 0.02;
 /// Centrelines closer than this share of the thinner part's height count as meeting. Points placed
 /// on a curve are often this far from where the curve is drawn.
 const MEETING: f64 = 0.01;
-/// A pin on the edge of a joint counts as in it, up to rounding. A member often ends at its pin.
+/// A pin on the edge of a joint counts as in it, up to rounding. In metres. A member often ends at its pin.
 const ON_THE_EDGE: f64 = 1e-6;
 
 /// Something that can be joined, by its index in the structure or on the site.
@@ -117,9 +117,8 @@ pub fn joints(structure: &Structure, site: &Site) -> Result<Vec<Joint>, PartErro
 struct Part {
     id: PartId,
     outline: Outline,
-    centreline: Vec<Point>,
-    /// The lowest along it, since the joint may be there.
-    height: f64,
+    /// Positions along the middle, and the height at each.
+    centreline: Vec<(Point, f64)>,
     low: Point,
     high: Point,
 }
@@ -128,15 +127,21 @@ impl Part {
     fn new(id: PartId, body: &Member) -> Result<Self, ModelError> {
         let outline = body.outline()?;
         let (low, high) = outline.bounds();
-        let heights = body.stations.iter().map(|s| s.height);
         Ok(Self {
             id,
             centreline: body.centreline(),
-            height: heights.fold(f64::INFINITY, f64::min),
             low,
             high,
             outline,
         })
+    }
+
+    /// The height at the place along it nearest to a point.
+    fn height_near(&self, point: Point) -> f64 {
+        let distance = |(position, _): &&(Point, f64)| (*position - point).length();
+        (self.centreline.iter())
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .map_or(0.0, |&(_, height)| height)
     }
 
     fn may_reach(&self, other: &Self) -> bool {
@@ -151,16 +156,19 @@ fn joints_between(a: &Part, b: &Part, settings: &[JointSetting]) -> Vec<Joint> {
     if !a.may_reach(b) {
         return Vec::new();
     }
-    let height = a.height.min(b.height);
+    let height_at = |region: &Outline| {
+        let middle = region.centroid();
+        a.height_near(middle).min(b.height_near(middle))
+    };
     let mut joints: Vec<Joint> = intersection(a.outline.rings(), b.outline.rings())
         .into_iter()
         .map(Outline::from_rings)
-        .filter(|region| region.area() > TOUCHING * height * region.length())
+        .filter(|region| region.area() > TOUCHING * height_at(region) * region.length())
         .map(|region| Joint {
             between: [a.id, b.id],
             near: region.centroid(),
             joint: JointType::default(),
-            pin: default_pin(&region, a, b, MEETING * height),
+            pin: default_pin(&region, a, b, MEETING * height_at(&region)),
             region,
         })
         .collect();
@@ -186,7 +194,7 @@ fn joints_between(a: &Part, b: &Part, settings: &[JointSetting]) -> Vec<Joint> {
         let joint = &mut joints[i];
         (joint.near, joint.joint) = (setting.near, setting.joint);
         if let JointType::Pinned { at: Some(at) } = setting.joint
-            && joint.region.distance_to(at) <= ON_THE_EDGE * height
+            && joint.region.distance_to(at) <= ON_THE_EDGE
         {
             joint.pin = at;
         }
@@ -206,7 +214,7 @@ fn default_pin(region: &Outline, a: &Part, b: &Part, meeting: f64) -> Point {
             from.max(to) < low - 2.0 * meeting || from.min(to) > high + 2.0 * meeting
         };
         (part.centreline.windows(2))
-            .map(|s| (s[0], s[1]))
+            .map(|s| (s[0].0, s[1].0))
             .filter(|(p, q)| !apart(p.x, q.x, low.x, high.x) && !apart(p.y, q.y, low.y, high.y))
             .collect()
     };
@@ -280,6 +288,20 @@ mod tests {
         assert_at(found[0].near, at(4.0, -0.25));
         // The post ends on the middle of the beam.
         assert_at(found[0].pin, at(4.0, 0.0));
+    }
+
+    #[test]
+    fn a_deep_part_that_rests_on_a_curve_is_not_joined_because_its_ends_are_slender() {
+        let arc = |r: f64, ends: f64| {
+            let points = [-60f64, -20.0, 20.0, 60.0].map(|degrees| {
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                (r * sin, r * cos)
+            });
+            let mut arc = shape(CurveType::Smooth, 1.0, &points);
+            (arc.stations[0].height, arc.stations[3].height) = (ends, ends);
+            arc
+        };
+        assert!(joints_of(vec![arc(40.0, 0.25), arc(41.0, 1.0)], vec![]).is_empty());
     }
 
     #[test]
