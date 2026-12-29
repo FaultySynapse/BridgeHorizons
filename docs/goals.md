@@ -8,7 +8,8 @@ Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/mi
 
 ## Next
 
-- [A test that can fail](https://github.com/FaultySynapse/BridgeHorizons/milestone/2): overloaded structures break and collapse, and the player can replay it. Still missing is whether the scenario is passed.
+- [A test that can fail](https://github.com/FaultySynapse/BridgeHorizons/milestone/2): overloaded structures break and collapse, and the player can replay it. Still missing in the app is whether the scenario is passed.
+- [Optional achievements](https://github.com/FaultySynapse/BridgeHorizons/issues/13) that each scenario lists, such as a tighter cost target.
 - Several members that join where they overlap, with configurable joints.
 - Material-specific settings such as preload and road deck.
 - Cost that players can predict.

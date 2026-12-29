@@ -1,7 +1,7 @@
 //! A test in which a vehicle drives over the structure.
 
 use bh_fea::Motion;
-use bh_model::{Route, Site, Structure, Vehicle};
+use bh_model::{Judge, Moment, Route, Site, Structure, Vehicle};
 
 use crate::SimError;
 use crate::test_run::{FRAMES_PER_SECOND, Recording, TestRun};
@@ -31,6 +31,30 @@ pub struct CrossingRecording {
     pub structure: Recording,
     /// One for each frame, in the same order.
     pub vehicle: Vec<VehicleState>,
+}
+
+impl CrossingRecording {
+    /// Shows this part of the test to a judge of one vehicle and no stationary loads. Show it every
+    /// part, in order.
+    ///
+    /// # Panics
+    ///
+    /// If the judge expects anything else in the test.
+    pub fn show_to(&self, judge: &mut Judge) {
+        for (frame, vehicle) in self.structure.frames.iter().zip(&self.vehicle) {
+            judge.see(&Moment {
+                time: frame.time,
+                vehicles: vec![vehicle.progress()],
+                loads: Vec::new(),
+                stress: if frame.mesh > 0 {
+                    // It can break and be relieved between two frames.
+                    f64::INFINITY
+                } else {
+                    (frame.result.stress.iter()).fold(0.0, |most, s| s.abs().max(most))
+                },
+            });
+        }
+    }
 }
 
 impl Crossing {

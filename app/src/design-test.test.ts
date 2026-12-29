@@ -71,9 +71,11 @@ test('says why a structure cannot be tested', () => {
 });
 
 test('keeps a test that broke down on the way', () => {
-  const { designTest, tests } = setUp();
+  const { designTest, tests, onPart } = setUp();
   designTest.show(structure());
   tests[0]?.send(part());
   tests[0]?.send({ type: 'refused', reason: 'crashed', member: null });
   expect(designTest.status).toEqual({ state: 'playing', gaveUp: true });
+  // Playback stops waiting for more.
+  expect(onPart).toHaveBeenLastCalledWith(expect.objectContaining({ complete: true }), false);
 });

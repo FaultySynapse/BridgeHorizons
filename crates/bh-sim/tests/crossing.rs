@@ -1,7 +1,8 @@
 //! Vehicles driving over designs as a player would draw them.
 
 use bh_model::{
-    Anchor, Axle, CurveType, MaterialId, Member, Point, Route, Site, Station, Structure, Vehicle,
+    Achievement, Anchor, Axle, CurveType, Judge, MaterialId, Member, Outcome, PassRule, Point,
+    Reason, Route, Site, Standing, Station, Structure, Vehicle, Verdict,
 };
 use bh_sim::{
     AnalysisMesh, Crossing, CrossingRecording, Driving, FRAMES_PER_SECOND, SimError, Support,
@@ -308,6 +309,71 @@ fn an_arch_on_its_own_is_a_road() {
     assert_eq!(recording.vehicle.last().unwrap().driving, Driving::Arrived);
 }
 
+/// What the judge says of a test in which the truck has 15 seconds.
+fn judge(members: Vec<Member>, vehicle: &Vehicle) -> Judge {
+    let mut judge = Judge::new(&[PassRule::VehiclesCross { within: 15.0 }], 1, 0).unwrap();
+    let mut crossing = start(members, vehicle);
+    for _ in 0..16 {
+        crossing.record(seconds(1.0)).show_to(&mut judge);
+    }
+    assert!(!crossing.is_stuck());
+    judge
+}
+
+#[test]
+fn a_test_is_passed_when_the_truck_gets_across() {
+    // Level with the banks, so that it hardly slows down.
+    let points = [(-13.0, -0.5, 1.0), (13.0, -0.5, 1.0)];
+    let level = member(MaterialId::Steel, CurveType::Straight, &points);
+    let judge = judge(vec![level], &truck(40.0));
+    assert_eq!(judge.verdict(), Verdict::Passed);
+    // Its rear wheels have 28 m and its own 4 m to go, at 6 m/s or less.
+    let Outcome::Met { time } = judge.outcomes()[0] else {
+        unreachable!()
+    };
+    assert!((5.0..10.0).contains(&time), "{time}");
+}
+
+#[test]
+fn a_sturdy_deck_keeps_clear_of_failure_and_a_slender_one_only_carries_the_truck() {
+    let clear = Achievement::KeepsClearOfFailure { margin: 0.1 };
+    let standing = |height: f64| {
+        let members = vec![deck(MaterialId::Timber, height)];
+        let judge = judge(members.clone(), &truck(40.0));
+        assert_eq!(judge.verdict(), Verdict::Passed, "{height}");
+        clear.standing(&Structure { members }, 0.0, Some(&judge.so_far()))
+    };
+    assert_eq!(standing(0.5), Standing::Earned);
+    // It breaks at 0.3 m.
+    assert_eq!(standing(0.33), Standing::Missed);
+}
+
+#[test]
+fn a_test_is_failed_when_the_truck_falls() {
+    let judge = judge(vec![deck(MaterialId::Timber, 0.25)], &truck(60.0));
+    let [
+        Outcome::NotMet {
+            time,
+            reason: Reason::VehicleFell { vehicle: 0 },
+        },
+    ] = judge.outcomes()
+    else {
+        panic!("{judge:?}")
+    };
+    assert!(*time < 6.0, "{time}");
+    assert_eq!(judge.so_far().peak_stress, f64::INFINITY);
+}
+
+#[test]
+fn a_test_is_failed_when_the_truck_is_stuck() {
+    // Its top is too high above the bank to get onto.
+    let points = [(-13.0, 1.0, 1.0), (13.0, 1.0, 1.0)];
+    let high = member(MaterialId::Steel, CurveType::Straight, &points);
+    let judge = judge(vec![high], &truck(20.0));
+    let reason = Reason::VehicleTooLate { vehicle: 0 };
+    assert_eq!(judge.outcomes(), [Outcome::NotMet { time: 15.0, reason }]);
+}
+
 #[test]
 fn a_crossing_recorded_in_parts_is_the_same_crossing() {
     let run = || start(vec![deck(MaterialId::Timber, 0.25)], &truck(60.0));
@@ -369,4 +435,14 @@ fn a_test_ends_soon_after_the_vehicle_arrives_falls_or_stops() {
     let (time, driving) = whole_test(start(vec![wall], &truck));
     assert_eq!(driving, Driving::Crossing);
     assert!((3.0..12.0).contains(&time), "{time}");
+}
+
+#[test]
+fn a_test_ends_even_if_the_vehicle_never_gets_there() {
+    let slow = Vehicle {
+        speed: 0.2,
+        ..truck(20.0)
+    };
+    let (time, driving) = whole_test(start(vec![deck(MaterialId::Steel, 1.0)], &slow));
+    assert_eq!((time, driving), (40.0, Driving::Crossing));
 }

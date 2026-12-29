@@ -77,3 +77,26 @@ async function pressFinger(page: Page, at: Place) {
   await send('touchStart', [at]);
   return { move: (to: Place) => send('touchMove', [to]), lift: () => send('touchEnd', []) };
 }
+
+/** Lets a test keep messages to the engine waiting. Call it before the page loads. */
+export async function holdEngine(page: Page) {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    let hold = false;
+    Worker.prototype.postMessage = function (this: Worker, ...message: [unknown]) {
+      if (hold) waiting.push(() => send.apply(this, message));
+      else send.apply(this, message);
+    };
+    window.addEventListener('hold', () => {
+      hold = true;
+    });
+    window.addEventListener('release', () => {
+      hold = false;
+      for (const run of waiting.splice(0)) run();
+    });
+  });
+  const tell = (event: string) =>
+    page.evaluate((name) => void window.dispatchEvent(new Event(name)), event);
+  return { hold: () => tell('hold'), release: () => tell('release') };
+}

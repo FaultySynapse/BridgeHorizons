@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, press as pressButton } from './drawing';
+import { drawBridge, drawStrongBridge, holdEngine, press as pressButton } from './drawing';
 
 const playback = (page: Page) => page.getByRole('region', { name: 'Playback' });
 const press = (page: Page, name: string) =>
@@ -44,6 +44,19 @@ test('a truck crosses a strong bridge, and nothing breaks', async ({ page }) => 
   const before = await picture(page);
   await timeline(page).fill('5');
   expect((await picture(page)).equals(before)).toBe(false);
+});
+
+test('waits with the test until the shapes are known to be possible', async ({ page }) => {
+  const engine = await holdEngine(page);
+  await page.reload();
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  await engine.hold();
+  await drawStrongBridge(page);
+  await pressButton(page, 'Test');
+  await page.waitForTimeout(300);
+  expect(testing(page)).toBe(false);
+  await engine.release();
+  await expect(playback(page)).toBeVisible();
 });
 
 test('leaving Test ends the simulation, and coming back runs it again', async ({ page }) => {

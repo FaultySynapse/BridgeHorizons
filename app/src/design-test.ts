@@ -56,11 +56,13 @@ export class DesignTest {
     const before = this.now;
     if (message.type === 'refused') {
       const { reason, member } = message;
-      // A test that breaks down after it began can still be looked at.
-      this.now =
-        before.state === 'playing'
-          ? { state: 'playing', gaveUp: true }
-          : { state: 'refused', reason, member };
+      if (before.state === 'playing') {
+        // What there is of it can still be looked at, but playback must not wait for more.
+        const nothing = { meshes: [], frames: [] };
+        this.receive({ type: 'part', part: nothing, complete: true, gaveUp: true });
+        return;
+      }
+      this.now = { state: 'refused', reason, member };
     } else {
       this.now = { state: 'playing', gaveUp: message.gaveUp };
       this.onPart(message, before.state !== 'playing');

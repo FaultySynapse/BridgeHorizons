@@ -162,8 +162,9 @@ export class Toolbar {
 
 function hintFor(state: ToolbarState): string {
   const { editing, note, pointsPlaced, selected, problem, ownWeightProblem } = state;
-  if (!editing) return note;
+  // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
+  if (!editing) return note;
   if (ownWeightProblem && pointsPlaced === null) return `Cannot show weight: ${ownWeightProblem}`;
   if (selected) return 'Drag a point, or press it to set its height';
   if (pointsPlaced === null) return note;
