@@ -63,10 +63,18 @@ async function colourAt(page: Page, x: number, y: number): Promise<[number, numb
   }, png);
 }
 
-const glows = async (page: Page, x: number, y: number) => {
-  const [r, , b] = await colourAt(page, x, y);
-  return r - b > 40;
-};
+/**
+ * Whether anything near a place glows red. Looks a little above and below it, because members snap
+ * to the grid and are only a few pixels high on a phone.
+ */
+async function glows(page: Page, x: number, y: number): Promise<boolean> {
+  const { height } = page.viewportSize() ?? { height: 0 };
+  for (let offset = -12; offset <= 12; offset += 4) {
+    const [r, , b] = await colourAt(page, x, y + offset / height);
+    if (r - b > 40) return true;
+  }
+  return false;
+}
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 
