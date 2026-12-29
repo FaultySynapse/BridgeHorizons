@@ -8,6 +8,7 @@ export const PLACEHOLDER_STRUCTURE: Structure = {
   members: [
     {
       material: 'concrete',
+      curve: 'smooth',
       stations: [
         { position: { x: -10, y: 0 }, height: 1.6 },
         { position: { x: -5, y: 1.2 }, height: 1 },
