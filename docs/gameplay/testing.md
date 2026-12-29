@@ -26,7 +26,7 @@ What works now, as a placeholder:
 - The player switches modes at any time, with one press. Build and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
 - In Check, results follow each finished edit.
 - In Check, the player adds a test load by pressing where it should stand, then drags it along and makes it lighter or heavier. It rests on the nearest top surface, and stress follows as it moves. If nothing is under it, it turns pale and the player is told that it does not count.
-- With Movement on, the scale stays the same while loads change, so a heavier load bends the structure more on screen. Only very large movement is scaled down.
+- With Movement on, the scale stays the same while loads change, so a heavier load bends the structure more on screen. Very large movement stops at a limit, so that it stays in view.
 - Test loads cost nothing, are no part of the design, and are only seen in Check. Undo does not affect them. They are still there when the player comes back to Check.
 - If a member stops the structure from being checked, for example because nothing holds it, it glows red in Check and the player is told why.
 - Two layers in Check and Test, each switched on or off: **Stress** and **Movement**.

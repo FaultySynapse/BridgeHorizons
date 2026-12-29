@@ -190,6 +190,8 @@ export type Analysis =
       possible: true;
       mesh: AnalysisMesh;
       result: AnalysisResult;
+      /** The furthest that any point moves under own weight alone, in metres. */
+      sag: number;
       /** By the load's `id`, or null if nothing is under it. Such a load is left out. */
       standing: Map<number, Standing | null>;
     }

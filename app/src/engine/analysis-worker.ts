@@ -32,7 +32,7 @@ function analyse({ structure, loads, site, width }: AnalysisRequest): AnalysisRe
       mesh = { nodes: loadable.nodes, triangles: loadable.triangles } as AnalysisMesh;
       sent = loadable;
     }
-    return { possible: true, mesh, result, standing };
+    return { possible: true, mesh, result, sag: loadable.sag, standing };
   } catch (error) {
     if (!(error instanceof AnalysisProblem)) {
       // The core may have crashed halfway, so start afresh next time.

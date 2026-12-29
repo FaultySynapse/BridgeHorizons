@@ -18,7 +18,7 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { type Analysis, type AnalysisMesh, startEngine, type TestLoad } from './engine';
+import { type Analysis, startEngine, type TestLoad } from './engine';
 import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
 import { Modes } from './modes';
@@ -40,7 +40,7 @@ import {
   TEST_SPEEDS,
   UNFINISHED_MODES,
 } from './placeholders';
-import { chooseExaggeration } from './render/deformation';
+import { exaggerationUnderLoads } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
 import { sampleAnalysis } from './sample-analysis';
@@ -163,8 +163,6 @@ const player: TestPlayer = new TestPlayer({
   onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
 });
 let exaggeration = 0;
-/** Chosen once for each mesh, so that a heavier load looks heavier. */
-let enlarged: { mesh: AnalysisMesh; times: number } | null = null;
 let shownAnalysis: Analysis | null = null;
 const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
   // Not `show`, because no shapes have changed, and asking again would clear a message about them.
@@ -265,15 +263,12 @@ function showOwnWeight(): void {
     layers.show(null);
     return;
   }
-  const { mesh, result, standing } = analysis;
+  const { mesh, result, sag, standing } = analysis;
   footings.update(standing);
   if (mesh !== shownMesh) viewport.setAnalysisMesh(mesh);
   viewport.setAnalysisResult(result);
-  if (enlarged?.mesh !== mesh) {
-    enlarged = { mesh, times: chooseExaggeration(mesh, result, SHOWN_MOVEMENT) };
-  }
-  const most = chooseExaggeration(mesh, result, LARGEST_SHOWN_MOVEMENT);
-  exaggeration = Math.min(enlarged.times, most);
+  const shares = { usual: SHOWN_MOVEMENT, most: LARGEST_SHOWN_MOVEMENT };
+  exaggeration = exaggerationUnderLoads(mesh, sag, result, shares);
   layers.show({ exaggeration });
 }
 

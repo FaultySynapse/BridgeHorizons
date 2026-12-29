@@ -67,6 +67,7 @@ impl AnalysisProblem {
 pub struct LoadableStructure {
     analysis: Analysis,
     mesh: AnalysisMesh,
+    sag: f64,
 }
 
 #[wasm_bindgen]
@@ -80,7 +81,14 @@ impl LoadableStructure {
         let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
         let analysis = Analysis::new(&structure, &site, width).map_err(AnalysisProblem)?;
         let mesh = analysis.mesh();
-        Ok(Self { analysis, mesh })
+        let sag = (analysis.under_own_weight().displacements.iter())
+            .map(|[x, y]| x.hypot(*y))
+            .fold(0.0, f64::max);
+        Ok(Self {
+            analysis,
+            mesh,
+            sag,
+        })
     }
 
     /// What it does under its own weight and these loads.
@@ -88,6 +96,12 @@ impl LoadableStructure {
         let loads: Vec<TestLoad> = read(loads)?;
         let loaded = self.analysis.under(&loads).map_err(AnalysisProblem)?;
         Ok(LoadedStructure(loaded))
+    }
+
+    /// The furthest that any point moves under nothing but its own weight, in metres.
+    #[wasm_bindgen(getter)]
+    pub fn sag(&self) -> f64 {
+        self.sag
     }
 
     #[wasm_bindgen(getter)]

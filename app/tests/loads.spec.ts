@@ -25,8 +25,9 @@ async function addLoad(page: Page, x: number, y: number): Promise<void> {
 
 /** How much movement is enlarged. */
 async function enlargement(page: Page): Promise<number> {
-  const text = await layers(page).innerText();
-  return Number(/enlarged ([\d.,]+)×/.exec(text)?.[1]?.replace(',', ''));
+  const note = layers(page).getByText(/enlarged/);
+  await expect(note).toBeVisible();
+  return Number((await note.innerText()).replace(/\D/g, ''));
 }
 
 /** How far down the picture the middle of the bridge reaches, as a share of the view. */
@@ -163,4 +164,20 @@ test('a load is left with nothing under it when its member is deleted', async ({
   await press(page, 'Undo');
   await expect(layers(page)).toBeVisible();
   await expect(hint(page)).not.toHaveText(/nothing under it/);
+});
+
+test('the scale of the movement does not depend on loads placed before an edit', async ({
+  page,
+}) => {
+  await drawBridge(page);
+  await press(page, 'Check');
+  await layers(page).getByRole('button', { name: 'Movement' }).click();
+  const scale = await enlargement(page);
+  await addLoad(page, 0.5, 0.45);
+  for (let i = 0; i < 4; i++) await press(page, 'Heavier');
+  await page.mouse.click(...place(page, 0.25, 0.5));
+  for (let i = 0; i < 3; i++) await press(page, 'Lower');
+  await expect.poll(() => enlargement(page)).not.toBe(scale);
+  for (let i = 0; i < 3; i++) await press(page, 'Higher');
+  await expect.poll(() => enlargement(page)).toBe(scale);
 });
