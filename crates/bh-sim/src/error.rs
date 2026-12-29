@@ -39,7 +39,6 @@ impl SimError {
         match *self {
             Self::Shape { member, .. }
             | Self::Unmeshable { member }
-            | Self::LapsItself { member }
             | Self::NotHeld { member }
             | Self::TooSlender { member } => Some(member),
             Self::InvalidWidth | Self::TooMuchOverlap | Self::OutOfRange | Self::Anchor { .. } => {
@@ -81,7 +80,6 @@ mod tests {
         for error in [
             SimError::Shape { member: 3, reason },
             SimError::Unmeshable { member: 3 },
-            SimError::LapsItself { member: 3 },
             SimError::NotHeld { member: 3 },
             SimError::TooSlender { member: 3 },
         ] {
