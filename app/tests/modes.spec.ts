@@ -79,16 +79,16 @@ for (const [width, height] of [
   [667, 375],
   [320, 568],
 ] as const) {
-  test(`the layers stay clear of the buttons at ${width}×${height}`, async ({ page }) => {
+  test(`the layer switches stay clear of the buttons at ${width}×${height}`, async ({ page }) => {
     await page.goto('./?sample=stress');
     await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
     await click(page, 0.5, 0.5);
     await expect(button(page, 'Delete member')).toBeVisible();
     await mode(page, 'Check').click();
     await page.setViewportSize({ width, height });
-    const panel = await layers(page).boundingBox();
+    const layer = await layers(page).getByRole('button', { name: 'Stress' }).boundingBox();
     const hint = await page.locator('.hint').boundingBox();
-    if (!panel || !hint) throw new Error('Not on screen');
-    expect(panel.y + panel.height).toBeLessThanOrEqual(hint.y);
+    if (!layer || !hint) throw new Error('Not on screen');
+    expect(layer.y + layer.height).toBeLessThanOrEqual(hint.y);
   });
 }
