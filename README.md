@@ -4,9 +4,9 @@ A bridge-building game about shaping composite structures and seeing how they ca
 
 It is at an early stage: the project skeleton runs, but there is no game to play yet. See the [goals](docs/goals.md).
 
-## Play it
+## Try the latest build
 
-The latest build of `main` is at <https://faultysynapse.github.io/BridgeHorizons/>. Anyone with the link can open it.
+It is at <https://faultysynapse.github.io/BridgeHorizons/>. Anyone with the link can open it.
 
 ## Run it
 
