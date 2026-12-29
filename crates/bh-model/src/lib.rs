@@ -4,11 +4,18 @@
 //! Units are SI. The design plane is x right, y up.
 
 mod cost;
+mod curve;
 mod error;
+mod geometry;
+mod height;
 mod material;
 mod member;
+mod outline;
 
 pub use cost::structure_cost;
+pub use curve::CurveType;
 pub use error::ModelError;
+pub use geometry::Point;
+pub use height::HeightProfile;
 pub use material::{Material, MaterialId};
-pub use member::{Member, Point, Station, Structure};
+pub use member::{Member, Station, Structure};

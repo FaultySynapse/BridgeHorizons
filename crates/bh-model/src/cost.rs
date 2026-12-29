@@ -18,7 +18,7 @@ pub fn structure_cost(structure: &Structure, width: f64) -> Result<f64, ModelErr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{MaterialId, Member, Point, Station};
+    use crate::{CurveType, MaterialId, Member, Point, Station};
 
     fn beam(material: MaterialId) -> Member {
         let station = |x| Station {
@@ -27,6 +27,7 @@ mod tests {
         };
         Member {
             material,
+            curve: CurveType::Straight,
             stations: vec![station(0.0), station(10.0)],
         }
     }
