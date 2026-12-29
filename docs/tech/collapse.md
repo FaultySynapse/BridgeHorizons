@@ -74,6 +74,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 - Joints never break. Members break beside them ([#14](https://github.com/FaultySynapse/BridgeHorizons/issues/14)).
 - Stress at the sharp corner of a joint grows as the mesh is refined, so the load at which a member breaks there depends on the mesh.
+- A corner that belongs to one element is not judged. A member held all across its end breaks one element away from there, at slightly more than its true strength.
 - A constant load left on a small loose piece throws it down absurdly fast. Take loads off what is falling.
 - Pieces that spin very fast slow down. At two turns a second they lose about 5% in ten seconds, and the loss climbs steeply above that.
 - Pushed far beyond any real strength, an element can turn inside out and stay so. Breaking has to come first.

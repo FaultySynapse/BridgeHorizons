@@ -96,24 +96,10 @@ fn a_beam_breaks_in_the_middle_once_bending_exceeds_its_strength() {
 fn a_crack_opens_from_the_surface_and_waits_a_step_at_a_time() {
     let (mut motion, peak) = span(20.0, 1.0, 40);
     let nodes = motion.model().mesh.nodes.len();
-    let speeds = motion.velocities().to_vec();
     assert_eq!(motion.crack(&[equal(0.98 * peak)]), Ok(1));
     // The surface node and the one halfway along the side come apart. The tip does not.
     assert_eq!(motion.model().mesh.nodes.len(), nodes + 2);
     assert!(joined_to_first(&motion).iter().all(|&j| j));
-    // Nothing jumps.
-    assert_eq!(motion.velocities()[..nodes], speeds);
-    let mesh = &motion.model().mesh;
-    for copy in nodes..nodes + 2 {
-        let original = mesh.nodes[..nodes]
-            .iter()
-            .position(|p| *p == mesh.nodes[copy])
-            .unwrap();
-        assert_eq!(
-            motion.displacements()[copy],
-            motion.displacements()[original]
-        );
-    }
 }
 
 #[test]
@@ -184,4 +170,62 @@ fn unusable_strengths_are_refused() {
     let loads = weight(&motion);
     assert_eq!(motion.crack(&[equal(1.0)]), Ok(1));
     assert!(motion.step(&loads, STEP).is_err());
+}
+
+#[test]
+fn a_hanging_bar_breaks_across_the_pull() {
+    // Held all across its top, where the seams run along the pull.
+    let mesh = Mesh::mapped(40, 4, 0, |s, t| [0.5 * t, -10.0 * s]);
+    let supports = (0..mesh.nodes.len())
+        .filter(|&n| mesh.nodes[n][1] == 0.0)
+        .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+        .collect();
+    let mut motion = at_rest(mesh, supports);
+    let peak = DENSITY * GRAVITY * 10.0;
+    assert_eq!(run(&mut motion, equal(0.8 * peak), 0.25), 4);
+    // All four sides are in one row, so the copies are all at one height.
+    let nodes = &motion.model().mesh.nodes;
+    let height = nodes[nodes.len() - 1][1];
+    let original = 40 * (3 * 4 + 2) + 2 * 4 + 1;
+    assert!(nodes[original..].iter().all(|p| p[1] == height));
+}
+
+#[test]
+fn separate_pieces_break_at_the_same_time() {
+    let mut mesh = bar(20.0, 1.0, 40, 2);
+    mesh.append(&Mesh::mapped(40, 2, 0, |s, t| [20.0 * s, t + 9.5]));
+    let supports = [(0.0, 0.0), (20.0, 0.0), (0.0, 10.0), (20.0, 10.0)]
+        .iter()
+        .flat_map(|&(x, y)| {
+            let n = node_at(&mesh, x, y);
+            [(n, Axis::X), (n, Axis::Y)]
+        })
+        .collect();
+    let mut motion = at_rest(mesh, supports);
+    let peak = DENSITY * GRAVITY * 20.0 * 20.0 * 6.0 / 8.0;
+    assert_eq!(motion.crack(&[equal(0.9 * peak)]), Ok(2));
+}
+
+#[test]
+fn both_sides_of_a_break_keep_moving_as_they_were() {
+    let (mut motion, peak) = span(20.0, 1.0, 40);
+    let nodes = motion.model().mesh.nodes.len();
+    let mut loads = weight(&motion);
+    loads.add(&weight(&motion), 1.0).unwrap();
+    for _ in 0..4 {
+        motion.step(&loads, STEP).unwrap();
+    }
+    assert_eq!(motion.crack(&[equal(0.9 * peak)]), Ok(1));
+    let mesh = &motion.model().mesh;
+    for copy in nodes..mesh.nodes.len() {
+        let original = (0..nodes)
+            .find(|&n| mesh.nodes[n] == mesh.nodes[copy])
+            .unwrap();
+        assert!(motion.velocities()[copy][1] < -0.01);
+        assert_eq!(motion.velocities()[copy], motion.velocities()[original]);
+        assert_eq!(
+            motion.displacements()[copy],
+            motion.displacements()[original]
+        );
+    }
 }

@@ -16,6 +16,10 @@ pub struct Strength {
     pub compression: f64,
 }
 
+/// A crack may run at up to about 53° from square to the pull or push. Where lines between
+/// elements cross, there is always one within 45°. This is the cosine.
+const MOST_SLANT: f64 = 0.6;
+
 /// A side shared by two elements.
 #[derive(Debug, Clone, Copy)]
 struct Seam {
@@ -65,12 +69,14 @@ impl Seams {
         })
     }
 
-    /// The seam at a node that a pull or push in this direction acts on most squarely.
+    /// The seam at a node that a pull or push in this direction acts on most squarely. There is
+    /// none if the seams there all run along it, or the corner belongs to one element.
     fn most_square_to(&self, direction: Vec2, mesh: &Mesh, node: usize) -> Option<usize> {
         let square =
             |seam: &Seam| (seam.normal[0] * direction[0] + seam.normal[1] * direction[1]).abs();
         self.at_node(mesh, node)
             .max_by(|a, b| square(a.1).total_cmp(&square(b.1)))
+            .filter(|(_, seam)| square(seam) >= MOST_SLANT)
             .map(|(i, _)| i)
     }
 }
@@ -124,15 +130,10 @@ impl Motion {
         }
         let stresses = self.average_stresses();
         let mesh = &self.model().mesh;
-        let mut seen = vec![false; stresses.len()];
         let mut overloaded: Vec<(f64, usize, usize)> = Vec::new();
         for (i, e) in mesh.elements.iter().enumerate() {
             for &node in &e.nodes[..4] {
-                if std::mem::replace(&mut seen[node], true) {
-                    continue;
-                }
                 let (used, direction) = strengths[e.section].use_by(stresses[node]);
-                // A corner that belongs to one element has nothing to come apart from.
                 if used >= 1.0
                     && let Some(seam) = self.seams.most_square_to(direction, mesh, node)
                 {
