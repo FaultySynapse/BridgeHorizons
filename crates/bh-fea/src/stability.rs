@@ -85,6 +85,35 @@ pub(crate) fn bodies_by_element(model: &Model) -> Vec<usize> {
         .collect()
 }
 
+/// Nodes with no path to a support through elements and ties.
+pub(crate) fn unsupported_nodes(model: &Model) -> Vec<usize> {
+    let nodes = model.mesh.nodes.len();
+    let elements = &model.mesh.elements;
+    // Elements and ties each link all of their nodes.
+    let links: Vec<Vec<usize>> = (elements.iter().map(|e| e.nodes.to_vec()))
+        .chain(model.ties.iter().map(|tie| {
+            [tie.a, tie.b]
+                .map(|p| elements[p.element].nodes[0])
+                .to_vec()
+        }))
+        .collect();
+    let mut links_at = vec![Vec::new(); nodes];
+    for (i, link) in links.iter().enumerate() {
+        for &node in link {
+            links_at[node].push(i);
+        }
+    }
+    let mut reached = vec![false; nodes];
+    let mut next: Vec<usize> = model.supports.iter().map(|&(node, _)| node).collect();
+    while let Some(node) = next.pop() {
+        if !std::mem::replace(&mut reached[node], true) {
+            let linked = links_at[node].iter().flat_map(|&i| &links[i]);
+            next.extend(linked.filter(|&&n| !reached[n]));
+        }
+    }
+    (0..nodes).filter(|&n| !reached[n]).collect()
+}
+
 fn position(model: &Model, at: MaterialPoint) -> Vec2 {
     let corners = model.mesh.corners(at.element);
     let mut p = [0.0; 2];
