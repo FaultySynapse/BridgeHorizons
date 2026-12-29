@@ -18,31 +18,42 @@ const SELECTED_COLOR = 0xe0701a;
 /** Marks where members are joined, on the front face and on top of everything behind it. */
 export class JointView {
   readonly object = new Group();
+  // Kept, because the renderer would have to build new ones from scratch at every change.
+  private readonly plain = look(COLOR, 0.18);
+  private readonly chosen = look(SELECTED_COLOR, 0.55);
+  private joints: readonly JointShape[] = [];
+  private selected: JointShape | null = null;
 
   set(joints: readonly JointShape[], selected: JointShape | null): void {
-    for (const child of this.object.children) {
-      const { geometry, material } = child as Mesh<BufferGeometry, MeshBasicMaterial>;
-      geometry.dispose();
-      material.dispose();
-    }
+    if (joints === this.joints && selected === this.selected) return;
+    this.joints = joints;
+    this.selected = selected;
+    for (const child of this.object.children) (child as Mesh).geometry.dispose();
     this.object.clear();
     // The selected one last, so that others do not cover it.
-    for (const joint of joints) if (joint !== selected) this.add(joint.region, false);
-    if (selected) this.add(selected.region, true);
+    for (const joint of joints) if (joint !== selected) this.add(joint.region, this.plain);
+    if (selected) this.add(selected.region, this.chosen);
   }
 
-  private add(region: MemberArea, selected: boolean): void {
-    const look = {
-      color: selected ? SELECTED_COLOR : COLOR,
-      transparent: true,
-      depthTest: false,
-    };
-    const fill = new MeshBasicMaterial({ ...look, opacity: selected ? 0.55 : 0.18 });
+  private add(region: MemberArea, { fill, line }: Look): void {
     this.object.add(new Mesh(new ShapeGeometry(memberShape(region)), fill));
     for (const ring of [region.outline, ...region.holes]) {
-      this.object.add(new LineLoop(ringGeometry(ring), new LineBasicMaterial(look)));
+      this.object.add(new LineLoop(ringGeometry(ring), line));
     }
   }
+}
+
+interface Look {
+  readonly fill: MeshBasicMaterial;
+  readonly line: LineBasicMaterial;
+}
+
+function look(color: number, opacity: number): Look {
+  const shared = { color, transparent: true, depthTest: false };
+  return {
+    fill: new MeshBasicMaterial({ ...shared, opacity }),
+    line: new LineBasicMaterial(shared),
+  };
 }
 
 function ringGeometry(ring: Outline): BufferGeometry {

@@ -38,6 +38,11 @@ export function selectedJoint({ joint }: Design, all: readonly JointShape[]): Jo
     );
 }
 
+/** The player's choice for a joint, or null. */
+export function choiceFor({ structure }: Design, joint: JointPlace): JointType | null {
+  return structure.joints.find((setting) => sameJoint(setting, joint))?.joint ?? null;
+}
+
 /** Chooses how a joint holds. */
 export function setJoint(design: Design, { between, near }: JointPlace, joint: JointType): Design {
   const { structure } = design;

@@ -48,7 +48,7 @@ Joints so far, as a placeholder:
 - A **pinned** joint holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.
 - Where three members meet there is a joint for each pair.
 - Joints are marked on the front of the structure in Build and Check. Pressing one selects it, and the player picks its type. Pressing the same place again goes on to the next joint there, and then to the member.
-- The player can drag the pin of a selected joint in steps of 0.25 m. It stops at the edge of the joint. A pin left outside by a later change goes back to its usual place.
+- The player can drag the pin of a selected joint in steps of 0.25 m. It stops at the edge of the joint. A pin left outside by a later change goes back to its usual place, and so does one whose joint was made fixed in between.
 - A choice stays with its two members when they move. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
 ## Open

@@ -7,6 +7,7 @@ import {
   EMPTY_DESIGN,
   finishMember,
   removeSelected,
+  setJoint,
 } from './editor';
 import type { JointSetting, JointShape, Member } from './engine';
 
@@ -322,11 +323,9 @@ test('joints wait until what is drawn has the members of the design', () => {
   const { editor, tools, draw } = setup(DESIGN, [joint]);
   const members = [...DESIGN.structure.members];
   editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
-  tools.tap(pixel(5, 20));
-  expect(tools.joint).toBeNull();
-  tools.tap(pixel(5, 5.4));
-  draw();
   tools.tap(pixel(5, 5));
+  expect(editor.design).toMatchObject({ selection: null, joint: null });
+  draw();
   expect(tools.joint).toBe(joint);
 });
 
@@ -354,4 +353,56 @@ test('the pin of a fixed joint cannot be dragged', () => {
   tools.tap(pixel(5, 5));
   expect(tools.handles.current).toBeNull();
   expect(tools.grab(pixel(5, 5))).toBe(false);
+});
+
+test('a short press on a pin goes on to the member', () => {
+  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 'pinned', 0)]);
+  tools.tap(pixel(5, 5));
+  expect(tools.grab(pixel(5, 5))).toBe(true);
+  tools.drop(pixel(5, 5), false);
+  expect(editor.design).toMatchObject({ selection: { member: 1, point: null }, joint: null });
+});
+
+test('a joint under the press goes before one that is only near', () => {
+  const joints = [jointAt(4, 5, 'fixed', 0), jointAt(5.1, 5, 'fixed', 1)];
+  const { tools } = setup(DESIGN, joints);
+  tools.tap(pixel(4.65, 5));
+  expect(tools.joint).toBe(joints[1]);
+});
+
+test('pressing a point again does not select a joint that is out of date', () => {
+  const { editor, tools, draw } = setup(SELECTED, [jointAt(10, 5, 'fixed', 0)]);
+  const press = () => {
+    tools.grab(pixel(10, 5));
+    tools.drop(pixel(10, 5), false);
+  };
+  press();
+  const members = [...DESIGN.structure.members];
+  editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
+  press();
+  expect(editor.design.joint).toBeNull();
+  draw();
+  press();
+  expect(editor.design.joint).not.toBeNull();
+});
+
+test('a pin can go along the edge of its joint, however that is rounded', () => {
+  const joint = jointAt(5, 5, 'pinned', 0);
+  const [left, right] = [4.5, 5.5];
+  const top = 5 - 1e-12;
+  joint.region.outline = new Float64Array([left, 4.5, right, 4.5, right, top, left, top]);
+  const { tools } = setup(DESIGN, [joint]);
+  tools.tap(pixel(5, 4.8));
+  tools.grab(pixel(5, 5));
+  tools.move(pixel(5.25, 5), true);
+  expect(tools.handles.current).toEqual(at(5.25, 5));
+});
+
+test('a new choice shows before it is drawn', () => {
+  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 'fixed', 0)]);
+  tools.tap(pixel(5, 5));
+  const { joint } = tools;
+  if (!joint) throw new Error('No joint');
+  editor.apply((design) => setJoint(design, joint, { type: 'pinned', at: at(5.25, 5) }));
+  expect(tools.joint).toMatchObject({ joint: { type: 'pinned' }, pin: at(5.25, 5) });
 });

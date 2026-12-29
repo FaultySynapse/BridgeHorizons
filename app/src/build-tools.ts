@@ -1,4 +1,5 @@
 import {
+  choiceFor,
   type Editor,
   movePoint,
   placePoint,
@@ -12,7 +13,7 @@ import {
   setJoint,
   snapToGrid,
 } from './editor';
-import { areasWithin, isInside, memberWithin, pointWithin } from './editor/hit';
+import { isInside, memberWithin, pointWithin } from './editor/hit';
 import type { Subject } from './editor/live-shapes';
 import type { JointShape, Member, MemberArea, Point } from './engine';
 import type { ScreenPoint } from './ui/gestures';
@@ -135,10 +136,20 @@ export class BuildTools implements PointerInputHandlers {
     return { points, current: current ?? null };
   }
 
-  /** The selected joint, or null until it is drawn. */
-  get joint(): JointShape | null {
+  /** The selected joint as last drawn, or null until it is. */
+  get drawnJoint(): JointShape | null {
     if (!this.options.canEdit() || !this.upToDate) return null;
     return selectedJoint(this.options.editor.design, this.options.drawn().joints);
+  }
+
+  /** The selected joint with the player's latest choice, which may not be drawn yet. */
+  get joint(): JointShape | null {
+    const drawn = this.drawnJoint;
+    const choice = drawn && choiceFor(this.options.editor.design, drawn);
+    if (!choice) return drawn;
+    const at = choice.type === 'pinned' ? choice.at : null;
+    const pin = at && isInside(drawn.region, at) ? at : drawn.pin;
+    return { ...drawn, joint: choice, pin };
   }
 
   /** The selected joint if it has a pin. */
@@ -206,7 +217,8 @@ export class BuildTools implements PointerInputHandlers {
         }
       } else if (again) {
         // Points and pins lie on joints, so pressing one again goes on to what is under it.
-        this.pressJoint(at);
+        if (joint) this.tap(at);
+        else if (this.upToDate) this.pressJoint(at);
       }
     } else if (placing) {
       const point = this.gridPointAt(at);
@@ -254,8 +266,12 @@ export class BuildTools implements PointerInputHandlers {
 
   private selectPressed(): void {
     if (!this.waitingTap) return;
-    if (this.upToDate && this.pressJoint(this.waitingTap)) {
-      this.waitingTap = null;
+    if (this.upToDate) {
+      if (this.pressJoint(this.waitingTap)) {
+        this.waitingTap = null;
+        return;
+      }
+    } else if (this.jointsAt(this.waitingTap).length > 0) {
       return;
     }
     const { editor } = this.options;
@@ -271,18 +287,30 @@ export class BuildTools implements PointerInputHandlers {
     editor.apply((design) => select(design, member === -1 ? null : { member, point: null }), false);
   }
 
-  /** Selects the joint at a pixel, or the next one there. Returns false when past the last. */
-  private pressJoint(at: ScreenPoint): boolean {
-    const { camera, drawn, editor } = this.options;
+  /**
+   * The drawn joints under a pixel, or those within reach if there are none. Always in the same
+   * order, so that pressing again passes each one once.
+   */
+  private jointsAt(at: ScreenPoint): JointShape[] {
+    const { camera, drawn } = this.options;
     const point = camera.pointAt(at);
+    if (!point) return [];
     const { joints } = drawn();
-    const regions = joints.map(({ region }) => region);
-    const here = point ? areasWithin(regions, point, this.reachAt(at, JOINT_REACH)) : [];
-    const { joint } = this;
-    // In a fixed order, so that pressing again passes each one once.
-    const found = here.sort((a, b) => a - b).map((index) => joints[index] as JointShape);
-    const next = found[joint ? found.indexOf(joint) + 1 : 0];
-    if (next) editor.apply((design) => selectJoint(design, next), false);
+    const under = joints.filter(({ region }) => isInside(region, point));
+    if (under.length > 0) return under;
+    const reach = this.reachAt(at, JOINT_REACH);
+    return joints.filter(({ region }) => memberWithin([region], point, reach) !== null);
+  }
+
+  /**
+   * Selects the joint at a pixel, or the next one there. Returns false when past the last. What is
+   * drawn must be up to date.
+   */
+  private pressJoint(at: ScreenPoint): boolean {
+    const found = this.jointsAt(at);
+    const current = this.drawnJoint;
+    const next = found[current ? found.indexOf(current) + 1 : 0];
+    if (next) this.options.editor.apply((design) => selectJoint(design, next), false);
     return next !== undefined;
   }
 

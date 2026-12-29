@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, press } from './drawing';
+import { drawBridge, press, startDrag } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
@@ -46,4 +46,20 @@ test('pressing a joint again selects the member under it', async ({ page, hasTou
   await pressLeftJoint(page, hasTouch);
   await expect(type(page)).toBeHidden();
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+});
+
+test('dragging the pin is one step to undo', async ({ page, hasTouch }) => {
+  await pressLeftJoint(page, hasTouch);
+  await type(page).selectOption('pinned');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  // The pin starts in the middle of the joint.
+  const { x, y } = leftJoint(page);
+  const drag = await startDrag(page, hasTouch, x / width, y / height);
+  await drag.to(x / width + 0.04, y / height);
+  await drag.lift();
+  await expect(type(page)).toHaveValue('pinned');
+  await press(page, 'Undo');
+  await expect(type(page)).toHaveValue('pinned');
+  await press(page, 'Undo');
+  await expect(type(page)).toHaveValue('fixed');
 });

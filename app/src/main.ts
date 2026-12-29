@@ -20,7 +20,7 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { type Analysis, startEngine, type TestLoad } from './engine';
+import { type Analysis, type JointShape, startEngine, type TestLoad } from './engine';
 import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
 import { Modes } from './modes';
@@ -62,6 +62,8 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
   if (!(found instanceof type)) throw new Error(`Missing #${id}`);
   return found;
 }
+
+const NO_JOINTS: JointShape[] = [];
 
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
@@ -353,7 +355,7 @@ function show(): void {
 function showHandles(): void {
   const { points, current } = tools.handles;
   viewport.setPoints(points, current);
-  viewport.setJoints(modes.rules.edit ? drawn.joints : [], tools.joint);
+  viewport.setJoints(modes.rules.edit ? drawn.joints : NO_JOINTS, tools.drawnJoint);
 }
 
 function showToolbar(): void {

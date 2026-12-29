@@ -16,17 +16,9 @@ export function memberWithin(members: MemberArea[], at: Point, reach: number): n
   );
 }
 
-/** The indices of all areas under a point or within reach, the nearest first. */
-export function areasWithin(areas: MemberArea[], at: Point, reach: number): number[] {
-  return areas
-    .map((area, index) => ({ index, distance: distanceTo(area, at) }))
-    .filter(({ distance }) => distance <= reach)
-    .sort((a, b) => a.distance - b.distance)
-    .map(({ index }) => index);
-}
-
+/** Whether an area has a point. Its edge counts, though the core rounds where that is. */
 export function isInside(area: MemberArea, at: Point): boolean {
-  return distanceTo(area, at) === 0;
+  return distanceTo(area, at) < 1e-6;
 }
 
 function nearest(distances: number[], reach: number): number | null {
