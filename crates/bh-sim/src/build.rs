@@ -7,8 +7,8 @@ use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section};
 use bh_model::{Material, Member, ModelError, Site, Structure};
 
 use crate::SimError;
-use crate::join::{Body, weld};
-use crate::sweep::{ACROSS, sweep};
+use crate::join::{Body, close, fuse, weld};
+use crate::sweep::{ACROSS, Swept, sweep};
 
 /// m/s²
 pub(crate) const GRAVITY: f64 = 9.81;
@@ -21,12 +21,13 @@ pub(crate) struct Part {
     pub material: Material,
     pub nodes: Range<usize>,
     pub elements: Range<usize>,
+    /// More than one if the member lies over itself.
+    pub sections: Range<usize>,
 }
 
 /// What the parts of a model are. The model itself goes to a solver.
 pub(crate) struct Parts {
-    /// Members in their order in the structure, then anchors. The model has one section for each,
-    /// in the same order.
+    /// Members in their order in the structure, then anchors.
     all: Vec<Part>,
     member_count: usize,
 }
@@ -46,8 +47,13 @@ pub(crate) fn build(
     let mut bodies: Vec<Body> = Vec::new();
     let mut parts: Vec<Part> = Vec::new();
     for (index, shape) in shapes.enumerate() {
-        let body = mesh_body(shape, &mut model, width)
+        let first_section = model.sections.len();
+        let (body, laps) = mesh_body(shape, &mut model, width)
             .map_err(|reason| blame(index, member_count, reason))?;
+        // An anchor is held along one edge, which must be in one piece.
+        if let (true, Some(anchor)) = (laps, index.checked_sub(member_count)) {
+            return Err(SimError::Anchor { anchor });
+        }
         for other in &bodies {
             model.ties.extend(weld(other, &body, width));
             if model.ties.len() > MAX_TIES {
@@ -59,6 +65,7 @@ pub(crate) fn build(
             material: shape.material.properties(),
             nodes: nodes - body.mesh.nodes.len()..nodes,
             elements: elements - body.mesh.elements.len()..elements,
+            sections: first_section..model.sections.len(),
         });
         bodies.push(body);
     }
@@ -73,8 +80,16 @@ pub(crate) fn build(
 }
 
 impl Parts {
-    pub fn all(&self) -> &[Part] {
-        &self.all
+    /// The material of each of the model's sections.
+    pub fn section_materials(&self) -> Vec<Material> {
+        (self.all.iter())
+            .flat_map(|part| part.sections.clone().map(|_| part.material))
+            .collect()
+    }
+
+    /// The model's sections that members use. Those of anchors come after.
+    pub fn member_sections(&self) -> Range<usize> {
+        0..self.members().last().map_or(0, |part| part.sections.end)
     }
 
     pub fn members(&self) -> &[Part] {
@@ -84,10 +99,11 @@ impl Parts {
     /// The weight of everything, `share` of it. The model must be the one built with these parts,
     /// though it may have broken since.
     pub fn weight(&self, model: &Model, share: f64) -> Loads {
+        let materials = self.section_materials();
         let mut weight = Loads::new(model);
         weight
             .body(model, |e| {
-                let density = self.all[model.mesh.elements[e].section].material.density;
+                let density = materials[model.mesh.elements[e].section].density;
                 [0.0, -density * GRAVITY * share]
             })
             .expect("densities are finite and the loads belong to this model");
@@ -122,21 +138,47 @@ impl Parts {
     }
 }
 
-/// Meshes a member or anchor and adds it to the model, not yet joined to anything.
-fn mesh_body(shape: &Member, model: &mut Model, width: f64) -> Result<Body, ModelError> {
+/// Meshes a member or anchor and adds it to the model, not yet joined to any other. Also tells
+/// whether it lies over itself.
+fn mesh_body(shape: &Member, model: &mut Model, width: f64) -> Result<(Body, bool), ModelError> {
     let material = shape.material.properties();
-    let mesh = sweep(shape, model.sections.len())?;
-    model.sections.push(Section {
-        material: IsotropicElastic::new(material.youngs_modulus, material.poisson_ratio)
-            .expect("every material has usable constants"),
-        thickness: width,
-    });
-    let (_, first_element) = model.mesh.append(&mesh);
-    Ok(Body {
+    let Swept {
         mesh,
-        first_element,
+        laps,
+        ends_touch,
+    } = sweep(shape, 0)?;
+    let mut body = Body {
+        shares: vec![1.0; mesh.elements.len()],
+        mesh,
+        first_element: model.mesh.elements.len(),
         youngs_modulus: material.youngs_modulus,
-    })
+    };
+    // The solver refuses a folded mesh, so do not spend time on one.
+    if body.mesh.inverted_element().is_none() {
+        if laps {
+            model.ties.extend(fuse(&mut body, width));
+        }
+        if ends_touch {
+            model.ties.extend(close(&body, width));
+        }
+    }
+    let first_section = model.sections.len();
+    let mut shares: Vec<f64> = Vec::new();
+    for (element, share) in body.mesh.elements.iter_mut().zip(&body.shares) {
+        let section = shares.iter().position(|s| s == share).unwrap_or_else(|| {
+            shares.push(*share);
+            shares.len() - 1
+        });
+        element.section = first_section + section;
+    }
+    let elastic = IsotropicElastic::new(material.youngs_modulus, material.poisson_ratio)
+        .expect("every material has usable constants");
+    model.sections.extend(shares.iter().map(|share| Section {
+        material: elastic,
+        thickness: width * share,
+    }));
+    model.mesh.append(&body.mesh);
+    Ok((body, laps))
 }
 
 /// Holds every node along the right edge of a swept mesh.
@@ -159,5 +201,60 @@ fn blame(index: usize, member_count: usize, reason: ModelError) -> SimError {
             reason,
         },
         Some(anchor) => SimError::Anchor { anchor },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bh_model::{CurveType, MaterialId, Point, Station};
+
+    use super::*;
+
+    #[test]
+    fn material_a_member_shares_with_itself_weighs_once() {
+        let shape = |curve, height: f64, points: &[(f64, f64)]| Member {
+            material: MaterialId::Timber,
+            curve,
+            stations: (points.iter())
+                .map(|&(x, y)| Station {
+                    position: Point { x, y },
+                    height,
+                })
+                .collect(),
+        };
+        use CurveType::{Smooth, Straight};
+        let crossing = [(-4.0, 0.0), (6.0, 0.0), (6.0, 6.0), (2.0, 6.0), (2.0, -4.0)];
+        let ring = [(0.0, 0.0), (5.0, 5.0), (0.0, 10.0), (-5.0, 5.0), (0.0, 0.0)];
+        let chamfer = [(0.0, 0.0), (9.0, 0.0), (10.0, 1.0), (10.0, 10.0)];
+        let coil = [
+            (0.0, 0.0),
+            (5.0, 5.0),
+            (0.0, 10.0),
+            (-5.0, 5.0),
+            (0.0, 0.5),
+            (5.0, 4.0),
+        ];
+        for member in [
+            shape(Straight, 1.0, &crossing),
+            shape(Smooth, 1.0, &ring),
+            shape(Straight, 4.0, &chamfer),
+            shape(Smooth, 1.0, &coil),
+        ] {
+            let mut model = Model::default();
+            let (_, laps) = mesh_body(&member, &mut model, 2.0).unwrap();
+            assert!(laps);
+            let volume: f64 = (model.mesh.elements.iter())
+                .map(|e| {
+                    let [a, b, c, d] = [0, 1, 2, 3].map(|i| model.mesh.nodes[e.nodes[i]]);
+                    let area = (c[0] - a[0]) * (d[1] - b[1]) - (c[1] - a[1]) * (d[0] - b[0]);
+                    area / 2.0 * model.sections[e.section].thickness
+                })
+                .sum();
+            let expected = member.area().unwrap() * 2.0;
+            assert!(
+                (volume / expected - 1.0).abs() < 0.01,
+                "{volume} != {expected}"
+            );
+        }
     }
 }

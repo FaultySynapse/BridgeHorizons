@@ -22,7 +22,7 @@ pub use geometry::Point;
 pub use height::HeightProfile;
 pub use material::{Material, MaterialId};
 pub use member::{Member, Station, Structure};
-pub use outline::{EdgePoint, Strip};
+pub use outline::{EdgePoint, Outline, Strip};
 pub use rules::{Judge, Moment, Outcome, PassRule, Progress, Reason, Verdict};
 pub use site::{Anchor, Site};
 pub use vehicle::{Axle, Route, Vehicle};

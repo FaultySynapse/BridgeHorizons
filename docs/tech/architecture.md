@@ -4,7 +4,9 @@ A Rust core holds everything that decides an outcome. A TypeScript app draws it 
 
 ```
 app/src/main.ts          wires the parts together
+  modes.ts               which mode the player is in, and what it allows
   build-tools.ts         what pressing on the view does
+  own-weight.ts          asks for the results that Check shows
   test-player.ts         plays a recorded test in the view
   editor/                the design being edited, with undo
   playback/              saved frames of a test, and where the player is in it
@@ -31,13 +33,14 @@ app/src/main.ts          wires the parts together
 
 Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/biome.json) enforce the app's.
 
-- `bh-sim` is the only crate that knows both `bh-model` and `bh-fea`. The app does not reach it yet ([#5](https://github.com/FaultySynapse/BridgeHorizons/issues/5)). A test with a vehicle is a [`Crossing`](vehicle.md).
+- `bh-sim` is the only crate that knows both `bh-model` and `bh-fea`. A test with a vehicle is a [`Crossing`](vehicle.md).
 - The core runs in a web worker, so the app only ever waits for it with `await`. Results come back as transferred typed arrays.
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
-- [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only caller for the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
+- [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only one that asks for the shapes of the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
+- [`Modes`](../../app/src/modes.ts) is the only place that knows the current mode. Ask its rules what is allowed instead of comparing modes, and end what a mode must not leave behind in `modeChanged` in `main.ts`. `showAnalysis` there starts and stops results.
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
 - A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
-- One worker answers one kind of question. Give the solver its own worker, so that shapes keep updating while it runs.
+- One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
 - No shared-memory threads, because they need special server headers.
-- A member's shape is computed in one place, `outline.rs`. Cost and drawing use it as `Member::outline`, and analysis as `Member::strips`, which cuts it at corners and follows curves more finely.
+- A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.
 - The types in [`engine/types.ts`](../../app/src/engine/types.ts) mirror `bh-model` by hand. Change both together.

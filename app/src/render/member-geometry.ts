@@ -1,14 +1,19 @@
-import { ExtrudeGeometry, Shape, Vector2 } from 'three';
-import type { Outline } from '../engine';
+import { ExtrudeGeometry, Path, Shape, Vector2 } from 'three';
+import type { MemberArea, Outline } from '../engine';
 
-/** Extrudes a member outline to a solid centred on the design plane (z = 0). */
-export function memberGeometry(outline: Outline, width: number): ExtrudeGeometry {
-  const points: Vector2[] = [];
-  for (let i = 0; i < outline.length; i += 2) {
-    points.push(new Vector2().fromArray(outline, i));
-  }
-  const shape = new Shape(points);
+/** Extrudes a member to a solid centred on the design plane (z = 0). */
+export function memberGeometry({ outline, holes }: MemberArea, width: number): ExtrudeGeometry {
+  const shape = new Shape(points(outline));
+  shape.holes.push(...holes.map((hole) => new Path(points(hole))));
   const geometry = new ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
   geometry.translate(0, 0, -width / 2);
   return geometry;
+}
+
+function points(ring: Outline): Vector2[] {
+  const points: Vector2[] = [];
+  for (let i = 0; i < ring.length; i += 2) {
+    points.push(new Vector2().fromArray(ring, i));
+  }
+  return points;
 }
