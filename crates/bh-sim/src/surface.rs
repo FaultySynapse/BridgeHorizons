@@ -16,6 +16,10 @@ const HEADROOM: f64 = 2.0;
 const LOOK: f64 = 0.05;
 /// How many of those make a metre.
 const METRE: usize = 20;
+/// The widest gap that a wheel rolls over instead of into, in metres, and as a number of places.
+/// Square ends of members that meet at an angle leave such gaps.
+const GAP: f64 = 0.6;
+const GAP_PLACES: usize = 12;
 
 /// The surface under one wheel.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,6 +31,8 @@ pub(crate) struct Ground {
     pub rising: f64,
     /// The place on the structure, or `None` for fixed road.
     pub at: Option<MaterialPoint>,
+    /// Whether this is part of the road.
+    pub is_road: bool,
 }
 
 /// A side of an element, by its number: 0 is the bottom, then anticlockwise.
@@ -81,6 +87,31 @@ impl Surface {
         }
     }
 
+    /// The surface under a wheel at `x`. Where there is no road, the wheel rests on road that is near
+    /// enough on either side to hold it.
+    pub fn under_wheel(
+        &self,
+        structure: &Motion,
+        x: f64,
+        between: [f64; 2],
+        ahead: f64,
+    ) -> Option<Ground> {
+        let below = self.at(structure, x, between, ahead);
+        if below.is_some_and(|ground| ground.is_road) {
+            return below;
+        }
+        [0.25, 0.5]
+            .into_iter()
+            .find_map(|share| {
+                [-share * GAP, share * GAP]
+                    .into_iter()
+                    .filter_map(|aside| self.at(structure, x + aside, between, ahead))
+                    .filter(|ground| ground.is_road)
+                    .max_by(|a, b| a.height.total_cmp(&b.height))
+            })
+            .or(below)
+    }
+
     /// The surface at `x` between two heights, where it will be after `ahead` seconds. It is the
     /// road if that is there, or else the highest.
     pub fn at(&self, structure: &Motion, x: f64, between: [f64; 2], ahead: f64) -> Option<Ground> {
@@ -91,11 +122,12 @@ impl Surface {
                 let is_road = |side| self.road.contains(side);
                 (is_road(a).cmp(&is_road(b))).then(p.height.total_cmp(&q.height))
             })
-            .map(|(_, crossing)| Ground {
+            .map(|(side, crossing)| Ground {
                 height: crossing.height,
                 slope: crossing.slope,
                 rising: structure.velocity_at(crossing.at)[1],
                 at: Some(crossing.at),
+                is_road: self.road.contains(&side),
             })
     }
 }
@@ -110,7 +142,8 @@ struct Choice {
     reach: usize,
     /// Metres up and down on the way there, and metres hidden.
     effort: f64,
-    next: Option<usize>,
+    /// How many places further on the next choice is, and which one there.
+    next: Option<(usize, usize)>,
 }
 
 /// The road is the way that gets furthest along the route, and of those the one with the least
@@ -145,16 +178,24 @@ fn find_road(
     choices.push(fixed(route.to.y));
     for i in (0..choices.len() - 1).rev() {
         let (here, further) = choices.split_at_mut(i + 1);
+        // Straight on, or over a gap.
+        let onwards = || {
+            (further.iter().take(GAP_PLACES).enumerate())
+                .flat_map(|(skipped, there)| there.iter().enumerate().map(move |n| (skipped, n)))
+        };
         for choice in &mut here[i] {
-            for (n, next) in further[0].iter().enumerate() {
+            for (skipped, (n, next)) in onwards() {
                 let change = (next.height - choice.height).abs();
                 if change > CLIMB {
                     continue;
                 }
-                let reach = next.reach + 1;
-                let effort = next.effort + change + if next.hidden { LOOK } else { 0.0 };
+                let reach = next.reach + 1 + skipped;
+                let hidden = if next.hidden { LOOK } else { 0.0 };
+                // Skipping is only worth it where going down and up again is further.
+                let effort = next.effort + change + hidden + 2.0 * skipped as f64 * LOOK;
                 if reach > choice.reach || (reach == choice.reach && effort < choice.effort) {
-                    (choice.reach, choice.effort, choice.next) = (reach, effort, Some(n));
+                    (choice.reach, choice.effort, choice.next) =
+                        (reach, effort, Some((skipped + 1, n)));
                 }
             }
         }
@@ -166,7 +207,13 @@ fn find_road(
         let choice = &choices[place][choice];
         road.extend(choice.side);
         heights.push(choice.height);
-        (place, chosen) = (place + 1, choice.next);
+        let Some((steps, next)) = choice.next else {
+            break;
+        };
+        // Level with the road on both sides of a gap.
+        let rise = choices[place + steps][next].height - choice.height;
+        heights.extend((1..steps).map(|i| choice.height + rise * i as f64 / steps as f64));
+        (place, chosen) = (place + steps, Some(next));
     }
     let x = |place: usize| route.from.x + place as f64 * LOOK;
     // The road is level for at least a metre before the route, and after it.

@@ -38,6 +38,9 @@ const CALM: f64 = 0.8;
 /// to for one. Much faster and a truck flips over where a steep member leaves the bank.
 const THROW: f64 = 1.5;
 const CRAWL: f64 = 1.5;
+/// Rise per metre from which a surface is the end of a member and not a slope. A wheel gets up it as
+/// it does a step, without being pushed back.
+const FACE: f64 = 1.9;
 /// Wheels no longer reach the ground once it leans over further than this. Cosine of the angle.
 const TIPPED: f64 = 0.4;
 
@@ -229,7 +232,7 @@ impl MovingVehicle {
             if let Some(ground) = ground {
                 axle.shift = (ground.at).map_or([0.0; 2], |at| structure.displacement_at(at));
             }
-            let Some(ground) = ground.filter(|g| g.height >= hanging[1]) else {
+            let Some(mut ground) = ground.filter(|g| g.height >= hanging[1]) else {
                 axle.stood = None;
                 contacts.push(None);
                 wheels.push(Wheel {
@@ -239,6 +242,9 @@ impl MovingVehicle {
                 });
                 continue;
             };
+            if ground.slope.abs() > FACE {
+                ground.slope = 0.0;
+            }
             // It rides up a step instead of jumping.
             let height = axle.stood.as_ref().map_or(ground.height, |stood| {
                 let slope = CLIMB_SLOPE.max(ground.slope.abs());
@@ -350,6 +356,7 @@ fn fixed_road(route: &Route, x: f64, between: [f64; 2]) -> Option<Ground> {
             slope: 0.0,
             rising: 0.0,
             at: None,
+            is_road: true,
         })
 }
 
@@ -367,11 +374,12 @@ fn ground_under(
     // Looks lower than it reaches, so that a wheel that bounces off a deck comes back to it instead
     // of landing on something steep that comes up through the deck there.
     let between = [hanging[1] - CLIMB, from + CLIMB];
-    let built = surface.at(structure, hanging[0], between, duration);
-    match (built, fixed_road(route, hanging[0], between)) {
-        (Some(built), Some(road)) if road.height > built.height => Some(road),
-        (built, road) => built.or(road),
-    }
+    let Some(road) = fixed_road(route, hanging[0], between) else {
+        return surface.under_wheel(structure, hanging[0], between, duration);
+    };
+    (surface.at(structure, hanging[0], between, duration))
+        .filter(|built| built.height >= road.height)
+        .or(Some(road))
 }
 
 impl LoadCase for MovingVehicle {
