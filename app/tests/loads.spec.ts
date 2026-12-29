@@ -5,7 +5,7 @@ const hint = (page: Page) => page.locator('.hint');
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const removeLoad = (page: Page) => page.getByRole('button', { name: 'Remove load' });
 /** The middle of the view, because the edges of the panels do not always come out the same. */
-function picture(page: Page): Promise<Buffer> {
+function picture(page: Page) {
   const [x, y] = place(page, 0.1, 0.35);
   const [width, height] = place(page, 0.8, 0.25);
   return page.screenshot({ clip: { x, y, width, height } });

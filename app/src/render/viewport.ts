@@ -14,12 +14,20 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { AnalysisMesh, AnalysisResult, MaterialId, MemberShape, Point } from '../engine';
+import type {
+  AnalysisMesh,
+  AnalysisResult,
+  MaterialId,
+  MemberShape,
+  Point,
+  VehicleState,
+} from '../engine';
 import { AnalysisView, type Layers } from './analysis-view';
 import { Grid } from './grid';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
+import { VehicleView } from './vehicle-view';
 import { fitBounds, panView, type View, zoomView } from './view';
 
 /** A position in CSS pixels from the top left of the canvas. */
@@ -61,6 +69,7 @@ export class Viewport {
   private faulty: number | null = null;
   private readonly analysis: AnalysisView;
   private readonly loads: LoadView;
+  private readonly vehicle = new VehicleView();
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly cursor = new Markers(22, 0xe0701a);
@@ -95,6 +104,7 @@ export class Viewport {
       this.draft,
       this.analysis.object,
       this.loads.object,
+      this.vehicle.object,
       this.points.object,
       this.cursor.object,
     );
@@ -147,9 +157,16 @@ export class Viewport {
     this.showAnalysis();
   }
 
+  /** Where a vehicle is, or null for none. Follows the enlargement of movement. */
+  setVehicle(vehicle: VehicleState | null): void {
+    this.vehicle.set(vehicle);
+    this.requestFrame();
+  }
+
   setLayers(layers: Layers): void {
     this.analysis.setLayers(layers);
     this.loads.setExaggeration(layers.exaggeration);
+    this.vehicle.setExaggeration(layers.exaggeration);
     this.showAnalysis();
   }
 

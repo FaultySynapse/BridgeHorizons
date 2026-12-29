@@ -1,0 +1,84 @@
+//! A test in which a vehicle drives over the structure.
+
+use bh_fea::Motion;
+use bh_model::{Route, Site, Structure, Vehicle};
+
+use crate::SimError;
+use crate::test_run::{Recording, TestRun};
+use crate::vehicle::{MovingVehicle, VehicleState};
+
+pub struct Crossing {
+    run: TestRun,
+    vehicle: MovingVehicle,
+    started: bool,
+}
+
+/// The next part of a test, with where the vehicle is in each frame.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CrossingRecording {
+    pub structure: Recording,
+    /// One for each frame, in the same order.
+    pub vehicle: Vec<VehicleState>,
+}
+
+impl Crossing {
+    /// Starts like [`TestRun::new`], with the vehicle about to leave the road.
+    pub fn new(
+        structure: &Structure,
+        site: &Site,
+        width: f64,
+        vehicle: &Vehicle,
+        route: &Route,
+    ) -> Result<Self, SimError> {
+        if !(vehicle.is_usable() && route.is_usable()) {
+            return Err(SimError::InvalidVehicle);
+        }
+        Ok(Self {
+            run: TestRun::new(structure, site, width)?,
+            vehicle: MovingVehicle::new(vehicle, route),
+            started: false,
+        })
+    }
+
+    /// The structure as it is now.
+    pub fn structure(&self) -> &Motion {
+        self.run.structure()
+    }
+
+    /// The vehicle as it is now.
+    pub fn vehicle(&self) -> &VehicleState {
+        self.vehicle.state()
+    }
+
+    /// Whether the simulation had to give up. No more frames will come.
+    pub fn is_stuck(&self) -> bool {
+        self.run.is_stuck()
+    }
+
+    /// Carries on for this many frames and returns them. The first part also has the start.
+    pub fn record(&mut self, frames: usize) -> CrossingRecording {
+        let mut recording = CrossingRecording::default();
+        if !self.started {
+            self.started = true;
+            self.add_frames(0, &mut recording);
+        }
+        for _ in 0..frames {
+            self.add_frames(1, &mut recording);
+        }
+        recording
+    }
+
+    /// At a break the first of two frames is of the moment before, and so is its vehicle.
+    fn add_frames(&mut self, count: usize, recording: &mut CrossingRecording) {
+        let before = self.vehicle.state().clone();
+        let part = self.run.record(count, &mut self.vehicle);
+        if let Some((_, repeated)) = part.frames.split_last() {
+            recording
+                .vehicle
+                .extend(repeated.iter().map(|_| before.clone()));
+            recording.vehicle.push(self.vehicle.state().clone());
+        }
+        recording.structure.meshes.extend(part.meshes);
+        recording.structure.frames.extend(part.frames);
+    }
+}

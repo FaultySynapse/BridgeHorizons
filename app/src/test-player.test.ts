@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { AnalysisMesh, AnalysisResult } from './engine';
+import type { AnalysisMesh, AnalysisResult, VehicleState } from './engine';
 import type { Layers } from './render/analysis-view';
 import { SAMPLE_TEST, sampleTest } from './sample-test';
 import { TestPlayer } from './test-player';
@@ -34,6 +34,7 @@ function setup() {
   const seen = {
     mesh: null as AnalysisMesh | null,
     result: null as AnalysisResult | null,
+    vehicle: null as VehicleState | null,
     layers: null as Layers | null,
     time: 0,
     shown: false,
@@ -46,6 +47,9 @@ function setup() {
       },
       setAnalysisResult: (result) => {
         seen.result = result;
+      },
+      setVehicle: (vehicle) => {
+        seen.vehicle = vehicle;
       },
       setLayers: (layers) => {
         seen.layers = layers;
@@ -70,6 +74,13 @@ function setup() {
 }
 
 const recording = sampleTest();
+const withVehicle = {
+  ...recording,
+  frames: recording.frames.map((frame) => ({
+    ...frame,
+    vehicle: { position: { x: frame.time, y: 0 }, angle: 0, wheels: [] },
+  })),
+};
 
 test('runs from the start, breaks, and stops asking for frames at the end', () => {
   const { player, seen } = setup();
@@ -147,11 +158,21 @@ test('waits for the rest of a test that arrives in parts', () => {
   expect(seen.time).toBeCloseTo(2, 1);
 });
 
-test('clears the view when stopped', () => {
+test('shows where the vehicle is, and none in a test without one', () => {
   const { player, seen } = setup();
   player.start(recording, true);
+  expect(seen.vehicle).toBeNull();
+  player.start(withVehicle, true);
+  player.seek(2);
+  expect(seen.vehicle?.position.x).toBeCloseTo(2);
+});
+
+test('clears the view when stopped', () => {
+  const { player, seen } = setup();
+  player.start(withVehicle, true);
   player.stop();
   expect(seen.mesh).toBeNull();
+  expect(seen.vehicle).toBeNull();
   expect(seen.shown).toBe(false);
   expect(waiting).toBeNull();
   expect(player.active).toBe(false);

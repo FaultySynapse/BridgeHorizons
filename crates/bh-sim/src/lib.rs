@@ -4,12 +4,20 @@
 //! and held where it meets the ground. `docs/tech/analysis.md` explains why.
 
 mod analysis;
+mod build;
+mod crossing;
 mod error;
 mod join;
 mod loads;
 mod results;
+mod surface;
 mod sweep;
+mod test_run;
+mod vehicle;
 
 pub use analysis::{Analysis, Loaded, Standing};
+pub use crossing::{Crossing, CrossingRecording};
 pub use error::SimError;
 pub use results::{AnalysisMesh, AnalysisResult};
+pub use test_run::{FRAMES_PER_SECOND, Force, Frame, LoadCase, OwnWeightOnly, Recording, TestRun};
+pub use vehicle::{Driving, Support, VehicleState, Wheel};

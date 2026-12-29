@@ -26,7 +26,7 @@ app/src/main.ts          wires the parts together
 | --- | --- | --- |
 | [`bh-fea`](../../crates/bh-fea/src/lib.rs) | Meshes, ties between them, the [stress solver](analysis.md), [movement in time](collapse.md) | The game |
 | [`bh-model`](../../crates/bh-model/src/lib.rs) | Members, anchors, materials, cost | Analysis, rendering, UI |
-| [`bh-sim`](../../crates/bh-sim/src/lib.rs) | Turning a design into a [model](analysis.md#from-a-drawing-to-a-model), and answers into something to draw | Rendering, UI |
+| [`bh-sim`](../../crates/bh-sim/src/lib.rs) | Turning a design into a [model](analysis.md#from-a-drawing-to-a-model), running a [test](collapse.md#from-a-drawing-to-a-recording), and answers into something to draw | Rendering, UI |
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
@@ -36,7 +36,7 @@ app/src/main.ts          wires the parts together
 
 Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/biome.json) enforce the app's.
 
-- `bh-sim` is the only crate that knows both `bh-model` and `bh-fea`.
+- `bh-sim` is the only crate that knows both `bh-model` and `bh-fea`. A test with a vehicle is a [`Crossing`](vehicle.md).
 - The core runs in a web worker, so the app only ever waits for it with `await`. Results come back as transferred typed arrays.
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only one that asks for the shapes of the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.

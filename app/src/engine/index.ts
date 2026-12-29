@@ -28,6 +28,7 @@ export type {
   MemberShape,
   Outline,
   Point,
+  Route,
   Site,
   Standing,
   Station,
@@ -35,6 +36,8 @@ export type {
   TestFrame,
   TestLoad,
   TestRecording,
+  Vehicle,
+  VehicleState,
 } from './types';
 
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */

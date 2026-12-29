@@ -1,4 +1,4 @@
-import type { AnalysisMesh, AnalysisResult, TestRecording } from './engine';
+import type { AnalysisMesh, AnalysisResult, TestRecording, VehicleState } from './engine';
 import { type Direction, Playback, Recording } from './playback';
 import type { Layers } from './render/analysis-view';
 import { chooseExaggeration, largestMovement } from './render/deformation';
@@ -7,6 +7,7 @@ import { chooseExaggeration, largestMovement } from './render/deformation';
 interface TestView {
   setAnalysisMesh(mesh: AnalysisMesh | null): void;
   setAnalysisResult(result: AnalysisResult): void;
+  setVehicle(vehicle: VehicleState | null): void;
   setLayers(layers: Layers): void;
 }
 
@@ -89,6 +90,7 @@ export class TestPlayer {
     if (this.request !== null) cancelAnimationFrame(this.request);
     this.request = null;
     this.options.view.setAnalysisMesh(null);
+    this.options.view.setVehicle(null);
     this.options.controls.show(false);
   }
 
@@ -137,6 +139,7 @@ export class TestPlayer {
       view.setAnalysisMesh(moment.mesh);
     }
     view.setAnalysisResult(moment.result);
+    view.setVehicle(moment.vehicle);
     controls.update({ time, end, direction });
     if (direction && this.request === null) this.request = requestAnimationFrame(this.tick);
   }

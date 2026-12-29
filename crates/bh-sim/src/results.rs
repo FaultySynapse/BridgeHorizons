@@ -5,7 +5,7 @@ use std::ops::Range;
 use bh_fea::{Mesh, Solution, Solver, Stress, Vec2};
 use bh_model::Material;
 
-use crate::analysis::Part;
+use crate::build::Part;
 
 /// The analysed members as triangles. Members do not share nodes, so that results stay sharp
 /// where they overlap.
@@ -14,7 +14,8 @@ pub struct AnalysisMesh {
     pub nodes: Vec<Vec2>,
     /// Anticlockwise.
     pub triangles: Vec<[usize; 3]>,
-    /// The nodes of each member, in the order of the structure.
+    /// The nodes of each member, in the order of the structure. Copies made when something
+    /// breaks are not among them: they come after all of these.
     pub members: Vec<Range<usize>>,
 }
 
@@ -22,14 +23,15 @@ pub struct AnalysisMesh {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisResult {
     /// Share of what the material can take: 1 is its limit in tension and -1 its limit in
-    /// compression. Where both act, the one closer to its limit.
+    /// compression. Where both act, the one closer to its limit. A material that gives way before
+    /// it breaks goes past 1 while it stretches.
     pub stress: Vec<f64>,
     /// Metres.
     pub displacements: Vec<Vec2>,
 }
 
 /// An element's corners cut off at its midsides, then the square that is left.
-const TRIANGLES: [[usize; 3]; 6] = [
+pub(crate) const TRIANGLES: [[usize; 3]; 6] = [
     [0, 4, 7],
     [1, 5, 4],
     [2, 6, 5],
@@ -69,7 +71,7 @@ pub(crate) fn read_result(
     }
 }
 
-fn node_count(members: &[Part]) -> usize {
+pub(crate) fn node_count(members: &[Part]) -> usize {
     members.last().map_or(0, |m| m.nodes.end)
 }
 
@@ -100,13 +102,18 @@ fn average_stresses(solver: &Solver, solution: &Solution, member: &Part) -> Vec<
         .collect()
 }
 
-/// The strongest pull and push at a point, in any direction, each against its own limit.
+/// How close a point is to its limit, and whether it is more pulled (positive) or pushed.
 ///
-/// Judging each direction alone suits brittle materials. Steel in pure shear gives way at 58%
-/// here.
-fn share_of_limit(stress: &Stress, material: &Material) -> f64 {
+/// A material that snaps is judged by its strongest pull and push in any direction, each against
+/// its own limit. One that gives way first is judged by the von Mises stress, which decides when
+/// it does, against its strength in tension.
+pub(crate) fn share_of_limit(stress: &Stress, material: &Material) -> f64 {
     let middle = (stress.xx + stress.yy) / 2.0;
     let radius = ((stress.xx - stress.yy) / 2.0).hypot(stress.xy);
+    if material.ductility > 0.0 {
+        let share = stress.von_mises() / material.tensile_strength;
+        return if middle >= 0.0 { share } else { -share };
+    }
     let tension = (middle + radius).max(0.0) / material.tensile_strength;
     let compression = (radius - middle).max(0.0) / material.compressive_strength;
     if tension >= compression {
@@ -135,5 +142,17 @@ mod tests {
         assert_eq!(share(1.8e6, -15e6, 0.0), 0.6);
         // Pure shear pulls as hard as it pushes.
         assert!((share(0.0, 0.0, 1.5e6) - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn share_of_limit_says_when_steel_gives_way() {
+        let steel = MaterialId::Steel.properties();
+        let share = |xx, yy, xy| share_of_limit(&Stress { xx, yy, xy }, &steel);
+        assert_eq!(share(0.0, 0.0, 0.0), 0.0);
+        assert_eq!(share(125e6, 0.0, 0.0), 0.5);
+        assert_eq!(share(0.0, -125e6, 0.0), -0.5);
+        assert_eq!(share(-250e6, -250e6, 0.0), -1.0);
+        // Steel takes only 1/√3 as much in shear.
+        assert!((share(0.0, 0.0, 250e6 / 3f64.sqrt()) - 1.0).abs() < 1e-12);
     }
 }
