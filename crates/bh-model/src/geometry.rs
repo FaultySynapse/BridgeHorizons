@@ -120,34 +120,33 @@ pub(crate) fn crosses_itself(polygon: &[Point]) -> bool {
     })
 }
 
-/// Everything covered by polygons, as an outer ring followed by its holes. The polygons must be
-/// connected, may cross themselves, and can run either way round. Holes smaller than
-/// `smallest_hole` are filled in. Empty if there is nothing to cover.
-pub(crate) fn union(polygons: &[Vec<Point>], smallest_hole: f64) -> Vec<Vec<Point>> {
-    let points = || polygons.iter().flatten();
-    let size = points().fold(0.0, |size: f64, p| size.max(p.x.abs()).max(p.y.abs()));
+/// Everything covered by triangles, as an outer ring followed by its holes. The triangles must be
+/// connected along their edges, may overlap, and can run either way round. Holes smaller than
+/// `smallest_hole` are filled in. Empty if nothing is covered.
+pub(crate) fn union(triangles: &[[Point; 3]], smallest_hole: f64) -> Vec<Vec<Point>> {
+    let size =
+        (triangles.iter().flatten()).fold(0.0, |size: f64, p| size.max(p.x.abs()).max(p.y.abs()));
     if !(size > 0.0 && size.is_finite()) {
         return Vec::new();
     }
-    // Everything stays on one grid, so that polygons sharing an edge leave no gap along it.
     let scale = GRID / size;
-    let snapped = |polygon: &Vec<Point>| -> Vec<IntPoint<i64>> {
-        let snap = |v: f64| (v * scale).round() as i64;
-        polygon
-            .iter()
-            .map(|p| IntPoint::new(snap(p.x), snap(p.y)))
-            .collect()
-    };
-    let merge = |shapes: &IntShapes<i64>| {
-        Overlay::<i64>::from_subj(shapes).overlay(OverlayRule::Subject, FillRule::NonZero)
-    };
-    // One polygon at a time first. That makes them all run the same way, so that opposite ones do
-    // not cancel out.
-    let filled: IntShapes<i64> = polygons
+    let snapped: IntShapes<i64> = triangles
         .iter()
-        .flat_map(|p| merge(&vec![vec![snapped(p)]]))
+        .map(|triangle| {
+            let snap = |v: f64| (v * scale).round() as i64;
+            let [a, b, c] = triangle.map(|p| IntPoint::new(snap(p.x), snap(p.y)));
+            // All must run the same way, or opposite ones would cancel out where they overlap.
+            let wide = |v: i64| i128::from(v);
+            let twice_area = wide(b.x - a.x) * wide(c.y - a.y) - wide(b.y - a.y) * wide(c.x - a.x);
+            vec![if twice_area < 0 {
+                vec![a, c, b]
+            } else {
+                vec![a, b, c]
+            }]
+        })
         .collect();
-    let mut largest = merge(&filled)
+    let mut largest = Overlay::<i64>::from_subj(&snapped)
+        .overlay(OverlayRule::Subject, FillRule::NonZero)
         .into_iter()
         .map(|shape| -> Vec<Vec<Point>> {
             let restore = |p: IntPoint<i64>| Point {
@@ -211,10 +210,16 @@ mod tests {
         assert!(crosses_itself(&polygon(&touching)));
     }
 
+    /// A four-sided polygon as two triangles.
+    fn halves(p: &[Point]) -> [[Point; 3]; 2] {
+        [[p[0], p[1], p[2]], [p[0], p[2], p[3]]]
+    }
+
     #[test]
     fn union_keeps_holes_and_ignores_direction() {
-        let bar =
-            |x0: f64, y0: f64, x1: f64, y1: f64| polygon(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]);
+        let bar = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            halves(&polygon(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]))
+        };
         let mut frame = [
             bar(0.0, 0.0, 5.0, 1.0),
             bar(0.0, 0.0, 1.0, 5.0),
@@ -222,13 +227,13 @@ mod tests {
             bar(0.0, 4.0, 5.0, 5.0),
         ];
         for reversed in 0..4 {
-            frame[reversed].reverse();
-            let rings = union(&frame, 1.0);
+            frame[reversed][0].reverse();
+            let rings = union(&frame.concat(), 1.0);
             let areas: Vec<f64> = rings.iter().map(|r| polygon_area(r)).collect();
             assert_eq!(areas.len(), 2);
             assert!((areas[0] - 25.0).abs() < 1e-9 && (areas[1] - 9.0).abs() < 1e-9);
         }
-        assert_eq!(union(&frame, 9.5).len(), 1);
+        assert_eq!(union(&frame.concat(), 9.5).len(), 1);
     }
 
     #[test]
@@ -241,16 +246,12 @@ mod tests {
                 y: radius * sin,
             }
         };
-        let sectors: Vec<Vec<Point>> = (0..8)
-            .map(|i| vec![at(1.0, i), at(1.0, i + 1), at(2.0, i + 1), at(2.0, i)])
-            .collect();
-        assert_eq!(union(&sectors[..7], 1e-3).len(), 1);
-        assert_eq!(union(&sectors, 1e-3).len(), 1);
-        let closed: Vec<Vec<Point>> = [
-            &sectors[..],
-            &[vec![at(1.0, 8), at(1.0, 9), at(2.0, 9), at(2.0, 8)]],
-        ]
-        .concat();
-        assert_eq!(union(&closed, 1e-3).len(), 2);
+        let sectors = |count: usize| -> Vec<[Point; 3]> {
+            (0..count)
+                .flat_map(|i| halves(&[at(1.0, i), at(1.0, i + 1), at(2.0, i + 1), at(2.0, i)]))
+                .collect()
+        };
+        assert_eq!(union(&sectors(8), 1e-3).len(), 1);
+        assert_eq!(union(&sectors(9), 1e-3).len(), 2);
     }
 }

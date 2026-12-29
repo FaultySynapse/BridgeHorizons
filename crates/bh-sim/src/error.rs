@@ -49,7 +49,7 @@ impl fmt::Display for SimError {
             Self::LapsItself { member } => {
                 write!(
                     f,
-                    "member {} crosses itself, which cannot be analysed yet",
+                    "member {} overlaps itself, which cannot be analysed yet",
                     member + 1
                 )
             }

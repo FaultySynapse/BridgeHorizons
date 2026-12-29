@@ -45,7 +45,8 @@ fn smooth_tangents(chords: &[Point]) -> Vec<Point> {
         .map(|w| {
             let (a, b) = (w[0].length(), w[1].length());
             let sum = w[0] * (b / a) + w[1] * (a / b);
-            // An exact reversal has no such circle. Any direction does: the outline rejects it.
+            // An exact reversal has no such circle. Carrying straight on makes a curve that the
+            // outline rejects, unless the points after it open it into a loop.
             sum.unit().unwrap_or(w[0])
         })
         .collect();

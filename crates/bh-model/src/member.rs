@@ -64,8 +64,8 @@ impl Member {
     }
 
     /// The shape of [`Member::outline`] cut at its corners, with its curves followed more
-    /// closely, for building a mesh. Strips lie over each other or themselves where
-    /// [`Outline::laps`] says so. Fails whenever the outline does, and rarely when only the closer
+    /// closely, for building a mesh. Strips may lie over each other or themselves, which
+    /// [`Strip::any_lap`] tells. Fails whenever the outline does, and rarely when only the closer
     /// look finds that a curve turns back too sharply.
     pub fn strips(&self) -> Result<Vec<Strip>, ModelError> {
         self.outline()?;
@@ -393,10 +393,14 @@ mod tests {
         assert_eq!(constant(0.0), Err(ModelError::InvalidHeight));
     }
 
+    fn laps(member: &Member) -> bool {
+        Strip::any_lap(&member.strips().unwrap())
+    }
+
     /// Checks the area, and that the member is one solid that covers itself once.
     fn assert_merges(member: &Member, area: f64, tolerance: f64) -> Outline {
         let outline = member.outline().unwrap();
-        assert!(outline.laps);
+        assert!(laps(member));
         assert_relative(outline.area(), area, tolerance);
         let covered: f64 = member.strips().unwrap().iter().map(strip_area).sum();
         assert!(covered > area, "{covered} covers nothing twice");
@@ -429,7 +433,7 @@ mod tests {
             (20.0, -8.0, 1.0),
         ]);
         let outline = loop_.outline().unwrap();
-        assert!(outline.laps);
+        assert!(laps(&loop_));
         assert_eq!(outline.holes.len(), 1);
     }
 
@@ -443,7 +447,7 @@ mod tests {
                 (0.0, 3.0, height),
             ])
         };
-        assert!(!u(2.0).outline().unwrap().laps);
+        assert!(!laps(&u(2.0)));
         // One block from (0, -2) to (12, 5).
         let outline = assert_merges(&u(4.0), 84.0, 1e-9);
         assert_eq!(outline.holes.len(), 0);
@@ -467,7 +471,7 @@ mod tests {
     fn bends_with_no_room_on_the_inside_merge() {
         let short_leg =
             |height| straight(&[(0.0, 0.0, height), (10.0, 0.0, height), (10.0, 1.0, height)]);
-        assert!(!short_leg(1.9).outline().unwrap().laps);
+        assert!(!laps(&short_leg(1.9)));
         // The leg ends 0.05 m below the side of the bar, which slopes down to it.
         let notch = 0.05 * (1.05 - 0.025 / 2.0);
         assert_merges(&short_leg(2.1), 11.05 * 2.1 - notch, 1e-9);
@@ -521,11 +525,62 @@ mod tests {
 
     #[test]
     fn straight_member_can_double_back_on_itself() {
-        for (end, length) in [(1.0, 6.0), (0.0, 6.0), (-3.0, 9.0)] {
-            let folded = straight(&[(0.0, 0.0, 1.0), (5.0, 0.0, 1.0), (end, 0.0, 1.0)]);
-            // The cut tip reaches one height past the point.
-            assert_merges(&folded, length, 1e-9);
+        // Some directions make the turn come out as minus half a circle.
+        for (x, y) in [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (3, 5),
+            (-3, 5),
+            (3, -5),
+            (-3, -5),
+            (1, -1),
+        ] {
+            let (x, y) = (f64::from(x), f64::from(y));
+            let unit = x.hypot(y);
+            for (end, length) in [(1.0, 6.0), (0.0, 6.0), (-3.0, 9.0)] {
+                let at = |distance: f64| (x * distance / unit, y * distance / unit, 1.0);
+                let folded = straight(&[at(0.0), at(5.0), at(end)]);
+                // The cut tip reaches one height past the point.
+                assert_merges(&folded, length, 1e-9);
+            }
         }
+        let on_grid = straight(&[(0.0, 6.0, 1.0), (3.0, 0.0, 1.0), (2.0, 2.0, 1.0)]);
+        assert_merges(&on_grid, 45f64.sqrt() + 1.0, 1e-9);
+    }
+
+    #[test]
+    fn sharp_curve_with_uneven_heights_keeps_both_ends() {
+        // The edges of these cross at the bend. Areas are from a separate, much finer sweep.
+        let cases = [
+            (
+                vec![(1.0, 3.0, 3.0), (0.0, 1.0, 0.5), (2.0, 4.0, 3.75)],
+                11.564,
+            ),
+            (
+                vec![(6.0, 7.0, 1.25), (6.0, 8.0, 0.5), (5.0, 3.0, 2.75)],
+                9.479,
+            ),
+            (
+                vec![
+                    (1.0, 0.0, 3.25),
+                    (2.0, 2.0, 3.75),
+                    (3.0, 1.0, 1.75),
+                    (1.0, 4.0, 3.75),
+                ],
+                24.880,
+            ),
+        ];
+        for (points, area) in cases {
+            assert_relative(smooth(&points).area().unwrap(), area, 0.002);
+        }
+    }
+
+    #[test]
+    fn bend_that_fits_its_leg_exactly_laps() {
+        let exact = straight(&[(5.0, 1.0, 0.25), (3.0, 1.0, 2.0), (3.0, 2.0, 0.75)]);
+        assert!(laps(&exact));
     }
 
     #[test]

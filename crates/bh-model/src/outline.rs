@@ -76,6 +76,45 @@ impl Strip {
         position(self.left.last()) == position(next.left.first())
             && position(self.right.last()) == position(next.right.first())
     }
+
+    /// Whether any of a member's strips lies over itself or another one.
+    pub fn any_lap(strips: &[Self]) -> bool {
+        !strips.windows(2).all(|w| w[0].meets(&w[1])) || crosses_itself(&Self::around(strips))
+    }
+
+    /// All the left edges, then all the right edges back.
+    fn around(strips: &[Self]) -> Vec<Point> {
+        let left = strips.iter().flat_map(|s| &s.left);
+        let right = strips.iter().rev().flat_map(|s| s.right.iter().rev());
+        let mut around: Vec<Point> = left.chain(right).map(|p| p.position).collect();
+        around.dedup();
+        around
+    }
+
+    /// Fills the strip from end to end. Each triangle shares an edge with the next, so they stay
+    /// connected even where the strip's own edges cross.
+    fn triangles(&self) -> Vec<[Point; 3]> {
+        let (left, right) = (&self.left, &self.right);
+        let (mut l, mut r) = (0, 0);
+        let mut triangles = Vec::with_capacity(left.len() + right.len());
+        while l + 1 < left.len() || r + 1 < right.len() {
+            let from = [left[l].position, right[r].position];
+            // Steps along whichever edge is behind.
+            let step_left = match (left.get(l + 1), right.get(r + 1)) {
+                (Some(a), Some(b)) => a.along <= b.along,
+                (next, _) => next.is_some(),
+            };
+            let to = if step_left {
+                l += 1;
+                left[l]
+            } else {
+                r += 1;
+                right[r]
+            };
+            triangles.push([from[0], from[1], to.position]);
+        }
+        triangles
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -191,8 +230,6 @@ pub struct Outline {
     pub boundary: Vec<Point>,
     /// Closed and inside the boundary, such as the middle of a loop.
     pub holes: Vec<Vec<Point>>,
-    /// Whether any of the member's strips lies over itself or another one.
-    pub laps: bool,
 }
 
 impl Outline {
@@ -204,50 +241,47 @@ impl Outline {
 
 /// Everything the strips cover, as one shape. Ends are cut square.
 pub(crate) fn outline(centreline: &Centreline, heights: &[f64]) -> Result<Outline, ModelError> {
-    let strips = strips(centreline, heights)?;
-    let positions = |edge: &[EdgePoint]| edge.iter().map(|p| p.position).collect::<Vec<_>>();
-    let around = |left: Vec<Point>, right: Vec<Point>| {
-        let mut around = left;
-        around.extend(right.into_iter().rev());
-        around.dedup();
-        around
-    };
-    let whole = around(
-        strips.iter().flat_map(|s| positions(&s.left)).collect(),
-        strips.iter().flat_map(|s| positions(&s.right)).collect(),
-    );
+    let strips = cut(centreline, heights, Folds::Keep)?;
+    let whole = Strip::around(&strips);
     if !whole.iter().all(|p| p.is_finite()) {
         return Err(ModelError::NonFinitePosition);
     }
-    if strips.windows(2).all(|w| w[0].meets(&w[1])) && !crosses_itself(&whole) {
+    if !Strip::any_lap(&strips) {
         return Ok(Outline {
             boundary: whole,
             holes: Vec::new(),
-            laps: false,
         });
     }
-
-    let covered: Vec<Vec<Point>> = strips
-        .iter()
-        .map(|s| around(positions(&s.left), positions(&s.right)))
-        .collect();
+    let triangles: Vec<[Point; 3]> = strips.iter().flat_map(Strip::triangles).collect();
     let thickest = heights.iter().copied().fold(0.0, f64::max);
-    let mut rings = union(&covered, SMALLEST_HOLE * thickest * thickest);
+    let mut rings = union(&triangles, SMALLEST_HOLE * thickest * thickest);
     if rings.is_empty() {
         return Err(ModelError::NonFinitePosition);
     }
     Ok(Outline {
         boundary: rings.remove(0),
         holes: rings,
-        laps: true,
     })
 }
 
 /// The same shape cut at its corners. Strips may lie over themselves and each other.
 pub(crate) fn strips(centreline: &Centreline, heights: &[f64]) -> Result<Vec<Strip>, ModelError> {
+    cut(centreline, heights, Folds::Skip)
+}
+
+/// What to do where a curve tightens so quickly that its inner edge steps back.
+#[derive(Clone, Copy, PartialEq)]
+enum Folds {
+    /// Follow it exactly, to find all that is covered.
+    Keep,
+    /// Leave those points out, so that the edge only runs forward and can be meshed.
+    Skip,
+}
+
+fn cut(centreline: &Centreline, heights: &[f64], folds: Folds) -> Result<Vec<Strip>, ModelError> {
     let curve = HeightCurve::new(&centreline.distances, heights);
-    let left = edge(centreline, heights, &curve, 1.0)?;
-    let right = edge(centreline, heights, &curve, -1.0)?;
+    let left = edge(centreline, heights, &curve, 1.0, folds)?;
+    let right = edge(centreline, heights, &curve, -1.0, folds)?;
     let last = heights.len() - 1;
     let cuts: Vec<f64> = (0..=last)
         .filter(|&i| i == 0 || i == last || centreline.bends_at(i))
@@ -271,6 +305,7 @@ fn edge(
     heights: &[f64],
     curve: &HeightCurve,
     side: f64,
+    folds: Folds,
 ) -> Result<Vec<Vec<EdgePoint>>, ModelError> {
     let pieces = &centreline.pieces;
     let mut corners: Vec<Corner> = (0..heights.len())
@@ -321,11 +356,10 @@ fn edge(
         }
         for s in &samples[1..samples.len() - 1] {
             let position = offset(s);
-            // Where a curve tightens quickly, the inner edge can step back. Wait for it to pass.
             let advances = strip
                 .last()
                 .is_none_or(|p| (position - p.position).dot(s.direction) > 0.0);
-            if advances && !swallowed(s.distance) {
+            if (advances || folds == Folds::Keep) && !swallowed(s.distance) {
                 strip.push(EdgePoint {
                     along: s.distance,
                     position,
@@ -351,7 +385,9 @@ fn make_room(corners: &mut [Corner], distances: &[f64]) {
     for i in largest_first {
         let crowded = stops.windows(2).any(|w| {
             let room = distances[w[1]] - distances[w[0]];
-            w.contains(&i) && corners[w[0]].inset + corners[w[1]].inset >= room
+            // An exact fit counts as crowded, however the distances were rounded.
+            let free = room - corners[w[0]].inset - corners[w[1]].inset;
+            w.contains(&i) && free <= ROUNDING * room
         });
         if corners[i].inset > 0.0 && crowded {
             corners[i].lap();
@@ -388,11 +424,11 @@ impl Corner {
         let turn = before.cross(after).atan2(before.dot(after));
         let (sin, cos) = (turn.abs() / 2.0).sin_cos();
         let sum = before + after;
-        // A full reversal has no middle direction, only rounding. Either side of it will do.
+        // A full reversal has no middle direction, only rounding. Its outside is straight ahead.
         let along = if sum.length() > ROUNDING {
             sum * (1.0 / sum.length())
         } else {
-            before.left()
+            before.left() * turn.signum()
         };
         let outward = along.left() * offset.signum();
         let half = offset.abs();

@@ -25,7 +25,7 @@ Curve types so far, one per member:
 
 Height profiles so far: constant, tapered, and arched, which is deep at the ends and slender in the middle. A profile sets the height at the points the player placed, so an arch is only fully slender if a point is near the middle. A member with two points gains a middle one. Height changes smoothly from point to point and never bulges beyond the heights the player set.
 
-One limit remains: a smooth member cannot turn straight back along its own line. The player is told near which point.
+One limit remains: a smooth member that turns straight back along its own line can be refused. The player is told near which point.
 
 Some materials bring their own settings, such as preload or a road deck.
 
