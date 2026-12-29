@@ -4,6 +4,7 @@ A Rust core holds everything that decides an outcome. A TypeScript app draws it 
 
 ```
 app/src/main.ts          wires the parts together
+  modes.ts               which mode the player is in, and what it allows
   build-tools.ts         what pressing on the view does
   test-player.ts         plays a recorded test in the view
   editor/                the design being edited, with undo
@@ -35,6 +36,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - The core runs in a web worker, so the app only ever waits for it with `await`. Results come back as transferred typed arrays.
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only one that asks for the shapes of the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
+- [`Modes`](../../app/src/modes.ts) is the only place that knows the current mode. Ask its rules what is allowed instead of comparing modes, and start or stop what belongs to a mode in `modeChanged` in `main.ts`.
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
 - A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
 - One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.

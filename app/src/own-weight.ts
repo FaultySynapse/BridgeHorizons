@@ -1,15 +1,11 @@
 import type { Analysis, Engine, Site, Structure } from './engine';
 
-/**
- * The design mode that shows the structure under its own weight. While it is on, every finished
- * edit is analysed. Nothing fails and no time passes.
- */
-export class OwnWeightMode {
+/** How the design stands under its own weight. Analyses only what it is asked about. */
+export class OwnWeight {
   private readonly engine: Pick<Engine, 'analyse'>;
   private readonly site: Site;
   private readonly width: number;
   private readonly onChange: () => void;
-  private active = false;
   private asked: Structure | null = null;
   private answer: { structure: Structure; analysis: Analysis } | null = null;
 
@@ -21,17 +17,9 @@ export class OwnWeightMode {
     this.onChange = onChange;
   }
 
-  get on(): boolean {
-    return this.active;
-  }
-
-  toggle(): void {
-    this.active = !this.active;
-  }
-
-  /** The analysis of exactly this structure, or null when off, not ready or nothing is built. */
+  /** The analysis of exactly this structure, or null when not ready or nothing is built. */
   analysisOf(structure: Structure): Analysis | null {
-    if (!this.active || structure.members.length === 0) return null;
+    if (structure.members.length === 0) return null;
     if (this.answer?.structure === structure) return this.answer.analysis;
     if (this.asked !== structure) void this.ask(structure);
     return null;

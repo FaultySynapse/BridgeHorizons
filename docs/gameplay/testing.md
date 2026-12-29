@@ -21,9 +21,10 @@ In Check and Test, the player can switch from the normal view to others, such as
 
 What works now, as a placeholder:
 
-- **Own weight**, a button beside the drawing tools, stands in for Check. The player can keep drawing, and results follow each finished edit. Test loads come later.
-- If a member is not held, it glows red and the player is told why there are no results.
-- Two layers, each switched on or off: **Stress** and **Movement**.
+- The player switches modes at any time, with one press. Build and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
+- In Check, results follow each finished edit. Test loads come later.
+- If a member is not held, it glows red in Check and the player is told why there are no results.
+- Two layers in Check and Test, each switched on or off: **Stress** and **Movement**.
 - Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed.
 - Movement is enlarged enough to see, and the player is told by how much. A thin outline shows where the structure was built.
 - A test can be played, paused, reversed, slowed down, and dragged to any moment. Red marks on the timeline show when something broke. Layers can be switched at any moment.
@@ -37,6 +38,6 @@ What works now, as a placeholder:
 - [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
 - [How technical should the information be?](https://github.com/FaultySynapse/BridgeHorizons/issues/18)
 
-Building exists, and Check without test loads. The rest is tracked as [switching modes](https://github.com/FaultySynapse/BridgeHorizons/issues/42), [Check](https://github.com/FaultySynapse/BridgeHorizons/issues/43), [a vehicle crossing](https://github.com/FaultySynapse/BridgeHorizons/issues/6), [collapse](https://github.com/FaultySynapse/BridgeHorizons/issues/44) and [playback](https://github.com/FaultySynapse/BridgeHorizons/issues/45).
+Building works, and Check without test loads. Test can be entered, but says that it does nothing yet. The rest is tracked as [test loads](https://github.com/FaultySynapse/BridgeHorizons/issues/43), [a vehicle crossing](https://github.com/FaultySynapse/BridgeHorizons/issues/6), [collapse](https://github.com/FaultySynapse/BridgeHorizons/issues/44) and [playback](https://github.com/FaultySynapse/BridgeHorizons/issues/45).
 
-Code: [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts). It has only a made-up test so far, at `?sample=test`.
+Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse for Check, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts). It has only a made-up test so far, at `?sample=test`.

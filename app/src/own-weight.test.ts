@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import type { Analysis, Structure } from './engine';
-import { OwnWeightMode } from './own-weight';
+import { OwnWeight } from './own-weight';
 
 const structure = (): Structure => ({
   members: [{ material: 'steel', curve: 'straight', stations: [] }],
@@ -21,53 +21,44 @@ function setUp() {
   );
   const engine = { analyse };
   const onChange = vi.fn();
-  const mode = new OwnWeightMode(engine, { anchors: [] }, 4, onChange);
-  return { mode, answers, analyse, onChange };
+  const ownWeight = new OwnWeight(engine, { anchors: [] }, 4, onChange);
+  return { ownWeight, answers, analyse, onChange };
 }
 
-test('analyses nothing until it is on, and nothing when nothing is built', () => {
-  const { mode, analyse } = setUp();
-  expect(mode.analysisOf(structure())).toBeNull();
-  mode.toggle();
-  expect(mode.analysisOf({ members: [] })).toBeNull();
+test('analyses nothing when nothing is built', () => {
+  const { ownWeight, analyse } = setUp();
+  expect(ownWeight.analysisOf({ members: [] })).toBeNull();
   expect(analyse).not.toHaveBeenCalled();
 });
 
 test('asks once for each structure and keeps the answer', async () => {
-  const { mode, answers, analyse, onChange } = setUp();
+  const { ownWeight, answers, analyse, onChange } = setUp();
   const built = structure();
-  mode.toggle();
-  expect(mode.analysisOf(built)).toBeNull();
-  expect(mode.analysisOf(built)).toBeNull();
+  expect(ownWeight.analysisOf(built)).toBeNull();
+  expect(ownWeight.analysisOf(built)).toBeNull();
   await answers[0]?.(refusal('loose'));
   expect(onChange).toHaveBeenCalledTimes(1);
-  expect(mode.analysisOf(built)).toEqual(refusal('loose'));
-  mode.toggle();
-  expect(mode.analysisOf(built)).toBeNull();
-  mode.toggle();
-  expect(mode.analysisOf(built)).toEqual(refusal('loose'));
+  expect(ownWeight.analysisOf(built)).toEqual(refusal('loose'));
   expect(analyse).toHaveBeenCalledTimes(1);
 });
 
 test('never shows an answer for another structure', async () => {
-  const { mode, answers } = setUp();
+  const { ownWeight, answers } = setUp();
   const [first, second] = [structure(), structure()];
-  mode.toggle();
-  mode.analysisOf(first);
-  mode.analysisOf(second);
+  ownWeight.analysisOf(first);
+  ownWeight.analysisOf(second);
   await answers[0]?.(refusal('first'));
-  expect(mode.analysisOf(second)).toBeNull();
+  expect(ownWeight.analysisOf(second)).toBeNull();
   await answers[1]?.(refusal('second'));
-  expect(mode.analysisOf(second)).toEqual(refusal('second'));
+  expect(ownWeight.analysisOf(second)).toEqual(refusal('second'));
 });
 
 test('reports a broken engine instead of asking forever', async () => {
-  const { mode, answers, analyse } = setUp();
+  const { ownWeight, answers, analyse } = setUp();
   const built = structure();
-  mode.toggle();
-  mode.analysisOf(built);
+  ownWeight.analysisOf(built);
   await answers[0]?.(new Error('worker failed'));
-  expect(mode.analysisOf(built)).toEqual({
+  expect(ownWeight.analysisOf(built)).toEqual({
     possible: false,
     reason: 'worker failed',
     member: null,

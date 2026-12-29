@@ -7,6 +7,10 @@ export interface Style {
 }
 
 export interface ToolbarState {
+  /** Whether the design can be changed. If not, only the controls for the view are offered. */
+  editing: boolean;
+  /** What to say when there is nothing more pressing, or an empty string. */
+  note: string;
   /** Points placed in the member being drawn, or null when not drawing. */
   pointsPlaced: number | null;
   canFinish: boolean;
@@ -14,8 +18,6 @@ export interface ToolbarState {
   selected: SelectedState | null;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
-  /** Whether the structure is shown under its own weight. */
-  ownWeight: boolean;
   /** Why it cannot be, or null. */
   ownWeightProblem: string | null;
   canUndo: boolean;
@@ -45,7 +47,6 @@ export interface ToolbarActions {
   undo(): void;
   redo(): void;
   fitView(): void;
-  toggleOwnWeight(): void;
 }
 
 const MATERIAL_NAMES: Record<MaterialId, string> = {
@@ -76,7 +77,6 @@ export class Toolbar {
   private readonly cancel: HTMLButtonElement;
   private readonly undo: HTMLButtonElement;
   private readonly redo: HTMLButtonElement;
-  private readonly ownWeight: HTMLButtonElement;
 
   constructor(root: HTMLElement, style: Style, actions: ToolbarActions) {
     this.showStyle(style);
@@ -90,8 +90,6 @@ export class Toolbar {
     this.cancel = button('Cancel', actions.cancel);
     this.undo = button('Undo', actions.undo);
     this.redo = button('Redo', actions.redo);
-    // PLACEHOLDER: stands in for the switch to Check mode (#42).
-    this.ownWeight = button('Own weight', actions.toggleOwnWeight);
     this.removePoint = button('Delete point', actions.removePoint);
 
     this.hint.className = 'hint';
@@ -120,22 +118,23 @@ export class Toolbar {
       this.undo,
       this.redo,
       button('Fit', actions.fitView),
-      this.ownWeight,
     );
     root.append(this.hint, this.adjust, bar);
   }
 
   update(state: ToolbarState): void {
-    const { pointsPlaced, canFinish, selected, canUndo, canRedo } = state;
+    const { editing, pointsPlaced, canFinish, selected, canUndo, canRedo } = state;
     const drawing = pointsPlaced !== null;
-    for (const element of [this.curve, this.material, this.draw]) element.hidden = drawing;
-    for (const element of [this.finish, this.cancel]) element.hidden = !drawing;
+    for (const element of [this.curve, this.material, this.draw]) {
+      element.hidden = !editing || drawing;
+    }
+    for (const element of [this.finish, this.cancel]) element.hidden = !editing || !drawing;
+    for (const element of [this.undo, this.redo]) element.hidden = !editing;
     this.finish.disabled = !canFinish;
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
-    this.ownWeight.setAttribute('aria-pressed', String(state.ownWeight));
 
-    this.adjust.hidden = !selected;
+    this.adjust.hidden = !editing || !selected;
     if (selected) {
       this.showStyle(selected);
       this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
@@ -162,11 +161,12 @@ export class Toolbar {
 }
 
 function hintFor(state: ToolbarState): string {
-  const { pointsPlaced, selected, problem, ownWeightProblem } = state;
+  const { editing, note, pointsPlaced, selected, problem, ownWeightProblem } = state;
+  if (!editing) return note;
   if (problem) return `Not possible: ${problem}`;
   if (ownWeightProblem && pointsPlaced === null) return `Cannot show weight: ${ownWeightProblem}`;
   if (selected) return 'Drag a point, or press it to set its height';
-  if (pointsPlaced === null) return '';
+  if (pointsPlaced === null) return note;
   if (pointsPlaced === 0) return 'Choose where the member starts';
   if (pointsPlaced === 1) return 'Add the next point';
   return 'Add more points, or press Done';

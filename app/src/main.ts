@@ -19,7 +19,8 @@ import {
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
 import { type Analysis, startEngine } from './engine';
-import { OwnWeightMode } from './own-weight';
+import { Modes } from './modes';
+import { OwnWeight } from './own-weight';
 import {
   DEFAULT_HEIGHT,
   FIRST_STYLE,
@@ -32,6 +33,7 @@ import {
   STRUCTURE_WIDTH,
   TEST_MEMORY,
   TEST_SPEEDS,
+  UNFINISHED_MODES,
 } from './placeholders';
 import { chooseExaggeration } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
@@ -41,6 +43,7 @@ import { sampleTest } from './sample-test';
 import { TestPlayer } from './test-player';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
+import { ModeSwitch } from './ui/mode-switch';
 import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
@@ -55,7 +58,12 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
-const hud = new Hud(ui);
+const header = document.createElement('header');
+ui.append(header);
+const modes = new Modes(modeChanged);
+// Before the cost, whose width changes, so that the switch never moves.
+const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
+const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
@@ -90,6 +98,7 @@ const tools = new BuildTools({
   gridStep: GRID_STEP,
   height: DEFAULT_HEIGHT,
   drawn: () => drawn,
+  canEdit: () => modes.rules.edit,
   onPreview: show,
 });
 
@@ -127,7 +136,7 @@ const player: TestPlayer = new TestPlayer({
 });
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
-const ownWeight = new OwnWeightMode(engine, SITE, STRUCTURE_WIDTH, () => {
+const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
   // Not `show`, because no shapes have changed, and asking again would clear a message about them.
   showAnalysis();
   showToolbar();
@@ -159,13 +168,12 @@ const toolbar = new Toolbar(dock, FIRST_STYLE, {
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
-  toggleOwnWeight() {
-    ownWeight.toggle();
-    show();
-  },
 });
-listenToShortcuts((command) => commands[command]());
+listenToShortcuts((command) => {
+  if (modes.rules.edit || command === 'playPause') commands[command]();
+});
 listenToPointer(canvas, tools);
+modeSwitch.show(modes.current);
 void showGround();
 show();
 
@@ -175,11 +183,19 @@ async function showGround(): Promise<void> {
   if (ground) viewport.setGround(ground.members);
 }
 
-/** Shows results only for the structure they belong to, never for one edited or being dragged. */
+/** The one place to start or stop what belongs to a mode. */
+function modeChanged(): void {
+  modeSwitch.show(modes.current);
+  if (!modes.rules.edit) profiles.cancel();
+  // A press that began in one mode must not finish in another. This also shows everything again.
+  tools.cancel();
+}
+
+/** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
   const testing =
+    modes.rules.results === 'test' &&
     sample !== null &&
-    !ownWeight.on &&
     editor.design.structure === sample &&
     tools.subject.members === sample.members;
   // Both draw on the same view, so one leaves before the other enters.
@@ -209,6 +225,7 @@ function showOwnWeight(): void {
 }
 
 function currentAnalysis(): Analysis | null {
+  if (modes.rules.results !== 'own-weight') return null;
   const { structure } = editor.design;
   const { members } = structure;
   // Members reach the screen only once their shapes are known to be possible.
@@ -229,11 +246,12 @@ function showToolbar(): void {
   const { design, canUndo, canRedo } = editor;
   const analysis = currentAnalysis();
   toolbar.update({
+    editing: modes.rules.edit,
+    note: UNFINISHED_MODES[modes.current] ?? '',
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),
     problem,
-    ownWeight: ownWeight.on,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     canUndo,
     canRedo,

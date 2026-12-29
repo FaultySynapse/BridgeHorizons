@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { draw, drawBridge, press } from './drawing';
 
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const layer = (page: Page, name: string) => layers(page).getByRole('button', { name });
@@ -76,19 +77,6 @@ async function glows(page: Page, x: number, y: number): Promise<boolean> {
   return false;
 }
 
-const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
-
-/** Draws a level member between two places, given as fractions of the view, and lets go of it. */
-async function draw(page: Page, from: number, to: number, y: number): Promise<void> {
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await press(page, 'Draw');
-  for (const x of [from, to]) await page.mouse.click(x * width, y * height);
-  await press(page, 'Done');
-}
-
-/** A concrete beam across the gap, which its own weight bends more than concrete can take. */
-const bridge = (page: Page) => draw(page, 0.07, 0.93, 0.5);
-
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
@@ -106,17 +94,22 @@ test('shows the ground on both sides from the start', async ({ page }) => {
   }
 });
 
+test('offers no layers when nothing is built', async ({ page }) => {
+  await press(page, 'Check');
+  await expect(layers(page)).toBeHidden();
+});
+
 test('shows no simulation while building', async ({ page }) => {
-  await bridge(page);
+  await drawBridge(page);
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await expect(layers(page)).toBeHidden();
   // Not even the solver is loaded.
   expect(page.workers().filter((worker) => worker.url().includes('analysis'))).toHaveLength(0);
 });
 
-test('shows stress under own weight until it is switched off', async ({ page }) => {
-  await bridge(page);
-  await press(page, 'Own weight');
+test('shows stress under own weight in Check until it is switched off', async ({ page }) => {
+  await drawBridge(page);
+  await press(page, 'Check');
   await expect(layers(page)).toContainText('Compression');
   await expect.poll(async () => (await seen(page)).red).toBe(true);
 
@@ -124,13 +117,13 @@ test('shows stress under own weight until it is switched off', async ({ page }) 
   await expect(layers(page)).not.toContainText('Compression', { useInnerText: true });
   await expect.poll(async () => (await seen(page)).red).toBe(false);
 
-  await press(page, 'Own weight');
+  await press(page, 'Build');
   await expect(layers(page)).toBeHidden();
 });
 
 test('shows movement and says how much it is enlarged', async ({ page }) => {
-  await bridge(page);
-  await press(page, 'Own weight');
+  await drawBridge(page);
+  await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
   await expect(layers(page)).not.toContainText('enlarged', { useInnerText: true });
   await expect.poll(async () => (await seen(page)).red).toBe(true);
@@ -142,8 +135,8 @@ test('shows movement and says how much it is enlarged', async ({ page }) => {
 });
 
 test('follows edits, and says when a member is loose', async ({ page }) => {
-  await bridge(page);
-  await press(page, 'Own weight');
+  await drawBridge(page);
+  await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
   // Clear of the beam, and of the panel on a phone.
   await draw(page, 0.3, 0.7, 0.35);
@@ -151,6 +144,11 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect(layers(page)).toBeHidden();
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(true);
   expect(await glows(page, 0.52, 0.5)).toBe(false);
+  // Build shows no results, so nothing is wrong there.
+  await press(page, 'Build');
+  await expect(page.locator('.hint')).not.toHaveText(/nothing holds/);
+  await expect.poll(() => glows(page, 0.52, 0.35)).toBe(false);
+  await press(page, 'Check');
   await press(page, 'Undo');
   await press(page, 'Cancel');
   await expect(layers(page)).toBeVisible();
@@ -169,7 +167,7 @@ test('keeps saying why an edit was undone while results arrive', async ({ page, 
     await page.mouse.click(x * width, y * height);
   }
   await press(page, 'Done');
-  await press(page, 'Own weight');
+  await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
   // The free end goes through the lower part of the same member.
   await page.mouse.move(width * 0.5, height * 0.3);
@@ -185,8 +183,8 @@ test('keeps saying why an edit was undone while results arrive', async ({ page, 
 test('hides results while a point is dragged', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Playwright cannot drag by touch.');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await bridge(page);
-  await press(page, 'Own weight');
+  await drawBridge(page);
+  await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
   await page.mouse.move(width * 0.915, height / 2);
   await page.mouse.down();

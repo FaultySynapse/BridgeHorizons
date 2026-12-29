@@ -17,6 +17,7 @@ test.describe('with the sample', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('./?sample=test');
     await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+    await page.getByRole('button', { name: 'Test', exact: true }).click();
   });
 
   test('plays by itself, then pauses, reverses and slows down', async ({ page }) => {

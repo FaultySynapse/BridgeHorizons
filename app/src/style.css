@@ -29,8 +29,14 @@ body {
   pointer-events: none;
 }
 
+#ui > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .hud {
-  display: inline-block;
   padding: 0.5rem 0.75rem;
   border-radius: 0.5rem;
   background: rgb(255 255 255 / 85%);
@@ -67,6 +73,7 @@ body {
 
 .toolbar button,
 .toolbar select,
+.modes button,
 .playback button,
 .playback select,
 .switches > * {
@@ -165,8 +172,30 @@ body {
   background: #c8362e;
 }
 
+.modes {
+  display: flex;
+  pointer-events: auto;
+}
+
+/* One joined control. */
+.modes button {
+  border-radius: 0;
+}
+
+.modes button + button {
+  border-left: 0;
+}
+
+.modes button:first-child {
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+
+.modes button:last-child {
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
 .toolbar .primary,
-.toolbar [aria-pressed="true"],
+.modes [aria-pressed="true"],
 .switches [aria-pressed="true"] {
   border-color: #1f5fa8;
   background: #1f5fa8;
@@ -182,9 +211,7 @@ body {
 }
 
 .layers {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
+  margin: 0.5rem 0 0 auto;
   box-sizing: border-box;
   width: 15rem;
   padding: 0.5rem;
@@ -234,9 +261,23 @@ body {
   flex: 2;
 }
 
-/* On a phone the panel goes below the cost, which can grow wide. */
-@media (max-width: 30rem) {
+/* Where there is room, the panel sits beside the header, which leaves more height for the view. */
+@media (min-width: 35rem) {
+  #ui > header {
+    max-width: calc(100% - 15.5rem);
+  }
+
   .layers {
-    top: 4.25rem;
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    margin: 0;
+  }
+}
+
+/* On a small phone the explanation would run under the buttons. */
+@media (max-width: 35rem) and (max-height: 36rem) {
+  .legend p {
+    display: none;
   }
 }
