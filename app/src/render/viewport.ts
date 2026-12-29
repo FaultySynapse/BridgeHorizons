@@ -11,13 +11,8 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { MaterialId, Point } from '../engine';
+import type { MaterialId, MemberShape } from '../engine';
 import { memberGeometry } from './member-geometry';
-
-export interface MemberView {
-  outline: Point[];
-  material: MaterialId;
-}
 
 /** PLACEHOLDER: flat colours until the art direction is chosen. */
 const MATERIAL_COLORS: Record<MaterialId, number> = {
@@ -42,7 +37,7 @@ export class Viewport {
     new ResizeObserver(() => this.resize()).observe(canvas);
   }
 
-  setMembers(views: MemberView[], width: number): void {
+  setMembers(members: MemberShape[], width: number): void {
     for (const child of this.members.children) {
       if (child instanceof Mesh) {
         child.geometry.dispose();
@@ -50,7 +45,7 @@ export class Viewport {
       }
     }
     this.members.clear();
-    for (const { outline, material } of views) {
+    for (const { outline, material } of members) {
       const surface = new MeshStandardMaterial({ color: MATERIAL_COLORS[material] });
       this.members.add(new Mesh(memberGeometry(outline, width), surface));
     }

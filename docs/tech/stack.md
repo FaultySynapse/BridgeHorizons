@@ -25,4 +25,4 @@ Chosen in December 2026. Revisit if a reason below stops being true.
 ## Risks
 
 - Phone performance inside a web view is not yet measured. #8 will measure it.
-- The analysis has to share the phone's processor with drawing, so it will run in a worker ([#7](https://github.com/FaultySynapse/BridgeHorizons/issues/7)).
+- The analysis has to share the phone's processor with drawing, so it runs in a [worker](../../app/src/engine/worker.ts).
