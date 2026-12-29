@@ -21,6 +21,7 @@ function setUp() {
   const mode = { canLoad: true };
   const loads = new TestLoads([10], vi.fn());
   const footOf = ({ position }: TestLoad) => at(position.x, 5);
+  const onTap = vi.fn();
   const tools = new LoadTools({
     loads,
     mass: 10,
@@ -32,10 +33,11 @@ function setUp() {
       return index === -1 ? null : index;
     },
     footOf,
+    onTap,
     onPlacing: vi.fn(),
   });
   const positions = () => loads.all.map(({ position }) => position);
-  return { tools, loads, others, mode, positions };
+  return { tools, loads, others, mode, positions, onTap };
 }
 
 test('places one load where the press ends, and then no more', () => {
@@ -97,9 +99,28 @@ test('leaves presses alone where loads are not allowed', () => {
 });
 
 test('a press elsewhere lets go of the load and goes on to the design', () => {
-  const { tools, loads, others } = setUp();
+  const { tools, loads, others, onTap } = setUp();
   loads.add(at(3, 0), 10);
   tools.tap(at(9, 9));
   expect(loads.selected).toBeNull();
   expect(others.tap).toHaveBeenCalledWith(at(9, 9));
+  expect(onTap).toHaveBeenCalledWith(at(9, 9));
+});
+
+test('a press on a point that does not move also reads out what is there', () => {
+  const { tools, others, mode, onTap } = setUp();
+  others.grab.mockReturnValue(true);
+  tools.grab(at(3, 5));
+  tools.drop(at(9, 5), true);
+  expect(onTap).not.toHaveBeenCalled();
+  tools.grab(at(3, 5));
+  tools.drop(at(3, 5), false);
+  expect(onTap).toHaveBeenCalledWith(at(3, 5));
+  expect(others.drop).toHaveBeenLastCalledWith(at(3, 5), false);
+  // While drawing, a press places a point.
+  onTap.mockClear();
+  mode.canLoad = false;
+  tools.grab(at(3, 5));
+  tools.drop(at(3, 5), false);
+  expect(onTap).not.toHaveBeenCalled();
 });

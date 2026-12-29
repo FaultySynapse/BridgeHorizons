@@ -32,6 +32,7 @@ import { JointView } from './joint-view';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
+import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
 import { fitBounds, panView, type View, zoomView } from './view';
 
@@ -39,6 +40,14 @@ import { fitBounds, panView, type View, zoomView } from './view';
 interface Pixel {
   x: number;
   y: number;
+}
+
+/** What the coloured layer shows at a place. */
+export interface SpotReading {
+  at: Pixel;
+  layer: 'stress' | 'strain';
+  /** Tension and compression, or longer and shorter. */
+  values: [number, number];
 }
 
 /** PLACEHOLDER: flat colours until the art direction is chosen. */
@@ -98,13 +107,27 @@ export class Viewport {
   private readonly joints = new JointView();
   private readonly pins = new Markers(12, 0xffffff);
   private readonly cursor = new Markers(22, 0xe0701a);
+  private readonly mark = new Markers(10, 0x1d2733);
   private readonly width: number;
   private readonly plane: Plane;
+  private readonly onReading: (reading: SpotReading | null) => void;
   private view: View = { target: { x: 0, y: 0 }, distance: 40 };
   private frameRequested = false;
+  /** What is being read out, and how many triangles its mesh had. */
+  private spot: Spot | null = null;
+  private triangles = 0;
 
-  /** `width` is the out-of-plane size of the structure and `gridStep` the grid spacing, in metres. */
-  constructor(canvas: HTMLCanvasElement, width: number, gridStep: number) {
+  /**
+   * `width` is the out-of-plane size of the structure and `gridStep` the grid spacing, in metres.
+   * `onReading` is told what is read out whenever a frame is drawn.
+   */
+  constructor(
+    canvas: HTMLCanvasElement,
+    width: number,
+    gridStep: number,
+    onReading: (reading: SpotReading | null) => void,
+  ) {
+    this.onReading = onReading;
     this.width = width;
     this.plane = new Plane(new Vector3(0, 0, 1), -width / 2);
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -140,6 +163,7 @@ export class Viewport {
       this.additions.object,
       this.points.object,
       this.cursor.object,
+      this.mark.object,
     );
     this.resize();
     this.fitView();
@@ -183,6 +207,10 @@ export class Viewport {
    */
   setAnalysisMesh(mesh: AnalysisMesh | null): void {
     this.analysis.setMesh(mesh);
+    // A break leaves the triangles as they are.
+    const triangles = mesh?.triangles.length ?? 0;
+    if (triangles !== this.triangles) this.spot = null;
+    this.triangles = triangles;
     this.result = null;
     if (mesh) this.forceScale.length = FORCE_LENGTH * sizeOf(mesh);
     this.showForces();
@@ -241,6 +269,19 @@ export class Viewport {
     this.requestFrame();
   }
 
+  /**
+   * Starts to read out what is under a pixel, or stops if nothing is there. The reading stays with
+   * the material until there is no analysis, or another structure takes its place.
+   */
+  readAt(at: Pixel): void {
+    this.aimRay(at);
+    const { analysis, vehicle, raycaster } = this;
+    // What is behind the vehicle cannot be seen.
+    const hidden = vehicle.object.visible && raycaster.intersectObject(vehicle.object).length > 0;
+    this.spot = analysis.coloured && !hidden ? analysis.spotUnder(raycaster) : null;
+    this.requestFrame();
+  }
+
   /** The index of the load under a pixel, or of the nearest within `reach` pixels, or null. */
   loadAt(at: Pixel, reach: number): number | null {
     this.aimRay(at);
@@ -292,10 +333,10 @@ export class Viewport {
     this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
   }
 
-  /** Where a point on the drawing plane is on screen. */
-  private pixelAt({ x, y }: Point): Pixel {
+  /** Where a point is on screen. It is on the drawing plane unless `z` says otherwise. */
+  private pixelAt({ x, y }: Point, z = this.width / 2): Pixel {
     const { clientWidth, clientHeight } = this.renderer.domElement;
-    const place = new Vector3(x, y, this.width / 2).project(this.camera);
+    const place = new Vector3(x, y, z).project(this.camera);
     return { x: ((place.x + 1) / 2) * clientWidth, y: ((1 - place.y) / 2) * clientHeight };
   }
 
@@ -354,6 +395,27 @@ export class Viewport {
     this.requestFrame();
   }
 
+  private showReading(): void {
+    const { spot, layers } = this;
+    const values = spot && this.analysis.coloured ? this.analysis.valuesAt(spot) : null;
+    this.mark.set(values ? [values] : []);
+    this.mark.object.position.z = spot?.z ?? 0;
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const at = spot && values && this.pixelAt(values, spot.z);
+    const inView = at && at.x >= 0 && at.y >= 0 && at.x <= clientWidth && at.y <= clientHeight;
+    this.onReading(
+      values && inView
+        ? {
+            at,
+            layer: layers.strain ? 'strain' : 'stress',
+            values: layers.strain
+              ? [values.longer, values.shorter]
+              : [values.tension, values.compression],
+          }
+        : null,
+    );
+  }
+
   private showForces(): void {
     const { result, loaded: loads, driving: vehicle, layers, forceScale } = this;
     const arrows =
@@ -385,6 +447,7 @@ export class Viewport {
 
   private draw(): void {
     this.frameRequested = false;
+    this.showReading();
     this.renderer.render(this.scene, this.camera);
   }
 }

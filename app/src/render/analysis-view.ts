@@ -5,9 +5,11 @@ import {
   LineBasicMaterial,
   LineSegments,
   Mesh,
+  type Raycaster,
 } from 'three';
 import type { AnalysisMesh, AnalysisResult } from '../engine';
 import { boundaryEdges } from './boundary';
+import { type Spot, type SpotValues, spotAt, valuesAt } from './spot';
 import { StressMaterial } from './stress-material';
 import { stripeCoordinate } from './stress-scale';
 
@@ -23,6 +25,9 @@ export interface Layers {
   /** Arrows for what acts on the structure from outside. */
   forces: boolean;
 }
+
+/** Faces closer together than this along a ray, in metres, are in the same place. */
+const SAME_PLACE = 0.01;
 
 /** The most that is drawn without stripes, as a share of the limit. */
 const BELOW_LIMIT = 0.999;
@@ -68,6 +73,51 @@ export class AnalysisView {
   /** Whether colours stand for values, so that nothing else may tint them. */
   get coloured(): boolean {
     return this.object.visible && (this.layers.stress || this.layers.strain);
+  }
+
+  /**
+   * The spot under a ray, or null. Where members overlap, it is in the one that is seen: the one
+   * closest to the end of the scale.
+   */
+  spotUnder(raycaster: Raycaster): Spot | null {
+    const { mesh, result, surface } = this;
+    if (!mesh || !result || !this.object.visible) return null;
+    const { geometry } = surface;
+    // They were for the shape before it moved.
+    geometry.boundingSphere = null;
+    geometry.boundingBox = null;
+    const hits = raycaster.intersectObject(surface, false);
+    const nearest = hits[0]?.distance ?? 0;
+    const count = mesh.nodes.length / 2;
+    let found: Spot | null = null;
+    let strongest = -1;
+    for (const { distance, face, barycoord, point } of hits) {
+      if (!face || !barycoord || distance > nearest + SAME_PLACE) continue;
+      const mix = new Map<number, number>();
+      for (const [vertex, weight] of [
+        [face.a, barycoord.x],
+        [face.b, barycoord.y],
+        [face.c, barycoord.z],
+      ] as const) {
+        const node = vertex % count;
+        mix.set(node, (mix.get(node) ?? 0) + weight);
+      }
+      const spot = spotAt(mesh, mix, point.z);
+      if (!spot) continue;
+      const { tension, compression, longer, shorter } = valuesAt(spot, mesh, result, 0);
+      const strength = this.layers.strain
+        ? Math.max(longer, shorter)
+        : Math.max(tension, compression);
+      if (strength > strongest) [found, strongest] = [spot, strength];
+    }
+    return found;
+  }
+
+  /** What a spot shows now, at the place where it is drawn. Null if this mesh does not have it. */
+  valuesAt(spot: Spot): SpotValues | null {
+    const { mesh, result } = this;
+    if (!mesh || !result || 3 * spot.triangle >= mesh.triangles.length) return null;
+    return valuesAt(spot, mesh, result, this.layers.exaggeration);
   }
 
   /** Shows nothing until a result for this mesh follows. */

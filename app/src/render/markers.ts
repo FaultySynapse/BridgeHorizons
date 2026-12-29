@@ -29,6 +29,8 @@ export class Markers {
   }
 
   set(points: Point[]): void {
+    // Often called for every frame.
+    if (points.length === 0 && !this.object.visible) return;
     this.object.geometry.dispose();
     this.object.geometry = new BufferGeometry();
     const positions = points.flatMap(({ x, y }) => [x, y, 0]);
