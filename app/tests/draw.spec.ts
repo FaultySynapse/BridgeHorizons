@@ -33,7 +33,7 @@ async function centreColour(page: Page): Promise<string> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
 });
 
