@@ -6,6 +6,7 @@
 
 use std::fmt;
 
+use crate::crack::Seams;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, shape};
 use crate::large_movement::{
     ENTRIES, Friction, LargeElement, NO_STRAINS, Nodal, Strains, strain_at,
@@ -75,6 +76,7 @@ pub struct Motion {
     /// How long ago `before` was, or `None` if speed has jumped since.
     last_step: Option<f64>,
     factor: Option<Factor>,
+    pub(crate) seams: Seams,
     work: Work,
 }
 
@@ -138,6 +140,7 @@ impl Motion {
         };
         Ok(Self {
             equations: Equations::new(&model, &elements),
+            seams: Seams::new(&model.mesh),
             model,
             elements,
             friction_time,
@@ -205,6 +208,65 @@ impl Motion {
         let material = self.model.sections[e.section].material;
         let sampled = GAUSS_2X2.map(|at| material.stress(strain_at(&nodes, &moved, at)));
         LOCAL_NODES.map(|at| weighted(&sampled, extrapolation(at)))
+    }
+
+    /// Stress at each node, averaged over the elements that meet there.
+    pub fn average_stresses(&self) -> Vec<Stress> {
+        let zero = Stress {
+            xx: 0.0,
+            yy: 0.0,
+            xy: 0.0,
+        };
+        let mut sums = vec![(zero, 0.0); self.model.mesh.nodes.len()];
+        for (i, e) in self.model.mesh.elements.iter().enumerate() {
+            for (node, s) in e.nodes.iter().zip(self.nodal_stresses(i)) {
+                let (sum, count) = &mut sums[*node];
+                sum.xx += s.xx;
+                sum.yy += s.yy;
+                sum.xy += s.xy;
+                *count += 1.0;
+            }
+        }
+        sums.into_iter()
+            .map(|(sum, count)| Stress {
+                xx: sum.xx / count,
+                yy: sum.yy / count,
+                xy: sum.xy / count,
+            })
+            .collect()
+    }
+
+    /// Gives these elements their own copy of a node, held and moving as the first one is.
+    /// Call [`Motion::reconnected`] once all copies are made.
+    pub(crate) fn copy_node(&mut self, node: usize, elements: &[usize]) {
+        let copy = self.model.mesh.nodes.len();
+        for &e in elements {
+            for n in &mut self.model.mesh.elements[e].nodes {
+                if *n == node {
+                    *n = copy;
+                }
+            }
+        }
+        self.model.mesh.nodes.push(self.model.mesh.nodes[node]);
+        let held: Vec<_> = (self.model.supports.iter())
+            .filter(|(n, _)| *n == node)
+            .map(|&(_, axis)| (copy, axis))
+            .collect();
+        self.model.supports.extend(held);
+        for values in [
+            &mut self.now.displacements,
+            &mut self.now.velocities,
+            &mut self.before.displacements,
+            &mut self.before.velocities,
+        ] {
+            values.push(values[node]);
+        }
+    }
+
+    /// Prepares for the next step after the mesh has changed.
+    pub(crate) fn reconnected(&mut self) {
+        self.equations = Equations::new(&self.model, &self.elements);
+        self.factor = None;
     }
 
     /// Moves straight to where the structure stays at rest under these loads. Takes no time.

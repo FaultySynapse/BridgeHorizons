@@ -9,6 +9,7 @@
 //! For structures that move a long way, or in time, step a [`Motion`] instead. See
 //! `docs/tech/collapse.md`.
 
+mod crack;
 mod elasticity;
 mod element;
 mod error;
@@ -21,6 +22,7 @@ mod motion;
 mod solver;
 mod stability;
 
+pub use crack::Strength;
 pub use elasticity::{ElasticityError, IsotropicElastic, Strain, Stress};
 pub use element::Side;
 pub use error::FeaError;
