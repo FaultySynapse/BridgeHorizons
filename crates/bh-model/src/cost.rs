@@ -8,11 +8,10 @@ pub fn structure_cost(structure: &Structure, width: f64) -> Result<f64, ModelErr
     if !(width.is_finite() && width > 0.0) {
         return Err(ModelError::InvalidWidth);
     }
-    structure
-        .members
-        .iter()
-        .map(|m| Ok(m.area()? * width * m.material.properties().cost_per_volume))
-        .sum()
+    // Not `sum`, which gives -0 for an empty structure.
+    structure.members.iter().try_fold(0.0, |total, m| {
+        Ok(total + m.area()? * width * m.material.properties().cost_per_volume)
+    })
 }
 
 #[cfg(test)]
@@ -56,6 +55,7 @@ mod tests {
 
     #[test]
     fn empty_structure_is_free() {
-        assert_eq!(structure_cost(&Structure::default(), 4.0), Ok(0.0));
+        let cost = structure_cost(&Structure::default(), 4.0).unwrap();
+        assert!(cost == 0.0 && cost.is_sign_positive());
     }
 }
