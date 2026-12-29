@@ -8,7 +8,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - **Loads** are test vehicles that apply loads through their axles. (v wrote "axial loads". We read this as axle loads.)
 - **Passing** is decided by a [test](testing.md), and what counts depends on the scenario. The aim is a balance between realistic and fun.
   - In a transport scenario, every test vehicle has to make it across.
-  - A stationary load, may have a limit on how far it moves. For example, is the observation deck still in about the same position at a given time? (v wrote "make it across while stationary. The load might have a displacement limit". We read this as two rules: vehicles make it across, and stationary loads may have a limit.)
+  - A stationary load may have a limit on how far it moves. For example, is the observation deck still in about the same position at a given time? (v wrote "make it across while stationary. The load might have a displacement limit". We read this as two rules: vehicles make it across, and stationary loads may have a limit.)
 - **Cost** is a price per volume for each material and a price for each joint. It should be predictable and should not penalise strange shapes.
 
 ## Current direction
