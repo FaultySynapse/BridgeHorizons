@@ -1,4 +1,4 @@
-import type { Member, Point, Station } from '../engine';
+import type { HeightProfile, Member, Point, Station } from '../engine';
 import { type Design, type MemberStyle, samePoint, selectedMember } from './design';
 
 // Edits for the selected member.
@@ -41,6 +41,43 @@ export function restyle(design: Design, { material, curve }: MemberStyle): Desig
   return change(design, { material, curve });
 }
 
+export type ProfileType = HeightProfile['type'];
+
+/**
+ * A profile to start tuning from. It keeps the member's greatest height, and makes the slender part
+ * a share of that.
+ */
+export function profileFor(
+  { stations }: Member,
+  type: ProfileType,
+  slenderShare: number,
+  lowest: number,
+): HeightProfile {
+  const deep = Math.max(...stations.map(({ height }) => height));
+  const slender = Math.max(lowest, deep * slenderShare);
+  switch (type) {
+    case 'constant':
+      return { type, height: deep };
+    case 'tapered':
+      return { type, start: deep, end: slender };
+    case 'arched':
+      return { type, ends: deep, middle: slender };
+  }
+}
+
+/** Swaps in a new version of a member, unless the member has changed or gone in the meantime. */
+export function replaceMember(design: Design, before: Member, after: Member): Design {
+  const { selection, structure } = design;
+  const member = structure.members.indexOf(before);
+  if (member === -1 || sameStations(before, after)) return design;
+  return {
+    ...design,
+    structure: { members: structure.members.with(member, after) },
+    // The new version may have its points in other places.
+    selection: selection?.member === member ? { member, point: null } : selection,
+  };
+}
+
 /** A member keeps at least two points. */
 export function canRemovePoint(design: Design): boolean {
   return removePoint(design) !== design;
@@ -72,6 +109,16 @@ export function removeMember(design: Design): Design {
 /** Removes the selected point if it can go, or else the member. */
 export function removeSelected(design: Design): Design {
   return canRemovePoint(design) ? removePoint(design) : removeMember(design);
+}
+
+function sameStations(a: Member, b: Member): boolean {
+  return (
+    a.stations.length === b.stations.length &&
+    a.stations.every(({ position, height }, index) => {
+      const other = b.stations[index];
+      return height === other?.height && samePoint(position, other.position);
+    })
+  );
 }
 
 function isSelected({ selection }: Design, point: number): boolean {

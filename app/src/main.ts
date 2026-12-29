@@ -17,6 +17,7 @@ import {
   selectedMember,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
+import { ProfileFiller } from './editor/profile-filler';
 import { startEngine } from './engine';
 import {
   DEFAULT_HEIGHT,
@@ -25,6 +26,7 @@ import {
   HEIGHT_STEP,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
+  SLENDER_SHARE,
   STRUCTURE_WIDTH,
 } from './placeholders';
 import { chooseExaggeration } from './render/deformation';
@@ -54,11 +56,13 @@ const sample =
 const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
 const editor = new Editor(start, () => {
   tools.designChanged();
+  profiles.designChanged();
   show();
 });
 let drawn: Drawn = { members: [], outlines: [] };
 let problem: string | null = null;
-const shapes = new LiveShapes(startEngine(), editor, STRUCTURE_WIDTH, (latest) => {
+const engine = startEngine();
+const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
   drawn = {
     members: latest.subject.members,
     outlines: latest.members.map(({ outline }) => outline),
@@ -79,6 +83,16 @@ const tools = new BuildTools({
   onPreview: show,
 });
 
+const profiles = new ProfileFiller(
+  engine,
+  editor,
+  { slenderShare: SLENDER_SHARE, lowest: LOWEST_HEIGHT },
+  (reason) => {
+    problem = reason;
+    showToolbar();
+  },
+);
+
 const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
   viewport.setLayers({ stress, exaggeration: movement ? exaggeration : 0 }),
 );
@@ -94,7 +108,10 @@ const commands = {
   remove: () => editor.apply(removeSelected),
   removePoint: () => editor.apply(removePoint),
   removeMember: () => editor.apply(removeMember),
-  undo: () => editor.undo(),
+  undo: () => {
+    if (profiles.cancel()) showToolbar();
+    else editor.undo();
+  },
   redo: () => editor.redo(),
 };
 const toolbar = new Toolbar(ui, FIRST_STYLE, {
@@ -103,6 +120,7 @@ const toolbar = new Toolbar(ui, FIRST_STYLE, {
   restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
+  fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
 });
 listenToShortcuts((command) => commands[command]());
@@ -156,6 +174,7 @@ function selectedState(): SelectedState | null {
     material: member.material,
     curve: member.curve,
     heights,
+    profile: profiles.current,
     point: typeof design.selection?.point === 'number',
     canRemovePoint: canRemovePoint(design),
   };

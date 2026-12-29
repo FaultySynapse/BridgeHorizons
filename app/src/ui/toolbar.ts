@@ -1,4 +1,4 @@
-import type { CurveType, MaterialId } from '../engine';
+import type { CurveType, HeightProfile, MaterialId } from '../engine';
 import { formatHeights } from './format';
 
 export interface Style {
@@ -23,6 +23,8 @@ export interface SelectedState extends Style {
   heights: [number, number];
   /** Whether a single point is selected. */
   point: boolean;
+  /** The profile that the heights came from, or null once the member has changed. */
+  profile: HeightProfile['type'] | null;
   canRemovePoint: boolean;
 }
 
@@ -33,6 +35,7 @@ export interface ToolbarActions {
   restyle(style: Style): void;
   /** `direction` is 1 for higher and -1 for lower. */
   changeHeight(direction: 1 | -1): void;
+  fillHeights(profile: HeightProfile['type']): void;
   removePoint(): void;
   removeMember(): void;
   undo(): void;
@@ -48,12 +51,19 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
 
 const CURVE_NAMES: Record<CurveType, string> = { straight: 'Straight', smooth: 'Smooth' };
 
+const PROFILE_NAMES: Record<HeightProfile['type'], string> = {
+  constant: 'Constant',
+  tapered: 'Tapered',
+  arched: 'Arched',
+};
+
 /** PLACEHOLDER: plain buttons for drawing and adjusting, until the interface is designed. */
 export class Toolbar {
   private readonly hint = document.createElement('p');
   private readonly adjust = row();
   private readonly heights = document.createElement('output');
   private readonly removePoint: HTMLButtonElement;
+  private readonly profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
   private readonly curve = picker('Curve', CURVE_NAMES);
   private readonly material = picker('Material', MATERIAL_NAMES);
   private readonly draw: HTMLButtonElement;
@@ -79,12 +89,17 @@ export class Toolbar {
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
     this.heights.className = 'heights';
+    this.profile.addEventListener('change', () => {
+      const { value } = this.profile;
+      if (value) actions.fillHeights(value as HeightProfile['type']);
+    });
     this.adjust.append(
       button('−', () => actions.changeHeight(-1), 'Lower'),
       this.heights,
       button('+', () => actions.changeHeight(1), 'Higher'),
       // Two buttons that stay in place, so that a double press cannot go on to the member.
       this.removePoint,
+      this.profile,
       button('Delete member', actions.removeMember),
     );
     const bar = row();
@@ -117,6 +132,7 @@ export class Toolbar {
     if (selected) {
       this.showStyle(selected);
       this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
+      this.profile.value = selected.profile ?? '';
       this.removePoint.disabled = !selected.canRemovePoint;
     }
 
