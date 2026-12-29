@@ -3,15 +3,15 @@ export type Mode = 'build' | 'check' | 'test';
 export interface ModeRules {
   /** Whether the player can change the design. */
   readonly edit: boolean;
-  /** Whether stress and other results can be shown. */
-  readonly results: boolean;
+  /** Where stress and other results come from, or null if the mode shows none. */
+  readonly results: 'own-weight' | 'test' | null;
 }
 
 const RULES: Record<Mode, ModeRules> = {
-  build: { edit: true, results: false },
+  build: { edit: true, results: null },
   // PLACEHOLDER: editing stays on in Check until v decides whether it should (#49).
-  check: { edit: true, results: true },
-  test: { edit: false, results: true },
+  check: { edit: true, results: 'own-weight' },
+  test: { edit: false, results: 'test' },
 };
 
 /** The one place that knows which mode the player is in, and what it allows. */

@@ -1,6 +1,6 @@
 import type { AnalysisMesh, AnalysisResult, Structure } from './engine';
 
-// PLACEHOLDER: stands in for real analysis until #5 connects the solver. Delete it then.
+// PLACEHOLDER: the beam behind `sample-test.ts`. Delete both when #44 delivers real tests.
 
 export interface SampleAnalysis {
   structure: Structure;
@@ -10,7 +10,7 @@ export interface SampleAnalysis {
 
 export const SAMPLE = {
   /** Metres. */
-  span: 20,
+  span: 22,
   depth: 2,
   /** Peak stress as a share of the limit. Above 1, so that overload shows too. */
   peak: 1.2,

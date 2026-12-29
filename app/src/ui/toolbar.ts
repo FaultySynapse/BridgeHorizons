@@ -18,6 +18,8 @@ export interface ToolbarState {
   selected: SelectedState | null;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
+  /** Why own weight cannot be shown, or null. */
+  ownWeightProblem: string | null;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -158,9 +160,11 @@ export class Toolbar {
   }
 }
 
-function hintFor({ editing, note, pointsPlaced, selected, problem }: ToolbarState): string {
+function hintFor(state: ToolbarState): string {
+  const { editing, note, pointsPlaced, selected, problem, ownWeightProblem } = state;
   if (!editing) return note;
   if (problem) return `Not possible: ${problem}`;
+  if (ownWeightProblem && pointsPlaced === null) return `Cannot show weight: ${ownWeightProblem}`;
   if (selected) return 'Drag a point, or press it to set its height';
   if (pointsPlaced === null) return note;
   if (pointsPlaced === 0) return 'Choose where the member starts';

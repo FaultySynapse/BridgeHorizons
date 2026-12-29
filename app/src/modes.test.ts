@@ -4,15 +4,15 @@ import { Modes } from './modes';
 test('starts in Build, without results', () => {
   const modes = new Modes(vi.fn());
   expect(modes.current).toBe('build');
-  expect(modes.rules).toEqual({ edit: true, results: false });
+  expect(modes.rules).toEqual({ edit: true, results: null });
 });
 
-test('Check and Test show results, and Test allows no edits', () => {
+test('Check shows own weight, and Test shows a test and allows no edits', () => {
   const modes = new Modes(vi.fn());
   modes.switchTo('check');
-  expect(modes.rules.results).toBe(true);
+  expect(modes.rules.results).toBe('own-weight');
   modes.switchTo('test');
-  expect(modes.rules).toEqual({ edit: false, results: true });
+  expect(modes.rules).toEqual({ edit: false, results: 'test' });
 });
 
 test('reports a switch once it has happened, and not a switch to the same mode', () => {

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { drawBridge } from './drawing';
 
 const mode = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Mode' }).getByRole('button', { name });
@@ -19,20 +20,39 @@ test('starts in Build, and shows which mode is on', async ({ page }) => {
   await expect(mode(page, 'Build')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('results show in Check and Test, but not in Build', async ({ page }) => {
-  await page.goto('./?sample=stress');
-  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+test('results of a design show in Check only', async ({ page }) => {
+  await page.goto('./');
+  await expect(cost(page)).toHaveText('Cost $0');
+  await drawBridge(page);
   await expect(layers(page)).toBeHidden();
   await mode(page, 'Check').click();
   await expect(layers(page)).toBeVisible();
   await mode(page, 'Test').click();
+  await expect(layers(page)).toBeHidden();
+  await mode(page, 'Check').click();
   await expect(layers(page)).toBeVisible();
   await mode(page, 'Build').click();
   await expect(layers(page)).toBeHidden();
 });
 
+test('a test gives way to own weight in Check, and comes back', async ({ page }) => {
+  const playback = page.getByRole('region', { name: 'Playback' });
+  await page.goto('./?sample=test');
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  for (const [name, results, plays] of [
+    ['Test', true, true],
+    ['Check', true, false],
+    ['Test', true, true],
+    ['Build', false, false],
+  ] as const) {
+    await mode(page, name).click();
+    await expect(layers(page)).toBeVisible({ visible: results });
+    await expect(playback).toBeVisible({ visible: plays });
+  }
+});
+
 test('a design cannot change during a test', async ({ page }) => {
-  await page.goto('./?sample=stress');
+  await page.goto('./?sample=test');
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   const before = (await cost(page).textContent()) ?? '';
   await click(page, 0.5, 0.5);
@@ -69,7 +89,7 @@ test('a height profile still being worked out does not land during a test', asyn
       for (const run of waiting.splice(0)) run();
     });
   });
-  await page.goto('./?sample=stress');
+  await page.goto('./?sample=test');
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   const before = (await cost(page).textContent()) ?? '';
   await click(page, 0.5, 0.5);
@@ -103,7 +123,7 @@ test('the switch stays in place when the cost grows', async ({ page }) => {
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
   const before = await mode(page, 'Test').boundingBox();
-  await page.goto('./?sample=stress');
+  await page.goto('./?sample=test');
   await expect(cost(page)).toHaveText(/^Cost \$\d{3},/);
   expect(await mode(page, 'Test').boundingBox()).toEqual(before);
 });
@@ -113,9 +133,9 @@ for (const [width, height] of [
   [320, 568],
 ] as const) {
   test(`the layer switches stay clear of the buttons at ${width}×${height}`, async ({ page }) => {
-    await page.goto('./?sample=stress');
-    await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-    await click(page, 0.5, 0.5);
+    await page.goto('./');
+    await expect(cost(page)).toHaveText('Cost $0');
+    await drawBridge(page);
     await expect(button(page, 'Delete member')).toBeVisible();
     await mode(page, 'Check').click();
     await page.setViewportSize({ width, height });

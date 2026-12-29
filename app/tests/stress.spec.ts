@@ -1,11 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
+import { draw, drawBridge, press } from './drawing';
 
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const layer = (page: Page, name: string) => layers(page).getByRole('button', { name });
 
 interface Seen {
   red: boolean;
-  blue: boolean;
   /** Dark enough to be an overload stripe. */
   stripes: boolean;
 }
@@ -13,8 +13,8 @@ interface Seen {
 /** Which strong colours the beam has, and how far down the picture the lowest red is. */
 async function look(page: Page): Promise<{ seen: Seen; lowestRed: number }> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  // The middle of the beam. The panels and buttons stay outside it.
-  const clip = { x: width * 0.3, y: height * 0.42, width: width * 0.4, height: height * 0.22 };
+  // The beam between the banks. The panels and buttons stay outside it.
+  const clip = { x: width * 0.2, y: height * 0.42, width: width * 0.6, height: height * 0.22 };
   const png = (await page.screenshot({ clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
@@ -28,7 +28,6 @@ async function look(page: Page): Promise<{ seen: Seen; lowestRed: number }> {
     context.drawImage(image, 0, 0);
     const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
     let red = 0;
-    let blue = 0;
     let dark = 0;
     let lowestRed = 0;
     for (let i = 0; i < pixels.length; i += 4) {
@@ -37,74 +36,203 @@ async function look(page: Page): Promise<{ seen: Seen; lowestRed: number }> {
         red++;
         lowestRed = Math.floor(i / 4 / image.width) / image.height;
       }
-      if (b - r > 100) blue++;
       if (r + g + b < 150) dark++;
     }
-    return { seen: { red: red > 20, blue: blue > 20, stripes: dark > 20 }, lowestRed };
+    return { seen: { red: red > 20, stripes: dark > 20 }, lowestRed };
   }, png);
 }
 
 const seen = async (page: Page) => (await look(page)).seen;
 
-test('offers no layers when nothing has been analysed', async ({ page }) => {
+/** The colour at a place in the view, given as fractions of it: red, green and blue. */
+async function colourAt(page: Page, x: number, y: number): Promise<[number, number, number]> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const clip = { x: Math.round(x * width), y: Math.round(y * height), width: 2, height: 2 };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('No 2D context');
+    context.drawImage(image, 0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
+    return [r, g, b];
+  }, png);
+}
+
+/**
+ * Whether anything near a place glows red. Looks a little above and below it, because members snap
+ * to the grid and are only a few pixels high on a phone.
+ */
+async function glows(page: Page, x: number, y: number): Promise<boolean> {
+  const { height } = page.viewportSize() ?? { height: 0 };
+  for (let offset = -12; offset <= 12; offset += 4) {
+    const [r, , b] = await colourAt(page, x, y + offset / height);
+    if (r - b > 40) return true;
+  }
+  return false;
+}
+
+test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
-  await page.getByRole('button', { name: 'Check' }).click();
+});
+
+test('shows the ground on both sides from the start', async ({ page }) => {
+  // The sky and grid are bluest. The ground is greener.
+  for (const x of [0.12, 0.88]) {
+    await expect
+      .poll(async () => {
+        const [, g, b] = await colourAt(page, x, 0.53);
+        return g > b;
+      })
+      .toBe(true);
+  }
+});
+
+test('offers no layers when nothing is built', async ({ page }) => {
+  await press(page, 'Check');
   await expect(layers(page)).toBeHidden();
 });
 
-test.describe('with the sample', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('./?sample=stress');
-    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
-    await page.getByRole('button', { name: 'Check' }).click();
-  });
+test('shows no simulation while building', async ({ page }) => {
+  await drawBridge(page);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await expect(layers(page)).toBeHidden();
+  // Not even the solver is loaded.
+  expect(page.workers().filter((worker) => worker.url().includes('analysis'))).toHaveLength(0);
+});
 
-  test('shows tension, compression and overload until stress is switched off', async ({ page }) => {
-    await expect(layers(page)).toContainText('Sample data');
-    await expect(layers(page)).toContainText('Compression');
-    await expect.poll(() => seen(page)).toEqual({ red: true, blue: true, stripes: true });
+test('shows stress under own weight in Check until it is switched off', async ({ page }) => {
+  await drawBridge(page);
+  // On a phone, the controls of a selected member would cover the beam.
+  await page.keyboard.press('Escape');
+  await press(page, 'Check');
+  await expect(layers(page)).toContainText('Compression');
+  // Concrete is far stronger in compression, so its blue stays too pale to look for.
+  await expect.poll(() => seen(page)).toEqual({ red: true, stripes: true });
 
-    await layer(page, 'Stress').click();
-    await expect(layers(page)).not.toContainText('Compression', { useInnerText: true });
-    await expect.poll(() => seen(page)).toEqual({ red: false, blue: false, stripes: false });
-  });
+  await layer(page, 'Stress').click();
+  await expect(layers(page)).not.toContainText('Compression', { useInnerText: true });
+  await expect.poll(() => seen(page)).toEqual({ red: false, stripes: false });
 
-  test('shows movement and says how much it is enlarged', async ({ page }) => {
-    await expect(layers(page)).not.toContainText('enlarged', { useInnerText: true });
-    await expect.poll(async () => (await seen(page)).red).toBe(true);
-    const before = (await look(page)).lowestRed;
-    await layer(page, 'Movement').click();
-    await expect(layers(page)).toContainText(/enlarged \d+×/, { useInnerText: true });
-    // The middle of the beam sags.
-    await expect.poll(async () => (await look(page)).lowestRed).toBeGreaterThan(before + 0.05);
-  });
+  await press(page, 'Build');
+  await expect(layers(page)).toBeHidden();
+});
 
-  test('hides results once the structure they belong to changes', async ({ page }) => {
-    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-    await page.getByRole('button', { name: 'Draw' }).click();
-    await page.mouse.click(width * 0.3, height * 0.65);
-    await page.mouse.click(width * 0.7, height * 0.65);
-    await expect(layers(page)).toBeVisible();
-    await page.getByRole('button', { name: 'Done' }).click();
-    await expect(layers(page)).toBeHidden();
-    await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(layers(page)).toBeVisible();
-  });
+test('shows movement and says how much it is enlarged', async ({ page }) => {
+  await drawBridge(page);
+  // On a phone, the controls of a selected member would cover the beam.
+  await page.keyboard.press('Escape');
+  await press(page, 'Check');
+  await expect(layers(page)).toBeVisible();
+  await expect(layers(page)).not.toContainText('enlarged', { useInnerText: true });
+  await expect.poll(async () => (await seen(page)).red).toBe(true);
+  const before = (await look(page)).lowestRed;
+  await layer(page, 'Movement').click();
+  await expect(layers(page)).toContainText(/enlarged \d+×/, { useInnerText: true });
+  // The middle of the beam sags.
+  await expect.poll(async () => (await look(page)).lowestRed).toBeGreaterThan(before + 0.05);
+});
 
-  test('hides results while a point is dragged', async ({ page, hasTouch }) => {
-    test.skip(hasTouch, 'Playwright cannot drag by touch.');
-    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-    await page.mouse.click(width / 2, height / 2);
-    await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
-    // The right end of the sample beam, in the view that the game starts with.
-    await page.mouse.move(width * 0.847, height / 2);
-    await page.mouse.down();
-    await page.mouse.move(width * 0.7, height / 2, { steps: 4 });
-    await expect(layers(page)).toBeHidden();
-    // Back where it began, nothing has changed.
-    await page.mouse.move(width * 0.847, height / 2, { steps: 4 });
-    await page.mouse.up();
-    await expect(layers(page)).toBeVisible();
+test('follows edits, and says when a member is loose', async ({ page }) => {
+  await drawBridge(page);
+  await press(page, 'Check');
+  await expect(layers(page)).toBeVisible();
+  // Clear of the beam, and of the panel on a phone.
+  await draw(page, 0.3, 0.7, 0.35);
+  await expect(page.locator('.hint')).toHaveText(/nothing holds member 2/);
+  await expect(layers(page)).toBeHidden();
+  await expect.poll(() => glows(page, 0.52, 0.35)).toBe(true);
+  expect(await glows(page, 0.52, 0.5)).toBe(false);
+  // Build shows no results, so nothing is wrong there.
+  await press(page, 'Build');
+  await expect(page.locator('.hint')).not.toHaveText(/nothing holds/);
+  await expect.poll(() => glows(page, 0.52, 0.35)).toBe(false);
+  await press(page, 'Check');
+  await press(page, 'Undo');
+  await press(page, 'Cancel');
+  await expect(layers(page)).toBeVisible();
+});
+
+test('keeps saying why an edit was undone while results arrive', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Playwright cannot drag by touch.');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Draw');
+  for (const [x, y] of [
+    [0.07, 0.5],
+    [0.93, 0.5],
+    [0.93, 0.3],
+    [0.5, 0.3],
+  ] as const) {
+    await page.mouse.click(x * width, y * height);
+  }
+  await press(page, 'Done');
+  await press(page, 'Check');
+  await expect(layers(page)).toBeVisible();
+  // The free end goes through the lower part of the same member.
+  await page.mouse.move(width * 0.5, height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.5, height * 0.65, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('.hint')).toHaveText(/cross or touch itself/);
+  await expect(layers(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.locator('.hint')).toHaveText(/cross or touch itself/);
+});
+
+test('hides results while a point is dragged', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Playwright cannot drag by touch.');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await drawBridge(page);
+  await press(page, 'Check');
+  await expect(layers(page)).toBeVisible();
+  await page.mouse.move(width * 0.915, height / 2);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.7, height / 2, { steps: 4 });
+  await expect(layers(page)).toBeHidden();
+  // Back where it began, nothing has changed.
+  await page.mouse.move(width * 0.915, height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(layers(page)).toBeVisible();
+});
+
+test('analyses an edit only once its shapes are known to be possible', async ({ page }) => {
+  // Holds back questions about shapes, and counts those to the solver, which name a site.
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    const state = { hold: false, analyses: 0 };
+    Object.assign(window, { state });
+    Worker.prototype.postMessage = function (this: Worker, ...message: [object]) {
+      if ('site' in message[0]) state.analyses++;
+      else if (state.hold) {
+        waiting.push(() => send.apply(this, message));
+        return;
+      }
+      send.apply(this, message);
+    };
+    window.addEventListener('release', () => {
+      state.hold = false;
+      for (const run of waiting.splice(0)) run();
+    });
   });
+  const analyses = () =>
+    page.evaluate(() => (window as unknown as { state: { analyses: number } }).state.analyses);
+  await page.reload();
+  await drawBridge(page);
+  await press(page, 'Check');
+  await expect(layers(page)).toBeVisible();
+  expect(await analyses()).toBe(1);
+  await page.evaluate(() => {
+    (window as unknown as { state: { hold: boolean } }).state.hold = true;
+  });
+  await press(page, 'Higher');
+  await expect(layers(page)).toBeHidden();
+  await page.waitForTimeout(300);
+  expect(await analyses()).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event('release')));
+  await expect(layers(page)).toBeVisible();
+  expect(await analyses()).toBe(2);
 });
