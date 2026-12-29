@@ -10,6 +10,8 @@ const picture = (page: Page) => page.locator('#viewport').screenshot();
 test('offers no playback when there is no test', async ({ page }) => {
   await page.goto('./?sample=stress');
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
   await expect(playback(page)).toBeHidden();
 });
 
@@ -17,6 +19,7 @@ test.describe('with the sample', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('./?sample=test');
     await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+    await page.getByRole('button', { name: 'Test', exact: true }).click();
   });
 
   test('plays by itself, then pauses, reverses and slows down', async ({ page }) => {

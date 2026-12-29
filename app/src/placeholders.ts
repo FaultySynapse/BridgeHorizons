@@ -1,4 +1,5 @@
 import type { MemberStyle } from './editor';
+import type { Mode } from './modes';
 
 // Values that stand in for design decisions v has not made yet.
 
@@ -23,6 +24,12 @@ export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight
 
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;
+
+/** PLACEHOLDER: what to say in modes that do nothing yet. Drop each once it works (#43, #6). */
+export const UNFINISHED_MODES: Partial<Record<Mode, string>> = {
+  check: 'Weight and test loads are not here yet',
+  test: 'Tests are not here yet',
+};
 
 /** PLACEHOLDER: how fast a test can run, as a share of real time. The first is chosen at the start. */
 export const TEST_SPEEDS = [1, 0.5, 0.25, 0.1] as const;

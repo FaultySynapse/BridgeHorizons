@@ -7,6 +7,10 @@ export interface Style {
 }
 
 export interface ToolbarState {
+  /** Whether the design can be changed. If not, only the controls for the view are offered. */
+  editing: boolean;
+  /** What to say when there is nothing more pressing, or an empty string. */
+  note: string;
   /** Points placed in the member being drawn, or null when not drawing. */
   pointsPlaced: number | null;
   canFinish: boolean;
@@ -117,15 +121,18 @@ export class Toolbar {
   }
 
   update(state: ToolbarState): void {
-    const { pointsPlaced, canFinish, selected, canUndo, canRedo } = state;
+    const { editing, pointsPlaced, canFinish, selected, canUndo, canRedo } = state;
     const drawing = pointsPlaced !== null;
-    for (const element of [this.curve, this.material, this.draw]) element.hidden = drawing;
-    for (const element of [this.finish, this.cancel]) element.hidden = !drawing;
+    for (const element of [this.curve, this.material, this.draw]) {
+      element.hidden = !editing || drawing;
+    }
+    for (const element of [this.finish, this.cancel]) element.hidden = !editing || !drawing;
+    for (const element of [this.undo, this.redo]) element.hidden = !editing;
     this.finish.disabled = !canFinish;
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
 
-    this.adjust.hidden = !selected;
+    this.adjust.hidden = !editing || !selected;
     if (selected) {
       this.showStyle(selected);
       this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
@@ -151,10 +158,11 @@ export class Toolbar {
   }
 }
 
-function hintFor({ pointsPlaced, selected, problem }: ToolbarState): string {
+function hintFor({ editing, note, pointsPlaced, selected, problem }: ToolbarState): string {
+  if (!editing) return note;
   if (problem) return `Not possible: ${problem}`;
   if (selected) return 'Drag a point, or press it to set its height';
-  if (pointsPlaced === null) return '';
+  if (pointsPlaced === null) return note;
   if (pointsPlaced === 0) return 'Choose where the member starts';
   if (pointsPlaced === 1) return 'Add the next point';
   return 'Add more points, or press Done';

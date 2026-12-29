@@ -49,6 +49,7 @@ const seen = async (page: Page) => (await look(page)).seen;
 test('offers no layers when nothing has been analysed', async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
+  await page.getByRole('button', { name: 'Check' }).click();
   await expect(layers(page)).toBeHidden();
 });
 
@@ -56,6 +57,7 @@ test.describe('with the sample', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('./?sample=stress');
     await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+    await page.getByRole('button', { name: 'Check' }).click();
   });
 
   test('shows tension, compression and overload until stress is switched off', async ({ page }) => {
