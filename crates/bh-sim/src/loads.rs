@@ -141,6 +141,8 @@ impl<'a> Surface<'a> {
 
 #[cfg(test)]
 mod tests {
+    use std::f64::consts::PI;
+
     use bh_fea::Vec2;
 
     use super::*;
@@ -219,9 +221,9 @@ mod tests {
     #[test]
     fn stands_on_a_deck_right_beside_a_curve_that_bulges_over_it() {
         let deck = |s: f64, t: f64| [20.0 * s, t];
-        // A bow that starts and ends over the deck, and is furthest left in between.
+        // A bow over the deck that is furthest left in the middle of its fifth element's side.
         let bow = |s: f64, t: f64| {
-            let angle = 2.0 + 2.2 * s;
+            let angle = PI + 2.2 * (s - 4.5 / 8.0);
             let radius = 6.0 - 2.0 * t;
             [12.0 + radius * angle.cos(), 9.0 + radius * angle.sin()]
         };
