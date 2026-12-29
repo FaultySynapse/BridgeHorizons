@@ -31,6 +31,9 @@ pub enum SimError {
     Anchor {
         anchor: usize,
     },
+    /// A vehicle that could not stand, or a route that leads nowhere. This is a mistake in the
+    /// scenario, not the player's.
+    InvalidVehicle,
 }
 
 impl fmt::Display for SimError {
@@ -49,6 +52,7 @@ impl fmt::Display for SimError {
             Self::TooMuchOverlap => f.write_str("too many members lie on top of each other"),
             Self::OutOfRange => f.write_str("the structure is too large to analyse"),
             Self::Anchor { anchor } => write!(f, "anchor {} is not usable", anchor + 1),
+            Self::InvalidVehicle => f.write_str("the vehicle or its route is not usable"),
         }
     }
 }

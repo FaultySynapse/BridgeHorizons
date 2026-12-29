@@ -1,0 +1,362 @@
+//! Finds the surface that a wheel stands on, on a structure that moves and breaks.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use bh_fea::{MaterialPoint, Mesh, Motion, Vec2};
+use bh_model::Route;
+
+/// The highest step a vehicle can drive up, in metres. Members are drawn about their middle on a
+/// 1 m grid, so a deck often starts half a metre above the ground.
+/// PLACEHOLDER: plausible for a truck, not tuned.
+pub(crate) const CLIMB: f64 = 0.6;
+/// How far apart to look for the road, in metres. Less than the shortest side of an element.
+const LOOK: f64 = 0.05;
+
+/// The surface under one wheel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Ground {
+    pub height: f64,
+    /// Rise for each metre to the right.
+    pub slope: f64,
+    /// How fast the material there moves up, in m/s.
+    pub rising: f64,
+    /// The place on the structure, or `None` for fixed road.
+    pub at: Option<MaterialPoint>,
+}
+
+/// A side of an element, by its number: 0 is the bottom, then anticlockwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Side {
+    element: usize,
+    number: usize,
+}
+
+/// The sides of elements that face the open, which change when something breaks.
+pub(crate) struct Surface {
+    open: Vec<Side>,
+    /// The sides that make up the road. They stay road wherever they end up.
+    road: BTreeSet<Side>,
+    /// How many nodes the mesh had. Every break adds some.
+    nodes: usize,
+}
+
+impl Surface {
+    /// Picks the road for a route over the structure as it is now.
+    pub fn new(structure: &Motion, route: &Route) -> Self {
+        let open = open_sides(&structure.model().mesh);
+        Self {
+            road: find_road(structure, &open, route),
+            open,
+            nodes: structure.model().mesh.nodes.len(),
+        }
+    }
+
+    /// Call before looking, whenever the structure may have broken.
+    pub fn follow(&mut self, structure: &Motion) {
+        let mesh = &structure.model().mesh;
+        if mesh.nodes.len() != self.nodes {
+            self.nodes = mesh.nodes.len();
+            self.open = open_sides(mesh);
+        }
+    }
+
+    /// The surface at `x` between two heights, where it will be after `ahead` seconds. It is the
+    /// road if that is there, or else the highest.
+    pub fn at(&self, structure: &Motion, x: f64, between: [f64; 2], ahead: f64) -> Option<Ground> {
+        (self.open.iter())
+            .filter_map(|&side| Some((side, cross(structure, side, x, ahead)?)))
+            .filter(|(_, c)| c.faces_up && (between[0]..=between[1]).contains(&c.height))
+            .max_by(|(a, p), (b, q)| {
+                let is_road = |side| self.road.contains(side);
+                (is_road(a).cmp(&is_road(b))).then(p.height.total_cmp(&q.height))
+            })
+            .map(|(_, crossing)| Ground {
+                height: crossing.height,
+                slope: crossing.slope,
+                rising: structure.velocity_at(crossing.at)[1],
+                at: Some(crossing.at),
+            })
+    }
+}
+
+/// A surface at one place along the route, as a choice for the driver.
+struct Choice {
+    height: f64,
+    side: Option<Side>,
+    /// Whether it runs through the inside of something else there.
+    hidden: bool,
+    /// How many places further on the road from here can lead.
+    reach: usize,
+    /// Metres up and down on the way there, and metres hidden.
+    effort: f64,
+    next: Option<usize>,
+}
+
+/// The road is the way that gets furthest along the route, and of those the one with the least
+/// going up and down. It may run through things that come up through it, such as a post or an
+/// arch, since these can stand beside the road. But it counts every metre of that as a metre up.
+///
+/// PLACEHOLDER: players cannot say yet which members are road (#67).
+fn find_road(structure: &Motion, open: &[Side], route: &Route) -> BTreeSet<Side> {
+    let places = ((route.to.x - route.from.x) / LOOK) as usize;
+    let fixed = |height| {
+        vec![Choice {
+            height,
+            side: None,
+            hidden: false,
+            reach: 0,
+            effort: 0.0,
+            next: None,
+        }]
+    };
+    let mut choices = vec![fixed(route.from.y)];
+    choices.extend((1..=places).map(|i| {
+        let x = route.from.x + i as f64 * LOOK;
+        surfaces(structure, open, x)
+    }));
+    choices.push(fixed(route.to.y));
+    for i in (0..choices.len() - 1).rev() {
+        let (here, further) = choices.split_at_mut(i + 1);
+        for choice in &mut here[i] {
+            for (n, next) in further[0].iter().enumerate() {
+                let change = (next.height - choice.height).abs();
+                if change > CLIMB {
+                    continue;
+                }
+                let reach = next.reach + 1;
+                let effort = next.effort + change + if next.hidden { LOOK } else { 0.0 };
+                if reach > choice.reach || (reach == choice.reach && effort < choice.effort) {
+                    (choice.reach, choice.effort, choice.next) = (reach, effort, Some(n));
+                }
+            }
+        }
+    }
+    let mut road = BTreeSet::new();
+    let (mut place, mut chosen) = (0, Some(0));
+    while let Some(choice) = chosen {
+        let choice = &choices[place][choice];
+        road.extend(choice.side);
+        (place, chosen) = (place + 1, choice.next);
+    }
+    road
+}
+
+/// Every surface at `x` that faces up, from the top down.
+fn surfaces(structure: &Motion, open: &[Side], x: f64) -> Vec<Choice> {
+    let mut crossings: Vec<(Side, Crossing)> = (open.iter())
+        .filter_map(|&side| Some((side, cross(structure, side, x, 0.0)?)))
+        // Where two sides meet, only one of them counts.
+        .filter(|(_, crossing)| crossing.left < x)
+        .collect();
+    crossings.sort_by(|a, b| b.1.height.total_cmp(&a.1.height));
+    // How many things are around the place reached so far.
+    let mut inside = 0;
+    let mut found = Vec::new();
+    for (side, crossing) in crossings {
+        if crossing.faces_up {
+            found.push(Choice {
+                height: crossing.height,
+                side: Some(side),
+                hidden: inside > 0,
+                reach: 0,
+                effort: 0.0,
+                next: None,
+            });
+            inside += 1;
+        } else {
+            inside -= 1;
+        }
+    }
+    found
+}
+
+fn open_sides(mesh: &Mesh) -> Vec<Side> {
+    // A side is told apart by the node in its middle, which no other side has.
+    let mut open = BTreeMap::new();
+    for (element, e) in mesh.elements.iter().enumerate() {
+        for number in 0..4 {
+            let middle = e.nodes[number + 4];
+            if open.insert(middle, Side { element, number }).is_some() {
+                open.remove(&middle);
+            }
+        }
+    }
+    open.into_values().collect()
+}
+
+/// Where a side meets a vertical line.
+struct Crossing {
+    height: f64,
+    slope: f64,
+    faces_up: bool,
+    at: MaterialPoint,
+    /// Where the side begins, at its left.
+    left: f64,
+}
+
+/// Where a side is crossed by the vertical line at `x`, `ahead` seconds from now.
+fn cross(structure: &Motion, side: Side, x: f64, ahead: f64) -> Option<Crossing> {
+    let Side { element, number } = side;
+    let mesh = &structure.model().mesh;
+    let nodes = mesh.elements[element].nodes;
+    let ends = [nodes[number], nodes[number + 4], nodes[(number + 1) % 4]];
+    let [a, m, b] = ends.map(|node| {
+        let (built, moved) = (mesh.nodes[node], structure.displacements()[node]);
+        let velocity = structure.velocities()[node];
+        [0, 1].map(|c| built[c] + moved[c] + ahead * velocity[c])
+    });
+    let left = a[0].min(b[0]);
+    if !(left..=a[0].max(b[0])).contains(&x) {
+        return None;
+    }
+    // The side is the curve m + s·turn + s²·bend for s from -1 to 1.
+    let turn: Vec2 = [0, 1].map(|c| (b[c] - a[c]) / 2.0);
+    let bend: Vec2 = [0, 1].map(|c| (a[c] + b[c]) / 2.0 - m[c]);
+    let gap = m[0] - x;
+    let root = (turn[0] * turn[0] - 4.0 * bend[0] * gap).sqrt();
+    // The root that stays finite as the side becomes straight.
+    let s = -2.0 * gap / (turn[0] + root.copysign(turn[0]));
+    if s.is_nan() || s.abs() > 1.0 + 1e-9 {
+        return None;
+    }
+    let s = s.clamp(-1.0, 1.0);
+    let run = turn[0] + 2.0 * bend[0] * s;
+    let local = match number {
+        0 => [s, -1.0],
+        1 => [1.0, s],
+        2 => [-s, 1.0],
+        _ => [-1.0, -s],
+    };
+    Some(Crossing {
+        height: m[1] + s * turn[1] + s * s * bend[1],
+        slope: (turn[1] + 2.0 * bend[1] * s) / run,
+        // Going round an element anticlockwise, the material is on the left.
+        faces_up: turn[0] < 0.0,
+        at: MaterialPoint { element, local },
+        left,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use bh_fea::{IsotropicElastic, Loads, Model, Section};
+    use bh_model::Point;
+
+    use super::*;
+
+    const ANYWHERE: [f64; 2] = [f64::NEG_INFINITY, f64::INFINITY];
+
+    /// Loose shapes, from functions of (along, across).
+    fn motion(shapes: &[&dyn Fn(f64, f64) -> Vec2]) -> Motion {
+        let mut model = Model::default();
+        model.sections.push(Section {
+            material: IsotropicElastic::new(1e9, 0.3).unwrap(),
+            thickness: 1.0,
+        });
+        for shape in shapes {
+            model.mesh.append(&Mesh::mapped(6, 2, 0, shape));
+        }
+        Motion::new(model, &[1000.0], 0.0).unwrap()
+    }
+
+    fn road_over(structure: &Motion, from: Vec2, to: Vec2) -> Surface {
+        let [from, to] = [from, to].map(|[x, y]| Point { x, y });
+        Surface::new(structure, &Route { from, to })
+    }
+
+    fn look(structure: &Motion, x: f64, between: [f64; 2]) -> Option<Ground> {
+        road_over(structure, [0.0, 0.0], [6.0, 0.0]).at(structure, x, between, 0.0)
+    }
+
+    #[test]
+    fn finds_the_top_of_a_slope_and_not_its_underside_or_inside() {
+        let slope = |s: f64, t: f64| [6.0 * s, 1.5 * s + t];
+        let structure = motion(&[&slope]);
+        for x in [0.0, 0.3, 1.0, 4.7, 6.0] {
+            let ground = look(&structure, x, ANYWHERE).unwrap();
+            assert!((ground.height - (1.0 + 0.25 * x)).abs() < 1e-12);
+            assert!((ground.slope - 0.25).abs() < 1e-12);
+            let at = ground.at.unwrap();
+            let there = structure.model().mesh.position(at.element, at.local);
+            assert!((there[0] - x).abs() < 1e-9 && (there[1] - ground.height).abs() < 1e-9);
+        }
+        assert_eq!(look(&structure, 6.1, ANYWHERE), None);
+        // Only the middle and the underside are this low.
+        assert_eq!(look(&structure, 3.0, [0.0, 1.7]), None);
+    }
+
+    #[test]
+    fn finds_the_top_whichever_way_a_shape_is_drawn() {
+        // Half a ring of radius 5 to 6, from left to right and back.
+        let ring = |angle: f64, radius: f64| [radius * angle.cos(), radius * angle.sin()];
+        let forth = |s: f64, t: f64| ring(3.0 - 2.9 * s, 5.0 + t);
+        let back = |s: f64, t: f64| ring(0.1 + 2.9 * s, 6.0 - t);
+        for structure in [motion(&[&forth]), motion(&[&back])] {
+            for x in [-4.0f64, 0.1, 3.3] {
+                let ground = look(&structure, x, ANYWHERE).unwrap();
+                let height = (36.0 - x * x).sqrt();
+                assert!((ground.height - height).abs() < 2e-3);
+                assert!((ground.slope + x / height).abs() < 2e-2);
+            }
+        }
+    }
+
+    /// The height of the road, looked for from top to bottom.
+    fn road_height(surface: &Surface, structure: &Motion, x: f64) -> f64 {
+        surface.at(structure, x, ANYWHERE, 0.0).unwrap().height
+    }
+
+    #[test]
+    fn the_road_follows_the_deck_through_what_stands_beside_it() {
+        let deck = |s: f64, t: f64| [20.0 * s, t - 1.0];
+        let post = |s: f64, t: f64| [6.5 - t, 8.0 * s - 4.0];
+        let arch = |s: f64, t: f64| [20.0 * s, 24.0 * s * (1.0 - s) + t - 2.0];
+        let structure = motion(&[&deck, &post, &arch]);
+        let surface = road_over(&structure, [0.0, 0.0], [20.0, 0.0]);
+        for x in [0.5, 2.1, 6.0, 10.0, 18.3] {
+            assert!(road_height(&surface, &structure, x).abs() < 1e-9, "at {x}");
+        }
+    }
+
+    #[test]
+    fn the_road_takes_an_arch_that_leads_on_where_level_ground_ends() {
+        let ground = |s: f64, t: f64| [4.0 * s, 4.0 * t - 4.0];
+        let arch = |s: f64, t: f64| [2.0 + 16.0 * s, 16.0 * s * (1.0 - s) + t - 1.5];
+        let structure = motion(&[&ground, &arch]);
+        let surface = road_over(&structure, [0.0, 0.0], [20.0, 0.0]);
+        assert_eq!(road_height(&surface, &structure, 1.0), 0.0);
+        assert!((road_height(&surface, &structure, 10.0) - 3.5).abs() < 0.02);
+        // Off the ground before its end, or it would be too high to get onto.
+        assert!(road_height(&surface, &structure, 3.9) > 0.5);
+    }
+
+    #[test]
+    fn the_road_is_on_top_of_a_deck_and_not_on_a_beam_inside_it() {
+        // The way over the beam goes up and down less.
+        let beam = |s: f64, t: f64| [20.0 * s, 0.5 * t - 0.4];
+        let deck = |s: f64, t: f64| [20.0 * s, t - 0.5];
+        for structure in [motion(&[&beam, &deck]), motion(&[&deck, &beam])] {
+            let surface = road_over(&structure, [0.0, 0.0], [20.0, 0.0]);
+            // Looking for the surface would find the deck either way, so look at the choice.
+            let mesh = &structure.model().mesh;
+            assert!(!surface.road.is_empty());
+            assert!(surface.road.iter().all(|side| {
+                let middle = mesh.elements[side.element].nodes[side.number + 4];
+                (mesh.nodes[middle][1] - 0.5).abs() < 1e-9
+            }));
+        }
+    }
+
+    #[test]
+    fn looks_ahead_along_the_movement() {
+        let mut structure = motion(&[&|s, t| [6.0 * s, t]]);
+        let mut pull = Loads::new(structure.model());
+        pull.body(structure.model(), |_| [0.0, 1000.0]).unwrap();
+        structure.step(&pull, 0.5).unwrap();
+        let surface = road_over(&structure, [0.0, 0.0], [6.0, 0.0]);
+        let now = surface.at(&structure, 3.0, ANYWHERE, 0.0).unwrap();
+        let soon = surface.at(&structure, 3.0, ANYWHERE, 0.1).unwrap();
+        assert!((now.rising - 0.5).abs() < 1e-6);
+        assert!((soon.height - now.height - 0.05).abs() < 1e-6);
+    }
+}

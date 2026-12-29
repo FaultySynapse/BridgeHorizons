@@ -26,10 +26,13 @@ What works now, as a placeholder:
 - Movement is enlarged enough to see, and the player is told by how much. A thin outline shows where the structure was built.
 - A test can be played, paused, reversed, slowed down, and dragged to any moment. Red marks on the timeline show when something broke. Layers can be switched at any moment.
 - During a test the structure moves at its real size. The Movement layer enlarges it until something breaks, then brings it back to real size within half a second, so that the collapse looks right.
+- A truck drives from left to right at an even speed. The structure bends and its stress changes as it goes. If its road breaks, it tips and falls with the pieces. If a slope is too steep, it gets stuck.
+- The player does not say which members are road. The truck takes the easiest way across, passing through posts and arches as if they stood beside it.
 - Results disappear as soon as the structure changes, because they no longer describe it.
 
 ## Open
 
+- [Which parts of a structure can vehicles drive on?](https://github.com/FaultySynapse/BridgeHorizons/issues/67)
 - [Can players reshape the structure while checking it?](https://github.com/FaultySynapse/BridgeHorizons/issues/49)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
 - [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
@@ -37,4 +40,4 @@ What works now, as a placeholder:
 
 Only building exists so far. The rest is tracked as [switching modes](https://github.com/FaultySynapse/BridgeHorizons/issues/42), [Check](https://github.com/FaultySynapse/BridgeHorizons/issues/43), [a vehicle crossing](https://github.com/FaultySynapse/BridgeHorizons/issues/6), [collapse](https://github.com/FaultySynapse/BridgeHorizons/issues/44) and [playback](https://github.com/FaultySynapse/BridgeHorizons/issues/45).
 
-Code: [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). The analysis works on its own but is not connected to designs yet ([#5](https://github.com/FaultySynapse/BridgeHorizons/issues/5)), so the layers appear only on a sample beam with made-up results, at `?sample=stress`. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts). It has only a made-up test so far, at `?sample=test`.
+Code: [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). The analysis works on its own but is not connected to designs yet ([#5](https://github.com/FaultySynapse/BridgeHorizons/issues/5)), so the layers appear only on a sample beam with made-up results, at `?sample=stress`. The truck is drawn by [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) and [simulated](../tech/vehicle.md), but the app does not run it yet. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts). It has only a made-up test so far, at `?sample=test`.
