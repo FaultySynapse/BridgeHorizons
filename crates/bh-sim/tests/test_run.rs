@@ -229,6 +229,23 @@ fn a_steel_bridge_sags_before_it_breaks_and_stays_bent() {
 }
 
 #[test]
+fn a_steel_bridge_that_gives_way_under_its_own_weight_starts_at_rest() {
+    let site = Site {
+        anchors: vec![block(-66.0, -60.0, 0.0, 3.0), block(60.0, 66.0, 0.0, 3.0)],
+    };
+    let long = straight(MaterialId::Steel, &[(-63.0, 0.0, 1.0), (63.0, 0.0, 1.0)]);
+    let recording = start(vec![long], site).record(30, &mut OwnWeightOnly);
+    let frames = &recording.frames;
+    assert!(frames[0].result.stress.iter().any(|s| s.abs() > 1.0));
+    let lowest = |frame: usize| {
+        let moved = &frames[frame].result.displacements;
+        moved.iter().map(|u| u[1]).fold(0.0, f64::min)
+    };
+    assert!(lowest(0) < -1.0);
+    assert!((lowest(30) / lowest(0) - 1.0).abs() < 1e-3);
+}
+
+#[test]
 fn one_failure_leads_to_the_next() {
     // A timber deck too weak to span alone, held up in the middle by a post on a concrete beam.
     let deck = straight(MaterialId::Timber, &[(-13.0, 0.0, 0.5), (13.0, 0.0, 0.5)]);
