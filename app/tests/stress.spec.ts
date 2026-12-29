@@ -159,11 +159,11 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
 test('keeps saying why an edit was undone while results arrive', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Playwright cannot drag by touch.');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   await press(page, 'Draw');
   for (const [x, y] of [
     [0.07, 0.5],
     [0.93, 0.5],
-    [0.93, 0.3],
     [0.5, 0.3],
   ] as const) {
     await page.mouse.click(x * width, y * height);
@@ -171,15 +171,15 @@ test('keeps saying why an edit was undone while results arrive', async ({ page, 
   await press(page, 'Done');
   await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
-  // The free end goes through the lower part of the same member.
+  // The free end goes onto the line it came along, so the curve would turn straight back.
   await page.mouse.move(width * 0.5, height * 0.3);
   await page.mouse.down();
-  await page.mouse.move(width * 0.5, height * 0.65, { steps: 4 });
+  await page.mouse.move(width * 0.5, height * 0.5, { steps: 4 });
   await page.mouse.up();
-  await expect(page.locator('.hint')).toHaveText(/cross or touch itself/);
+  await expect(page.locator('.hint')).toHaveText(/turns back too sharply/);
   await expect(layers(page)).toBeVisible();
   await page.waitForTimeout(500);
-  await expect(page.locator('.hint')).toHaveText(/cross or touch itself/);
+  await expect(page.locator('.hint')).toHaveText(/turns back too sharply/);
 });
 
 test('hides results while a point is dragged', async ({ page, hasTouch }) => {

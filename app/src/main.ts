@@ -89,13 +89,10 @@ const editor = new Editor(sample ? { ...EMPTY_DESIGN, structure: sample } : EMPT
   profiles.designChanged();
   show();
 });
-let drawn: Drawn = { members: [], outlines: [] };
+let drawn: Drawn = { members: [], shapes: [] };
 let problem: string | null = null;
 const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
-  drawn = {
-    members: latest.subject.members,
-    outlines: latest.members.map(({ outline }) => outline),
-  };
+  drawn = { members: latest.subject.members, shapes: latest.members };
   problem = latest.problem;
   viewport.setMembers(latest.members);
   viewport.setDraft(latest.active);
@@ -314,7 +311,7 @@ function showToolbar(): void {
   const analysis = currentAnalysis();
   toolbar.update({
     editing: modes.rules.edit,
-    note: UNFINISHED_MODES[modes.current] ?? '',
+    note: player.active ? '' : (UNFINISHED_MODES[modes.current] ?? ''),
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),

@@ -24,6 +24,11 @@ test.describe('with the sample', () => {
     await page.getByRole('button', { name: 'Test', exact: true }).click();
   });
 
+  test('does not say that tests are missing while one plays', async ({ page }) => {
+    await expect(playback(page)).toBeVisible();
+    await expect(page.locator('.hint')).toBeHidden();
+  });
+
   test('plays by itself, then pauses, reverses and slows down', async ({ page }) => {
     await expect.poll(() => time(page)).toBeGreaterThan(0.2);
     await press(page, 'Pause');

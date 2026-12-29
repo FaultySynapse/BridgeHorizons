@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Solver, Vec2};
-use bh_model::{Material, Member, ModelError, Site, Structure, TestLoad};
+use bh_model::{Material, Member, ModelError, Site, Strip, Structure, TestLoad};
 
 use crate::SimError;
 use crate::join::{Body, weld};
@@ -64,6 +64,12 @@ impl Analysis {
         for (index, shape) in shapes.enumerate() {
             let body = mesh_body(shape, &mut model, width)
                 .map_err(|reason| blame(index, member_count, reason))?;
+            if shape.strips().is_ok_and(|strips| Strip::any_lap(&strips)) {
+                return Err(match index.checked_sub(member_count) {
+                    None => SimError::LapsItself { member: index },
+                    Some(anchor) => SimError::Anchor { anchor },
+                });
+            }
             for other in &bodies {
                 model.ties.extend(weld(other, &body, width));
                 if model.ties.len() > MAX_TIES {

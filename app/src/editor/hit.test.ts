@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 import { memberWithin, pointWithin } from './hit';
 
-const box = (x0: number, y0: number, x1: number, y1: number) =>
+const ring = (x0: number, y0: number, x1: number, y1: number) =>
   new Float64Array([x0, y1, x1, y1, x1, y0, x0, y0]);
+const box = (...corners: Parameters<typeof ring>) => ({ outline: ring(...corners), holes: [] });
 
 test('finds the nearest point within reach', () => {
   const points = [
@@ -22,9 +23,17 @@ test('finds a member from inside it, and from just outside', () => {
 });
 
 test('the hollow of a bent member is not inside it', () => {
-  const corner = new Float64Array([0, 0, 10, 0, 10, 1, 1, 1, 1, 10, 0, 10]);
+  const outline = new Float64Array([0, 0, 10, 0, 10, 1, 1, 1, 1, 10, 0, 10]);
+  const corner = { outline, holes: [] };
   expect(memberWithin([corner], { x: 5, y: 5 }, 1)).toBeNull();
   expect(memberWithin([corner], { x: 0.5, y: 5 }, 0)).toBe(0);
+});
+
+test('a hole is not inside a member', () => {
+  const frame = { outline: ring(0, 0, 10, 10), holes: [ring(1, 1, 9, 9)] };
+  expect(memberWithin([frame], { x: 0.5, y: 5 }, 0)).toBe(0);
+  expect(memberWithin([frame], { x: 5, y: 5 }, 1)).toBeNull();
+  expect(memberWithin([frame], { x: 1.5, y: 5 }, 1)).toBe(0);
 });
 
 test('the newest of two overlapping members wins', () => {

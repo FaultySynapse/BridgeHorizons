@@ -22,5 +22,5 @@ pub use height::HeightProfile;
 pub use load::TestLoad;
 pub use material::{Material, MaterialId};
 pub use member::{Member, Station, Structure};
-pub use outline::{EdgePoint, Strip};
+pub use outline::{EdgePoint, Outline, Strip};
 pub use site::{Anchor, Site};

@@ -22,6 +22,7 @@ export type {
   HeightProfile,
   MaterialId,
   Member,
+  MemberArea,
   MemberShape,
   Outline,
   Point,
