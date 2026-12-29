@@ -81,9 +81,7 @@ impl LoadableStructure {
         let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
         let analysis = Analysis::new(&structure, &site, width).map_err(AnalysisProblem)?;
         let mesh = analysis.mesh();
-        let sag = (analysis.under_own_weight().displacements.iter())
-            .map(|[x, y]| x.hypot(*y))
-            .fold(0.0, f64::max);
+        let sag = analysis.sag();
         Ok(Self {
             analysis,
             mesh,

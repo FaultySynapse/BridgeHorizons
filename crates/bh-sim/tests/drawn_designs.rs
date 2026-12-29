@@ -532,3 +532,17 @@ fn test_loads_stand_on_the_outside_of_a_member_that_crosses_itself() {
         assert!((standing.unwrap().position[1] - height).abs() < 1e-6);
     }
 }
+
+#[test]
+fn sag_is_how_far_the_tip_of_a_leaning_beam_moves() {
+    let beam = straight(
+        MaterialId::Timber,
+        &[(0.0, 10.0, 0.5), (10.0, 0.25, 0.5), (12.0, 0.25, 0.5)],
+    );
+    let analysis = analyse(vec![beam], vec![block(10.0, 12.0, 0.0, 1.0)]).unwrap();
+    let mesh = analysis.mesh();
+    let result = analysis.under_own_weight();
+    let [x, y] = result.displacements[node_at(&mesh, 0, 0.0, 10.0)];
+    assert!(x.abs() > 0.5 * y.abs());
+    assert_within(analysis.sag(), x.hypot(y), 0.01);
+}

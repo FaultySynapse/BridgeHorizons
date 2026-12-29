@@ -55,6 +55,13 @@ impl Analysis {
         read_result(&self.solver, &solution, self.parts.members())
     }
 
+    /// The furthest that any point moves under nothing but its own weight, in metres.
+    pub fn sag(&self) -> f64 {
+        (self.under_own_weight().displacements.iter())
+            .map(|[x, y]| x.hypot(*y))
+            .fold(0.0, f64::max)
+    }
+
     /// What the structure does under its own weight and these loads.
     pub fn under(&self, loads: &[TestLoad]) -> Result<Loaded, SimError> {
         let model = self.solver.model();
