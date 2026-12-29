@@ -4,6 +4,9 @@ import type {
   AnalysisRequest,
   Evaluation,
   EvaluationRequest,
+  HeightProfile,
+  Member,
+  ProfileRequest,
   Site,
   Structure,
 } from './types';
@@ -15,12 +18,12 @@ export type {
   Anchor,
   CurveType,
   Evaluation,
+  HeightProfile,
   MaterialId,
   Member,
   MemberShape,
   Outline,
   Point,
-  Site,
   Station,
   Structure,
 } from './types';
@@ -34,20 +37,34 @@ export interface Engine {
   evaluate(structure: Structure, width: number): Promise<Evaluation | null>;
 
   /**
+   * The member with its heights filled in. An arch gives a member of two points one in the middle.
+   * Resolves to `null` if a newer call replaced this one before it started.
+   */
+  withHeightProfile(member: Member, profile: HeightProfile): Promise<Member | null>;
+
+  /**
    * What a structure does under its own weight. Runs apart from `evaluate`, so neither holds up
    * the other. Resolves to `null` in the same case.
    */
   analyse(structure: Structure, site: Site, width: number): Promise<Analysis | null>;
 }
 
-/** Starts the core in workers. If it cannot load, the first call rejects. */
+/**
+ * Starts the core, with a worker for each kind of question. If it cannot load, the first call
+ * rejects.
+ */
 export function startEngine(): Engine {
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-  const evaluations = new LatestClient<EvaluationRequest, Evaluation>(worker);
+  const evaluations = new LatestClient<EvaluationRequest, Evaluation>(
+    new Worker(new URL('./evaluation-worker.ts', import.meta.url), { type: 'module' }),
+  );
+  const profiles = new LatestClient<ProfileRequest, Member>(
+    new Worker(new URL('./profile-worker.ts', import.meta.url), { type: 'module' }),
+  );
   // Loads only when first needed, because many visits never analyse anything.
   let analyses: LatestClient<AnalysisRequest, Analysis> | undefined;
   return {
     evaluate: (structure, width) => evaluations.request({ structure, width }),
+    withHeightProfile: (member, profile) => profiles.request({ member, profile }),
     analyse(structure, site, width) {
       analyses ??= new LatestClient(
         new Worker(new URL('./analysis-worker.ts', import.meta.url), { type: 'module' }),
