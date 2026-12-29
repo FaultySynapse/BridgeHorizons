@@ -142,6 +142,7 @@ show();
 /** The one place to start or stop what belongs to a mode. */
 function modeChanged(): void {
   modeSwitch.show(modes.current);
+  if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
   tools.cancel();
 }

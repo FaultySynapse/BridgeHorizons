@@ -51,6 +51,27 @@ test('a design cannot change during a test', async ({ page }) => {
   await expect(cost(page)).toHaveText(before);
 });
 
+test('a height profile still being worked out does not land during a test', async ({ page }) => {
+  // Slow enough that the test starts before the engine answers.
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...message: [unknown]) {
+      setTimeout(() => send.apply(this, message), 300);
+    };
+  });
+  await page.goto('./?sample=stress');
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  const before = (await cost(page).textContent()) ?? '';
+  await click(page, 0.5, 0.5);
+  await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');
+  await mode(page, 'Test').click();
+  // Time for the profile, and then the new cost, to come back.
+  await page.waitForTimeout(1500);
+  await mode(page, 'Build').click();
+  await expect(button(page, 'Undo')).toBeDisabled();
+  await expect(cost(page)).toHaveText(before);
+});
+
 test('an unfinished member waits while the player looks at a test', async ({ page }) => {
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');

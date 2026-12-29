@@ -183,7 +183,7 @@ body {
 }
 
 /* Where there is room, the panel sits beside the header, which leaves more height for the view. */
-@media (min-width: 40rem) {
+@media (min-width: 35rem) {
   #ui > header {
     max-width: calc(100% - 15.5rem);
   }
@@ -197,7 +197,7 @@ body {
 }
 
 /* On a small phone the explanation would run under the buttons. */
-@media (max-width: 40rem) and (max-height: 36rem) {
+@media (max-width: 35rem) and (max-height: 36rem) {
   .legend p {
     display: none;
   }
