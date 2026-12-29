@@ -67,6 +67,7 @@ import { LayersPanel } from './ui/layers-panel';
 import { ModeSwitch } from './ui/mode-switch';
 import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
+import { ReadingLabel } from './ui/reading-label';
 import { listenToShortcuts } from './ui/shortcuts';
 import { type LoadsState, type SelectedState, Toolbar } from './ui/toolbar';
 
@@ -83,7 +84,8 @@ const LOAD_REACH = 22;
 
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
-const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
+const label = new ReadingLabel(ui);
+const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP, (reading) => label.show(reading));
 const header = document.createElement('header');
 ui.append(header);
 const modes = new Modes(modeChanged);
@@ -161,6 +163,8 @@ const loadTools = new LoadTools({
   pointAt: (at) => viewport.pointAt(at),
   loadAt: (at) => viewport.loadAt(at, LOAD_REACH),
   footOf: (load) => footingOf(load).position,
+  // The press also selects the member, where that is allowed.
+  onTap: (at) => viewport.readAt(at),
   onPlacing: showToolbar,
 });
 

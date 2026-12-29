@@ -1,4 +1,4 @@
-import { type BufferAttribute, type LineSegments, type Mesh, Vector3 } from 'three';
+import { type BufferAttribute, type LineSegments, type Mesh, Raycaster, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { AnalysisView } from './analysis-view';
 import type { StressMaterial } from './stress-material';
@@ -132,4 +132,48 @@ test('colours by strain as a share of its own scale, and never as overload', () 
   }
   v.setFullStrain(0.01);
   expect(shares.getX(1)).toBeCloseTo(0.1);
+});
+
+/** Straight at the front, from the viewer. */
+const rayAt = (x: number, y: number) => new Raycaster(new Vector3(x, y, 20), new Vector3(0, 0, -1));
+
+test('finds the spot under a ray where the structure is drawn, and follows it', () => {
+  const { view: v } = view();
+  const layers = { stress: true, strain: false, exaggeration: 0, outline: false, forces: false };
+  v.setMesh(mesh);
+  v.setLayers(layers);
+  expect(v.spotUnder(rayAt(1, 0.25))).toBeNull();
+  const sunk = { ...result, displacements: new Float32Array(8).map((_, i) => (i % 2) * -0.1) };
+  v.setResult(sunk);
+  const spot = v.spotUnder(rayAt(1, 0.25));
+  expect(spot).toMatchObject({ triangle: 0, z: 2 });
+  if (!spot) return;
+  expect(v.valuesAt(spot)).toMatchObject({ x: 1, y: 0.25 });
+  // Enlarged, it sinks by 2 m, out from under the ray.
+  v.setLayers({ ...layers, exaggeration: 20 });
+  expect(v.spotUnder(rayAt(1, 0.25))).toBeNull();
+  expect(v.spotUnder(rayAt(1, -1.75))).toMatchObject({ triangle: 0 });
+  expect(v.valuesAt(spot)?.y).toBeCloseTo(-1.75);
+});
+
+test('reads the member that is seen where two overlap', () => {
+  const { view: v } = view();
+  // Two rectangles in one place, of which the second is stressed more and strained less.
+  v.setMesh({
+    nodes: new Float64Array([...mesh.nodes, ...mesh.nodes]),
+    triangles: new Uint32Array([...mesh.triangles, ...[...mesh.triangles].map((n) => n + 4)]),
+  });
+  const both = (first: number, second: number) =>
+    new Float32Array(16).fill(first, 0, 8).fill(second, 8);
+  v.setResult({
+    ...result,
+    stress: both(0.2, 0.4),
+    strain: both(0.002, 0.001),
+    displacements: new Float32Array(16),
+  });
+  const layers = { exaggeration: 0, outline: false, forces: false };
+  v.setLayers({ ...layers, stress: true, strain: false });
+  expect(v.spotUnder(rayAt(1, 0.25))?.triangle).toBe(2);
+  v.setLayers({ ...layers, stress: false, strain: true });
+  expect(v.spotUnder(rayAt(1, 0.25))?.triangle).toBe(0);
 });

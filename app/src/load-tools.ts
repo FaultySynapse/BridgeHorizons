@@ -17,6 +17,8 @@ export interface LoadToolsOptions {
   loadAt(at: ScreenPoint): number | null;
   /** Where a load is drawn, which may be above or below its own position. */
   footOf(load: TestLoad): Point;
+  /** Called for a press on the view that no load or point took. */
+  onTap(at: ScreenPoint): void;
   /** Called when placing starts or ends. */
   onPlacing(): void;
 }
@@ -103,6 +105,7 @@ export class LoadTools implements PointerInputHandlers {
 
   tap(at: ScreenPoint): void {
     this.options.loads.select(null);
+    this.options.onTap(at);
     this.options.others.tap(at);
   }
 
