@@ -56,7 +56,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 ## What the game asks of it
 
 - **[Check](../gameplay/testing.md)** needs this solver and a strength per material. A placed load that moves reuses the preparation, so it can follow the finger.
-- **[Test](../gameplay/testing.md)** needs large movement, inertia and breaking, below. That is a separate, larger piece of work on the same meshes ([#44](https://github.com/FaultySynapse/BridgeHorizons/issues/44)). Until then, a vehicle crossing is solved as if still at each position ([#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6)).
+- **[Test](../gameplay/testing.md)** needs large movement, inertia and breaking, which [Movement and collapse](collapse.md) covers on the same meshes. Until the game uses it, a vehicle crossing is solved as if still at each position ([#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6)).
 
 ## From a drawing to a model
 
@@ -83,8 +83,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | --- | --- | --- | --- |
 | Joints | Choose the ties | Cut the mesh along the joint | Cut the grid along the joint |
 | Preload | A starting strain in the member's elements | Same | Same |
-| Large movement | Rotate each element with the material (corotational), and prepare every step | Same | Harder: material leaves its cells |
-| Failure | Break ties, or remove elements | Same, but cracks follow the mesh | Cracks can cross cells |
+| Large movement | Measure strain against the shape as built, and [keep the preparation while it helps](collapse.md) | Same | Harder: material leaves its cells |
+| Failure | Break ties, or separate elements | Same, but cracks follow the mesh | Cracks can cross cells |
 
 ## Limits
 
@@ -97,4 +97,4 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member.
 - **Many members on top of each other are refused**, to limit memory.
 - **Steel in pure shear is judged 1.7 times too kindly**, because pull and push are judged alone.
-- Small movements and linear materials only. No buckling yet.
+- Small movements and linear materials only, so no buckling. [`Motion`](collapse.md) handles both large movement and buckling.

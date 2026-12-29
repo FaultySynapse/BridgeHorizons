@@ -15,58 +15,8 @@ mod support;
 use std::hint::black_box;
 use std::time::Instant;
 
-use bh_fea::{Axis, Loads, MaterialPoint, Mesh, Model, Solver};
+use bh_fea::{Loads, Solver};
 use support::*;
-
-const SPAN: f64 = 40.0;
-const DROP: f64 = 6.0;
-
-/// Two long beams joined by posts, all 1 m deep and tied where they overlap.
-/// `cells` is the number of elements through each member's depth.
-fn frame(posts: usize, cells: usize) -> Model {
-    let columns = SPAN as usize * cells;
-    let post_columns = (DROP as usize + 1) * cells;
-    let mut mesh = bar(SPAN, 1.0, columns, cells);
-    let lower = Mesh::mapped(columns, cells, 0, |s, t| [SPAN * s, t - 0.5 - DROP]);
-    let (_, lower_first) = mesh.append(&lower);
-
-    let locate = |first: usize, columns: usize, s: f64, t: f64| {
-        let (a, b) = (s * columns as f64, t * cells as f64);
-        let (i, j) = ((a as usize).min(columns - 1), (b as usize).min(cells - 1));
-        MaterialPoint {
-            element: first + i * cells + j,
-            local: [2.0 * (a - i as f64) - 1.0, 2.0 * (b - j as f64) - 1.0],
-        }
-    };
-    let mut ties = Vec::new();
-    for post in 0..posts {
-        // A little off the grid, so that the meshes do not line up.
-        let left = (SPAN - 1.0) * post as f64 / (posts - 1) as f64 * 0.99 + 0.13;
-        let (_, first) = mesh.append(&Mesh::mapped(post_columns, cells, 0, |s, t| {
-            [left + t, 0.5 - (DROP + 1.0) * s]
-        }));
-        for (beam_first, y) in [(0, 0.0), (lower_first, -DROP)] {
-            ties.extend(tie_square(
-                1.0,
-                cells,
-                [left, y - 0.5],
-                |px, py| locate(beam_first, columns, px / SPAN, py - y + 0.5),
-                |px, py| locate(first, post_columns, (0.5 - py) / (DROP + 1.0), px - left),
-            ));
-        }
-    }
-    let supports = vec![
-        (node_at(&mesh, 0.0, 0.0), Axis::X),
-        (node_at(&mesh, 0.0, 0.0), Axis::Y),
-        (node_at(&mesh, SPAN, 0.0), Axis::Y),
-    ];
-    Model {
-        mesh,
-        sections: vec![steel(1.0)],
-        supports,
-        ties,
-    }
-}
 
 /// Median time in milliseconds.
 fn time<T>(mut run: impl FnMut() -> T) -> f64 {
@@ -94,7 +44,7 @@ fn main() {
             loads
                 .point(
                     solver.model(),
-                    on_top(SPAN, SPAN as usize * cells, cells, 17.3),
+                    on_top(FRAME_SPAN, FRAME_SPAN as usize * cells, cells, 17.3),
                     [0.0, -1e5],
                 )
                 .unwrap();

@@ -7,6 +7,7 @@
 const SINGULAR: f64 = 1e-14;
 
 /// The upper triangle, diagonal included, by columns. Row order within a column is free.
+#[derive(Clone)]
 pub(crate) struct UpperColumns {
     pub starts: Vec<usize>,
     pub rows: Vec<usize>,
@@ -16,40 +17,55 @@ pub(crate) struct UpperColumns {
 impl UpperColumns {
     /// Sums repeated entries. Every `(row, column, value)` must have `row <= column`.
     pub fn from_triplets(size: usize, triplets: &[(usize, usize, f64)]) -> Self {
+        let (mut matrix, places) =
+            Self::zeros(size, triplets.iter().map(|&(row, column, _)| (row, column)));
+        for (place, (.., value)) in places.into_iter().zip(triplets) {
+            matrix.values[place] += value;
+        }
+        matrix
+    }
+
+    /// A matrix with room for these entries, and where each one's value is kept. Repeated entries
+    /// share a place. Every `(row, column)` must have `row <= column`.
+    pub fn zeros(
+        size: usize,
+        entries: impl Iterator<Item = (usize, usize)> + Clone,
+    ) -> (Self, Vec<usize>) {
         let mut starts = vec![0; size + 1];
-        for &(_, column, _) in triplets {
+        for (_, column) in entries.clone() {
             starts[column + 1] += 1;
         }
         for i in 0..size {
             starts[i + 1] += starts[i];
         }
         let mut next = starts.clone();
-        let mut sorted = vec![(0, 0.0); triplets.len()];
-        for &(row, column, value) in triplets {
-            sorted[next[column]] = (row, value);
+        let mut sorted = vec![(0, 0); starts[size]];
+        for (entry, (row, column)) in entries.enumerate() {
+            sorted[next[column]] = (row, entry);
             next[column] += 1;
         }
-        let (mut rows, mut values) = (Vec::new(), Vec::new());
+        let mut rows = Vec::new();
+        let mut places = vec![0; sorted.len()];
         let mut place = vec![usize::MAX; size];
         let mut merged = vec![0];
         for column in 0..size {
             let first = rows.len();
-            for &(row, value) in &sorted[starts[column]..starts[column + 1]] {
-                if place[row] != usize::MAX && place[row] >= first {
-                    values[place[row]] += value;
-                } else {
+            for &(row, entry) in &sorted[starts[column]..starts[column + 1]] {
+                if place[row] == usize::MAX || place[row] < first {
                     place[row] = rows.len();
                     rows.push(row);
-                    values.push(value);
                 }
+                places[entry] = place[row];
             }
             merged.push(rows.len());
         }
-        Self {
+        let values = vec![0.0; rows.len()];
+        let matrix = Self {
             starts: merged,
             rows,
             values,
-        }
+        };
+        (matrix, places)
     }
 
     /// `y -= A x`, for the full symmetric matrix.
