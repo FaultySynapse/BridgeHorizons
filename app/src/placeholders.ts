@@ -1,4 +1,5 @@
 import type { MemberStyle } from './editor';
+import type { Route, Vehicle } from './engine';
 
 // Values that stand in for design decisions v has not made yet.
 
@@ -23,6 +24,23 @@ export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight
 
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;
+
+/**
+ * PLACEHOLDER: a loaded three-axle truck of 24 tonnes, until scenarios bring their own. It goes
+ * slowly enough to watch, and not to flip over where an arch leaves the bank.
+ */
+export const TEST_VEHICLE: Vehicle = {
+  axles: [
+    { position: 0, mass: 6000 },
+    { position: 3.8, mass: 9000 },
+    { position: 5.1, mass: 9000 },
+  ],
+  centreHeight: 1.4,
+  speed: 4,
+};
+
+/** PLACEHOLDER: across a 20 m gap with 4 m of ground on each side, until there are scenarios (#10). */
+export const TEST_ROUTE: Route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
 
 /** PLACEHOLDER: how fast a test can run, as a share of real time. The first is chosen at the start. */
 export const TEST_SPEEDS = [1, 0.5, 0.25, 0.1] as const;

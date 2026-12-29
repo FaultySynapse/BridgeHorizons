@@ -1,4 +1,4 @@
-// Point to Structure mirror the serde types in crates/bh-model. Change both together.
+// Point to Route mirror the serde types in crates/bh-model. Change both together.
 
 export interface Point {
   x: number;
@@ -28,6 +28,28 @@ export type HeightProfile =
 
 export interface Structure {
   members: Member[];
+}
+
+/** Drives across during a test, from left to right. */
+export interface Vehicle {
+  axles: Axle[];
+  /** How high its centre of mass is above the road, in metres. */
+  centreHeight: number;
+  /** m/s. */
+  speed: number;
+}
+
+export interface Axle {
+  /** Metres behind the front of the vehicle. */
+  position: number;
+  /** What it carries on level road, in kilograms. */
+  mass: number;
+}
+
+/** Level road that never moves lies left of `from` and right of `to`. */
+export interface Route {
+  from: Point;
+  to: Point;
 }
 
 /** Closed outline in the design plane, in metres: x0, y0, x1, y1 and so on. */
@@ -79,12 +101,31 @@ export interface AnalysisResult {
   displacements: Float32Array | Float64Array;
 }
 
+/** Where a vehicle is at one moment of a test. All in the design plane, in metres. */
+export interface VehicleState {
+  /** Its centre of mass. */
+  position: Point;
+  /** Radians, anticlockwise. */
+  angle: number;
+  /** One for each axle, always in the same order. */
+  wheels: Wheel[];
+}
+
+export interface Wheel {
+  /** Its lowest point. */
+  bottom: Point;
+  /** How far the surface there has moved from where it was built. Zero where there is none. */
+  shift: Point;
+}
+
 /** One saved moment of a test. Its arrays have their own buffers, so that dropping it frees them. */
 export interface TestFrame extends AnalysisResult {
   /** Seconds since the test began. */
   time: number;
   /** Which of the recording's meshes this frame is on. */
   mesh: number;
+  /** Left out when no vehicle takes part. */
+  vehicle?: VehicleState;
 }
 
 /**
