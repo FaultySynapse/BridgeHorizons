@@ -88,7 +88,8 @@ const fragmentShader = /* glsl */ `
       colour = texture2D(scale, vec2(stress * ${glsl(STRESS_TO_SCALE)} + 0.5, atRim ? 0.75 : vStripe)).rgb;
     }
     gl_FragColor = vec4(colour * vShade, 1.0);
-    float lead = (coloured ? worst / (1.0 + worst) : 0.0) + (vShade < 1.0 ? 0.0 : 1.0);
+    // Halfway, because a blended 1 can come out just below 1.
+    float lead = (coloured ? worst / (1.0 + worst) : 0.0) + (vShade < 0.8 ? 0.0 : 1.0);
     gl_FragDepth = gl_FragCoord.z - ${glsl(LEAD)} * lead;
     #include <colorspace_fragment>
   }

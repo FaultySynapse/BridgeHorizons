@@ -32,8 +32,9 @@ export class GoalPanel {
   private readonly verdict = document.createElement('p');
   private shown = '';
 
-  /** The button goes in `header`, and the verdict in `dock`. */
+  /** The list goes in `root`, the button in `header`, and the verdict in `dock`. */
   constructor(
+    root: HTMLElement,
     header: HTMLElement,
     dock: HTMLElement,
     goal: readonly GoalPart[],
@@ -61,7 +62,8 @@ export class GoalPanel {
     });
     // A mouse press does not take focus, so that Enter still finishes a member afterwards.
     button.addEventListener('mousedown', (event) => event.preventDefault());
-    header.append(button, list);
+    header.append(button);
+    root.append(list);
 
     this.verdict.className = 'verdict';
     this.verdict.setAttribute('role', 'status');

@@ -24,7 +24,7 @@ In Check and Test, the player can switch from the normal view to others, such as
 What works now, as a placeholder:
 
 - Entering Test starts one at once: the structure under its own weight, and a truck that crosses it. It ends about two seconds after it is decided. A line then says whether it was passed, with how many achievements, or why not. It appears when playback gets to that moment, and goes away when the player goes back. Leaving Test drops it, and coming back runs it again.
-- A **Goals** button shows or hides the main goal and the achievements, in every mode. Each is open, done or missed. While building, it shows at once what the design rules out.
+- A **Goals** button shows or hides the main goal and the achievements, in every mode. On a phone the list keeps clear of the stress legend and the controls, and scrolls where it does not fit. On a small phone, an open list folds away the legend and the controls for what is selected until it closes. Each is open, done or missed. While building, it shows at once what the design rules out.
 - The player switches modes at any time, with one press. Build and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
 - In Check, results follow each finished edit.
 - In Check, the player adds a test load by pressing where it should stand, then drags it along and makes it lighter or heavier. It rests on the nearest top surface, and stress follows as it moves. If nothing is under it, it turns pale and the player is told that it does not count.
@@ -36,7 +36,7 @@ What works now, as a placeholder:
 - Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed, with a dark rim at the edge so that small spots show too.
 - Where members overlap, the player sees the one closer to its limit. Joints are only outlined, so that they do not tint the stress.
 - Material that is pulled one way and pushed the other, as in shear, shows the stronger of the two. It never looks unstressed.
-- Movement is enlarged enough to see, and the player is told by how much. A thin outline shows where the structure was built.
+- Movement is enlarged enough to see, and the player is told by how much. On a low screen the number is in the Movement button. A thin outline shows where the structure was built.
 - A test can be played, paused, reversed, slowed down, and dragged to any moment. Red marks on the timeline show when something broke. Layers can be switched at any moment.
 - During a test the structure moves at its real size. The Movement layer enlarges it, less so if it sags very far. Once something breaks, movement returns to its real size within half a second, so that the collapse looks right.
 - A truck drives from left to right, slowing down for steps and steep bends. The structure bends and its stress changes as it goes. If its road breaks, it tips and falls with the pieces. It stops in front of a deck that starts more than about a metre above the bank. On a road that is too steep, it tips over backwards and falls out of sight, which is a placeholder.
