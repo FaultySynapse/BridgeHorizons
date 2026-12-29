@@ -36,6 +36,7 @@ import { OwnWeight } from './own-weight';
 import {
   CHALLENGE,
   DEFAULT_HEIGHT,
+  EXTENSION,
   FIRST_LOAD,
   FIRST_STYLE,
   GRID_STEP,
@@ -136,8 +137,10 @@ const tools = new BuildTools({
   gridStep: GRID_STEP,
   pinStep: PIN_STEP,
   height: DEFAULT_HEIGHT,
+  extension: EXTENSION,
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
+  hasOther: (at) => modes.rules.loads && viewport.loadAt(at, LOAD_REACH) !== null,
   onPreview: show,
 });
 
@@ -386,8 +389,8 @@ function show(): void {
 
 /** What the player can take hold of: points, joints and pins. */
 function showHandles(): void {
-  const { points, current } = tools.handles;
-  viewport.setPoints(points, current);
+  const { points, current, additions } = tools.handles;
+  viewport.setPoints(points, current, additions);
   viewport.setJoints(modes.rules.edit ? drawn.joints : NO_JOINTS, tools.drawnJoint);
 }
 

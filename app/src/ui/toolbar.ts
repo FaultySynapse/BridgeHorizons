@@ -230,7 +230,7 @@ function hintFor(state: ToolbarState): string {
   if (loads?.selected) return 'Drag the load to move it';
   if (joint === 'fixed') return 'Choose how these are joined';
   if (joint === 'pinned') return 'They turn about the pin. Drag it to move it';
-  if (selected) return 'Drag a point, or press it to set its height';
+  if (selected) return 'Drag a point, or a small dot to add one. Press a point to set its height';
   if (pointsPlaced === null) return note;
   if (pointsPlaced === 0) return 'Choose where the member starts';
   if (pointsPlaced === 1) return 'Add the next point';
