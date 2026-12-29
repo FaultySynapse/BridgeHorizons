@@ -34,6 +34,12 @@ impl CrossingRecording {
                 time: frame.time,
                 vehicles: vec![vehicle.progress()],
                 loads: Vec::new(),
+                stress: if frame.mesh > 0 {
+                    // It can break and be relieved between two frames.
+                    f64::INFINITY
+                } else {
+                    (frame.result.stress.iter()).fold(0.0, |most, s| s.abs().max(most))
+                },
             });
         }
     }
