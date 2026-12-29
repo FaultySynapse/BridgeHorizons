@@ -8,13 +8,11 @@ use std::fmt;
 
 use crate::crack::Seams;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, shape};
-use crate::large_movement::{
-    ENTRIES, Friction, LargeElement, NO_STRAINS, Nodal, Strains, strain_at,
-};
+use crate::large_movement::{ENTRIES, Friction, LargeElement, NO_STRESS, Nodal, PerPoint};
 use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
 use crate::stability::{bodies_by_element, find_loose_node, unsupported_nodes};
-use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Strain, Stress, Vec2};
+use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Stress, Vec2, Yielding};
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
 /// of the size of its elements. That is about the error in strain, and concrete cracks at 1e-4.
@@ -28,6 +26,11 @@ const MAX_FACTORS: usize = 12;
 const MAX_CUTS: u32 = 10;
 /// The formula can lose stability if a step is longer than the last one by more than this.
 const MAX_GROWTH: f64 = 2.0;
+/// A change is shortened if it leaves more than this share of the force it was meant to balance,
+/// the other way round.
+const MOST_OVERSHOOT: f64 = 0.5;
+/// Times to shorten one change. Each is close to exact unless much gives way at once.
+const MAX_SHORTENINGS: usize = 8;
 /// Tries at finding a shape at rest.
 const REST_TRIES: usize = 30;
 
@@ -86,6 +89,8 @@ pub struct Motion {
 struct State {
     displacements: Vec<Vec2>,
     velocities: Vec<Vec2>,
+    /// For each element, without friction.
+    stresses: Vec<PerPoint<Stress>>,
 }
 
 /// How much solving has been done, for judging speed.
@@ -109,7 +114,7 @@ struct Step<'a> {
     rate: f64,
     past_velocity: Vec<Vec2>,
     past_acceleration: Vec<Vec2>,
-    past_strain_rate: Vec<Strains>,
+    past_stress_rate: Vec<PerPoint<Stress>>,
     loads: &'a Loads,
 }
 
@@ -139,6 +144,7 @@ impl Motion {
         let still = State {
             displacements: vec![[0.0; 2]; model.mesh.nodes.len()],
             velocities: vec![[0.0; 2]; model.mesh.nodes.len()],
+            stresses: vec![[NO_STRESS; 9]; model.mesh.elements.len()],
         };
         Ok(Self {
             equations: Equations::new(&model, &elements),
@@ -154,6 +160,33 @@ impl Motion {
             factor: None,
             work: Work::default(),
         })
+    }
+
+    /// Lets a section of the model give way before it breaks. Set this before anything moves.
+    pub fn set_yielding(&mut self, section: usize, yielding: Yielding) -> Result<(), FeaError> {
+        yielding.validate()?;
+        if section >= self.model.sections.len() {
+            return Err(FeaError::MissingReference);
+        }
+        for (element, e) in self.elements.iter_mut().zip(&self.model.mesh.elements) {
+            if e.section == section {
+                element.yielding = Some(yielding);
+            }
+        }
+        Ok(())
+    }
+
+    /// How much an element has yielded for good near each of its corners, as a strain.
+    pub(crate) fn stretch_at_corners(&self, element: usize) -> [f64; 4] {
+        self.elements[element].stretch_at_corners()
+    }
+
+    pub(crate) fn yielding(&self, element: usize) -> Option<Yielding> {
+        self.elements[element].yielding
+    }
+
+    fn can_yield(&self) -> bool {
+        self.elements.iter().any(|e| e.yielding.is_some())
     }
 
     pub fn model(&self) -> &Model {
@@ -217,9 +250,18 @@ impl Motion {
         let e = &self.model.mesh.elements[element];
         let nodes = self.model.mesh.corners(element);
         let moved = e.nodes.map(|n| self.now.displacements[n]);
-        let material = self.model.sections[e.section].material;
-        let sampled = GAUSS_2X2.map(|at| material.stress(strain_at(&nodes, &moved, at)));
-        LOCAL_NODES.map(|at| weighted(&sampled, extrapolation(at)))
+        let sampled = GAUSS_2X2.map(|at| self.elements[element].stress_at(&nodes, &moved, at));
+        let most = self.elements[element].most_stress();
+        LOCAL_NODES.map(|at| {
+            let stress = weighted(&sampled, extrapolation(at));
+            // Carried outwards from a part that has given way unevenly, it would be too high.
+            let share = (most / stress.von_mises()).min(1.0);
+            Stress {
+                xx: share * stress.xx,
+                yy: share * stress.yy,
+                xy: share * stress.xy,
+            }
+        })
     }
 
     /// Stress at each node, averaged over the elements that meet there.
@@ -296,15 +338,16 @@ impl Motion {
             rate: 0.0,
             past_velocity: vec![[0.0; 2]; count],
             past_acceleration: vec![[0.0; 2]; count],
-            past_strain_rate: vec![NO_STRAINS; self.elements.len()],
+            past_stress_rate: vec![[NO_STRESS; 9]; self.elements.len()],
             loads,
         };
         let mut u = self.now.displacements.clone();
         self.factor = None;
+        let mut unbalanced = self.unbalanced(&step, &u);
         for _ in 0..REST_TRIES {
             let matrix = self.matrix(&step, &u, false);
             let ldl = Ldl::new(&matrix).map_err(|_| MotionError::NoRest)?;
-            let mut change = self.unbalanced(&step, &u);
+            let mut change = unbalanced.clone();
             ldl.solve_in_place(&mut change);
             self.work.factorisations += 1;
             self.work.iterations += 1;
@@ -317,12 +360,15 @@ impl Motion {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
                 Ldl::new(&self.matrix(&step, &u, false)).map_err(|_| MotionError::NoRest)?;
                 self.now = State {
+                    stresses: self.settle(&u),
                     displacements: u,
                     velocities: vec![[0.0; 2]; count],
                 };
                 self.last_step = None;
                 return Ok(());
             }
+            // Never shortened here: a slender part that bends far has to overshoot on its way.
+            unbalanced = self.unbalanced(&step, &u);
         }
         Err(MotionError::NoRest)
     }
@@ -428,7 +474,7 @@ impl Motion {
             rate,
             past_velocity,
             past_acceleration,
-            past_strain_rate: self.past_strain_rate(now, before),
+            past_stress_rate: self.past_stress_rate(now, before),
             loads,
         };
         // Going straight on would stretch a part that turns, so the guess curves as before.
@@ -448,9 +494,11 @@ impl Motion {
         let velocities = (displacements.iter().zip(&step.past_velocity))
             .map(|(u, past)| [0, 1].map(|c| rate * u[c] + past[c]))
             .collect();
+        let stresses = self.settle(&displacements);
         self.before = std::mem::replace(
             &mut self.now,
             State {
+                stresses,
                 displacements,
                 velocities,
             },
@@ -461,18 +509,24 @@ impl Motion {
         true
     }
 
-    fn past_strain_rate(&self, now: f64, before: f64) -> Vec<Strains> {
-        if self.friction_time == 0.0 {
-            return vec![NO_STRAINS; self.elements.len()];
-        }
-        (self.elements.iter().zip(&self.model.mesh.elements))
+    /// Makes the yielding in a new shape final, and returns the stress it leaves.
+    fn settle(&mut self, u: &[Vec2]) -> Vec<PerPoint<Stress>> {
+        (self.elements.iter_mut().zip(&self.model.mesh.elements))
             .map(|(element, e)| {
-                let a = element.strains(&e.nodes.map(|n| self.now.displacements[n]));
-                let b = element.strains(&e.nodes.map(|n| self.before.displacements[n]));
-                std::array::from_fn(|i| Strain {
+                let (stresses, lasting) = element.settle(&e.nodes.map(|n| u[n]));
+                element.lasting = lasting;
+                stresses
+            })
+            .collect()
+    }
+
+    fn past_stress_rate(&self, now: f64, before: f64) -> Vec<PerPoint<Stress>> {
+        (self.now.stresses.iter().zip(&self.before.stresses))
+            .map(|(a, b)| {
+                std::array::from_fn(|i| Stress {
                     xx: now * a[i].xx + before * b[i].xx,
                     yy: now * a[i].yy + before * b[i].yy,
-                    gamma_xy: now * a[i].gamma_xy + before * b[i].gamma_xy,
+                    xy: now * a[i].xy + before * b[i].xy,
                 })
             })
             .collect()
@@ -486,6 +540,7 @@ impl Motion {
         let mut u = guess.clone();
         let mut factors_left = MAX_FACTORS;
         let mut last_size: Option<f64> = None;
+        let mut unbalanced = self.unbalanced(step, &u);
         loop {
             let factor = match self.factor.take() {
                 Some(factor) => factor,
@@ -502,7 +557,7 @@ impl Motion {
                     }
                 }
             };
-            let mut change = self.unbalanced(step, &u);
+            let mut change = unbalanced.clone();
             factor.ldl.solve_in_place(&mut change);
             self.work.iterations += 1;
             let size = self.apply(&change, &mut u);
@@ -515,6 +570,7 @@ impl Motion {
                 } else if !size.is_finite() {
                     return None;
                 }
+                unbalanced = self.unbalanced(step, &u);
                 continue;
             }
             if size <= TOLERANCE {
@@ -531,11 +587,48 @@ impl Motion {
                 let tries_left = (TOLERANCE / size).ln() / shrink.ln();
                 keep = tries_left <= PATIENCE;
             }
+            if self.shorten_if_too_far(step, &change, &mut u, &mut unbalanced) {
+                // Something began or stopped giving way, so the stiffness is out of date.
+                last_size = None;
+                continue;
+            }
             if keep {
                 self.factor = Some(factor);
             }
             last_size = Some(size);
         }
+    }
+
+    /// Brings `unbalanced` up to date after `change` was added to `u`. If that went well past the
+    /// balance along the way, takes back a part of it first and returns true.
+    ///
+    /// Material that is giving way is about a hundred times softer than when it springs back, so
+    /// a change that takes one for the other can be that much too large. Nothing else is
+    /// shortened.
+    fn shorten_if_too_far(
+        &self,
+        step: &Step,
+        change: &[f64],
+        u: &mut [Vec2],
+        unbalanced: &mut Vec<f64>,
+    ) -> bool {
+        let along = |force: &[f64]| force.iter().zip(change).map(|(f, c)| f * c).sum::<f64>();
+        let before = along(unbalanced);
+        let can_yield = self.can_yield();
+        let mut share = 1.0;
+        for _ in 0..MAX_SHORTENINGS {
+            *unbalanced = self.unbalanced(step, u);
+            let left = along(unbalanced) / before;
+            if !can_yield || left.is_nan() || left >= -MOST_OVERSHOOT {
+                break;
+            }
+            // Where a straight line from the start reaches zero.
+            let shorter = share / (1.0 - left);
+            let back: Vec<f64> = change.iter().map(|c| c * (shorter - share)).collect();
+            self.apply(&back, u);
+            share = shorter;
+        }
+        share < 1.0
     }
 
     /// Adds a change to the displacements. Returns its largest size next to an element's.
@@ -565,7 +658,7 @@ impl Motion {
         Friction {
             time: self.friction_time,
             rate: step.rate,
-            past: &step.past_strain_rate[element],
+            past: &step.past_stress_rate[element],
         }
     }
 

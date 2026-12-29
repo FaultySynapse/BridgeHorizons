@@ -66,7 +66,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 2. [Tie](../../crates/bh-sim/src/join.rs) it to every other one it overlaps. Edges that only touch are not joined.
 3. Hold the underside of each anchor.
 4. Load it with its own weight.
-5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. The strongest pull and the strongest push at a point are each judged alone, and the worse one is kept.
+5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone, and the worse one is kept. Steel gives way first, so it is judged by its von Mises stress.
 
 [`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
 
@@ -96,5 +96,4 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
 - **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member.
 - **Many members on top of each other are refused**, to limit memory.
-- **Steel in pure shear is judged 1.7 times too kindly**, because pull and push are judged alone.
-- Small movements and linear materials only, so no buckling. [`Motion`](collapse.md) handles both large movement and buckling.
+- Small movements and linear materials only, so no buckling, and stress past 100% is only a sign of how far a part is overloaded. [`Motion`](collapse.md) handles large movement, buckling and giving way.
