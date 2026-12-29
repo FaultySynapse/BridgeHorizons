@@ -396,7 +396,7 @@ body {
 }
 
 /* On a phone held sideways, height is scarce. The verdict keeps clear of the layers. */
-@media (min-width: 35rem) and (max-height: 27rem) {
+@media (min-width: 35rem) and (max-height: 30rem) {
   .playback {
     flex: 0 1 calc(100% - 6rem);
     flex-direction: row;
@@ -485,7 +485,7 @@ body {
 }
 
 /* The sentence about movement makes way for the number in its button. */
-@media (max-width: 35rem) and (max-height: 36rem), (min-width: 35rem) and (max-height: 27rem) {
+@media (max-width: 35rem) and (max-height: 36rem), (min-width: 35rem) and (max-height: 30rem) {
   .layers .movement-note {
     display: none;
   }
@@ -496,7 +496,7 @@ body {
 }
 
 /* The list has little room beside the controls for what is selected, so those wait until it closes. */
-@media (max-width: 35rem) and (max-height: 45rem), (min-width: 35rem) and (max-height: 27rem) {
+@media (max-width: 35rem) and (max-height: 45rem), (min-width: 35rem) and (max-height: 30rem) {
   #ui:has(> .goals:not([hidden])) > .dock > .toolbar:not(:last-child) {
     display: none;
   }

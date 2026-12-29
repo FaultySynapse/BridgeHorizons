@@ -10,6 +10,7 @@ const PHONES = [
   [375, 667],
   [412, 839],
   [568, 320],
+  [600, 440],
   [640, 360],
   [667, 375],
   [740, 360],
@@ -119,6 +120,10 @@ test('nothing covers anything else in Check with a member selected, at any phone
   await press(page, 'Movement');
   await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
   await expectRoomWithGoals(page, 'Check with movement');
+  await press(page, 'Add load');
+  await page.mouse.click(640, 360);
+  await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
+  await expectRoomWithGoals(page, 'Check with a load');
 });
 
 test('a low screen tells how much movement is enlarged in its button', async ({ page }) => {
