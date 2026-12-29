@@ -17,41 +17,164 @@ const KINK: f64 = 0.2;
 /// A line across the member, from its right edge to its left.
 type Rib = [Vec2; 2];
 
-/// Elements are ordered as in [`Mesh::mapped`], with the right edge at the bottom.
-pub(crate) fn sweep(member: &Member, section: usize) -> Result<Mesh, ModelError> {
-    let sides: Vec<Sides> = member.strips()?.iter().map(Sides::new).collect();
-    let stretches: Vec<(&Sides, Sizing)> = sides
+pub(crate) struct Swept {
+    /// One grid, or several that lie over each other where the member has no room to bend.
+    /// Elements of each are ordered as in [`Mesh::mapped`], with the right edge at the bottom.
+    pub mesh: Mesh,
+    /// Whether the member lies over itself anywhere.
+    pub laps: bool,
+    /// Whether the end of the last grid lies along the start of the first without sharing its
+    /// nodes, as in a ring that is thicker at one end than at the other.
+    pub ends_touch: bool,
+}
+
+pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError> {
+    let strips = member.strips()?;
+    let sides: Vec<Sides> = strips.iter().map(Sides::new).collect();
+    let sizings: Vec<Vec<Sizing>> = sides
         .iter()
-        .flat_map(|s| {
+        .map(|s| {
             s.stretches()
-                .map(move |(from, to)| (s, Sizing::new(s, from, to)))
+                .map(|(from, to)| Sizing::new(s, from, to))
+                .collect()
         })
         .collect();
-    let wanted: f64 = stretches.iter().map(|(_, sizing)| sizing.elements()).sum();
+    let wanted: f64 = sizings.iter().flatten().map(Sizing::elements).sum();
     let share = (MAX_ALONG as f64 / wanted).min(1.0);
 
-    let mut ribs: Vec<Rib> = vec![sides[0].rib(sides[0].start)];
-    for (sides, sizing) in &stretches {
-        let ends = sizing.divide(share);
-        for w in ends.windows(2) {
-            ribs.push(sides.rib((w[0] + w[1]) / 2.0));
-            ribs.push(sides.rib(w[1]));
+    let mut grids: Vec<Vec<Rib>> = Vec::new();
+    for (i, (sides, sizings)) in sides.iter().zip(&sizings).enumerate() {
+        if i == 0 || !strips[i - 1].meets(&strips[i]) {
+            grids.push(vec![sides.rib(sides.start)]);
+        }
+        let ribs = grids.last_mut().expect("the first strip starts a grid");
+        for sizing in sizings {
+            for w in sizing.divide(share).windows(2) {
+                ribs.push(sides.rib((w[0] + w[1]) / 2.0));
+                ribs.push(sides.rib(w[1]));
+            }
         }
     }
     // Sizes overflow long before positions do.
-    if !ribs.iter().flatten().flatten().all(|c| c.is_finite()) {
+    if !(grids.iter().flatten().flatten().flatten()).all(|c| c.is_finite()) {
         return Err(ModelError::NonFinitePosition);
     }
+    let is_ring = align_ends(&mut grids);
+    let mut mesh = Mesh::default();
+    for ribs in &mut grids {
+        unfold(ribs);
+        mesh.append(&between(ribs, section));
+    }
+    let ends_touch = is_ring && !close_ring(&mut mesh);
+    Ok(Swept {
+        mesh,
+        laps: Strip::any_lap(&strips),
+        ends_touch,
+    })
+}
+
+/// Shortens the lines across the member that run into the next one, which they do on the inside of
+/// a curve that opens or tightens quickly.
+fn unfold(ribs: &mut [Rib]) {
+    /// How close to the next line one may end, as a share of the way there.
+    const NEAREST: f64 = 0.98;
+    /// Furthest the middle of an element's edge may be from the centre, as a share of the edge.
+    /// The element folds at a quarter.
+    const OFF_CENTRE: f64 = 0.15;
+    let drawn = ribs.to_vec();
+    let count = drawn.len();
+    for (i, rib) in ribs.iter_mut().enumerate() {
+        // Elements end at every other line.
+        let reach = if i % 2 == 0 { 2 } else { 1 };
+        let near = i.saturating_sub(reach)..(i + reach + 1).min(count);
+        let [mut from, mut to] = [0.0_f64, 1.0_f64];
+        for other in near.filter(|&j| j != i) {
+            match crossing(drawn[i], drawn[other]) {
+                Some(at) if at > 0.5 => to = to.min(at * NEAREST),
+                Some(at) => from = from.max(1.0 - (1.0 - at) * NEAREST),
+                None => {}
+            }
+        }
+        let [right, left] = drawn[i];
+        let at = |t: f64| [0, 1].map(|c| right[c] * (1.0 - t) + left[c] * t);
+        *rib = [at(from), at(to)];
+    }
+    for i in (1..count).step_by(2) {
+        for side in 0..2 {
+            // An edge that had to give way is kept straight, because it has no room to bulge.
+            let gave_way = (i - 1..=i + 1).any(|j| ribs[j][side] != drawn[j][side]);
+            let [before, middle, after] = [i - 1, i, i + 1].map(|j| ribs[j][side]);
+            let centre = [0, 1].map(|c| (before[c] + after[c]) / 2.0);
+            if gave_way || distance(middle, centre) > OFF_CENTRE * distance(before, after) {
+                ribs[i][side] = centre;
+            }
+        }
+    }
+}
+
+/// Where a rib meets the line that another lies on, as a share of the way from its right end.
+fn crossing(rib: Rib, other: Rib) -> Option<f64> {
+    let [d, e] = [rib, other].map(|[a, b]| [b[0] - a[0], b[1] - a[1]]);
+    let gap = [other[0][0] - rib[0][0], other[0][1] - rib[0][1]];
+    let at = (gap[0] * e[1] - gap[1] * e[0]) / (d[0] * e[1] - d[1] * e[0]);
+    (at > 0.0 && at < 1.0).then_some(at)
+}
+
+/// A grid of elements from the first line across to the last.
+fn between(ribs: &[Rib], section: usize) -> Mesh {
     let last = (ribs.len() - 1) as f64;
-    Ok(Mesh::mapped(
-        ribs.len() / 2,
-        ACROSS,
-        section,
-        |along, across| {
-            let [right, left] = ribs[(along * last).round() as usize];
-            [0, 1].map(|c| right[c] * (1.0 - across) + left[c] * across)
-        },
-    ))
+    Mesh::mapped(ribs.len() / 2, ACROSS, section, |along, across| {
+        let [right, left] = ribs[(along * last).round() as usize];
+        [0, 1].map(|c| right[c] * (1.0 - across) + left[c] * across)
+    })
+}
+
+/// Turns the first and last lines of a member onto one line, if it closes into a ring with
+/// hardly any angle between them. Tells whether it does.
+fn align_ends(grids: &mut [Vec<Rib>]) -> bool {
+    /// Largest angle to close, in radians. A wider notch is plain to see, so it is left open.
+    const LARGEST_NOTCH: f64 = 0.1;
+    let first = grids[0][0];
+    let last_grid = grids.len() - 1;
+    let last_rib = grids[last_grid].len() - 1;
+    let last = grids[last_grid][last_rib];
+
+    let heights = [first, last].map(|[right, left]| distance(right, left));
+    let [a, b] = [first, last].map(|[right, left]| {
+        let height = distance(right, left);
+        [0, 1].map(|c| (left[c] - right[c]) / height)
+    });
+    let [from, to] = [first, last].map(|[r, l]| [0, 1].map(|c| (r[c] + l[c]) / 2.0));
+    let angle = (a[0] * b[1] - a[1] * b[0]).atan2(a[0] * b[0] + a[1] * b[1]);
+    if distance(from, to) > 1e-6 * heights[0] || angle.abs() > LARGEST_NOTCH {
+        return false;
+    }
+    let sum = [a[0] + b[0], a[1] + b[1]];
+    let length = sum[0].hypot(sum[1]);
+    let line = |height: f64| {
+        [-0.5, 0.5].map(|side| [0, 1].map(|c| from[c] + side * height * sum[c] / length))
+    };
+    grids[0][0] = line(heights[0]);
+    grids[last_grid][last_rib] = line(heights[1]);
+    true
+}
+
+/// Makes the end of a member share the nodes of its start, if they match. Tells whether they do.
+fn close_ring(mesh: &mut Mesh) -> bool {
+    const LINE: usize = 2 * ACROSS + 1;
+    let kept = mesh.nodes.len() - LINE;
+    let gap = |i: usize| distance(mesh.nodes[i], mesh.nodes[kept + i]);
+    let height = distance(mesh.nodes[0], mesh.nodes[LINE - 1]);
+    if (0..LINE).any(|i| gap(i) > 1e-6 * height) {
+        return false;
+    }
+    mesh.nodes.truncate(kept);
+    for node in mesh.elements.iter_mut().flat_map(|e| &mut e.nodes) {
+        if *node >= kept {
+            *node -= kept;
+        }
+    }
+    true
 }
 
 /// A strip whose edges are both measured by the same distance, from `start` to `end`.
@@ -70,22 +193,24 @@ impl Sides {
     fn new(strip: &Strip) -> Self {
         let &Strip { start, end, .. } = strip;
         let (left, right) = (&strip.left, &strip.right);
-        // How far the inside of each corner cuts into the strip.
-        let inset = |lost: [f64; 2]| {
-            let lost = lost[0].max(lost[1]);
-            if lost > 1e-9 * (end - start) {
-                lost
+        let last = |edge: &[EdgePoint]| edge[edge.len() - 1].along;
+        // How far each end of each edge falls short of the corner, or runs past it if negative.
+        let short = [
+            [left[0].along - start, right[0].along - start],
+            [end - last(left), end - last(right)],
+        ];
+        let largest = |lengths: [f64; 2]| {
+            let length = lengths[0].max(lengths[1]);
+            if length > 1e-9 * (end - start) {
+                length
             } else {
                 0.0
             }
         };
-        let last = |edge: &[EdgePoint]| edge[edge.len() - 1].along;
-        let insets = [
-            inset([left[0].along - start, right[0].along - start]),
-            inset([end - last(left), end - last(right)]),
-        ];
+        let insets = short.map(largest);
+        let reaches = short.map(|s| largest(s.map(f64::abs)));
         let spare = (end - start - insets[0] - insets[1]).max(0.0);
-        let fans = insets.map(|inset| (2.0 * inset).min(inset + spare / 2.0));
+        let fans = [0, 1].map(|i| (2.0 * reaches[i]).min(insets[i] + spare / 2.0));
         let first = [start, start + fans[0]];
         let last = [end - fans[1], end];
         let left = fan_out(left, first, last);
@@ -280,7 +405,7 @@ mod tests {
     }
 
     fn assert_fills(member: &Member, tolerance: f64) -> Mesh {
-        let mesh = sweep(member, 0).unwrap();
+        let mesh = sweep(member, 0).unwrap().mesh;
         let (meshed, drawn) = (checked_area(&mesh), member.area().unwrap());
         assert!(
             (meshed / drawn - 1.0).abs() < tolerance,
@@ -352,6 +477,31 @@ mod tests {
             CurveType::Straight,
             &[(0.0, 0.0, 0.01), (1000.0, 0.0, 0.01)],
         );
-        assert_eq!(sweep(&wire, 0).unwrap().elements.len(), MAX_ALONG * ACROSS);
+        assert_eq!(
+            sweep(&wire, 0).unwrap().mesh.elements.len(),
+            MAX_ALONG * ACROSS
+        );
+    }
+
+    #[test]
+    fn only_a_narrow_notch_in_a_ring_is_closed() {
+        let touch = |side: f64, last_height: f64| {
+            let ring = member(
+                CurveType::Smooth,
+                &[
+                    (0.0, 5.0, 1.0),
+                    (5.0, 0.0, 1.0),
+                    (0.0, -5.0, 1.0),
+                    (-side, 0.0, 1.0),
+                    (0.0, 5.0, last_height),
+                ],
+            );
+            sweep(&ring, 0).unwrap().ends_touch
+        };
+        // A perfect circle shares its nodes instead.
+        assert!(!touch(5.0, 1.0));
+        assert!(touch(5.0, 1.2));
+        assert!(touch(5.2, 1.2));
+        assert!(!touch(6.5, 1.2));
     }
 }

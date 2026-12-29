@@ -282,3 +282,16 @@ body {
     display: none;
   }
 }
+
+/* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
+@media (max-width: 22rem) {
+  .toolbar {
+    gap: 0.25rem;
+    margin: 0;
+  }
+
+  .toolbar button,
+  .toolbar select {
+    padding: 0 0.4rem;
+  }
+}
