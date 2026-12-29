@@ -25,6 +25,9 @@ export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;
 
+/** PLACEHOLDER: test loads can make it look this much larger before the whole view is scaled down. */
+export const LARGEST_SHOWN_MOVEMENT = 0.25;
+
 /** PLACEHOLDER: two blocks of ground with a 20 m gap, until there are scenarios (#10). */
 export const SITE: Site = { anchors: [block(-14, -10), block(10, 14)] };
 
@@ -33,6 +36,10 @@ function block(from: number, to: number): Anchor {
   const stations = [from, to].map((x) => ({ position: { x, y: -2 }, height: 4 }));
   return { body: { material: 'concrete', curve: 'straight', stations } };
 }
+
+/** PLACEHOLDER: the test loads to choose from in Check, and the first, in kilograms (#75). */
+export const LOAD_MASSES = [1, 2, 5, 10, 20, 50, 100, 200].map((tonnes) => 1000 * tonnes);
+export const FIRST_LOAD = 10_000;
 
 /**
  * PLACEHOLDER: a loaded three-axle truck of 24 tonnes, until scenarios bring their own. It goes

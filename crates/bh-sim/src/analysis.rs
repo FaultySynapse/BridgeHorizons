@@ -1,8 +1,9 @@
-use bh_fea::{Loads, Solver};
-use bh_model::{Site, Structure};
+use bh_fea::{Loads, Solver, Vec2};
+use bh_model::{Site, Structure, TestLoad};
 
 use crate::SimError;
-use crate::build::{Parts, build};
+use crate::build::{GRAVITY, Parts, build};
+use crate::loads::Surface;
 use crate::results::{AnalysisMesh, AnalysisResult, read_mesh, read_result};
 
 /// A structure on its site, ready to be asked what loads do to it.
@@ -12,6 +13,23 @@ pub struct Analysis {
     solver: Solver,
     self_weight: Loads,
     parts: Parts,
+}
+
+/// What a structure does under its own weight and test loads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Loaded {
+    pub result: AnalysisResult,
+    /// One for each load, or `None` if there is nothing under it. Such a load is left out.
+    pub standing: Vec<Option<Standing>>,
+}
+
+/// Where a load stands on the structure or the ground.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Standing {
+    /// On the structure as built.
+    pub position: Vec2,
+    /// How far the surface there moves, in metres.
+    pub displacement: Vec2,
 }
 
 impl Analysis {
@@ -35,5 +53,41 @@ impl Analysis {
     pub fn under_own_weight(&self) -> AnalysisResult {
         let solution = self.solver.solve(&self.self_weight);
         read_result(&self.solver, &solution, self.parts.members())
+    }
+
+    /// The furthest that any point moves under nothing but its own weight, in metres.
+    pub fn sag(&self) -> f64 {
+        (self.under_own_weight().displacements.iter())
+            .map(|[x, y]| x.hypot(*y))
+            .fold(0.0, f64::max)
+    }
+
+    /// What the structure does under its own weight and these loads.
+    pub fn under(&self, loads: &[TestLoad]) -> Result<Loaded, SimError> {
+        let model = self.solver.model();
+        let surface = Surface::of(&model.mesh);
+        let footings: Vec<_> = loads.iter().map(|load| surface.under(load)).collect();
+        let mut total = self.self_weight.clone();
+        for (load, footing) in loads.iter().zip(&footings) {
+            let Some(footing) = footing else { continue };
+            let share = load.mass * GRAVITY / footing.spread.len() as f64;
+            for &at in &footing.spread {
+                (total.point(model, at, [0.0, -share])).map_err(|_| SimError::OutOfRange)?;
+            }
+        }
+        let solution = self.solver.solve(&total);
+        let standing = (footings.into_iter())
+            .map(|footing| {
+                let at = footing?.middle;
+                Some(Standing {
+                    position: model.mesh.position(at.element, at.local),
+                    displacement: self.solver.displacement_at(&solution, at),
+                })
+            })
+            .collect();
+        Ok(Loaded {
+            result: read_result(&self.solver, &solution, self.parts.members()),
+            standing,
+        })
     }
 }

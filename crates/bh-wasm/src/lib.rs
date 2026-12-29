@@ -2,8 +2,8 @@
 //!
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
-use bh_model::{HeightProfile, Member, Point, Route, Site, Structure, Vehicle};
-use bh_sim::{AnalysisMesh, AnalysisResult, Crossing, Frame, VehicleState};
+use bh_model::{HeightProfile, Member, Point, Route, Site, Structure, TestLoad, Vehicle};
+use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, Crossing, Frame, Loaded, VehicleState};
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -61,24 +61,45 @@ impl AnalysisProblem {
     }
 }
 
-/// A structure under its own weight: `AnalysisMesh` and `AnalysisResult` in
-/// `app/src/engine/types.ts`. Each getter copies.
+/// A structure ready to be loaded, which takes most of the time. Getters copy.
+/// `mesh` is `AnalysisMesh` in `app/src/engine/types.ts`.
 #[wasm_bindgen]
-pub struct OwnWeight {
+pub struct LoadableStructure {
+    analysis: Analysis,
     mesh: AnalysisMesh,
-    result: AnalysisResult,
+    sag: f64,
 }
 
 #[wasm_bindgen]
-impl OwnWeight {
+impl LoadableStructure {
     #[wasm_bindgen(constructor)]
-    pub fn new(structure: JsValue, site: JsValue, width: f64) -> Result<OwnWeight, JsValue> {
+    pub fn new(
+        structure: JsValue,
+        site: JsValue,
+        width: f64,
+    ) -> Result<LoadableStructure, JsValue> {
         let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
-        let analysis = bh_sim::Analysis::new(&structure, &site, width).map_err(AnalysisProblem)?;
+        let analysis = Analysis::new(&structure, &site, width).map_err(AnalysisProblem)?;
+        let mesh = analysis.mesh();
+        let sag = analysis.sag();
         Ok(Self {
-            mesh: analysis.mesh(),
-            result: analysis.under_own_weight(),
+            analysis,
+            mesh,
+            sag,
         })
+    }
+
+    /// What it does under its own weight and these loads.
+    pub fn under(&self, loads: JsValue) -> Result<LoadedStructure, JsValue> {
+        let loads: Vec<TestLoad> = read(loads)?;
+        let loaded = self.analysis.under(&loads).map_err(AnalysisProblem)?;
+        Ok(LoadedStructure(loaded))
+    }
+
+    /// The furthest that any point moves under nothing but its own weight, in metres.
+    #[wasm_bindgen(getter)]
+    pub fn sag(&self) -> f64 {
+        self.sag
     }
 
     #[wasm_bindgen(getter)]
@@ -90,15 +111,39 @@ impl OwnWeight {
     pub fn triangles(&self) -> Uint32Array {
         triangles(&self.mesh)
     }
+}
 
+/// `AnalysisResult` in `app/src/engine/types.ts`, and where the loads stand. Getters copy.
+#[wasm_bindgen]
+pub struct LoadedStructure(Loaded);
+
+#[wasm_bindgen]
+impl LoadedStructure {
     #[wasm_bindgen(getter)]
     pub fn stress(&self) -> Float32Array {
-        rounded(&self.result.stress)
+        rounded(&self.0.result.stress)
     }
 
     #[wasm_bindgen(getter)]
     pub fn displacements(&self) -> Float64Array {
-        Float64Array::from(self.result.displacements.as_flattened())
+        Float64Array::from(self.0.result.displacements.as_flattened())
+    }
+
+    /// For each load `x, y` and how far the surface moves in each, or four NaN if nothing is
+    /// under it.
+    #[wasm_bindgen(getter)]
+    pub fn standing(&self) -> Vec<f64> {
+        (self.0.standing.iter())
+            .flat_map(|standing| match standing {
+                Some(s) => [
+                    s.position[0],
+                    s.position[1],
+                    s.displacement[0],
+                    s.displacement[1],
+                ],
+                None => [f64::NAN; 4],
+            })
+            .collect()
     }
 }
 

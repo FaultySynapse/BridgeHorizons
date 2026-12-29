@@ -25,7 +25,10 @@ What works now, as a placeholder:
 
 - Entering Test starts one at once: the structure under its own weight, and a truck that crosses it. It ends about two seconds after the truck arrives, falls or stops. Nothing says yet whether it was passed. Leaving Test drops it, and coming back runs it again.
 - The player switches modes at any time, with one press. Build and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
-- In Check, results follow each finished edit. Test loads come later.
+- In Check, results follow each finished edit.
+- In Check, the player adds a test load by pressing where it should stand, then drags it along and makes it lighter or heavier. It rests on the nearest top surface, and stress follows as it moves. If nothing is under it, it turns pale and the player is told that it does not count.
+- With Movement on, the scale stays the same while loads change, so a heavier load bends the structure more on screen. Very large movement stops at a limit, so that it stays in view.
+- Test loads cost nothing, are no part of the design, and are only seen in Check. Undo does not affect them. They are still there when the player comes back to Check.
 - If a member stops the structure from being checked, for example because nothing holds it, it glows red in Check and the player is told why.
 - Test does not refuse a loose member. It falls. If a design cannot be tested at all, the player is told why, and the member at fault glows red.
 - Two layers in Check and Test, each switched on or off: **Stress** and **Movement**.
@@ -41,10 +44,11 @@ What works now, as a placeholder:
 
 - [Which parts of a structure can vehicles drive on?](https://github.com/FaultySynapse/BridgeHorizons/issues/67)
 - [Can players reshape the structure while checking it?](https://github.com/FaultySynapse/BridgeHorizons/issues/49)
+- [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
 - [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
 - [How technical should the information be?](https://github.com/FaultySynapse/BridgeHorizons/issues/18)
 
-Still missing are [test loads in Check](https://github.com/FaultySynapse/BridgeHorizons/issues/43) and [whether a test was passed](https://github.com/FaultySynapse/BridgeHorizons/issues/46).
+Still missing is [whether a test was passed](https://github.com/FaultySynapse/BridgeHorizons/issues/46).
 
-Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse for Check, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. The truck is drawn by [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) and simulated as [a crossing](../tech/vehicle.md). [`design-test.ts`](../../app/src/design-test.ts) decides when to test. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts).
+Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse for Check, [`load-tools.ts`](../../app/src/load-tools.ts) how test loads are placed, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. The truck is drawn by [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) and simulated as [a crossing](../tech/vehicle.md). [`design-test.ts`](../../app/src/design-test.ts) decides when to test. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts).
