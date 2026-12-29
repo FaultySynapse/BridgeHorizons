@@ -244,7 +244,7 @@ function showToolbar(): void {
   const analysis = currentAnalysis();
   toolbar.update({
     editing: modes.rules.edit,
-    note: UNFINISHED_MODES[modes.current] ?? '',
+    note: player.active ? '' : (UNFINISHED_MODES[modes.current] ?? ''),
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),
