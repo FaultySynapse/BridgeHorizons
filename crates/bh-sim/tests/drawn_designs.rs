@@ -407,7 +407,9 @@ fn ring_is_joined_when_its_ends_do_not_quite_match() {
             (0.0, 5.0, last_height),
         ];
         let ring = member(MaterialId::Timber, CurveType::Smooth, &points);
-        let (_, result) = own_weight(vec![ring], vec![block(4.0, 6.0, 0.0, 2.0)]);
+        // A short stub comes first, so that the ring is not the first in the mesh.
+        let stub = straight(MaterialId::Steel, &[(5.8, 0.0, 0.5), (7.0, 0.0, 0.5)]);
+        let (_, result) = own_weight(vec![stub, ring], vec![block(4.0, 6.0, 0.0, 2.0)]);
         let moved = result.displacements.iter().map(|d| d[0].hypot(d[1]));
         moved.fold(0.0, f64::max)
     };

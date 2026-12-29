@@ -482,4 +482,26 @@ mod tests {
             MAX_ALONG * ACROSS
         );
     }
+
+    #[test]
+    fn only_a_narrow_notch_in_a_ring_is_closed() {
+        let touch = |side: f64, last_height: f64| {
+            let ring = member(
+                CurveType::Smooth,
+                &[
+                    (0.0, 5.0, 1.0),
+                    (5.0, 0.0, 1.0),
+                    (0.0, -5.0, 1.0),
+                    (-side, 0.0, 1.0),
+                    (0.0, 5.0, last_height),
+                ],
+            );
+            sweep(&ring, 0).unwrap().ends_touch
+        };
+        // A perfect circle shares its nodes instead.
+        assert!(!touch(5.0, 1.0));
+        assert!(touch(5.0, 1.2));
+        assert!(touch(5.2, 1.2));
+        assert!(!touch(6.5, 1.2));
+    }
 }
