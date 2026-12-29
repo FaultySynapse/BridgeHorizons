@@ -65,7 +65,8 @@ body {
 }
 
 .toolbar button,
-.toolbar select {
+.toolbar select,
+.switches > * {
   /* Large enough to hit with a finger. */
   min-width: 44px;
   min-height: 44px;
@@ -85,7 +86,8 @@ body {
   text-align: center;
 }
 
-.toolbar .primary {
+.toolbar .primary,
+.switches [aria-pressed="true"] {
   border-color: #1f5fa8;
   background: #1f5fa8;
   color: #fff;
@@ -97,4 +99,64 @@ body {
 
 .dock [hidden] {
   display: none;
+}
+
+.layers {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  box-sizing: border-box;
+  width: 15rem;
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 85%);
+  font-size: 0.8125rem;
+  pointer-events: auto;
+}
+
+.layers[hidden],
+.layers [hidden] {
+  display: none;
+}
+
+.layers p {
+  margin: 0.25rem 0;
+}
+
+.switches,
+.legend .names,
+.legend .limits {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.switches > * {
+  flex: 1;
+}
+
+.legend {
+  margin-top: 0.5rem;
+}
+
+.legend .bar {
+  display: flex;
+  height: 0.875rem;
+}
+
+.legend .bar i {
+  flex: 1;
+}
+
+/* The outer stripes are twice as wide as a step, so the limits sit just inside them. */
+.legend .bar i:first-child,
+.legend .bar i:last-child {
+  flex: 2;
+}
+
+/* On a phone the panel goes below the cost, which can grow wide. */
+@media (max-width: 30rem) {
+  .layers {
+    top: 4.25rem;
+  }
 }

@@ -1,6 +1,13 @@
 import { expect, test, vi } from 'vitest';
 import { BuildTools } from './build-tools';
-import { type Design, Editor, EMPTY_DESIGN, finishMember, removeSelected } from './editor';
+import {
+  changeHeight,
+  type Design,
+  Editor,
+  EMPTY_DESIGN,
+  finishMember,
+  removeSelected,
+} from './editor';
 
 /** One metre is this many pixels, and the origin is at pixel 0, 0 with y down. */
 const SCALE = 40;
@@ -32,6 +39,7 @@ function setup(design: Design = DESIGN) {
       memberAt: ({ x, y }) => (x === TOP_FACE.x && y === TOP_FACE.y ? 1 : null),
       pan: vi.fn(),
       zoom: vi.fn(),
+      fitView: vi.fn(),
     },
     gridStep: 1,
     height: 1,
@@ -70,11 +78,22 @@ test('pressing the top face of a member selects it', () => {
   expect(editor.design.selection?.member).toBe(1);
 });
 
-test('a press right after a delete waits, and selects what is there once drawn', () => {
+test('an unchanged member can be selected at once, even while another is redrawn', () => {
+  const { editor, tools } = setup({ ...DESIGN, selection: { member: 0, point: null } });
+  editor.apply((design) => changeHeight(design, 1, 0));
+  tools.tap(pixel(5, 5));
+  expect(editor.design.selection).toEqual({ member: 1, point: null });
+});
+
+test('a press right after a delete selects what the player saw, not its old number', () => {
   const { editor, tools, draw } = setup({ ...DESIGN, selection: { member: 0, point: null } });
   editor.apply(removeSelected);
-  tools.tap(pixel(5, 5));
+  // Where the deleted member was is still drawn, but nothing is there any more.
+  tools.tap(pixel(5, 0));
+  tools.membersDrawn();
   expect(editor.design.selection).toBeNull();
+  tools.tap(pixel(5, 5));
+  expect(editor.design.selection).toEqual({ member: 0, point: null });
   draw();
   expect(editor.design.selection).toEqual({ member: 0, point: null });
 });
@@ -92,12 +111,18 @@ test('a press right after a member is finished selects it once drawn', () => {
 });
 
 test('moving the view drops a press that is still waiting', () => {
-  const { editor, tools, draw } = setup({ ...DESIGN, selection: { member: 0, point: null } });
-  editor.apply(removeSelected);
-  tools.tap(pixel(5, 5));
-  tools.zoom(pixel(0), 2);
-  draw();
-  expect(editor.design.selection).toBeNull();
+  for (const move of ['zoom', 'pan', 'fitView'] as const) {
+    const draft = DESIGN.structure.members[0] ?? null;
+    const { editor, tools, draw } = setup({ ...EMPTY_DESIGN, draft });
+    editor.apply(finishMember);
+    tools.tap(pixel(5, 9));
+    if (move === 'zoom') tools.zoom(pixel(0), 2);
+    if (move === 'pan') tools.pan(pixel(0), pixel(1));
+    if (move === 'fitView') tools.fitView();
+    draw();
+    // Without the move, this press away from the member would deselect it.
+    expect(editor.design.selection).toEqual({ member: 0, point: null });
+  }
 });
 
 test('a drag never places a point, even if a draft comes back during it', () => {

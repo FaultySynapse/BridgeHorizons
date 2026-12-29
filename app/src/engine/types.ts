@@ -44,3 +44,26 @@ export interface Evaluation {
   members: MemberShape[];
   cost: number;
 }
+
+/**
+ * The mesh a structure was analysed on. Nothing in the core returns this yet (#5).
+ *
+ * Nodes are not shared between members, because stress jumps from one member to the next.
+ */
+export interface AnalysisMesh {
+  /** Node positions in metres: x0, y0, x1, y1 and so on. */
+  nodes: Float64Array;
+  /** Three node indices each, anticlockwise. */
+  triangles: Uint32Array;
+}
+
+/** What the analysis found for one position of the loads. */
+export interface AnalysisResult {
+  /**
+   * One per node, as a share of what the material can take: 1 is its limit in tension and -1 its
+   * limit in compression. Where both act, the one closer to its limit.
+   */
+  stress: Float32Array;
+  /** How far each node moves, in metres, laid out like the nodes. */
+  displacements: Float64Array;
+}

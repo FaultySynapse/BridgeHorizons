@@ -17,3 +17,6 @@ export const LOWEST_HEIGHT = 0.25;
 
 /** PLACEHOLDER: what is selected at the start. Scenarios may choose it later. */
 export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight' };
+
+/** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
+export const SHOWN_MOVEMENT = 0.05;

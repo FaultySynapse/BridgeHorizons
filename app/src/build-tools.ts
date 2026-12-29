@@ -24,6 +24,7 @@ export interface Camera {
   memberAt(at: ScreenPoint): number | null;
   pan(from: ScreenPoint, to: ScreenPoint): void;
   zoom(at: ScreenPoint, scale: number): void;
+  fitView(): void;
 }
 
 export interface BuildToolsOptions {
@@ -180,18 +181,24 @@ export class BuildTools implements PointerInputHandlers {
     this.options.camera.zoom(at, scale);
   }
 
-  private selectPressed(): void {
-    const { editor, drawn } = this.options;
-    const { draft, structure } = editor.design;
-    // What is drawn can be a moment behind the design, such as right after a member is finished.
-    if (!this.waitingTap || drawn().members !== structure.members) return;
-    const member = this.memberAt(this.waitingTap);
+  fitView(): void {
     this.waitingTap = null;
-    if (draft) return;
-    editor.apply(
-      (design) => select(design, member === null ? null : { member, point: null }),
-      false,
-    );
+    this.options.camera.fitView();
+  }
+
+  private selectPressed(): void {
+    if (!this.waitingTap) return;
+    const { editor } = this.options;
+    const { members } = editor.design.structure;
+    const drawn = this.options.drawn().members;
+    const hit = this.memberAt(this.waitingTap);
+    const target = hit === null ? undefined : drawn[hit];
+    const member = target ? members.indexOf(target) : -1;
+    // What is drawn can be a moment behind the design, such as right after a member is finished.
+    // Then only a member that has not changed since is a sure answer.
+    if (member === -1 && drawn !== members) return;
+    this.waitingTap = null;
+    editor.apply((design) => select(design, member === -1 ? null : { member, point: null }), false);
   }
 
   /** Shows where a point would go. */

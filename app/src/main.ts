@@ -24,10 +24,15 @@ import {
   GRID_STEP,
   HEIGHT_STEP,
   LOWEST_HEIGHT,
+  SHOWN_MOVEMENT,
   STRUCTURE_WIDTH,
 } from './placeholders';
+import { chooseExaggeration } from './render/deformation';
+import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
+import { sampleAnalysis } from './sample-analysis';
 import { Hud } from './ui/hud';
+import { LayersPanel } from './ui/layers-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
 import { type SelectedState, Toolbar } from './ui/toolbar';
@@ -43,7 +48,11 @@ const ui = element('ui', HTMLDivElement);
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
 const hud = new Hud(ui);
 
-const editor = new Editor(EMPTY_DESIGN, () => {
+// PLACEHOLDER: made-up results for one beam, at ?sample=stress, until designs are analysed (#5).
+const sample =
+  new URLSearchParams(location.search).get('sample') === 'stress' ? sampleAnalysis() : null;
+const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
+const editor = new Editor(start, () => {
   tools.designChanged();
   show();
 });
@@ -70,6 +79,12 @@ const tools = new BuildTools({
   onPreview: show,
 });
 
+const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
+  viewport.setLayers({ stress, exaggeration: movement ? exaggeration : 0 }),
+);
+let exaggeration = 0;
+let analysisShown = false;
+
 const commands = {
   finish: () => editor.apply(finishMember),
   cancel: () => {
@@ -88,13 +103,31 @@ const toolbar = new Toolbar(ui, FIRST_STYLE, {
   restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
-  fitView: () => viewport.fitView(),
+  fitView: () => tools.fitView(),
 });
 listenToShortcuts((command) => commands[command]());
 listenToPointer(canvas, tools);
 show();
 
+/** Shows results only for the structure they belong to, never for one edited or being dragged. */
+function showAnalysis(): void {
+  const { structure } = editor.design;
+  const valid =
+    sample !== null &&
+    structure === sample.structure &&
+    tools.subject.members === structure.members;
+  if (valid === analysisShown) return;
+  analysisShown = valid;
+  viewport.setAnalysisMesh(valid ? sample.mesh : null);
+  if (valid) {
+    viewport.setAnalysisResult(sample.result);
+    exaggeration = chooseExaggeration(sample.mesh, sample.result, SHOWN_MOVEMENT);
+  }
+  layers.show(valid ? { exaggeration, note: 'Sample data' } : null);
+}
+
 function show(): void {
+  showAnalysis();
   const { points, current } = tools.handles;
   viewport.setPoints(points, current);
   showToolbar();
