@@ -1,9 +1,14 @@
 name: CI
 
+# Private repositories pay for each started minute of each job, so this runs once per finished change:
+# not for docs, and not while a pull request is a draft.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['docs/**', '**/*.md']
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
 
 permissions:
   contents: read
@@ -13,21 +18,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  core:
-    name: Rust core
+  # One job, because each job is rounded up to a whole minute and repeats the setup.
+  check:
+    name: Check
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-
-  app:
-    name: App and browsers
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     outputs:
       pages-artifact: ${{ steps.pages.outputs.artifact }}
     defaults:
@@ -43,12 +39,30 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
+
+      # Quickest first, so that a mistake costs little.
+      - run: cargo fmt --all --check
       - run: npm ci
       - run: npm run lint
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
       - run: npm run build
       - run: npm test
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:e2e
+
+      - name: Browser tests in Chromium
+        run: |
+          npx playwright install --only-shell chromium
+          npm run test:e2e -- --project '*-chromium'
+      # Pull requests only, because every change to main has just passed this as one.
+      - name: Install WebKit
+        if: github.event_name == 'pull_request'
+        # Usually under a minute. A slow package mirror has taken over ten, so give up and re-run.
+        timeout-minutes: 3
+        run: npx playwright install --with-deps webkit
+      - name: Browser tests in WebKit
+        if: github.event_name == 'pull_request'
+        run: npm run test:e2e -- --project '*-webkit'
+
       - uses: actions/upload-artifact@v7
         with:
           name: web-build
@@ -66,7 +80,7 @@ jobs:
 
   publish:
     name: Publish the playable build
-    needs: [core, app]
+    needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -80,4 +94,4 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v5
         with:
-          artifact_name: ${{ needs.app.outputs.pages-artifact }}
+          artifact_name: ${{ needs.check.outputs.pages-artifact }}

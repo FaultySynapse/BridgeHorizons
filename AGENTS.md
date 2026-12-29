@@ -35,7 +35,9 @@ The first build compiles a WebAssembly tool and can take a few minutes. `@playwr
 ## Pull requests
 
 - One goal per pull request, kept small. Link the issue it resolves.
-- CI must pass. If `main` is broken, fix that first.
+- CI minutes cost money. Open pull requests as drafts, which CI skips. Run the commands above yourself, get the review, fix its findings and merge in `main`, then mark the pull request ready. Convert it back to a draft before a larger round of changes.
+- CI must have run and passed on the last commit. Skipped does not count, except for pull requests that only change docs, where CI does not run. If `main` is broken, fix that first.
+- WebKit, which stands in for iPhones, is tested only on pull requests that are ready.
 - Update the affected docs in the same pull request.
 
 Reviewers check:
