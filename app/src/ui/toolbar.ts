@@ -98,10 +98,7 @@ export class Toolbar {
       this.redo,
       button('Fit', actions.fitView),
     );
-    const dock = document.createElement('div');
-    dock.className = 'dock';
-    dock.append(this.hint, this.adjust, bar);
-    root.append(dock);
+    root.append(this.hint, this.adjust, bar);
   }
 
   update(state: ToolbarState): void {
