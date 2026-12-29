@@ -222,8 +222,8 @@ export class BuildTools implements PointerInputHandlers {
   /**
    * PLACEHOLDER: a point is added by dragging one of the small dots on the selected member and past
    * its ends (#93). They give way to its points, so that these stay easy to move where they are
-   * close together, and to what else is there. A press on one that does not move means what is
-   * under it.
+   * close together, and to what else is there. A press on one that does not move means
+   * something else, in `pressDot`.
    */
   private grabAddition(at: ScreenPoint, from: Point): boolean {
     const { additions } = this;
@@ -259,8 +259,7 @@ export class BuildTools implements PointerInputHandlers {
           editor.apply((design) => setJoint(design, joint, { type: 'pinned', at: to }));
         }
       } else if (addition) {
-        // Pressing the dot past an end, with nothing under it, does not let go of the member.
-        if (this.jointsAt(at).length > 0 || this.memberAt(at) !== null) this.tap(at);
+        this.pressDot(at);
       } else if (again) {
         // Points and pins lie on joints, so pressing one again goes on to what is under it.
         if (joint) this.tap(at);
@@ -308,6 +307,22 @@ export class BuildTools implements PointerInputHandlers {
   fitView(): void {
     this.waitingTap = null;
     this.options.camera.fitView();
+  }
+
+  /** A press on a dot that did not move, and so means the point next to it or what is under it. */
+  private pressDot(at: ScreenPoint): void {
+    const { editor, camera } = this.options;
+    const { selection } = editor.design;
+    const place = camera.pointAt(at);
+    const point = place && pointWithin(this.handles.points, place, this.reachAt(at, REACH));
+    if (selection && point !== null && point !== selection.point) {
+      editor.apply((design) => select(design, { member: selection.member, point }), false);
+    } else if (point !== null) {
+      if (this.upToDate) this.pressJoint(at);
+    } else if (this.jointsAt(at).length > 0 || this.memberAt(at) !== null) {
+      this.tap(at);
+    }
+    // With nothing there, such as past an end, the member stays selected.
   }
 
   private selectPressed(): void {

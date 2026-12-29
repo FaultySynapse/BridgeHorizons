@@ -36,7 +36,7 @@ What works now, as a placeholder:
 - The player picks a curve type and a material, presses Draw, and places points on a 1 m grid. The shape and cost update before each point is placed.
 - Pressing shows where a point will go, sliding adjusts it, and lifting places it. Done, or pressing the last point again, ends the member and selects it.
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member.
-- The selected member shows small dots between its points and past each end. Dragging one adds a point there, so the player can bend a member further or make it longer. A press that does not drag means what is under the dot.
+- The selected member shows small dots between its points and past each end. Dragging one adds a point there, so the player can bend a member further or make it longer. A press that does not drag means what is next to or under the dot.
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
 - Minus and plus change the height at the selected point, or of the whole member when no point is selected.
 - Undo steps back one point at a time, even into a finished or cancelled member.

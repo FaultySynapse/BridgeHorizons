@@ -247,6 +247,35 @@ test('between a point and a dot, the nearer goes first, but a press on the point
   }
 });
 
+test('a press that misses a point towards a dot still selects the point, then its joint', () => {
+  const joint = jointAt(0, 5, 'fixed', 0);
+  const { editor, tools, mode } = setup(SELECTED, [joint]);
+  mode.extension = 0.5;
+  const press = () => {
+    expect(tools.grab(pixel(-0.4, 5))).toBe(true);
+    tools.drop(pixel(-0.4, 5), false);
+  };
+  press();
+  expect(editor.design.selection).toEqual({ member: 1, point: 0 });
+  press();
+  expect(tools.joint).toBe(joint);
+  expect(editor.canUndo).toBe(false);
+});
+
+test('pressing a middle dot selects the whole member', () => {
+  const { editor, tools } = setup({ ...DESIGN, selection: { member: 1, point: 0 } });
+  expect(tools.grab(pixel(5, 5))).toBe(true);
+  tools.drop(pixel(5, 5), false);
+  expect(editor.design.selection).toEqual({ member: 1, point: null });
+});
+
+test('a small drag of a dot already shows the point that it adds', () => {
+  const { tools } = setup(SELECTED);
+  tools.grab(pixel(5, 5));
+  tools.move(pixel(5.3, 5), true);
+  expect(tools.subject.active?.stations).toHaveLength(3);
+});
+
 test('a cancelled drag of a dot adds nothing', () => {
   const { editor, tools } = setup(SELECTED);
   tools.grab(pixel(5, 5));

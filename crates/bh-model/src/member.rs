@@ -115,7 +115,8 @@ impl Member {
         Ok(member)
     }
 
-    /// A station halfway between each two neighbours. Adding one leaves the shape much as it is.
+    /// A station halfway between each two neighbours. Adding one to a straight member
+    /// or an arc leaves its shape much as it is.
     pub fn middles(&self) -> Result<Vec<Station>, ModelError> {
         self.validate()?;
         // Two steps, so that a straight piece has a sample in the middle.
