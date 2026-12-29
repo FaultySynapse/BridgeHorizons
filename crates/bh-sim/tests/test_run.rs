@@ -187,6 +187,48 @@ fn a_growing_load_snaps_the_bridge_in_the_middle() {
 }
 
 #[test]
+fn a_steel_bridge_sags_before_it_breaks_and_stays_bent() {
+    /// Grows for two seconds, then goes away over half a second.
+    struct ThereAndBack {
+        at: MaterialPoint,
+        most: f64,
+    }
+    impl LoadCase for ThereAndBack {
+        fn forces(&mut self, _: &Motion, time: f64) -> Vec<Force> {
+            let share = (time / 2.0).min((2.5 - time) / 0.5).max(0.0);
+            vec![Force {
+                at: self.at,
+                newtons: [0.0, -share * self.most],
+            }]
+        }
+    }
+    // Built in at both ends, it only starts to sag freely once it has given way at both banks and
+    // at midspan: at 8/L times the moment σbh²/4 that a wholly yielded section carries.
+    let strength = MaterialId::Steel.properties().tensile_strength;
+    let collapse = 8.0 / 20.0 * strength * WIDTH / 4.0;
+    // How far the middle drops at the most, and what is left of that at the end.
+    let drops = |share: f64| {
+        let mut run = start(vec![beam(MaterialId::Steel)], banks());
+        let at = Growing::on(&run, [0.0, 0.5], 0.0).at;
+        let most = share * collapse;
+        let recording = run.record(120, &mut ThereAndBack { at, most });
+        assert_eq!(recording.meshes.len(), 1, "it broke");
+        assert_well_formed(&recording);
+        let middle = node_at(&recording.meshes[0], 0.0, -0.5);
+        let drop = |frame: usize| -recording.frames[frame].result.displacements[middle][1];
+        ((0..=120).map(drop).fold(0.0, f64::max), drop(120))
+    };
+    let (within, left) = drops(0.5);
+    assert!(left < 0.1 * within, "{left} of {within}");
+    // The outermost material gives way at two thirds of it, but the rest still holds.
+    let (nearly, _) = drops(0.9);
+    assert!((1.8..3.0).contains(&(nearly / within)), "{nearly} {within}");
+    let (beyond, left) = drops(1.2);
+    assert!(beyond > 3.0 * nearly, "{beyond} {nearly}");
+    assert!(left > 0.6 * beyond, "{left} of {beyond}");
+}
+
+#[test]
 fn one_failure_leads_to_the_next() {
     // A timber deck too weak to span alone, held up in the middle by a post on a concrete beam.
     let deck = straight(MaterialId::Timber, &[(-13.0, 0.0, 0.5), (13.0, 0.0, 0.5)]);
@@ -277,9 +319,10 @@ fn the_ground_never_breaks() {
     };
     let mut run = start(vec![beam(MaterialId::Steel)], site);
     let built = run.structure().model().mesh.nodes.len();
-    let mut load = Growing::on(&run, [0.0, 0.5], 1e8);
+    let mut load = Growing::on(&run, [0.0, 0.5], 2e8);
     let recording = run.record(45, &mut load);
     assert!(recording.meshes.len() > 1);
+    assert!(!run.is_stuck());
     assert_well_formed(&recording);
     // Every copied node is one of the member's.
     let mesh = &run.structure().model().mesh;
@@ -287,6 +330,33 @@ fn the_ground_never_breaks() {
         let mut owners = mesh.elements.iter().filter(|e| e.nodes.contains(&node));
         assert!(owners.all(|e| e.section == 0));
     }
+}
+
+#[test]
+fn the_ground_never_gives_way() {
+    /// Pushes a steel anchor sideways, far beyond what its steel takes, then lets go.
+    struct Shove(MaterialPoint);
+    impl LoadCase for Shove {
+        fn forces(&mut self, _: &Motion, time: f64) -> Vec<Force> {
+            vec![Force {
+                at: self.0,
+                newtons: [if time < 0.2 { 4e9 } else { 0.0 }, 0.0],
+            }]
+        }
+    }
+    let mut run = start(vec![beam(MaterialId::Timber)], banks());
+    let mesh = &run.structure().model().mesh;
+    let element = mesh.elements.iter().position(|e| e.section == 1).unwrap();
+    let at = MaterialPoint {
+        element,
+        local: [0.0, 0.0],
+    };
+    run.record(6, &mut Shove(at));
+    let pushed = run.structure().displacement_at(at)[0];
+    run.record(30, &mut Shove(at));
+    let left = run.structure().displacement_at(at)[0];
+    assert!(pushed > 5e-4, "{pushed}");
+    assert!(left.abs() < 0.02 * pushed, "{left} of {pushed}");
 }
 
 #[test]

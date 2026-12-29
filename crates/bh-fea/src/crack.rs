@@ -20,6 +20,10 @@ pub struct Strength {
 /// elements cross at right angles, there is always one within 45°. This is the cosine.
 const MOST_SLANT: f64 = 0.6;
 
+/// Stretched material only breaks while it carries this share of the stress at which it gives way.
+/// Below 1, because stress is averaged at a node.
+const STILL_STRAINED: f64 = 0.9;
+
 /// A side shared by two elements.
 #[derive(Debug, Clone, Copy)]
 struct Seam {
@@ -120,7 +124,8 @@ impl Motion {
     /// Call it after each step. One place at a time lets a break relieve the rest of its piece.
     /// If anything broke there are new nodes, so [`crate::Loads`] must be made again.
     ///
-    /// `strengths` has one entry for each of the model's sections.
+    /// `strengths` has one entry for each of the model's sections. One that yields breaks when it
+    /// has stretched too far instead, and its strength only tells which way the crack runs.
     pub fn crack(&mut self, strengths: &[Strength]) -> Result<usize, FeaError> {
         if strengths.len() != self.model().sections.len() {
             return Err(FeaError::MissingReference);
@@ -131,9 +136,19 @@ impl Motion {
         let stresses = self.average_stresses();
         let mesh = &self.model().mesh;
         let mut overloaded: Vec<(f64, usize, usize)> = Vec::new();
+        let stretches = self.average_stretches();
         for (i, e) in mesh.elements.iter().enumerate() {
             for &node in &e.nodes[..4] {
-                let (used, direction) = strengths[e.section].use_by(stresses[node]);
+                let (mut used, direction) = strengths[e.section].use_by(stresses[node]);
+                if let Some(yielding) = self.yielding(i) {
+                    // The stretch stays when the pull is gone, and must not break it then.
+                    let strained = stresses[node].von_mises() >= STILL_STRAINED * yielding.stress;
+                    used = if strained {
+                        stretches[node] / yielding.stretch
+                    } else {
+                        0.0
+                    };
+                }
                 if used >= 1.0
                     && let Some(seam) = self.seams.most_square_to(direction, mesh, node)
                 {
@@ -160,6 +175,21 @@ impl Motion {
         }
         self.reconnected();
         Ok(broken.len())
+    }
+
+    /// How much the material has yielded near each corner node, averaged over its elements.
+    fn average_stretches(&self) -> Vec<f64> {
+        let mesh = &self.model().mesh;
+        let mut sums = vec![(0.0, 0.0); mesh.nodes.len()];
+        for (i, e) in mesh.elements.iter().enumerate() {
+            for (node, stretch) in e.nodes.iter().zip(self.stretch_at_corners(i)) {
+                sums[*node].0 += stretch;
+                sums[*node].1 += 1.0;
+            }
+        }
+        (sums.into_iter())
+            .map(|(sum, count): (f64, f64)| sum / count.max(1.0))
+            .collect()
     }
 
     /// Gives nodes on a broken side to the elements they are still joined to, making copies.

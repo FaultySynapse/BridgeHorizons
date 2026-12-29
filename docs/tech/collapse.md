@@ -41,13 +41,23 @@ It knows nothing about vehicles, pass criteria or playback.
 
 [Its tests](../../crates/bh-sim/tests/test_run.rs) run whole designs: one that stands, one that snaps in the middle, one where the failure of a lower beam brings down the deck, and one with a loose member.
 
+## Giving way
+
+Code: [`yielding.rs`](../../crates/bh-fea/src/yielding.rs). `Motion::set_yielding` says which sections do it. In a test it is every material with a [ductility](../../crates/bh-model/src/material.rs), so far only steel.
+
+- **Past its strength it stretches for good**, for little more stress, while the rest of the part takes over the load. The limit is on the von Mises stress, in any direction, so steel gives way in shear at 58% of its strength.
+- **It breaks once it has stretched too far**, at 5% for steel. Real steel stretches several times further, but v asked for a bit, not for a wire. A 1 m deep beam over a 20 m gap sags about 0.65 m first.
+- **Stress keeps rising a little**, by 1% of the stiffness. This spreads the stretching out. Without it, it would all gather in one element.
+- **Shown stress goes past 100%** where it has given way, up to 140% at its limit of stretch.
+- Springing back is 100 times stiffer than giving way. A solver step that takes one for the other goes much too far, and is shortened.
+
 ## Breaking
 
 Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each step.
 
 - **Cracks run between elements.** A side shared by two elements comes apart by copying its nodes. The lines between elements already run square across each member, which is how a beam snaps.
 - **Each separate piece cracks at its most overloaded node**, along the side most square to the pull or push there, by one side per step. One at a time lets a break relieve the rest of its piece. Otherwise a member under an even pull would shatter everywhere at once.
-- **The limit is the stress the player sees**: the strongest pull and push at a node, averaged over its elements, each against its own strength.
+- **For a material that snaps, the limit is the stress the player sees**: the strongest pull and push at a node, averaged over its elements, each against its own strength. One that gives way breaks at its limit of stretch instead, also averaged at a node, but only while it still carries that stress.
 - **Nothing is ever removed**, so mass is kept, and joints and loads stay attached to the same material. Loads must be made again after a break, because there are new nodes.
 - Pieces pass through each other. v has said that is fine.
 
@@ -69,6 +79,15 @@ Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each st
 
 [`crack.rs`](../../crates/bh-fea/tests/crack.rs) checks breaking. A beam on two supports holds at 102% of the strength that beam theory asks for, and at 98% snaps in the middle.
 
+[`yielding.rs`](../../crates/bh-fea/tests/yielding.rs) checks giving way:
+
+| Check | Allowed error |
+| --- | --- |
+| Bar pulled past its limit: length under load, and after | 0.01% |
+| Cantilever loaded to 1.1–1.4 times where it first gives way: droop, against plastic theory | 4% |
+
+A [drawn steel beam](../../crates/bh-sim/tests/test_run.rs) built in at both ends stands at 90% of the load at which plastic theory says it collapses. At 120% it sags more than three times as far, and stays bent.
+
 ## Speed
 
 [`motion_time.rs`](../../crates/bh-fea/examples/motion_time.rs), in WebAssembly in desktop Chromium on a cloud machine, at 120 steps per second. Milliseconds to compute each second. "Swinging" has one support gone and everything turning. "Breaking" is too weak for its own weight. The cloud machine's speed varies by half between runs.
@@ -78,6 +97,8 @@ Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each st
 | 5 | 3,279 | 115 | 204 | 972 |
 | 13 | 5,151 | 218 | 555 | 1,152 |
 | 30 | 9,129 | 346 | 659 | 2,682 |
+
+Nothing gives way in these. Stretching steel is not timed in WebAssembly yet. Natively, random steel designs took no longer than when steel snapped at once.
 
 So a test can play while it is still being computed until it breaks up, when a large one falls behind ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)). Pause, reverse and slow motion come from saved frames. Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
 
@@ -90,6 +111,6 @@ So a test can play while it is still being computed until it breaks up, when a l
 - A constant load left on a small loose piece throws it down absurdly fast. Take loads off what is falling.
 - Pieces that spin very fast slow down. At two turns a second they lose about 5% in ten seconds, and the loss climbs steeply above that.
 - Pushed far beyond any real strength, an element can turn inside out and stay so. Breaking has to come first.
-- Materials spring back fully until they break. Steel does not bend permanently yet.
+- Bent back and forth, steel gives way at the same stress both ways. Real steel gives way sooner on the way back.
 - Ties that hold in one direction only do not turn with the parts they join. Pins and welds are fine, sliding joints are not ([#14](https://github.com/FaultySynapse/BridgeHorizons/issues/14)).
 - Friction time damps fast vibrations more than slow ones. 0.002 s suits a bridge and has not been tuned.

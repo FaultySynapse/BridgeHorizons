@@ -10,6 +10,7 @@ Stresses are visualised to help the player understand the mechanics. The player 
 - **Check** shows the structure under its own weight, and lets the player place test loads on it. Overloads are shown, but nothing fails and nothing changes with time.
 - **Test** simulates the design over time and decides whether the [scenario is passed](scenarios.md).
   - The load is applied and the structure stretches under it.
+  - Materials like steel stretch a bit before they snap, so that loads can move to other parts. This need not be realistic.
   - Where it fails it splits, and the structure collapses. This is mostly for spectacle, but it also shows how one failure leads to the next. Falling pieces may pass through each other.
   - The player can pause, reverse and slow down. This can be faked from saved moments, so the simulation does not have to repeat exactly.
 
@@ -18,6 +19,7 @@ In Check and Test, the player can switch from the normal view to others, such as
 ## Current direction
 
 - Layers that show mass and forces.
+- Steel that gives way stays bent, and is striped while it stretches. How far it stretches before it snaps is a placeholder.
 
 What works now, as a placeholder:
 
