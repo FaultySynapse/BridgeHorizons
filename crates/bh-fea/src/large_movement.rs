@@ -119,7 +119,7 @@ impl LargeElement {
 
     /// Stress at a local position. Lasting strain is blended between integration points.
     pub fn stress_at(&self, nodes: &Nodal, moved: &Nodal, at: Vec2) -> Stress {
-        let mut elastic = green_strain(deformation(&gradients(nodes, at).0, moved));
+        let mut elastic = strain_at(nodes, moved, at);
         if self.yielding.is_some() {
             for (weight, lasting) in blend(at).iter().zip(&self.lasting) {
                 elastic.xx -= weight * lasting.strain.xx;
@@ -235,6 +235,11 @@ fn blend(at: Vec2) -> PerPoint<f64> {
     };
     let (x, y) = (along(at[0]), along(at[1]));
     std::array::from_fn(|i| x[i / 3] * y[i % 3])
+}
+
+/// Strain at a local position in an element, with what has become lasting.
+pub(crate) fn strain_at(nodes: &Nodal, moved: &Nodal, at: Vec2) -> Strain {
+    green_strain(deformation(&gradients(nodes, at).0, moved))
 }
 
 /// How the material around a point is stretched and turned: new position by old position.

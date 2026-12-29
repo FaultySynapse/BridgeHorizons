@@ -3,8 +3,8 @@ import type { AnalysisMesh, TestFrame } from '../engine';
 import { Recording } from './recording';
 
 const PLENTY = 1e9;
-/** Six stresses, six displacements and three forces of six numbers, in single precision. */
-const FRAME_BYTES = 30 * 4;
+/** Six stresses, strains and displacements each, and three forces of six numbers, in single precision. */
+const FRAME_BYTES = 36 * 4;
 
 const triangle: AnalysisMesh = {
   nodes: new Float64Array([0, 0, 1, 0, 0, 1]),
@@ -19,6 +19,7 @@ function frame(time: number, value: number, mesh = 0): TestFrame {
     time,
     mesh,
     stress: new Float32Array(6).fill(value),
+    strain: new Float32Array(6).fill(value),
     displacements: new Float32Array(6).fill(value),
     weights: new Float32Array(6).fill(value),
     ground: new Float32Array(12).fill(value),
@@ -65,10 +66,11 @@ test('never blends across a break, and shows the broken pieces from that moment'
   expect(valueAt(recording, 1.5)).toBe(6);
 });
 
-test('blends the forces', () => {
+test('blends strain and forces', () => {
   const recording = new Recording(PLENTY);
   recording.add({ meshes: [triangle], frames: [frame(0, 0), frame(1, 1)] });
-  const { weights, ground } = recording.at(0.25)?.result ?? {};
+  const { strain, weights, ground } = recording.at(0.25)?.result ?? {};
+  expect(strain).toEqual(new Float32Array(6).fill(0.25));
   expect(weights).toEqual(new Float32Array(6).fill(0.25));
   expect(ground).toEqual(new Float32Array(12).fill(0.25));
 });

@@ -596,6 +596,11 @@ fn beam_on_two_pins_turns_freely_at_its_ends() {
     assert_within(stress(0.0, -0.5), moment * 6.0, 0.01);
     let sunk = -result.displacements[node_at(&mesh, 0, 0.0, 0.0)][1];
     assert_within(sunk, drop, 0.01);
+    // Along the edge it is only pulled, so it stretches by stress over stiffness, and gets thinner
+    // across by Poisson's ratio.
+    let edge = result.strain[node_at(&mesh, 0, 0.0, -0.5)];
+    assert_within(edge.longer, moment * 6.0 / timber.youngs_modulus, 0.01);
+    assert_within(edge.shorter, timber.poisson_ratio * edge.longer, 0.02);
     // The pin itself does not strain the beam much.
     for y in [-0.5, 0.0, 0.5] {
         assert!(stress(-12.0, y).abs() < 0.05 * stress(0.0, -0.5));

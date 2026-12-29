@@ -199,6 +199,11 @@ export interface AnalysisResult {
    * between nodes before choosing the larger.
    */
   stress: Float32Array<ArrayBuffer>;
+  /**
+   * How much longer, then how much shorter, the material around each node has become, in the
+   * directions where each is most. Shares of its length as built, and never negative.
+   */
+  strain: Float32Array<ArrayBuffer>;
   /** How far each node moves, in metres, laid out like the nodes. Always true to scale. */
   displacements: Float32Array<ArrayBuffer> | Float64Array<ArrayBuffer>;
   /**

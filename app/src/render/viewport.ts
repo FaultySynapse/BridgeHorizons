@@ -83,7 +83,13 @@ export class Viewport {
   private result: AnalysisResult | null = null;
   private loaded: readonly DrawnLoad[] = [];
   private driving: VehicleState | null = null;
-  private layers: Layers = { stress: false, exaggeration: 0, outline: false, forces: false };
+  private layers: Layers = {
+    stress: false,
+    strain: false,
+    exaggeration: 0,
+    outline: false,
+    forces: false,
+  };
   /** The force drawn at full length, in newtons, and that length in metres. */
   private forceScale = { full: Infinity, length: 1 };
   private readonly grid: Grid;
@@ -188,6 +194,12 @@ export class Viewport {
     this.result = result;
     this.showForces();
     this.showAnalysis();
+  }
+
+  /** The strain at the ends of the scale. */
+  setFullStrain(strain: number): void {
+    this.analysis.setFullStrain(strain);
+    this.requestFrame();
   }
 
   /** The force to draw at full length, in newtons. Others are shorter or longer. */
@@ -338,7 +350,7 @@ export class Viewport {
   /** The analysed structure takes the place of the members while any layer is on. */
   private showAnalysis(): void {
     this.members.visible = !this.analysis.object.visible;
-    this.joints.setFilled(!this.analysis.showsStress);
+    this.joints.setFilled(!this.analysis.coloured);
     this.requestFrame();
   }
 

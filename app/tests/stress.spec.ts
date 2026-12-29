@@ -275,3 +275,42 @@ test('analyses an edit only once its shapes are known to be possible', async ({ 
   await expect(layers(page)).toBeVisible();
   expect(await analyses()).toBe(2);
 });
+
+test('strain takes the place of stress, with a scale of its own, in Check and in Test', async ({
+  page,
+}) => {
+  await drawBridge(page);
+  await page.keyboard.press('Escape');
+  await press(page, 'Check');
+  await expect(layers(page)).toBeVisible();
+  // Overloaded, so striped.
+  await expect.poll(() => seen(page)).toEqual({ red: true, stripes: true });
+  await layer(page, 'Strain').click();
+  await expect(layer(page, 'Strain')).toHaveAttribute('aria-pressed', 'true');
+  await expect(layer(page, 'Stress')).toHaveAttribute('aria-pressed', 'false');
+  await expect(layers(page).getByText('Longer')).toBeVisible();
+  await expect(layers(page).getByText('Tension')).toBeHidden();
+  await expect(
+    layers(page)
+      .getByText(/^0\.0\d+%$/)
+      .first(),
+  ).toBeVisible();
+  // Strain has no limit to mark.
+  await expect.poll(async () => (await seen(page)).stripes).toBe(false);
+  // The top of the beam is pulled longer where it leaves the bank.
+  const reddest = async () => {
+    const colours = await Promise.all(
+      [0.2, 0.24, 0.28].map((x) =>
+        colourAt(page, x, page.viewportSize()?.width === 1280 ? 0.46 : 0.487),
+      ),
+    );
+    return Math.max(...colours.map(([r, , b]) => r - b));
+  };
+  await expect.poll(reddest).toBeGreaterThan(30);
+  await press(page, 'Test');
+  await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible();
+  await expect(layers(page).getByText('Longer')).toBeVisible();
+  await layer(page, 'Stress').click();
+  await expect(layer(page, 'Strain')).toHaveAttribute('aria-pressed', 'false');
+  await expect(layers(page).getByText('Tension')).toBeVisible();
+});

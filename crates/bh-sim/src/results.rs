@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use bh_fea::{Loads, Mesh, Solution, Solver, Stress, Vec2};
+use bh_fea::{Loads, Mesh, Solution, Solver, Strain, Stress, Vec2};
 use bh_model::Material;
 
 use crate::build::{Part, Parts};
@@ -20,11 +20,12 @@ pub struct AnalysisMesh {
     pub members: Vec<Range<usize>>,
 }
 
-/// Stress and movement have one value per node of the [`AnalysisMesh`].
+/// Stress, strain and movement have one value per node of the [`AnalysisMesh`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisResult {
     /// A material that gives way before it breaks goes past 1 while it stretches.
     pub stress: Vec<Share>,
+    pub strain: Vec<Stretch>,
     /// Metres.
     pub displacements: Vec<Vec2>,
     /// The weight of each piece of a member, at its centre of mass. The number of these depends
@@ -59,6 +60,28 @@ impl Share {
     /// The one closer to its limit. Never negative.
     pub fn worst(self) -> f64 {
         self.tension.max(self.compression)
+    }
+}
+
+/// How much longer and how much shorter material has become at a point, in the directions where each
+/// is most, as shares of its length as built. Pulled one way it also gets a little thinner across, so
+/// both are often there.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Stretch {
+    /// Never negative.
+    pub longer: f64,
+    /// Never negative.
+    pub shorter: f64,
+}
+
+impl From<Strain> for Stretch {
+    fn from(Strain { xx, yy, gamma_xy }: Strain) -> Self {
+        let middle = (xx + yy) / 2.0;
+        let radius = ((xx - yy) / 2.0).hypot(gamma_xy / 2.0);
+        Self {
+            longer: (middle + radius).max(0.0),
+            shorter: (radius - middle).max(0.0),
+        }
     }
 }
 
@@ -98,12 +121,17 @@ pub(crate) fn read_result(
     let model = solver.model();
     let count = node_count(members);
     let mut stress = Vec::with_capacity(count);
+    let mut strain = Vec::with_capacity(count);
     for member in members {
-        let averages = average_stresses(solver, solution, member);
-        stress.extend(averages.iter().map(|s| share_of_limit(s, &member.material)));
+        let nodes = |element: usize| model.mesh.elements[element].nodes;
+        let stresses: Vec<Stress> = averages(member, nodes, |e| solver.nodal_stresses(solution, e));
+        stress.extend((stresses.iter()).map(|s| share_of_limit(s, &member.material)));
+        let strains: Vec<Strain> = averages(member, nodes, |e| solver.nodal_strains(solution, e));
+        strain.extend(strains.into_iter().map(Stretch::from));
     }
     AnalysisResult {
         stress,
+        strain,
         displacements: solution.displacements[..count].to_vec(),
         weights: pieces.weights(
             &model.mesh.nodes[..count],
@@ -118,30 +146,27 @@ pub(crate) fn node_count(members: &[Part]) -> usize {
     members.last().map_or(0, |m| m.nodes.end)
 }
 
-/// Stress at each of a member's nodes, averaged over the elements that meet there.
-fn average_stresses(solver: &Solver, solution: &Solution, member: &Part) -> Vec<Stress> {
-    let zero = Stress {
-        xx: 0.0,
-        yy: 0.0,
-        xy: 0.0,
-    };
-    let mut sums = vec![(zero, 0.0); member.nodes.len()];
+/// A value at each of a member's nodes, averaged over the elements that meet there.
+fn averages<T>(
+    member: &Part,
+    nodes: impl Fn(usize) -> [usize; 8],
+    of_element: impl Fn(usize) -> [T; 8],
+) -> Vec<T>
+where
+    T: Into<[f64; 3]> + From<[f64; 3]>,
+{
+    let mut sums = vec![([0.0; 3], 0.0); member.nodes.len()];
     for element in member.elements.clone() {
-        let nodes = solver.model().mesh.elements[element].nodes;
-        for (node, s) in nodes.iter().zip(solver.nodal_stresses(solution, element)) {
+        for (node, value) in nodes(element).iter().zip(of_element(element)) {
             let (sum, count) = &mut sums[node - member.nodes.start];
-            sum.xx += s.xx;
-            sum.yy += s.yy;
-            sum.xy += s.xy;
+            for (sum, value) in sum.iter_mut().zip(value.into()) {
+                *sum += value;
+            }
             *count += 1.0;
         }
     }
-    sums.into_iter()
-        .map(|(sum, count)| Stress {
-            xx: sum.xx / count,
-            yy: sum.yy / count,
-            xy: sum.xy / count,
-        })
+    (sums.into_iter())
+        .map(|(sum, count)| sum.map(|v| v / count).into())
         .collect()
 }
 
@@ -238,5 +263,18 @@ mod tests {
             assert_eq!((pulled.tension, pulled.compression), (0.5, 0.0));
             assert_eq!((pushed.tension, pushed.compression), (0.0, 0.5));
         }
+    }
+
+    #[test]
+    fn stretch_is_most_along_the_directions_that_only_stretch() {
+        let of = |xx, yy, gamma_xy| Stretch::from(Strain { xx, yy, gamma_xy });
+        let near = |a: Stretch, longer: f64, shorter: f64| {
+            (a.longer - longer).abs() < 1e-15 && (a.shorter - shorter).abs() < 1e-15
+        };
+        assert!(near(of(0.001, -0.0003, 0.0), 0.001, 0.0003));
+        assert!(near(of(-0.001, 0.0003, 0.0), 0.0003, 0.001));
+        assert!(near(of(0.001, 0.002, 0.0), 0.002, 0.0));
+        // Shear stretches along one diagonal by half its angle, and shortens along the other.
+        assert!(near(of(0.0, 0.0, 0.002), 0.001, 0.001));
     }
 }

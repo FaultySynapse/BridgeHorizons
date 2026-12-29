@@ -8,12 +8,38 @@ pub struct Stress {
     pub xy: f64,
 }
 
+/// In the order xx, yy, xy, to add up and average.
+impl From<Stress> for [f64; 3] {
+    fn from(Stress { xx, yy, xy }: Stress) -> Self {
+        [xx, yy, xy]
+    }
+}
+
+impl From<[f64; 3]> for Stress {
+    fn from([xx, yy, xy]: [f64; 3]) -> Self {
+        Self { xx, yy, xy }
+    }
+}
+
 /// In-plane strain components. `gamma_xy` is engineering shear strain.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Strain {
     pub xx: f64,
     pub yy: f64,
     pub gamma_xy: f64,
+}
+
+/// In the order xx, yy, xy, to add up and average.
+impl From<Strain> for [f64; 3] {
+    fn from(Strain { xx, yy, gamma_xy }: Strain) -> Self {
+        [xx, yy, gamma_xy]
+    }
+}
+
+impl From<[f64; 3]> for Strain {
+    fn from([xx, yy, gamma_xy]: [f64; 3]) -> Self {
+        Self { xx, yy, gamma_xy }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -38,6 +38,8 @@ function setup() {
     time: 0,
     shown: false,
     fullForce: 0,
+    fullStrain: 0,
+    told: 0,
     exaggeration: 0,
   };
   const player = new TestPlayer({
@@ -53,6 +55,9 @@ function setup() {
       },
       setLayers: (layers) => {
         seen.layers = layers;
+      },
+      setFullStrain: (strain) => {
+        seen.fullStrain = strain;
       },
       setFullForce: (newtons) => {
         seen.fullForce = newtons;
@@ -70,8 +75,9 @@ function setup() {
     memory: 1e9,
     shownMovement: 0.05,
     vehicleWeight: 500,
-    onExaggeration: (exaggeration) => {
+    onScales: ({ exaggeration, fullStrain }) => {
       seen.exaggeration = exaggeration;
+      seen.told = fullStrain;
     },
     onTime: () => {},
   });
@@ -92,6 +98,7 @@ function sinking(drop: number): TestRecording {
     time: i / 30,
     mesh: number,
     stress: new Float32Array(number === 0 ? 8 : 10).fill(moved),
+    strain: new Float32Array(number === 0 ? 8 : 10).fill(moved / 10),
     displacements: new Float32Array(number === 0 ? 8 : 10).map((_, at) => (at % 2) * -moved),
     weights: new Float32Array([0, 0, 0, -moved, 0, i < 15 ? 0 : -1000]),
     ground: new Float32Array(),
@@ -154,10 +161,16 @@ test('does not move while paused, and does not skip the time spent paused', () =
 test('moves at real size unless the Movement layer is on, and always once it has broken', () => {
   const { player, seen } = setup();
   player.start(recording, true);
-  player.setLayers({ stress: false, movement: false, forces: false });
+  player.setLayers({ stress: false, strain: false, movement: false, forces: false });
   player.seek(1);
-  expect(seen.layers).toEqual({ stress: false, exaggeration: 1, outline: false, forces: false });
-  player.setLayers({ stress: true, movement: true, forces: false });
+  expect(seen.layers).toEqual({
+    stress: false,
+    strain: false,
+    exaggeration: 1,
+    outline: false,
+    forces: false,
+  });
+  player.setLayers({ stress: true, strain: false, movement: true, forces: false });
   expect(seen.layers?.stress).toBe(true);
   expect(seen.layers?.outline).toBe(true);
   expect(seen.layers?.exaggeration).toBeGreaterThan(1);
@@ -171,7 +184,7 @@ test('moves at real size unless the Movement layer is on, and always once it has
 test('leaves the view alone after a break unless the picture changes', () => {
   const { player, seen } = setup();
   player.start(recording, true);
-  player.setLayers({ stress: true, movement: false, forces: false });
+  player.setLayers({ stress: true, strain: false, movement: false, forces: false });
   const { layers } = seen;
   player.seek(BREAK_AT + 0.2);
   expect(seen.exaggeration).toBeGreaterThan(1);
@@ -194,7 +207,7 @@ test('enlarges a moment equally whatever arrives after it, and less once it move
   const { meshes, frames } = sinking(3);
   // Weight that comes on slowly: the first part hardly moves.
   player.start({ meshes, frames: frames.slice(0, 2) }, false);
-  player.setLayers({ stress: true, movement: true, forces: false });
+  player.setLayers({ stress: true, strain: false, movement: true, forces: false });
   player.seek(0.02);
   const early = seen.exaggeration;
   player.add({ meshes: [], frames: frames.slice(2) }, true);
@@ -237,9 +250,26 @@ test('scales arrows once, by the whole weight and what drives across', () => {
   // The weight comes on during the first half second.
   player.start(recording, true);
   expect(seen.fullForce).toBe(1500);
-  player.setLayers({ stress: false, movement: false, forces: true });
+  player.setLayers({ stress: false, strain: false, movement: false, forces: true });
   expect(seen.layers?.forces).toBe(true);
   seen.fullForce = 0;
   player.seek(BREAK_AT + 1);
   expect(seen.fullForce).toBe(0);
+});
+
+test('the strain scale grows as the structure stretches, and is the same in reverse', () => {
+  const { player, seen } = setup();
+  // Strain grows to 0.001 by the break.
+  player.start(recording, true);
+  const at = (time: number) => {
+    player.seek(time);
+    expect(seen.told).toBe(seen.fullStrain);
+    return seen.fullStrain;
+  };
+  expect(at(0.15 * BREAK_AT)).toBe(0.0002);
+  expect(at(0.8 * BREAK_AT)).toBe(0.001);
+  expect(at(END)).toBeGreaterThan(0.5);
+  expect(at(0.8 * BREAK_AT)).toBe(0.001);
+  player.setLayers({ stress: false, strain: true, movement: false, forces: false });
+  expect(seen.layers?.strain).toBe(true);
 });

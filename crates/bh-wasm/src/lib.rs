@@ -7,7 +7,8 @@ use bh_model::{
     TestLoad,
 };
 use bh_sim::{
-    Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, OutsideForce, Share, Trial, VehicleState,
+    Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, OutsideForce, Share, Stretch, Trial,
+    VehicleState,
 };
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::Serialize;
@@ -185,6 +186,11 @@ impl LoadedStructure {
     }
 
     #[wasm_bindgen(getter)]
+    pub fn strain(&self) -> Float32Array {
+        stretches(&self.0.result.strain)
+    }
+
+    #[wasm_bindgen(getter)]
     pub fn displacements(&self) -> Float64Array {
         Float64Array::from(self.0.result.displacements.as_flattened())
     }
@@ -289,6 +295,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
     ]);
     let AnalysisResult {
         stress,
+        strain,
         displacements,
         weights,
         ground,
@@ -297,6 +304,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
         ("time", frame.time.into()),
         ("mesh", (frame.mesh as u32).into()),
         ("stress", shares(stress).into()),
+        ("strain", stretches(strain).into()),
         (
             "displacements",
             rounded(displacements.as_flattened()).into(),
@@ -325,6 +333,12 @@ fn shares(stress: &[Share]) -> Float32Array {
         .iter()
         .flat_map(|s| [s.tension, s.compression])
         .collect();
+    rounded(&values)
+}
+
+/// How much longer, then how much shorter, each node's surroundings are.
+fn stretches(strain: &[Stretch]) -> Float32Array {
+    let values: Vec<f64> = strain.iter().flat_map(|s| [s.longer, s.shorter]).collect();
     rounded(&values)
 }
 

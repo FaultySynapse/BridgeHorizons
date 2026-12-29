@@ -55,6 +55,7 @@ import {
 import { exaggerationUnderLoads } from './render/deformation';
 import { FORCE_COLOURS } from './render/force-view';
 import { fullForce, weightOf } from './render/forces';
+import { fullStrain, largestStrain } from './render/strain-scale';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
 import { scoreAt, scoreOfDesign } from './score';
@@ -179,9 +180,10 @@ const layers = new LayersPanel(
   (choice) => {
     if (player.active) player.setLayers(choice);
     else {
-      const { stress, movement, forces } = choice;
+      const { stress, strain, movement, forces } = choice;
       viewport.setLayers({
         stress,
+        strain,
         exaggeration: movement ? exaggeration : 0,
         outline: movement,
         forces,
@@ -199,7 +201,7 @@ const player: TestPlayer = new TestPlayer({
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,
   vehicleWeight: weightOf(CHALLENGE.vehicle),
-  onExaggeration: (now) => layers.show({ exaggeration: now }),
+  onScales: (scales) => layers.show(scales),
   onTime: showScore,
 });
 let exaggeration = 0;
@@ -342,7 +344,9 @@ function showOwnWeight(): void {
   viewport.setAnalysisResult(result);
   const shares = { usual: SHOWN_MOVEMENT, most: LARGEST_SHOWN_MOVEMENT };
   exaggeration = exaggerationUnderLoads(mesh, sag, result, shares);
-  layers.show({ exaggeration });
+  const strain = fullStrain(largestStrain(result));
+  viewport.setFullStrain(strain);
+  layers.show({ exaggeration, fullStrain: strain });
 }
 
 function showLoads(): void {

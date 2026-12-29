@@ -6,6 +6,7 @@ const scale = { full: 1000, length: 5 };
 const nothing: Acting = {
   result: {
     stress: new Float32Array(),
+    strain: new Float32Array(),
     displacements: new Float32Array(),
     weights: new Float32Array(),
     ground: new Float32Array(),

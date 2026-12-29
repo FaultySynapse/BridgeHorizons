@@ -34,6 +34,16 @@ export function formatPercent(share: number): string {
   return percent.format(share);
 }
 
+const smallPercent = new Intl.NumberFormat(undefined, {
+  style: 'percent',
+  maximumSignificantDigits: 2,
+});
+
+/** A change in length as a share of one, which is often far below one percent. */
+export function formatStrain(share: number): string {
+  return smallPercent.format(share);
+}
+
 /** A mass in kilograms, as tonnes. */
 export function formatMass(kilograms: number): string {
   return `${number.format(kilograms / 1000)} t`;

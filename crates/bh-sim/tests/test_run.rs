@@ -132,6 +132,7 @@ fn assert_well_formed(recording: &Recording) {
                     assert_eq!(old.nodes[a], mesh.nodes[b]);
                     assert_eq!(last.result.displacements[a], frame.result.displacements[b]);
                     assert_eq!(last.result.stress[a], frame.result.stress[b]);
+                    assert_eq!(last.result.strain[a], frame.result.strain[b]);
                 }
             }
         } else if let Some(last) = last {
@@ -161,6 +162,8 @@ fn a_strong_bridge_stands_still_just_as_the_analysis_says() {
         );
         assert!((drop / expected.displacements[middle][1] - 1.0).abs() < 0.01);
         assert!((stress / expected.stress[middle].signed() - 1.0).abs() < 0.01);
+        let strain = frame.result.strain[middle].longer;
+        assert!((strain / expected.strain[middle].longer - 1.0).abs() < 0.01);
     }
     assert!(!run.is_stuck());
 }
@@ -234,6 +237,12 @@ fn a_steel_bridge_sags_before_it_breaks_and_stays_bent() {
         assert_eq!(recording.meshes.len(), 1, "it broke");
         assert_well_formed(&recording);
         let middle = node_at(&recording.meshes[0], 0.0, -0.5);
+        let end = &recording.frames[120].result;
+        let elastic = strength / MaterialId::Steel.properties().youngs_modulus;
+        // What has given way stays stretched, though little stress is left.
+        let stayed = end.strain[middle].longer > 2.0 * elastic;
+        assert_eq!(stayed, share > 1.0, "{:?}", end.strain[middle]);
+        assert!(end.stress[middle].worst() < 1.0);
         let drop = |frame: usize| -recording.frames[frame].result.displacements[middle][1];
         ((0..=120).map(drop).fold(0.0, f64::max), drop(120))
     };
