@@ -190,7 +190,7 @@ export class Viewport {
     this.showAnalysis();
   }
 
-  /** The force to draw at full length, in newtons. The rest are in proportion. */
+  /** The force to draw at full length, in newtons. Others are shorter or longer. */
   setFullForce(newtons: number): void {
     this.forceScale.full = newtons;
     this.showForces();

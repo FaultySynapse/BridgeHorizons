@@ -25,11 +25,13 @@ export class ForceView {
   constructor() {
     this.object.renderOrder = 1;
     this.object.frustumCulled = false;
-    this.set([], 1);
+    this.object.visible = false;
   }
 
   /** `length` is that of an arrow at full force, which sets how thick they all are. */
   set(arrows: readonly ForceArrow[], length: number): void {
+    // Most of the time the layer is off.
+    if (arrows.length === 0 && !this.object.visible) return;
     const positions: number[] = [];
     const colours: number[] = [];
     const add = (arrow: ForceArrow, colour: string, rim: number) => {

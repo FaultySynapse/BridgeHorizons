@@ -33,8 +33,8 @@ What works now, as a placeholder:
 - If a member stops the structure from being checked, for example because nothing holds it, it glows red in Check and the player is told why.
 - Test does not refuse a loose member. It falls. If a design cannot be tested at all, the player is told why, and the member at fault glows red.
 - Three layers in Check and Test, each switched on or off: **Stress**, **Movement** and **Forces**.
-- Forces draws an arrow for everything that acts on the structure from outside. The weight of each member hangs from its centre, loads and wheels press where they stand, and the ground pushes back at each joint with it. Arrows are longer for stronger forces, so the player sees the ground take more on the side a load is nearer to. They are off until switched on.
-- Arrows keep their scale during a test. Weak forces are drawn a little longer than they should be so that they can be seen, and very strong ones stop at a limit. When a member breaks, each piece has its own weight.
+- Forces draws an arrow for everything that acts on the structure from outside. The weight of each member hangs from its centre, loads and wheels press where they stand, and the ground pushes back at each joint with it. A force four times as strong has an arrow twice as long, so the player sees the ground take more on the side a heavy load is nearer to. They are off until switched on.
+- Arrows keep their scale during a test. Very weak forces have a shortest length, so that they can be seen, and very strong ones a longest. When a member breaks, each piece has its own weight.
 - Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed, with a dark rim at the edge so that small spots show too.
 - Where members overlap, the player sees the one closer to its limit. Joints are only outlined, so that they do not tint the stress.
 - Material that is pulled one way and pushed the other, as in shear, shows the stronger of the two. It never looks unstressed.

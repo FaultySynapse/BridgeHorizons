@@ -24,8 +24,13 @@ export interface ForceScale {
 
 /** m/s² */
 const GRAVITY = 9.81;
-/** Shares of the full length. A weak force can still be seen, and a very strong one stays in view. */
-const SHORTEST = 0.2;
+/**
+ * An arrow is as long as the square root of its force: twice as long for four times as much. In
+ * proportion, a truck on a heavy bridge would be too short to compare its wheels.
+ *
+ * Shares of the full length. A weak force can still be seen, and a very strong one stays in view.
+ */
+const SHORTEST = 0.15;
 const LONGEST = 2;
 /** Anything weaker than this share of the full force is left out, such as the weight of a splinter. */
 const NEGLIGIBLE = 0.001;
@@ -66,7 +71,7 @@ export function forceArrows(
     const size = Math.hypot(newtons.x, newtons.y);
     // Written so that nothing is drawn while there is no scale.
     if (!(size > NEGLIGIBLE * full)) return;
-    const long = length * Math.min(Math.max(size / full, SHORTEST), LONGEST);
+    const long = length * Math.min(Math.max(Math.sqrt(size / full), SHORTEST), LONGEST);
     const place = { x: at.x + exaggeration * shift.x, y: at.y + exaggeration * shift.y };
     const along = { x: (newtons.x / size) * long, y: (newtons.y / size) * long };
     arrows.push(

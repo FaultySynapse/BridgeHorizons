@@ -98,23 +98,21 @@ pub(crate) fn from_ground(
     for tie in &model.ties {
         let (a, b) = (part_of(tie.a.element), part_of(tie.b.element));
         // The later part is always `b`, and anchors come last.
-        let (member, anchor, on_member, sign) = match (a < member_count, b < member_count) {
-            (true, false) => (a, b, tie.a, 1.0),
-            (false, true) => (b, a, tie.b, -1.0),
-            _ => continue,
-        };
+        if a >= member_count || b < member_count {
+            continue;
+        }
         let moved = |at| model.mesh.value_at(displacements, at);
-        let pull = tie.pull(moved(tie.a), moved(tie.b));
-        let place = model.mesh.position(on_member.element, on_member.local);
-        let shift = moved(on_member);
+        let shift = moved(tie.a);
+        let pull = tie.pull(shift, moved(tie.b));
+        let place = model.mesh.position(tie.a.element, tie.a.local);
         // Stiffer ties stand for more of the joint.
         let share = tie.stiffness.xx + tie.stiffness.yy;
-        let (sum, shares) = sums.entry((member, anchor)).or_default();
+        let (sum, shares) = sums.entry((a, b)).or_default();
         *shares += share;
         for c in [0, 1] {
             sum.at[c] += share * place[c];
             sum.shift[c] += share * shift[c];
-            sum.newtons[c] += sign * pull[c];
+            sum.newtons[c] += pull[c];
         }
     }
     (sums.into_values())

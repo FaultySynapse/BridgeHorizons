@@ -1,11 +1,16 @@
 import { expect, type Page, test } from '@playwright/test';
 import { drawStrongBridge, press } from './drawing';
 
-/** How many pixels of the view have the colour of the ground's arrows, and of those of loads. */
-async function arrows(page: Page): Promise<{ ground: number; loads: number }> {
+/** Below the top of the bridge, and above the buttons, as shares of the view. */
+const BELOW: readonly [number, number] = [0.48, 0.6];
+
+/** How many pixels in a band across the view have the colours of the arrows. */
+async function arrows(
+  page: Page,
+  [from, to]: readonly [number, number] = BELOW,
+): Promise<{ ground: number; loads: number }> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  // Below the top of the bridge, and above the buttons.
-  const clip = { x: 0, y: height * 0.48, width, height: height * 0.12 };
+  const clip = { x: 0, y: from * height, width, height: (to - from) * height };
   const png = (await page.screenshot({ clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
@@ -54,4 +59,35 @@ test('the forces layer shows weight and the ground in Check and in Test', async 
   await expect.poll(shown).toBe(true);
   await press(page, 'Forces');
   await expect.poll(async () => (await arrows(page)).ground).toBe(0);
+});
+
+/** The arrow of a weight hangs below the deck, so any above it belongs to what stands there. */
+test('each load and each wheel presses with an arrow of its own', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  await drawStrongBridge(page);
+  await page.keyboard.press('Escape');
+  await press(page, 'Check');
+  await press(page, 'Stress');
+  await press(page, 'Forces');
+  await press(page, 'Add load');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.click(0.4 * width, 0.5 * height);
+  await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
+  // The heavier, the longer. The block is another shade.
+  for (let i = 0; i < 4; i++) await press(page, 'Heavier');
+  const above = async () => (await arrows(page, [0.3, 0.49])).loads;
+  await expect.poll(above).toBeGreaterThan(10);
+  await press(page, 'Forces');
+  await expect.poll(above).toBe(0);
+
+  await press(page, 'Test');
+  const timeline = page.getByRole('slider', { name: 'Time' });
+  await expect(timeline).toBeVisible();
+  await expect.poll(async () => Number(await timeline.getAttribute('max'))).toBeGreaterThan(6);
+  await press(page, 'Pause');
+  await timeline.fill('5.5');
+  const without = await above();
+  await press(page, 'Forces');
+  await expect.poll(async () => (await above()) - without).toBeGreaterThan(10);
 });

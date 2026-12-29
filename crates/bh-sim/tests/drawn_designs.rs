@@ -663,6 +663,8 @@ fn the_ground_holds_up_a_loaded_beam_as_statics_says() {
     };
     for (force, x) in [(left, -12.0), (right, 12.0)] {
         assert!((force.at[0] - x).hypot(force.at[1]) < 1e-9);
+        let moved = result.displacements[node_at(&analysis.mesh(), 0, x, 0.0)];
+        assert!(moved[1] != 0.0 && (force.shift[1] / moved[1] - 1.0).abs() < 0.05);
         // The pins are 24 m apart, so each takes more of a load that is nearer.
         let share = (12.0 + x.signum() * 6.0) / 24.0;
         assert_within(force.newtons[1], own / 2.0 + share * mass * GRAVITY, 0.001);

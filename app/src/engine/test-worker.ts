@@ -46,6 +46,8 @@ function send(message: TestMessage, transfer: Transferable[] = []): void {
 function buffers({ meshes, frames }: TestRecording): Transferable[] {
   return [
     ...meshes.flatMap(({ nodes, triangles }) => [nodes.buffer, triangles.buffer]),
-    ...frames.flatMap(({ stress, displacements }) => [stress.buffer, displacements.buffer]),
+    ...frames.flatMap(({ stress, displacements, weights, ground }) =>
+      [stress, displacements, weights, ground].map(({ buffer }) => buffer),
+    ),
   ];
 }

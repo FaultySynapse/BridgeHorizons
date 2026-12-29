@@ -14,7 +14,7 @@ const nothing: Acting = {
   vehicle: null,
 };
 const weights = new Float32Array([1, 2, 0, -0.5, 0, -1000]);
-const ground = new Float32Array([-10, 0, 0, 0, 0, 400, 10, 0, 0, 0, -300, 400]);
+const ground = new Float32Array([-10, 0, 0, 0, 0, 160, 10, 0, 0, 0, -150, 200]);
 const load = (mass: number, standing = true): DrawnLoad => ({
   foot: { x: 3, y: 1 },
   displacement: { x: 0, y: -0.1 },
@@ -32,7 +32,7 @@ test('weight hangs from its centre, and the ground points at where it pushes', (
   expect(arrows).toEqual([
     { from: 'load', tail: { x: 1, y: 2 }, tip: { x: 1, y: -3 } },
     { from: 'ground', tail: { x: -10, y: -2 }, tip: { x: -10, y: 0 } },
-    // 500 N, so half the length, along the push.
+    // 250 N is a quarter of the full force, so half the length, along the push.
     { from: 'ground', tail: { x: 11.5, y: -2 }, tip: { x: 10, y: 0 } },
   ]);
 });
@@ -43,7 +43,7 @@ test('arrows follow the enlarged movement', () => {
   const [arrow] = forceArrows({ ...nothing, loads: [load(50)] }, scale, 10);
   expect(arrow?.tip).toEqual({ x: 3, y: 0 });
   expect(arrow?.tail.x).toBe(3);
-  expect(arrow?.tail.y).toBeCloseTo((50 * 9.81 * 5) / 1000);
+  expect(arrow?.tail.y).toBeCloseTo(5 * Math.sqrt((50 * 9.81) / 1000));
 });
 
 test('wheels press where they touch the structure, and nowhere else', () => {
@@ -68,7 +68,8 @@ test('weak forces can still be seen, strong ones stay in view, and specks are le
     return arrow && arrow.tail.y - arrow.tip.y;
   };
   expect(long(0.05)).toBeUndefined();
-  expect(long(1)).toBeCloseTo(1);
+  expect(long(1)).toBeCloseTo(0.75);
+  expect(long(40)).toBeCloseTo(2 * (long(10) ?? 0));
   expect(long(1e6)).toBeCloseTo(10);
   expect(forceArrows({ ...nothing, loads: [load(50, false)] }, scale, 0)).toEqual([]);
   // Before there is a scale.
