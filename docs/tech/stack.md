@@ -7,6 +7,7 @@ Chosen in December 2026. Revisit if a reason below stops being true.
 | Simulation and game rules | Rust, compiled to WebAssembly |
 | 3D view | three.js on WebGL 2 |
 | Interface | HTML and TypeScript, built with Vite |
+| Hosting | GitHub Pages: static files, no server. [CI](../../.github/workflows/ci.yml) publishes `main` once its checks pass |
 | iOS and Android | The same web build inside Capacitor ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)) |
 | Tests | cargo test, Vitest, Playwright |
 
