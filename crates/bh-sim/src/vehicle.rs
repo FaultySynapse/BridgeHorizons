@@ -18,16 +18,26 @@ const DAMPING: f64 = 0.6;
 /// The most a wheel can press, as a multiple of what it carries on level road.
 const HARDEST: f64 = 3.0;
 /// Grip of the wheels, as a share of how hard they press.
-const GRIP: f64 = 0.7;
+const GRIP: f64 = 0.9;
 /// How fast a wheel gets up a step: metres for each metre driven, and the least in m/s.
 const CLIMB_SLOPE: f64 = 0.5;
 const CLIMB_SPEED: f64 = 0.5;
-/// The hardest its engine or brakes push it, in m/s², and how soon it corrects its speed.
+/// The hardest its engine or brakes push it, in m/s², and how soon it corrects its speed
+/// when it is too slow or too fast, in seconds.
 const PUSH: f64 = 3.0;
-const REACTION: f64 = 0.3;
+const SPEED_UP: f64 = 1.0;
+const SLOW_DOWN: f64 = 0.3;
 /// How far the fixed road reaches past the ends of the route, in metres. The ground beside it gives
 /// way a little under a wheel, which would open a gap.
 const LIP: f64 = 0.1;
+/// How far it stops before a wall, from its front axle, in metres.
+const BUMPER: f64 = 1.0;
+/// Share of its brakes that it plans to use for that.
+const CALM: f64 = 0.8;
+/// How fast it lets a bend or step in the road throw a wheel up, in m/s, and the least speed it slows
+/// to for one. Much faster and a truck flips over where a steep member leaves the bank.
+const THROW: f64 = 1.5;
+const CRAWL: f64 = 1.5;
 /// Wheels no longer reach the ground once it leans over further than this. Cosine of the angle.
 const TIPPED: f64 = 0.4;
 
@@ -109,6 +119,14 @@ struct Axle {
     mass: f64,
     /// Where the wheel stood at the last step, or `None` if it was in the air.
     stood: Option<Stood>,
+    /// The last known movement of the surface under the wheel.
+    shift: Vec2,
+}
+
+/// What a wheel does at one step.
+struct Contact {
+    ground: Ground,
+    pressing: f64,
 }
 
 struct Stood {
@@ -118,7 +136,7 @@ struct Stood {
 }
 
 impl MovingVehicle {
-    /// Starts at speed, with its front at the end of the road that leads to the structure.
+    /// Starts at speed on the road that leads to the structure, far enough back to stop at its end.
     ///
     /// The vehicle and the route must be usable.
     pub fn new(vehicle: &Vehicle, route: &Route) -> Self {
@@ -136,9 +154,11 @@ impl MovingVehicle {
                     height: route.from.y,
                     pressed: SAG,
                 }),
+                shift: [0.0; 2],
             })
             .collect();
-        let position = [position[0] + front, position[1]];
+        let run_up = vehicle.speed * vehicle.speed / (2.0 * CALM * PUSH) + BUMPER;
+        let position = [position[0] + front - run_up, position[1]];
         let wheels = (axles.iter())
             .map(|a| Wheel {
                 bottom: [position[0] + a.ahead, route.from.y],
@@ -173,69 +193,19 @@ impl MovingVehicle {
         &self.state
     }
 
-    /// The fixed road at `x`, if there is any at these heights.
-    fn road(&self, x: f64, between: [f64; 2]) -> Option<Ground> {
-        let Route { from, to } = self.route;
-        let height = if x <= from.x + LIP {
-            from.y
-        } else if x >= to.x - LIP {
-            to.y
-        } else {
-            return None;
-        };
-        (between[0]..=between[1])
-            .contains(&height)
-            .then_some(Ground {
-                height,
-                slope: 0.0,
-                rising: 0.0,
-                at: None,
-            })
-    }
-
-    /// What is under a wheel whose lowest point hangs at `hanging` when nothing holds it. It may
-    /// be out of reach a little further down.
-    fn ground(
-        &self,
-        structure: &Motion,
-        hanging: Vec2,
-        stood: Option<&Stood>,
-        duration: f64,
-    ) -> Option<Ground> {
-        let from = stood.map_or(hanging[1], |s| s.height.max(hanging[1]));
-        // Looks lower than it reaches, so that a wheel that bounces off a deck comes back to it
-        // instead of landing on something steep that comes up through the deck there.
-        let between = [hanging[1] - CLIMB, from + CLIMB];
-        let built = (self.surface.as_ref())
-            .and_then(|surface| surface.at(structure, hanging[0], between, duration));
-        match (built, self.road(hanging[0], between)) {
-            (Some(built), Some(road)) if road.height > built.height => Some(road),
-            (built, road) => built.or(road),
-        }
-    }
-
     /// Moves on by `duration` seconds and returns what the wheels do to the structure.
     fn advance(&mut self, structure: &Motion, duration: f64) -> Vec<Force> {
-        self.surface
-            .get_or_insert_with(|| Surface::new(structure, &self.route))
-            .follow(structure);
+        let surface = (self.surface).get_or_insert_with(|| Surface::new(structure, &self.route));
+        surface.follow(structure);
         let state = &self.state;
         let velocity = state.velocity;
         let position = [0, 1].map(|c| state.position[c] + duration * velocity[c]);
         let angle = state.angle + duration * self.spin;
         let (sin, cos) = angle.sin_cos();
-        let target = match state.driving {
-            Driving::Crossing => self.speed,
-            Driving::Arrived => 0.0,
-        };
 
-        let mut push = [0.0, -self.mass * GRAVITY];
-        let mut turn = 0.0;
-        let mut forces = Vec::new();
         let mut wheels = Vec::new();
-        let mut now_stood = Vec::new();
-        let mut all_on_far_road = true;
-        for axle in &self.axles {
+        let mut contacts = Vec::new();
+        for axle in &mut self.axles {
             let along = |down: f64| {
                 [
                     position[0] + axle.ahead * cos + down * sin,
@@ -245,16 +215,26 @@ impl MovingVehicle {
             // Hanging free, the spring is as long as it gets.
             let hanging = along(self.centre_height + SAG);
             let ground = (cos > TIPPED)
-                .then(|| self.ground(structure, hanging, axle.stood.as_ref(), duration))
+                .then(|| {
+                    ground_under(
+                        surface,
+                        structure,
+                        &self.route,
+                        hanging,
+                        axle.stood.as_ref(),
+                        duration,
+                    )
+                })
                 .flatten();
-            let shift =
-                (ground.and_then(|g| g.at)).map_or([0.0; 2], |at| structure.displacement_at(at));
+            if let Some(ground) = ground {
+                axle.shift = (ground.at).map_or([0.0; 2], |at| structure.displacement_at(at));
+            }
             let Some(ground) = ground.filter(|g| g.height >= hanging[1]) else {
-                all_on_far_road = false;
-                now_stood.push(None);
+                axle.stood = None;
+                contacts.push(None);
                 wheels.push(Wheel {
                     bottom: hanging,
-                    shift,
+                    shift: axle.shift,
                     pressing: 0.0,
                 });
                 continue;
@@ -272,12 +252,37 @@ impl MovingVehicle {
             let damping = 2.0 * DAMPING * (stiffness * axle.mass).sqrt();
             let limit = HARDEST * axle.mass * GRAVITY;
             let pressing = (stiffness * pressed + damping * pressing_in).clamp(0.0, limit);
+            axle.stood = Some(Stood { height, pressed });
+            contacts.push(Some(Contact { ground, pressing }));
+            wheels.push(Wheel {
+                bottom: [hanging[0], height],
+                shift: axle.shift,
+                pressing,
+            });
+        }
 
+        let target = match self.state.driving {
+            Driving::Crossing => careful_speed(surface, &wheels, self.speed),
+            Driving::Arrived => 0.0,
+        };
+        let all_pressing: f64 = wheels.iter().map(|w| w.pressing).sum();
+        let mut push = [0.0, -self.mass * GRAVITY];
+        let mut turn = 0.0;
+        let mut forces = Vec::new();
+        for (wheel, contact) in wheels.iter().zip(&contacts) {
+            let Some(Contact { ground, pressing }) = contact else {
+                continue;
+            };
+            if *pressing == 0.0 {
+                continue;
+            }
             let tangent = [1.0, ground.slope].map(|c| c / ground.slope.hypot(1.0));
             let speed = velocity[0] * tangent[0] + velocity[1] * tangent[1];
-            // Enough to hold itself on the slope, and to correct its speed.
-            let wanted = axle.mass
-                * (GRAVITY * tangent[1] + ((target - speed) / REACTION).clamp(-PUSH, PUSH));
+            let reaction = if speed < target { SPEED_UP } else { SLOW_DOWN };
+            // Enough to hold the vehicle on the slope and to correct its speed. The wheels share
+            // this by how hard they press, because some may be in the air.
+            let wanted = self.mass * pressing / all_pressing
+                * (GRAVITY * tangent[1] + ((target - speed) / reaction).clamp(-PUSH, PUSH));
             let grip = GRIP * pressing;
             let drive = wanted.clamp(-grip, grip);
             let force = [
@@ -285,27 +290,18 @@ impl MovingVehicle {
                 drive * tangent[1] + pressing * tangent[0],
             ];
             push = [push[0] + force[0], push[1] + force[1]];
-            turn += (hanging[0] - position[0]) * force[1] - (height - position[1]) * force[0];
-            if let Some(at) = ground.at
-                && pressing > 0.0
-            {
+            turn += (wheel.bottom[0] - position[0]) * force[1]
+                - (wheel.bottom[1] - position[1]) * force[0];
+            if let Some(at) = ground.at {
                 forces.push(Force {
                     at,
                     newtons: force.map(|f| -f),
                 });
             }
-            all_on_far_road &= pressing > 0.0 && hanging[0] >= self.route.to.x;
-            now_stood.push(Some(Stood { height, pressed }));
-            wheels.push(Wheel {
-                bottom: [hanging[0], height],
-                shift,
-                pressing,
-            });
         }
+        let all_on_far_road =
+            (wheels.iter()).all(|w| w.pressing > 0.0 && w.bottom[0] >= self.route.to.x);
 
-        for (axle, stood) in self.axles.iter_mut().zip(now_stood) {
-            axle.stood = stood;
-        }
         self.spin += duration * turn / self.inertia;
         self.state = VehicleState {
             position,
@@ -319,6 +315,62 @@ impl MovingVehicle {
             },
         };
         forces
+    }
+}
+
+/// The speed at which it can still slow down for every bend, and stop before a wall.
+fn careful_speed(surface: &Surface, wheels: &[Wheel], most: f64) -> f64 {
+    let places = || wheels.iter().map(|w| w.bottom[0]);
+    let back = places().fold(f64::INFINITY, f64::min);
+    let front = places().fold(f64::NEG_INFINITY, f64::max);
+    let before = |x: f64, speed: f64| {
+        let room = (x - front).max(0.0);
+        (speed * speed + 2.0 * CALM * PUSH * room).sqrt()
+    };
+    let for_bends = (surface.bends().iter())
+        .filter(|(x, bend)| *x >= back && *bend > 0.0)
+        .map(|&(x, bend)| before(x, (THROW / bend).max(CRAWL)));
+    let for_wall = surface.wall().map(|x| before(x - BUMPER, 0.0));
+    for_bends.chain(for_wall).fold(most, f64::min)
+}
+
+/// The fixed road at `x`, if there is any at these heights.
+fn fixed_road(route: &Route, x: f64, between: [f64; 2]) -> Option<Ground> {
+    let height = if x <= route.from.x + LIP {
+        route.from.y
+    } else if x >= route.to.x - LIP {
+        route.to.y
+    } else {
+        return None;
+    };
+    (between[0]..=between[1])
+        .contains(&height)
+        .then_some(Ground {
+            height,
+            slope: 0.0,
+            rising: 0.0,
+            at: None,
+        })
+}
+
+/// What is under a wheel whose lowest point hangs at `hanging` when nothing holds it. It may be out
+/// of reach a little further down.
+fn ground_under(
+    surface: &Surface,
+    structure: &Motion,
+    route: &Route,
+    hanging: Vec2,
+    stood: Option<&Stood>,
+    duration: f64,
+) -> Option<Ground> {
+    let from = stood.map_or(hanging[1], |s| s.height.max(hanging[1]));
+    // Looks lower than it reaches, so that a wheel that bounces off a deck comes back to it instead
+    // of landing on something steep that comes up through the deck there.
+    let between = [hanging[1] - CLIMB, from + CLIMB];
+    let built = surface.at(structure, hanging[0], between, duration);
+    match (built, fixed_road(route, hanging[0], between)) {
+        (Some(built), Some(road)) if road.height > built.height => Some(road),
+        (built, road) => built.or(road),
     }
 }
 
@@ -394,7 +446,7 @@ mod tests {
         let axles = [(0.0, 6e3), (4.0, 10e3), (5.2, 9e3)];
         let mut moving = MovingVehicle::new(&vehicle(&axles, 3.0), &level(-LIP, SPAN + LIP));
         // The road reaches exactly to the beam. Never stand where they meet.
-        moving.state.position[0] -= 0.01;
+        moving.state.position[0] = -LIP - 0.01 - moving.axles[0].ahead;
         let weight = 25e3 * GRAVITY;
         let largest_moment = weight * SPAN / 4.0;
         for step in 1..=720 {
@@ -438,7 +490,7 @@ mod tests {
             .unwrap();
         let slow = vehicle(&[(0.0, 3e3), (3.0, 3e3)], 0.01);
         let mut moving = MovingVehicle::new(&slow, &level(0.0, 12.0));
-        moving.state.position[0] += 7.5;
+        moving.state.position[0] = 6.0;
         let mut presses = Vec::new();
         for step in 1..=1200 {
             let mut loads = weight.clone();
@@ -498,40 +550,45 @@ mod tests {
     #[test]
     fn climbs_only_as_steep_as_its_grip_and_speed_allow() {
         // Level at first, then steeper and steeper.
-        let slope = |x: f64| ((x - 20.0) / 15.0).max(0.0);
+        let slope = |x: f64| ((x - 20.0) / 10.0).max(0.0);
         let bowl = |s: f64, t: f64| {
             let x = 40.0 * s;
-            [x, 7.5 * slope(x) * slope(x) + t - 1.0]
+            [x, 5.0 * slope(x) * slope(x) + t - 1.0]
         };
         let truck = vehicle(&[(0.0, 4e3), (4.0, 6e3)], 5.0);
         let states = drive_over(bowl, &truck, &level(0.0, 60.0), 20.0);
         let furthest = (states.iter())
-            .map(|(s, _)| s.position[0])
+            .map(|(s, _)| s.wheels[1].bottom[0])
             .fold(0.0, f64::max);
-        // Where the slope passes its grip it still has some of its speed. Going on for a distance
-        // d from there takes g·d²/30 from v²/2.
-        let grips = 20.0 + 15.0 * GRIP;
-        let rolls_on = (30.0 * 5.0 * 5.0 / 2.0 / GRAVITY).sqrt();
+        // Its back wheels carry the most up there. Where the slope passes its grip it still has some of its speed. Going on for a distance
+        // d from there takes g·d²/20 from v²/2.
+        let grips = 20.0 + 10.0 * GRIP;
+        // The upward curve presses the wheels a little harder, which is worth up to a fifth more.
+        let rolls_on = 1.2 * (20.0 * 5.0 * 5.0 / 2.0 / GRAVITY).sqrt();
         assert!((grips..grips + rolls_on).contains(&furthest), "{furthest}");
     }
 
     #[test]
-    fn gets_up_a_low_step_but_not_a_high_one() {
-        let truck = vehicle(&[(0.0, 4e3), (4.0, 6e3)], 5.0);
-        let height_reached = |step: f64| {
-            let block = move |s: f64, t: f64| [30.0 * s, step + t - 1.0];
-            let states = drive_over(block, &truck, &level(0.0, 40.0), 4.0);
-            states.last().unwrap().0.position[1] - 1.2
-        };
-        assert!((height_reached(0.5) - 0.5).abs() < 0.02);
-        assert!(height_reached(0.7) < 0.0, "nothing else holds it");
+    fn a_wheel_that_bounces_off_a_deck_does_not_land_on_an_arch_through_it() {
+        let deck = |s: f64, t: f64| [20.0 * s, t - 1.0];
+        let arch = |s: f64, t: f64| [2.0 + 10.0 * s, 10.0 * s + t - 3.0];
+        let mut model = beam(1.0, 1.0, 2e11);
+        model.mesh = Mesh::mapped(20, 1, 0, deck);
+        model.mesh.append(&Mesh::mapped(20, 1, 0, arch));
+        model.supports.clear();
+        let structure = Motion::new(model, &[7850.0], 0.0).unwrap();
+        let route = level(0.0, 20.0);
+        let surface = Surface::new(&structure, &route);
+        // The top of the arch is at 0.5 here.
+        let found = ground_under(&surface, &structure, &route, [4.5, 0.3], None, STEP).unwrap();
+        assert!(found.height.abs() < 1e-9, "{found:?}");
     }
 
     #[test]
     fn falls_freely_where_nothing_holds_it() {
         let truck = vehicle(&[(0.0, 4e3), (4.0, 6e3)], 5.0);
         let far_away = |s: f64, t: f64| [s, t - 1000.0];
-        let states = drive_over(far_away, &truck, &level(0.0, 1000.0), 3.0);
+        let states = drive_over(far_away, &truck, &level(0.0, 1000.0), 5.0);
         let support: Vec<Support> = states.iter().map(|(s, _)| s.support()).collect();
         // The front goes first, and once the back has gone too, nothing holds it again.
         let tips = support.iter().position(|&s| s == Support::SomeWheels);
