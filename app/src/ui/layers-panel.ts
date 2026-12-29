@@ -27,6 +27,8 @@ export class LayersPanel {
   private readonly note = document.createElement('p');
   private readonly legend: HTMLElement;
   private readonly movementNote = document.createElement('p');
+  /** The same number, in the button, for screens too low for the sentence. */
+  private readonly factor = document.createElement('span');
   private readonly choice: LayerChoice = { stress: true, movement: false };
   private readonly onChange: (choice: LayerChoice) => void;
 
@@ -37,7 +39,11 @@ export class LayersPanel {
     this.panel.setAttribute('aria-label', 'Layers');
     const switches = document.createElement('div');
     switches.className = 'switches';
-    switches.append(this.layerSwitch('Stress', 'stress'), this.layerSwitch('Movement', 'movement'));
+    const movement = this.layerSwitch('Movement', 'movement');
+    this.factor.className = 'factor';
+    this.movementNote.className = 'movement-note';
+    movement.append(this.factor);
+    switches.append(this.layerSwitch('Stress', 'stress'), movement);
     this.panel.append(this.note, switches, this.legend, this.movementNote);
     this.panel.hidden = true;
     root.append(this.panel);
@@ -49,10 +55,10 @@ export class LayersPanel {
     if (!summary) return;
     this.note.textContent = summary.note ?? '';
     this.note.hidden = !summary.note;
+    const times = Math.round(summary.exaggeration);
+    this.factor.textContent = ` ${times}×`;
     this.movementNote.textContent =
-      Math.round(summary.exaggeration) === 1
-        ? 'Movement at its real size'
-        : `Movement enlarged ${Math.round(summary.exaggeration)}×`;
+      times === 1 ? 'Movement at its real size' : `Movement enlarged ${times}×`;
     this.update();
   }
 

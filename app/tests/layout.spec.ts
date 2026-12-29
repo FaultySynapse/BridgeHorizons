@@ -2,11 +2,15 @@ import { expect, type Page, test } from '@playwright/test';
 import { drawStrongBridge, press } from './drawing';
 
 const PHONES = [
+  [320, 460],
   [320, 568],
+  [360, 560],
   [360, 640],
+  [375, 553],
   [375, 667],
   [412, 839],
   [568, 320],
+  [640, 360],
   [667, 375],
   [740, 360],
   [844, 390],
@@ -25,13 +29,19 @@ const PANELS = [
   '.toolbar',
 ];
 
-/** Pairs of panels that overlap, and panels that leave the screen. */
+/** Pairs of panels that overlap, and panels that leave the screen. The dock scrolls and clips its own. */
 const clashes = (page: Page) =>
   page.evaluate((selectors) => {
     const boxes = selectors.flatMap((name) =>
       [...document.querySelectorAll(name)]
-        .map((element) => ({ name, box: element.getBoundingClientRect() }))
-        .filter(({ box }) => box.width > 0 && box.height > 0),
+        .map((element) => {
+          const { left, right, ...box } = element.getBoundingClientRect().toJSON() as DOMRect;
+          const dock = element.closest('.dock')?.getBoundingClientRect();
+          const top = Math.max(box.top, dock?.top ?? Number.NEGATIVE_INFINITY);
+          const bottom = Math.min(box.bottom, dock?.bottom ?? Number.POSITIVE_INFINITY);
+          return { name, box: { left, right, top, bottom } };
+        })
+        .filter(({ box }) => box.right > box.left && box.bottom > box.top),
     );
     return boxes.flatMap(({ name, box }, i) => [
       ...(box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight
@@ -48,6 +58,43 @@ const clashes = (page: Page) =>
     ]);
   }, PANELS);
 
+/** Controls that cannot be pressed, even after scrolling to them. */
+const unreachable = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('#ui button, #ui select, #ui input')]
+      .filter((control) => control.getClientRects().length > 0)
+      .filter((control) => {
+        control.scrollIntoView({ block: 'nearest' });
+        const { left, top, width, height } = control.getBoundingClientRect();
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        return !hit || !control.contains(hit);
+      })
+      .map((control) => control.textContent || control.getAttribute('aria-label')),
+  );
+
+async function expectRoom(page: Page, state: string, goals: boolean): Promise<void> {
+  for (const [width, height] of PHONES) {
+    await page.setViewportSize({ width, height });
+    const at = `${state}, ${width}×${height}`;
+    expect.soft(await clashes(page), at).toEqual([]);
+    expect.soft(await unreachable(page), at).toEqual([]);
+    if (!goals) continue;
+    // It scrolls where it does not fit, but at least the goal itself shows.
+    const list = await page.locator('.goals').boundingBox();
+    expect.soft(list?.height, at).toBeGreaterThan(60);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
+/** Tries every phone with the goals closed, then open, then closes them again. */
+async function expectRoomWithGoals(page: Page, state: string): Promise<void> {
+  await expectRoom(page, state, false);
+  await press(page, 'Goals');
+  await expect(page.locator('.goals')).toBeVisible();
+  await expectRoom(page, `${state} with goals`, true);
+  await press(page, 'Goals');
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
@@ -55,21 +102,35 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
 });
 
+test('nothing covers anything else in Build with a member selected, at any phone size', async ({
+  page,
+}) => {
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  await expectRoomWithGoals(page, 'Build');
+});
+
 test('nothing covers anything else in Check with a member selected, at any phone size', async ({
   page,
 }) => {
   await press(page, 'Check');
   await expect(page.locator('.layers')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Delete member' })).toBeAttached();
-  for (const [width, height] of PHONES) {
-    await page.setViewportSize({ width, height });
-    expect(await clashes(page), `${width}×${height}`).toEqual([]);
-  }
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  await expectRoomWithGoals(page, 'Check');
+  await press(page, 'Movement');
+  await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
+  await expectRoomWithGoals(page, 'Check with movement');
 });
 
-test('nothing covers anything else after a test with the goals open, at any phone size', async ({
-  page,
-}) => {
+test('a low screen tells how much movement is enlarged in its button', async ({ page }) => {
+  await press(page, 'Check');
+  await press(page, 'Movement');
+  await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
+  await page.setViewportSize({ width: 667, height: 375 });
+  await expect(page.getByText(/^Movement enlarged/)).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Movement \d+×$/ })).toBeVisible();
+});
+
+test('nothing covers anything else after a test, at any phone size', async ({ page }) => {
   await press(page, 'Test');
   const timeline = page.getByRole('slider', { name: 'Time' });
   await expect(timeline).toBeVisible();
@@ -77,16 +138,7 @@ test('nothing covers anything else after a test with the goals open, at any phon
   await expect.poll(testing, { timeout: 20_000 }).toBe(false);
   await timeline.fill((await timeline.getAttribute('max')) ?? '');
   await expect(page.locator('.verdict')).toBeVisible();
-  for (const open of [false, true]) {
-    if (open) await press(page, 'Goals');
-    for (const [width, height] of PHONES) {
-      await page.setViewportSize({ width, height });
-      const size = `${width}×${height}, ${open ? 'open' : 'closed'}`;
-      expect(await clashes(page), size).toEqual([]);
-      if (!open) continue;
-      // It scrolls where it does not fit, but at least the goal itself shows.
-      const list = await page.locator('.goals').boundingBox();
-      expect(list?.height, size).toBeGreaterThan(60);
-    }
-  }
+  await expectRoomWithGoals(page, 'Test');
+  await press(page, 'Movement');
+  await expectRoomWithGoals(page, 'Test with movement');
 });

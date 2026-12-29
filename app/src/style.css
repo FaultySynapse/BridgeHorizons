@@ -25,7 +25,7 @@ body {
   position: fixed;
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
-  /* The header, the list of goals, the view and the dock. The list scrolls where it does not fit. */
+  /* The header, the list of goals, the view and the dock. The list and dock scroll if they do not fit. */
   display: grid;
   grid-template: auto minmax(0, max-content) 1fr auto / minmax(0, 1fr);
   padding: 1rem;
@@ -47,13 +47,18 @@ body {
 }
 
 .dock {
-  align-self: end;
   grid-row: -2;
   margin: 0 -1rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
+  overflow: hidden auto;
+}
+
+/* They scroll, and are never squeezed. */
+.dock > * {
+  flex-shrink: 0;
 }
 
 .hint {
@@ -344,6 +349,11 @@ body {
   flex: 2;
 }
 
+/* Stands in for the sentence about movement where that has no room. */
+.switches .factor {
+  display: none;
+}
+
 /* Where there is room, the panel sits beside the header, which leaves more height for the view. */
 @media (min-width: 35rem) {
   #ui > header {
@@ -365,7 +375,8 @@ body {
  */
 @media (max-width: 34.99rem) {
   #ui {
-    grid-template-rows: auto auto minmax(0, max-content) 1fr auto;
+    /* The second row always has room for the button for the goals. */
+    grid-template-rows: auto minmax(calc(44px + 0.5rem), auto) minmax(0, max-content) 1fr auto;
   }
 
   .goals-button {
@@ -376,12 +387,6 @@ body {
 
   .goals {
     grid-row: 3;
-    /* Clears the button while there is no panel beside it. */
-    margin-top: calc(1rem + 44px);
-  }
-
-  #ui:has(> .layers:not([hidden])) > .goals {
-    margin-top: 0.5rem;
   }
 
   /* The open list leaves less of the view, so the explanation makes way. */
@@ -395,7 +400,19 @@ body {
   .playback {
     flex: 0 1 calc(100% - 6rem);
     flex-direction: row;
+    max-width: 40rem;
     margin-right: 0;
+  }
+
+  /* Stays below the layers. */
+  .dock {
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 9.5rem);
+    gap: 0.25rem;
+  }
+
+  .hint {
+    padding-block: 0.125rem;
+    font-size: 0.8125rem;
   }
 
   /* Leaves room for what is left of the toolbar beside it. */
@@ -410,7 +427,8 @@ body {
   }
 
   .playback button {
-    width: 5.5rem;
+    width: 4.75rem;
+    padding: 0;
   }
 
   .track {
@@ -453,15 +471,6 @@ body {
 
 /* On the lowest screens only one row and a bit fits. */
 @media (min-width: 35rem) and (max-height: 21rem) {
-  .dock {
-    gap: 0.25rem;
-  }
-
-  .hint {
-    padding-block: 0.125rem;
-    font-size: 0.8125rem;
-  }
-
   .toolbar {
     max-height: 4.5rem;
   }
@@ -471,6 +480,24 @@ body {
 @media (max-width: 35rem) and (max-height: 36rem) {
   .legend p,
   #ui:has(> .goals:not([hidden])) .legend {
+    display: none;
+  }
+}
+
+/* The sentence about movement makes way for the number in its button. */
+@media (max-width: 35rem) and (max-height: 36rem), (min-width: 35rem) and (max-height: 27rem) {
+  .layers .movement-note {
+    display: none;
+  }
+
+  .switches [aria-pressed="true"] .factor {
+    display: inline;
+  }
+}
+
+/* The list has little room beside the controls for what is selected, so those wait until it closes. */
+@media (max-width: 35rem) and (max-height: 45rem), (min-width: 35rem) and (max-height: 27rem) {
+  #ui:has(> .goals:not([hidden])) > .dock > .toolbar:not(:last-child) {
     display: none;
   }
 }
