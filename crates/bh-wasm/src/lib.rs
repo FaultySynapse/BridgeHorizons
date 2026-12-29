@@ -2,8 +2,8 @@
 //!
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
-use bh_model::{HeightProfile, Member, Point, Route, Site, Structure, TestLoad, Vehicle};
-use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, Crossing, Frame, Loaded, VehicleState};
+use bh_model::{Achievement, Challenge, HeightProfile, Member, Point, Site, Structure, TestLoad};
+use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, Trial, VehicleState};
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -41,6 +41,20 @@ pub fn structure_cost(structure: JsValue, width: f64) -> Result<f64, JsError> {
         &read::<Structure>(structure)?,
         width,
     )?)
+}
+
+/// How each achievement stands before any test, as `Standing` in `app/src/engine/types.ts`.
+#[wasm_bindgen(js_name = achievementsWithinReach)]
+pub fn achievements_within_reach(
+    achievements: JsValue,
+    structure: JsValue,
+    cost: f64,
+) -> Result<JsValue, JsError> {
+    let structure: Structure = read(structure)?;
+    let standings: Vec<_> = (read::<Vec<Achievement>>(achievements)?.iter())
+        .map(|achievement| achievement.standing(&structure, cost, None))
+        .collect();
+    Ok(serde_wasm_bindgen::to_value(&standings)?)
 }
 
 /// Why a structure cannot be analysed, thrown in place of an `Error`.
@@ -149,7 +163,7 @@ impl LoadedStructure {
 
 /// A test of a structure, which records itself in parts.
 #[wasm_bindgen]
-pub struct RecordedTest(Crossing);
+pub struct RecordedTest(Trial);
 
 #[wasm_bindgen]
 impl RecordedTest {
@@ -158,13 +172,12 @@ impl RecordedTest {
         structure: JsValue,
         site: JsValue,
         width: f64,
-        vehicle: JsValue,
-        route: JsValue,
+        challenge: JsValue,
     ) -> Result<RecordedTest, JsValue> {
         let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
-        let (vehicle, route): (Vehicle, Route) = (read(vehicle)?, read(route)?);
-        let crossing = Crossing::new(&structure, &site, width, &vehicle, &route);
-        Ok(Self(crossing.map_err(AnalysisProblem)?))
+        let challenge: Challenge = read(challenge)?;
+        let trial = Trial::new(&structure, &site, width, &challenge);
+        Ok(Self(trial.map_err(AnalysisProblem)?))
     }
 
     /// The next frames, as `TestRecording` in `app/src/engine/types.ts`. Each array has a buffer of
@@ -186,6 +199,11 @@ impl RecordedTest {
             ("meshes", meshes.collect::<Array>().into()),
             ("frames", frames.collect::<Array>().into()),
         ])
+    }
+
+    /// The score up to the last frame, as `TestReport` in `app/src/engine/types.ts`.
+    pub fn report(&self) -> Result<JsValue, JsError> {
+        Ok(serde_wasm_bindgen::to_value(&self.0.report())?)
     }
 
     #[wasm_bindgen(js_name = isOver)]

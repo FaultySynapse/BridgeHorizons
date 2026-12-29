@@ -1,4 +1,4 @@
-import type { Engine, Structure, TestMessage, TestSetting } from './engine';
+import type { Engine, Structure, TestMessage, TestReport, TestSetting } from './engine';
 
 type Part = Extract<TestMessage, { type: 'part' }>;
 
@@ -7,7 +7,7 @@ export type TestStatus =
   | { state: 'none' }
   | { state: 'starting' }
   /** `gaveUp` once the simulation could not go on to the end. */
-  | { state: 'playing'; gaveUp: boolean }
+  | { state: 'playing'; gaveUp: boolean; report: TestReport }
   | { state: 'refused'; reason: string; member: number | null };
 
 /** Runs a test of one structure at a time, and ends it as soon as it is no longer wanted. */
@@ -59,12 +59,13 @@ export class DesignTest {
       if (before.state === 'playing') {
         // What there is of it can still be looked at, but playback must not wait for more.
         const nothing = { meshes: [], frames: [] };
-        this.receive({ type: 'part', part: nothing, complete: true, gaveUp: true });
+        const { report } = before;
+        this.receive({ type: 'part', part: nothing, report, complete: true, gaveUp: true });
         return;
       }
       this.now = { state: 'refused', reason, member };
     } else {
-      this.now = { state: 'playing', gaveUp: message.gaveUp };
+      this.now = { state: 'playing', gaveUp: message.gaveUp, report: message.report };
       this.onPart(message, before.state !== 'playing');
     }
     this.onStatus();

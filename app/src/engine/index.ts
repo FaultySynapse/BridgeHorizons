@@ -1,6 +1,7 @@
 import { LatestClient } from './latest-client';
 import { runTest } from './run-test';
 import type {
+  Achievement,
   Analysis,
   AnalysisMesh,
   AnalysisReply,
@@ -18,17 +19,23 @@ import type {
 } from './types';
 
 export type {
+  Achievement,
+  AchievementStanding,
   Analysis,
   AnalysisMesh,
   AnalysisResult,
   Anchor,
+  Challenge,
   CurveType,
   Evaluation,
+  FailureReason,
+  GoalPart,
   HeightProfile,
   MaterialId,
   Member,
   MemberArea,
   MemberShape,
+  Outcome,
   Outline,
   Point,
   Route,
@@ -40,6 +47,7 @@ export type {
   TestLoad,
   TestMessage,
   TestRecording,
+  TestReport,
   TestSetting,
   Vehicle,
   VehicleState,
@@ -48,10 +56,14 @@ export type {
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */
 export interface Engine {
   /**
-   * Shape and cost of a structure. Safe to call on every edit: resolves to `null` if a newer call
+   * Shape and cost of a structure, and which achievements it could still earn. Safe to call on every edit: resolves to `null` if a newer call
    * replaced this one before it started.
    */
-  evaluate(structure: Structure, width: number): Promise<Evaluation | null>;
+  evaluate(
+    structure: Structure,
+    width: number,
+    achievements?: Achievement[],
+  ): Promise<Evaluation | null>;
 
   /**
    * The member with its heights filled in. An arch gives a member of two points one in the middle.
@@ -97,7 +109,8 @@ export function startEngine(): Engine {
   let analyses: LatestClient<AnalysisRequest, AnalysisReply> | undefined;
   let lastMesh: AnalysisMesh | null = null;
   return {
-    evaluate: (structure, width) => evaluations.request({ structure, width }),
+    evaluate: (structure, width, achievements = []) =>
+      evaluations.request({ structure, width, achievements }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
     async analyse(structure, loads, site, width) {
       analyses ??= new LatestClient(

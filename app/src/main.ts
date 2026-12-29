@@ -19,12 +19,13 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { type Analysis, startEngine, type TestLoad } from './engine';
+import { type AchievementStanding, type Analysis, startEngine, type TestLoad } from './engine';
 import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
+  CHALLENGE,
   DEFAULT_HEIGHT,
   FIRST_LOAD,
   FIRST_STYLE,
@@ -38,15 +39,15 @@ import {
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
   TEST_MEMORY,
-  TEST_ROUTE,
   TEST_SPEEDS,
-  TEST_VEHICLE,
 } from './placeholders';
 import { exaggerationUnderLoads } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
+import { scoreAt, scoreOfDesign } from './score';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
+import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
 import { ModeSwitch } from './ui/mode-switch';
@@ -76,6 +77,7 @@ const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
+const goals = new GoalPanel(header, dock, CHALLENGE.goal, CHALLENGE.achievements);
 
 const engine = startEngine();
 const editor = new Editor(EMPTY_DESIGN, () => {
@@ -90,13 +92,17 @@ const editor = new Editor(EMPTY_DESIGN, () => {
 });
 let drawn: Drawn = { members: [], shapes: [] };
 let problem: string | null = null;
-const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
+/** What the design could still earn. */
+let withinReach: AchievementStanding[] = CHALLENGE.achievements.map(() => 'possible');
+const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, CHALLENGE.achievements, (latest) => {
   drawn = { members: latest.subject.members, shapes: latest.members };
   problem = latest.problem;
   viewport.setMembers(latest.members);
   viewport.setDraft(latest.active);
   showAnalysis();
   hud.setCost(latest.cost);
+  withinReach = latest.achievements;
+  showScore();
   showToolbar();
   tools.membersDrawn();
 });
@@ -158,6 +164,7 @@ const player: TestPlayer = new TestPlayer({
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,
   onExaggeration: (now) => layers.show({ exaggeration: now }),
+  onTime: showScore,
 });
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
@@ -169,7 +176,7 @@ const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
 
 const designTest = new DesignTest(
   engine,
-  { site: SITE, width: STRUCTURE_WIDTH, vehicle: TEST_VEHICLE, route: TEST_ROUTE },
+  { site: SITE, width: STRUCTURE_WIDTH, challenge: CHALLENGE },
   ({ part, complete }, first) => {
     if (first) player.start(part, complete);
     else player.add(part, complete);
@@ -259,6 +266,17 @@ function showAnalysis(): void {
   showOwnWeight();
   showLoads();
   if (testing) designTest.show(editor.design.structure);
+  showScore();
+}
+
+/** How the test stands at the moment on screen, or else what the design could still earn. */
+function showScore(time = player.active ? player.time : 0): void {
+  const { status } = designTest;
+  goals.update(
+    status.state === 'playing'
+      ? scoreAt(status.report, time)
+      : scoreOfDesign(CHALLENGE.goal.length, withinReach),
+  );
 }
 
 function showOwnWeight(): void {

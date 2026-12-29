@@ -1,12 +1,12 @@
 //! Vehicles driving over designs as a player would draw them.
 
 use bh_model::{
-    Achievement, Anchor, Axle, CurveType, Judge, MaterialId, Member, Outcome, PassRule, Point,
-    Reason, Route, Site, Standing, Station, Structure, Vehicle, Verdict,
+    Achievement, Anchor, Axle, Challenge, CurveType, Judge, MaterialId, Member, Outcome, PassRule,
+    Point, Reason, Route, Site, Standing, Station, Structure, Vehicle, Verdict, structure_cost,
 };
 use bh_sim::{
     AnalysisMesh, Crossing, CrossingRecording, Driving, FRAMES_PER_SECOND, SimError, Support,
-    VehicleState,
+    Trial, VehicleState,
 };
 
 const GRAVITY: f64 = 9.81;
@@ -65,12 +65,13 @@ fn truck(tonnes: f64) -> Vehicle {
     }
 }
 
+const ROUTE: Route = Route {
+    from: Point { x: -14.0, y: 0.0 },
+    to: Point { x: 14.0, y: 0.0 },
+};
+
 fn start(members: Vec<Member>, vehicle: &Vehicle) -> Crossing {
-    let route = Route {
-        from: Point { x: -14.0, y: 0.0 },
-        to: Point { x: 14.0, y: 0.0 },
-    };
-    Crossing::new(&Structure { members }, &banks(), WIDTH, vehicle, &route).unwrap()
+    Crossing::new(&Structure { members }, &banks(), WIDTH, vehicle, &ROUTE).unwrap()
 }
 
 fn seconds(seconds: f64) -> usize {
@@ -314,7 +315,9 @@ fn judge(members: Vec<Member>, vehicle: &Vehicle) -> Judge {
     let mut judge = Judge::new(&[PassRule::VehiclesCross { within: 15.0 }], 1, 0).unwrap();
     let mut crossing = start(members, vehicle);
     for _ in 0..16 {
-        crossing.record(seconds(1.0)).show_to(&mut judge);
+        for moment in crossing.record(seconds(1.0)).moments() {
+            judge.see(&moment);
+        }
     }
     assert!(!crossing.is_stuck());
     judge
@@ -370,8 +373,11 @@ fn a_test_is_failed_when_the_truck_is_stuck() {
     let points = [(-13.0, 1.0, 1.0), (13.0, 1.0, 1.0)];
     let high = member(MaterialId::Steel, CurveType::Straight, &points);
     let judge = judge(vec![high], &truck(20.0));
-    let reason = Reason::VehicleTooLate { vehicle: 0 };
-    assert_eq!(judge.outcomes(), [Outcome::NotMet { time: 15.0, reason }]);
+    let [Outcome::NotMet { time, reason }] = judge.outcomes() else {
+        panic!("{judge:?}")
+    };
+    assert_eq!(*reason, Reason::VehicleStuck { vehicle: 0 });
+    assert!(*time < 10.0, "{time}");
 }
 
 #[test]
@@ -405,35 +411,50 @@ fn a_vehicle_or_route_that_makes_no_sense_is_refused() {
     }
 }
 
+fn trial(members: Vec<Member>, vehicle: Vehicle, achievements: Vec<Achievement>) -> Trial {
+    let challenge = Challenge {
+        vehicle,
+        route: ROUTE,
+        goal: vec![PassRule::VehiclesCross { within: 20.0 }],
+        achievements,
+    };
+    Trial::new(&Structure { members }, &banks(), WIDTH, &challenge).unwrap()
+}
+
 /// How long the test takes, and how it ends.
-fn whole_test(mut crossing: Crossing) -> (f64, Driving) {
+fn whole_test(members: Vec<Member>, vehicle: &Vehicle) -> (f64, Outcome) {
+    let mut trial = trial(members, vehicle.clone(), vec![]);
     let mut last = 0.0;
-    while !crossing.is_over() {
-        last = crossing.record(1).structure.frames.last().unwrap().time;
+    while !trial.is_over() {
+        last = trial.record(1).structure.frames.last().unwrap().time;
     }
-    assert!(!crossing.is_stuck());
-    (last, crossing.vehicle().driving)
+    assert!(!trial.is_stuck());
+    let report = trial.report();
+    // It goes on for two seconds after the verdict.
+    assert!((last - report.decided_at.unwrap() - 2.0).abs() < 0.05);
+    (last, report.goal[0])
 }
 
 #[test]
 fn a_test_ends_soon_after_the_vehicle_arrives_falls_or_stops() {
     let truck = truck(20.0);
     // About 30 m at 6 m/s, slowing down for the edge of the deck, then two seconds more.
-    let (time, driving) = whole_test(start(vec![deck(MaterialId::Steel, 1.0)], &truck));
-    assert_eq!(driving, Driving::Arrived);
+    let (time, outcome) = whole_test(vec![deck(MaterialId::Steel, 1.0)], &truck);
+    assert!(matches!(outcome, Outcome::Met { .. }));
     assert!((7.0..13.0).contains(&time), "{time}");
+    let reason = |outcome| match outcome {
+        Outcome::NotMet { reason, .. } => reason,
+        _ => panic!("{outcome:?}"),
+    };
     // Off the end of the bank.
-    let (time, driving) = whole_test(start(vec![], &truck));
-    assert_eq!(driving, Driving::Crossing);
-    assert!((3.0..8.0).contains(&time), "{time}");
-    // In front of a wall.
-    let wall = member(
-        MaterialId::Steel,
-        CurveType::Straight,
-        &[(-12.0, -1.0, 1.0), (-12.0, 5.0, 1.0)],
-    );
-    let (time, driving) = whole_test(start(vec![wall], &truck));
-    assert_eq!(driving, Driving::Crossing);
+    let (time, outcome) = whole_test(vec![], &truck);
+    assert_eq!(reason(outcome), Reason::VehicleFell { vehicle: 0 });
+    assert!((3.0..9.0).contains(&time), "{time}");
+    // In front of a deck that it cannot get onto.
+    let points = [(-13.0, 1.0, 1.0), (13.0, 1.0, 1.0)];
+    let high = member(MaterialId::Steel, CurveType::Straight, &points);
+    let (time, outcome) = whole_test(vec![high], &truck);
+    assert_eq!(reason(outcome), Reason::VehicleStuck { vehicle: 0 });
     assert!((3.0..12.0).contains(&time), "{time}");
 }
 
@@ -443,6 +464,50 @@ fn a_test_ends_even_if_the_vehicle_never_gets_there() {
         speed: 0.2,
         ..truck(20.0)
     };
-    let (time, driving) = whole_test(start(vec![deck(MaterialId::Steel, 1.0)], &slow));
-    assert_eq!((time, driving), (40.0, Driving::Crossing));
+    let (_, outcome) = whole_test(vec![deck(MaterialId::Steel, 1.0)], &slow);
+    let reason = Reason::VehicleTooLate { vehicle: 0 };
+    assert_eq!(outcome, Outcome::NotMet { time: 20.0, reason });
+}
+
+#[test]
+fn a_trial_scores_the_design_by_what_it_costs_and_how_it_holds() {
+    let members = vec![deck(MaterialId::Timber, 0.33)];
+    let cost = structure_cost(
+        &Structure {
+            members: members.clone(),
+        },
+        WIDTH,
+    )
+    .unwrap();
+    let achievements = vec![
+        Achievement::CostsAtMost { cost: 1.01 * cost },
+        Achievement::CostsAtMost { cost: 0.99 * cost },
+        Achievement::KeepsClearOfFailure { margin: 0.1 },
+        Achievement::MadeOnlyOf {
+            materials: vec![MaterialId::Timber],
+        },
+    ];
+    let mut trial = trial(members, truck(40.0), achievements);
+    while !trial.is_over() {
+        trial.record(10);
+    }
+    let report = trial.report();
+    let standings: Vec<_> = report.achievements.iter().map(|a| a.standing).collect();
+    use Standing::{Earned, Missed};
+    assert_eq!(standings, [Earned, Missed, Missed, Earned]);
+    // Stress peaks under the truck, before it arrives.
+    let too_close = report.achievements[2].since;
+    assert!(too_close > 0.0 && too_close < report.decided_at.unwrap());
+}
+
+#[test]
+fn a_goal_that_makes_no_sense_is_refused() {
+    let challenge = Challenge {
+        vehicle: truck(20.0),
+        route: ROUTE,
+        goal: vec![],
+        achievements: vec![],
+    };
+    let trial = Trial::new(&Structure::default(), &banks(), WIDTH, &challenge);
+    assert_eq!(trial.err(), Some(SimError::InvalidGoal));
 }

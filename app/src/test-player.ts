@@ -27,6 +27,8 @@ export interface TestPlayerOptions {
   shownMovement: number;
   /** Called with how many times larger than life the Movement layer is, whenever that changes. */
   onExaggeration: (exaggeration: number) => void;
+  /** Called with the moment on screen, whenever it is drawn. */
+  onTime: (time: number) => void;
 }
 
 /** PLACEHOLDER: seconds after a break in which enlarged movement returns to its real size (#47). */
@@ -55,6 +57,11 @@ export class TestPlayer {
 
   constructor(options: TestPlayerOptions) {
     this.options = options;
+  }
+
+  /** The moment on screen, in seconds since the test began. */
+  get time(): number {
+    return this.playback.time;
   }
 
   get active(): boolean {
@@ -147,6 +154,7 @@ export class TestPlayer {
     view.setAnalysisResult(moment.result);
     view.setVehicle(moment.vehicle);
     controls.update({ time, end, direction });
+    this.options.onTime(time);
     if (direction && this.request === null) this.request = requestAnimationFrame(this.tick);
   }
 

@@ -12,6 +12,7 @@ app/src/main.ts          wires the parts together
   load-footings.ts       where to draw them, also while results are missing
   load-tools.ts          what pressing on the view does to them
   test-player.ts         plays a recorded test in the view
+  score.ts               what is known of the goal at the moment on screen
   editor/                the design being edited, with undo
   playback/              saved frames of a test, and where the player is in it
   ui/                    panels and input
@@ -37,7 +38,7 @@ app/src/main.ts          wires the parts together
 
 Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/biome.json) enforce the app's.
 
-- `bh-sim` is the only crate that knows both `bh-model` and `bh-fea`. A test with a vehicle is a [`Crossing`](vehicle.md).
+- `bh-sim` is the only crate that knows both `bh-model` and `bh-fea`. A test with a vehicle is a [`Crossing`](vehicle.md), and [`Trial`](../../crates/bh-sim/src/trial.rs) adds the score.
 - The core runs in a web worker, so the app only ever waits for it with `await`. Results come back as transferred typed arrays.
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only one that asks for the shapes of the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.

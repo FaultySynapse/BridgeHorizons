@@ -1,5 +1,5 @@
 import init, { AnalysisProblem, RecordedTest } from './pkg/bh_wasm.js';
-import type { TestMessage, TestRecording, TestRequest } from './types';
+import type { TestMessage, TestRecording, TestReport, TestRequest } from './types';
 
 /**
  * Frames in the first message, which is one second of the test. `TestPlayer` chooses how much to
@@ -17,14 +17,15 @@ ready.catch(() => {});
 self.addEventListener('message', async ({ data }: MessageEvent<TestRequest>) => {
   try {
     await ready;
-    const { structure, site, width, vehicle, route } = data;
-    const test = new RecordedTest(structure, site, width, vehicle, route);
+    const { structure, site, width, challenge } = data;
+    const test = new RecordedTest(structure, site, width, challenge);
     let frames = FIRST_FRAMES;
     let complete = false;
     while (!complete) {
       const part: TestRecording = test.record(frames);
       complete = test.isOver();
-      send({ type: 'part', part, complete, gaveUp: test.isStuck() }, buffers(part));
+      const report: TestReport = test.report();
+      send({ type: 'part', part, report, complete, gaveUp: test.isStuck() }, buffers(part));
       frames = FRAMES;
     }
   } catch (error) {

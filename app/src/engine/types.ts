@@ -62,6 +62,54 @@ export interface Route {
   to: Point;
 }
 
+/** One part of a scenario's main goal. A test passes when all are met. Vehicles count from zero. */
+export type GoalPart =
+  /** Every test vehicle gets to the other side. `within` is in seconds. */
+  | { type: 'vehiclesCross'; within: number }
+  /** A stationary load is at most `limit` metres from where it began, `at` seconds into the test. */
+  | { type: 'loadStays'; load: number; limit: number; at: number };
+
+/** Something optional to aim for in a scenario. */
+export type Achievement =
+  | { type: 'costsAtMost'; cost: number }
+  /** Nothing gets within this share of its limit before the main goal is decided. */
+  | { type: 'keepsClearOfFailure'; margin: number }
+  | { type: 'madeOnlyOf'; materials: MaterialId[] };
+
+/** What a scenario puts a structure through, and what it asks of it. */
+export interface Challenge {
+  vehicle: Vehicle;
+  route: Route;
+  goal: GoalPart[];
+  achievements: Achievement[];
+}
+
+/** An achievement is possible until a test decides it, or until the design rules it out. */
+export type AchievementStanding = 'possible' | 'earned' | 'missed';
+
+export type Outcome =
+  | { type: 'undecided' }
+  | { type: 'met'; time: number }
+  | { type: 'notMet'; time: number; reason: FailureReason };
+
+export type FailureReason =
+  | { type: 'vehicleFell'; vehicle: number }
+  | { type: 'vehicleStuck'; vehicle: number }
+  | { type: 'vehicleTooLate'; vehicle: number }
+  /** In metres from where it began. */
+  | { type: 'loadMoved'; load: number; distance: number };
+
+/** The score of a test so far. Times are in seconds since the test began. */
+export interface TestReport {
+  verdict: 'undecided' | 'passed' | 'failed';
+  /** When the verdict fell. */
+  decidedAt?: number | undefined;
+  /** One for each part of the goal, in the same order. */
+  goal: Outcome[];
+  /** One for each achievement, in the same order, and since when it stands like that. */
+  achievements: { standing: AchievementStanding; since: number }[];
+}
+
 /** Closed outline in the design plane, in metres: x0, y0, x1, y1 and so on. */
 export type Outline = Float64Array<ArrayBuffer>;
 
@@ -69,6 +117,7 @@ export interface EvaluationRequest {
   structure: Structure;
   /** Out-of-plane width in metres. */
   width: number;
+  achievements: Achievement[];
 }
 
 export interface ProfileRequest {
@@ -92,6 +141,8 @@ export interface Evaluation {
   /** One per member, in the same order. */
   members: MemberShape[];
   cost: number;
+  /** One for each achievement asked about. Before a test, none is earned. */
+  achievements: AchievementStanding[];
 }
 
 /**
@@ -161,8 +212,7 @@ export interface TestSetting {
   site: Site;
   /** Out-of-plane width in metres. */
   width: number;
-  vehicle: Vehicle;
-  route: Route;
+  challenge: Challenge;
 }
 
 export interface TestRequest extends TestSetting {
@@ -174,6 +224,8 @@ export type TestMessage =
   | {
       type: 'part';
       part: TestRecording;
+      /** The score up to the end of this part. */
+      report: TestReport;
       /** Whether this is the last part. */
       complete: boolean;
       /** Whether it ended early because the simulation could not follow it. */

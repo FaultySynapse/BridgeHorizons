@@ -34,6 +34,9 @@ pub enum SimError {
     /// A vehicle that could not stand, or a route that leads nowhere. This is a mistake in the
     /// scenario, not the player's.
     InvalidVehicle,
+    /// A main goal or achievement that nothing could meet, or that asks for nothing. This is a
+    /// mistake in the scenario, not the player's.
+    InvalidGoal,
 }
 
 impl SimError {
@@ -48,7 +51,8 @@ impl SimError {
             | Self::TooMuchOverlap
             | Self::OutOfRange
             | Self::Anchor { .. }
-            | Self::InvalidVehicle => None,
+            | Self::InvalidVehicle
+            | Self::InvalidGoal => None,
         }
     }
 }
@@ -69,6 +73,7 @@ impl fmt::Display for SimError {
             Self::TooMuchOverlap => f.write_str("too many members lie on top of each other"),
             Self::OutOfRange => f.write_str("the structure is too large to analyse"),
             Self::Anchor { anchor } => write!(f, "anchor {} is not usable", anchor + 1),
+            Self::InvalidGoal => f.write_str("the goal of this scenario is not usable"),
             Self::InvalidVehicle => f.write_str("the vehicle or its route is not usable"),
         }
     }
