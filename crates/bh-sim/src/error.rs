@@ -15,10 +15,6 @@ pub enum SimError {
     Unmeshable {
         member: usize,
     },
-    /// PLACEHOLDER: the member lies over itself, which would count its material twice (#52).
-    LapsItself {
-        member: usize,
-    },
     /// Nothing holds the member, or not enough to stop it from falling or turning.
     NotHeld {
         member: usize,
@@ -61,13 +57,6 @@ impl fmt::Display for SimError {
             Self::Shape { member, reason } => write!(f, "member {}: {reason}", member + 1),
             Self::Unmeshable { member } => {
                 write!(f, "member {} bends too sharply to analyse", member + 1)
-            }
-            Self::LapsItself { member } => {
-                write!(
-                    f,
-                    "member {} overlaps itself, which cannot be analysed yet",
-                    member + 1
-                )
             }
             Self::NotHeld { member } => write!(f, "nothing holds member {} in place", member + 1),
             Self::TooSlender { member } => {
