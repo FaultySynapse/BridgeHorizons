@@ -109,8 +109,27 @@ export interface TestRecording {
   frames: TestFrame[];
 }
 
+/** Something heavy that the player puts on the structure. Mirrors `bh-model`. */
+export interface TestLoad {
+  /** Tells loads apart while they change. Only the app uses it. */
+  readonly id: number;
+  /** It stands on the surface nearest to this, straight above or below. */
+  readonly position: Point;
+  /** Kilograms. */
+  readonly mass: number;
+}
+
+/** Where a load stands. */
+export interface Standing {
+  /** On the structure as built. */
+  position: Point;
+  /** How far the surface there moves, in metres. */
+  displacement: Point;
+}
+
 export interface AnalysisRequest {
   structure: Structure;
+  loads: readonly TestLoad[];
   site: Site;
   /** Out-of-plane width in metres. */
   width: number;
@@ -118,7 +137,13 @@ export interface AnalysisRequest {
 
 /** Results, or why there are none. */
 export type Analysis =
-  | { possible: true; mesh: AnalysisMesh; result: AnalysisResult }
+  | {
+      possible: true;
+      mesh: AnalysisMesh;
+      result: AnalysisResult;
+      /** By the load's `id`, or null if nothing is under it. Such a load is left out. */
+      standing: Map<number, Standing | null>;
+    }
   | {
       possible: false;
       reason: string;

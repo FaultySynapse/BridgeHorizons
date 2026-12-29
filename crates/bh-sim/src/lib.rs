@@ -6,9 +6,10 @@
 mod analysis;
 mod error;
 mod join;
+mod loads;
 mod results;
 mod sweep;
 
-pub use analysis::Analysis;
+pub use analysis::{Analysis, Loaded, Standing};
 pub use error::SimError;
 pub use results::{AnalysisMesh, AnalysisResult};

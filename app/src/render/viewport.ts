@@ -17,6 +17,7 @@ import {
 import type { AnalysisMesh, AnalysisResult, MaterialId, MemberShape, Point } from '../engine';
 import { AnalysisView, type Layers } from './analysis-view';
 import { Grid } from './grid';
+import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
 import { fitBounds, panView, type View, zoomView } from './view';
@@ -59,6 +60,7 @@ export class Viewport {
   private readonly ground = new Group();
   private faulty: number | null = null;
   private readonly analysis: AnalysisView;
+  private readonly loads: LoadView;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly cursor = new Markers(22, 0xe0701a);
@@ -76,6 +78,7 @@ export class Viewport {
     const sun = new DirectionalLight(0xffffff, 2.5);
     sun.position.set(-4, 10, 8);
     this.analysis = new AnalysisView(width);
+    this.loads = new LoadView(width);
     this.grid = new Grid(gridStep);
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
@@ -91,6 +94,7 @@ export class Viewport {
       this.members,
       this.draft,
       this.analysis.object,
+      this.loads.object,
       this.points.object,
       this.cursor.object,
     );
@@ -145,7 +149,29 @@ export class Viewport {
 
   setLayers(layers: Layers): void {
     this.analysis.setLayers(layers);
+    this.loads.setExaggeration(layers.exaggeration);
     this.showAnalysis();
+  }
+
+  setLoads(loads: readonly DrawnLoad[]): void {
+    this.loads.set(loads);
+    this.requestFrame();
+  }
+
+  /** The index of the load under a pixel, or of the nearest within `reach` pixels, or null. */
+  loadAt(at: Pixel, reach: number): number | null {
+    this.aimRay(at);
+    const blocks = this.loads.object.children;
+    const [hit] = this.raycaster.intersectObjects(blocks, false);
+    if (hit) return blocks.indexOf(hit.object);
+    let nearest: number | null = null;
+    let least = reach;
+    for (const [index, { x, y }] of this.loads.middles.entries()) {
+      const pixel = this.pixelAt({ x, y });
+      const distance = Math.hypot(pixel.x - at.x, pixel.y - at.y);
+      if (distance <= least) [nearest, least] = [index, distance];
+    }
+    return nearest;
   }
 
   /** The point on the drawing plane under a pixel, or null if the plane is not there. */
@@ -181,6 +207,13 @@ export class Viewport {
     }
     const { min, max } = bounds.isEmpty() ? EMPTY_BOUNDS : bounds;
     this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
+  }
+
+  /** Where a point on the drawing plane is on screen. */
+  private pixelAt({ x, y }: Point): Pixel {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const place = new Vector3(x, y, this.width / 2).project(this.camera);
+    return { x: ((place.x + 1) / 2) * clientWidth, y: ((1 - place.y) / 2) * clientHeight };
   }
 
   private aimRay({ x, y }: Pixel): void {

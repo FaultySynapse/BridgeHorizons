@@ -1,7 +1,7 @@
 //! Designs as a player would draw them, against results known from theory.
 
 use bh_model::{
-    Anchor, CurveType, MaterialId, Member, ModelError, Point, Site, Station, Structure,
+    Anchor, CurveType, MaterialId, Member, ModelError, Point, Site, Station, Structure, TestLoad,
 };
 use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, SimError};
 
@@ -304,4 +304,95 @@ fn stacked_members_are_refused_before_memory_runs_out() {
     };
     assert_eq!(stack(2), None);
     assert_eq!(stack(30), Some(SimError::TooMuchOverlap));
+}
+
+fn load(x: f64, y: f64, mass: f64) -> TestLoad {
+    TestLoad {
+        position: Point { x, y },
+        mass,
+    }
+}
+
+#[test]
+fn test_load_at_midspan_matches_beam_theory() {
+    let (gap, height, mass) = (20.0, 1.0, 40_000.0);
+    let beam = straight(
+        MaterialId::Timber,
+        &[(-13.0, 0.0, height), (13.0, 0.0, height)],
+    );
+    let blocks = vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    let analysis = analyse(vec![beam], blocks).unwrap();
+    let mesh = analysis.mesh();
+    let alone = analysis.under_own_weight();
+    let loaded = analysis.under(&[load(0.0, 2.0, mass)]).unwrap();
+
+    let timber = MaterialId::Timber.properties();
+    let force = mass * GRAVITY / WIDTH; // per metre of width
+    let (e, inertia) = (timber.youngs_modulus, height.powi(3) / 12.0);
+    let shear_modulus = e / (2.0 * (1.0 + timber.poisson_ratio));
+    // Built in at both ends: PL/8 at midspan, less the metre it is spread over, and PL³/192EI
+    // plus shear.
+    let moment = force * (gap - 1.0) / 8.0;
+    let stress = moment * (height / 2.0) / inertia / timber.tensile_strength;
+    let drop = force * gap.powi(3) / (192.0 * e * inertia)
+        + force * gap / (4.0 * 5.0 / 6.0 * shear_modulus);
+    let bottom = node_at(&mesh, 0, 0.0, -0.5);
+    assert_within(
+        loaded.result.stress[bottom] - alone.stress[bottom],
+        stress,
+        0.02,
+    );
+    let middle = node_at(&mesh, 0, 0.0, 0.0);
+    let moved = alone.displacements[middle][1] - loaded.result.displacements[middle][1];
+    assert_within(moved, drop, 0.02);
+
+    let standing = loaded.standing[0].unwrap();
+    assert_eq!(standing.position, [0.0, 0.5]);
+    assert_eq!(
+        standing.displacement,
+        loaded.result.displacements[node_at(&mesh, 0, 0.0, 0.5)]
+    );
+}
+
+#[test]
+fn test_loads_on_a_cantilever_add_up_by_their_distance() {
+    let beam = straight(MaterialId::Timber, &[(-26.0, 0.0, 1.0), (0.0, 0.0, 1.0)]);
+    let analysis = analyse(vec![beam], vec![block(-30.0, -20.0, 0.0, 3.0)]).unwrap();
+    let mesh = analysis.mesh();
+    let top = node_at(&mesh, 0, -10.0, 0.5);
+    let alone = analysis.under_own_weight().stress[top];
+    let timber = MaterialId::Timber.properties();
+    // What each adds 10 m from the end is its weight times how much further out it stands.
+    let loads = [load(-2.0, 0.5, 3_000.0), load(-6.0, 0.5, 5_000.0)];
+    let moment = (3_000.0 * 8.0 + 5_000.0 * 4.0) * GRAVITY / WIDTH;
+    let added = analysis.under(&loads).unwrap().result.stress[top] - alone;
+    assert_within(added, moment * 6.0 / timber.tensile_strength, 0.01);
+    // Closer to the block than that, it adds nothing there.
+    let near = analysis.under(&[load(-14.0, 0.5, 5_000.0)]).unwrap();
+    assert!((near.result.stress[top] - alone).abs() < 0.01 * added);
+}
+
+#[test]
+fn test_loads_that_no_member_carries_change_nothing() {
+    let beam = straight(MaterialId::Timber, &[(-26.0, 0.0, 1.0), (0.0, 0.0, 1.0)]);
+    let analysis = analyse(vec![beam], vec![block(-30.0, -20.0, 0.0, 3.0)]).unwrap();
+    let alone = analysis.under_own_weight();
+    assert_eq!(analysis.under(&[]).unwrap().result, alone);
+    // One over nothing, and one on the ground, where the block's lower edge is held.
+    let loaded = (analysis.under(&[load(3.0, 0.0, 9_000.0), load(-29.0, 0.0, 9_000.0)])).unwrap();
+    assert_eq!(loaded.standing[0], None);
+    let [x, y] = loaded.standing[1].unwrap().position;
+    assert!((x + 29.0).abs() < 1e-9 && (y - 1.5).abs() < 1e-9);
+    for (with, without) in loaded.result.stress.iter().zip(&alone.stress) {
+        // Where pull and push are equally strong, rounding decides the sign.
+        assert!((with.abs() - without.abs()).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn test_loads_beyond_calculation_are_refused() {
+    let beam = straight(MaterialId::Timber, &[(-26.0, 0.0, 1.0), (0.0, 0.0, 1.0)]);
+    let analysis = analyse(vec![beam], vec![block(-30.0, -20.0, 0.0, 3.0)]).unwrap();
+    let refused = analysis.under(&[load(-5.0, 0.0, f64::INFINITY)]);
+    assert_eq!(refused, Err(SimError::OutOfRange));
 }

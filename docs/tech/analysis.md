@@ -65,7 +65,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
 2. [Tie](../../crates/bh-sim/src/join.rs) it to every other one it overlaps. Edges that only touch are not joined.
 3. Hold the underside of each anchor.
-4. Load it with its own weight.
+4. Load it with its own weight. [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. The strongest pull and the strongest push at a point are each judged alone, and the worse one is kept.
 
 [`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
@@ -74,6 +74,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | --- | --- |
 | Beam built in at both ends: midspan stress, deflection | 1%, 1% |
 | Cantilever: tip deflection | 1% |
+| Test load on the first beam at midspan: added stress, deflection | 1%, 1% |
+| Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
 

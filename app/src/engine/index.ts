@@ -9,6 +9,7 @@ import type {
   ProfileRequest,
   Site,
   Structure,
+  TestLoad,
 } from './types';
 
 export type {
@@ -25,9 +26,11 @@ export type {
   Outline,
   Point,
   Site,
+  Standing,
   Station,
   Structure,
   TestFrame,
+  TestLoad,
   TestRecording,
 } from './types';
 
@@ -46,10 +49,16 @@ export interface Engine {
   withHeightProfile(member: Member, profile: HeightProfile): Promise<Member | null>;
 
   /**
-   * What a structure does under its own weight. Runs apart from `evaluate`, so neither holds up
-   * the other. Resolves to `null` in the same case.
+   * What a structure does under its own weight and test loads. Quick when only the loads differ
+   * from the last call. Runs apart from `evaluate`, so neither holds up the other. Resolves to
+   * `null` in the same case.
    */
-  analyse(structure: Structure, site: Site, width: number): Promise<Analysis | null>;
+  analyse(
+    structure: Structure,
+    loads: readonly TestLoad[],
+    site: Site,
+    width: number,
+  ): Promise<Analysis | null>;
 }
 
 /**
@@ -68,11 +77,11 @@ export function startEngine(): Engine {
   return {
     evaluate: (structure, width) => evaluations.request({ structure, width }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
-    analyse(structure, site, width) {
+    analyse(structure, loads, site, width) {
       analyses ??= new LatestClient(
         new Worker(new URL('./analysis-worker.ts', import.meta.url), { type: 'module' }),
       );
-      return analyses.request({ structure, site, width });
+      return analyses.request({ structure, loads, site, width });
     },
   };
 }
