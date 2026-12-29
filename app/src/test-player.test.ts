@@ -126,6 +126,16 @@ test('moves at real size unless the Movement layer is on, and always once it has
   expect(seen.layers?.exaggeration).toBeGreaterThan(1);
 });
 
+test('leaves the view alone after a break unless the picture changes', () => {
+  const { player, seen } = setup();
+  player.start(recording, true);
+  player.setLayers({ stress: true, movement: false });
+  const { layers } = seen;
+  player.seek(SAMPLE_TEST.breakAt + 0.2);
+  expect(seen.exaggeration).toBeGreaterThan(1);
+  expect(seen.layers).toBe(layers);
+});
+
 test('waits for the rest of a test that arrives in parts', () => {
   const { player, seen } = setup();
   const { meshes, frames } = recording;

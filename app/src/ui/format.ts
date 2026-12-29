@@ -21,7 +21,7 @@ export function formatTime(time: number): string {
   return `${seconds.format(time)} s`;
 }
 
-/** A speed as a fraction, such as 1/4×. */
+/** A speed, as a fraction such as 1/4× where it is one. */
 export function formatSpeed(speed: number): string {
-  return speed < 1 ? `1/${Math.round(1 / speed)}×` : `${speed}×`;
+  return speed < 1 && Number.isInteger(1 / speed) ? `1/${1 / speed}×` : `${speed}×`;
 }

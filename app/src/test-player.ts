@@ -39,6 +39,7 @@ export class TestPlayer {
   private readonly playback = new Playback();
   private recording: Recording | null = null;
   private shownMesh: AnalysisMesh | null = null;
+  private shownLayers: Layers | null = null;
   private layers = { stress: false, movement: false };
   /** For the Movement layer, before anything breaks. */
   private enlarged = 1;
@@ -84,6 +85,7 @@ export class TestPlayer {
     this.recording = null;
     this.playback.pause();
     this.shownMesh = null;
+    this.shownLayers = null;
     if (this.request !== null) cancelAnimationFrame(this.request);
     this.request = null;
     this.options.view.setAnalysisMesh(null);
@@ -153,9 +155,23 @@ export class TestPlayer {
     const { stress, movement } = this.layers;
     // Without the Movement layer the test still moves, at its real size.
     const exaggeration = movement ? this.exaggeration : 1;
-    this.options.view.setLayers({ stress, exaggeration, outline: movement });
+    const shown = this.shownLayers;
+    // Each change rebuilds the whole surface.
+    if (
+      shown?.stress === stress &&
+      shown.outline === movement &&
+      shown.exaggeration === exaggeration
+    ) {
+      return;
+    }
+    this.shownLayers = { stress, exaggeration, outline: movement };
+    this.options.view.setLayers(this.shownLayers);
   }
 
+  /**
+   * PLACEHOLDER: looks only at the parts that have arrived, so enlargement can drop when more
+   * arrive. Settle this when real tests come in parts (#44).
+   */
   private chooseEnlarged(recording: Recording): number {
     let most = 0;
     let widest = recording.intact[0];

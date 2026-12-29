@@ -98,6 +98,7 @@ body {
 
 .playback .controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
@@ -111,6 +112,11 @@ body {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.track,
+.playback .controls {
+  width: 100%;
 }
 
 .track {
@@ -142,6 +148,11 @@ body {
   border: 0;
   border-radius: 50%;
   background: #1f5fa8;
+}
+
+/* The marks lie over the timeline, and must not catch presses meant for it. */
+.marks {
+  pointer-events: none;
 }
 
 /* A break, lined up with the middle of the thumb at that time. */

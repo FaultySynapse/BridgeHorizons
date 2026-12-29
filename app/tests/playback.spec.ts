@@ -35,6 +35,24 @@ test.describe('with the sample', () => {
     expect(await time(page)).toBeGreaterThan(2);
   });
 
+  test('can be pressed on the mark of a break', async ({ page }) => {
+    await timeline(page).fill('1');
+    const mark = await playback(page).locator('.marks i').boundingBox();
+    if (!mark) throw new Error('No mark');
+    await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    expect(await time(page)).toBeCloseTo(3, 1);
+  });
+
+  test('fits on a narrow phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const panel = await playback(page).boundingBox();
+    for (const part of [timeline(page), playback(page).getByText(/ s$/)]) {
+      const box = await part.boundingBox();
+      if (!panel || !box) throw new Error('Not shown');
+      expect(box.x + box.width).toBeLessThan(panel.x + panel.width);
+    }
+  });
+
   test('shows the same moment again after going past the break and back', async ({ page }) => {
     await timeline(page).fill('2');
     const whole = await picture(page);

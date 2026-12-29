@@ -15,5 +15,5 @@ test('shows times to a hundredth, so that slow motion visibly moves on', () => {
 });
 
 test('shows slow speeds as fractions', () => {
-  expect([1, 0.5, 0.1].map(formatSpeed)).toEqual(['1×', '1/2×', '1/10×']);
+  expect([1, 0.75, 0.5, 0.1].map(formatSpeed)).toEqual(['1×', '0.75×', '1/2×', '1/10×']);
 });

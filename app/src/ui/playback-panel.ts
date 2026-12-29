@@ -36,7 +36,8 @@ export class PlaybackPanel {
 
     this.timeline.type = 'range';
     this.timeline.min = '0';
-    this.timeline.step = '0.01';
+    // Any time, or a drag to the end could stop just short of it.
+    this.timeline.step = 'any';
     this.timeline.setAttribute('aria-label', 'Time');
     this.timeline.addEventListener('input', () => actions.seek(Number(this.timeline.value)));
     this.marks.className = 'marks';
@@ -86,7 +87,6 @@ export class PlaybackPanel {
     this.marks.replaceChildren(
       ...this.breaks.map((time) => {
         const mark = document.createElement('i');
-        mark.title = `Break at ${formatTime(time)}`;
         mark.style.setProperty('--at', String(this.end > 0 ? time / this.end : 0));
         return mark;
       }),

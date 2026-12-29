@@ -68,7 +68,7 @@ export interface AnalysisResult {
   displacements: Float32Array | Float64Array;
 }
 
-/** One saved moment of a test. */
+/** One saved moment of a test. Its arrays have their own buffers, so that dropping it frees them. */
 export interface TestFrame extends AnalysisResult {
   /** Seconds since the test began. */
   time: number;
