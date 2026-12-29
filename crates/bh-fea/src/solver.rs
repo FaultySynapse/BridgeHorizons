@@ -266,7 +266,7 @@ impl Solver {
     }
 }
 
-fn weighted(samples: &[Stress; 4], weights: [f64; 4]) -> Stress {
+pub(crate) fn weighted(samples: &[Stress; 4], weights: [f64; 4]) -> Stress {
     let sum = |f: fn(&Stress) -> f64| samples.iter().zip(weights).map(|(s, w)| w * f(s)).sum();
     Stress {
         xx: sum(|s| s.xx),
@@ -302,7 +302,7 @@ fn tie_stiffnesses(model: &Model) -> BTreeMap<(usize, usize), Vec<f64>> {
 }
 
 /// Node weights that give the movement of `a` relative to `b`.
-fn tie_weights(model: &Model, a: MaterialPoint, b: MaterialPoint) -> [(usize, f64); 16] {
+pub(crate) fn tie_weights(model: &Model, a: MaterialPoint, b: MaterialPoint) -> [(usize, f64); 16] {
     let of = |p: MaterialPoint| (model.mesh.elements[p.element].nodes, shape(p.local));
     let ((nodes_a, a), (nodes_b, b)) = (of(a), of(b));
     std::array::from_fn(|i| {
@@ -336,7 +336,7 @@ fn element_stiffness(model: &Model, element: usize) -> [[f64; 16]; 16] {
 }
 
 /// Numbers the unknowns in an order that keeps the factorisation sparse.
-fn number_equations(model: &Model) -> (Vec<[Option<usize>; 2]>, usize) {
+pub(crate) fn number_equations(model: &Model) -> (Vec<[Option<usize>; 2]>, usize) {
     let count = model.mesh.nodes.len();
     let mut neighbours = vec![Vec::new(); count];
     let mut connect = |nodes: &[usize]| {

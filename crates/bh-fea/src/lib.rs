@@ -5,14 +5,19 @@
 //!
 //! The method, and why it was chosen, is in `docs/tech/analysis.md`. In use:
 //! build a [`Model`], turn it into a [`Solver`] once, then solve any number of [`Loads`].
+//!
+//! For structures that move a long way, or in time, step a [`Motion`] instead. See
+//! `docs/tech/collapse.md`.
 
 mod elasticity;
 mod element;
 mod error;
+mod large_movement;
 mod ldl;
 mod loads;
 mod mesh;
 mod model;
+mod motion;
 mod solver;
 mod stability;
 
@@ -22,6 +27,7 @@ pub use error::FeaError;
 pub use loads::Loads;
 pub use mesh::{Element, Mesh};
 pub use model::{Axis, MaterialPoint, Model, Section, Stiffness, Tie};
+pub use motion::{Motion, MotionError, Work};
 pub use solver::{Solution, Solver};
 
 /// A position, displacement, force or traction in the plane: x right, y up.
