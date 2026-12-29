@@ -29,7 +29,7 @@ Fixed, level road lies beyond both ends of the route.
 | `support()` | `AllWheels`, `SomeWheels` or `Nothing`. `Nothing` can be a hop after a bump, so also look at its height |
 | `driving` | `Arrived` once all wheels have stood on the road at the far end. It then brakes |
 
-Nothing ends the test. A vehicle that falls keeps falling, and one that is stuck stays where it is. When to stop belongs to the [pass criteria](https://github.com/FaultySynapse/BridgeHorizons/issues/46).
+Nothing ends the test. A vehicle that falls keeps falling, and one that is stuck stays where it is. When to stop belongs to the [rules for passing](../../crates/bh-model/src/rules.rs), which read `progress()`. Leave room in the time limit: at 4 m/s, crossing a 20 m gap takes 10 to 15 seconds.
 
 In the app, `TestFrame` can carry the vehicle, playback blends it, and [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) draws it. The truck and its route are in [`placeholders.ts`](../../app/src/placeholders.ts). Where movement is enlarged, it is lifted or lowered to stay on the surface.
 

@@ -10,8 +10,8 @@ A next-generation bridge-building game where players sculpt structures and see t
 - Flexibility is balanced against complexity.
 - Unusual shapes and ideas are welcome and are not penalised.
 - It is playable across platforms, including phones and the web.
+- Scenarios are worth playing again. Each has a [main goal and optional achievements](scenarios.md), and no single design meets them all.
 
 ## Open
 
-- [What makes a player want to improve a bridge that already works?](https://github.com/FaultySynapse/BridgeHorizons/issues/13)
 - [What should the game look like?](https://github.com/FaultySynapse/BridgeHorizons/issues/17)

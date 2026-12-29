@@ -1,7 +1,7 @@
 //! A vehicle that drives over a structure while it moves. `docs/tech/vehicle.md` explains it.
 
 use bh_fea::{Motion, Vec2};
-use bh_model::{Route, Vehicle};
+use bh_model::{Progress, Route, Vehicle};
 
 use crate::build::GRAVITY;
 use crate::surface::{CLIMB, Ground, Surface};
@@ -96,6 +96,15 @@ impl VehicleState {
             Support::SomeWheels
         } else {
             Support::Nothing
+        }
+    }
+
+    /// What the rules for passing a test need to know.
+    pub fn progress(&self) -> Progress {
+        match (self.driving, self.support()) {
+            (Driving::Arrived, _) => Progress::Arrived,
+            (Driving::Crossing, Support::Nothing) => Progress::InTheAir,
+            (Driving::Crossing, Support::AllWheels | Support::SomeWheels) => Progress::OnTheWay,
         }
     }
 }
@@ -434,6 +443,31 @@ mod tests {
         let (left, right) = (corner(0.0), corner(span));
         model.supports = vec![(left, Axis::X), (left, Axis::Y), (right, Axis::Y)];
         model
+    }
+
+    #[test]
+    fn progress_tells_a_hop_from_having_arrived() {
+        let state = |driving, pressing: [f64; 2]| VehicleState {
+            position: [0.0; 2],
+            angle: 0.0,
+            velocity: [0.0; 2],
+            wheels: (pressing.iter())
+                .map(|&pressing| Wheel {
+                    bottom: [0.0; 2],
+                    shift: [0.0; 2],
+                    pressing,
+                })
+                .collect(),
+            driving,
+        };
+        for (driving, pressing, expected) in [
+            (Driving::Crossing, [1.0, 1.0], Progress::OnTheWay),
+            (Driving::Crossing, [0.0, 1.0], Progress::OnTheWay),
+            (Driving::Crossing, [0.0, 0.0], Progress::InTheAir),
+            (Driving::Arrived, [0.0, 0.0], Progress::Arrived),
+        ] {
+            assert_eq!(state(driving, pressing).progress(), expected);
+        }
     }
 
     #[test]

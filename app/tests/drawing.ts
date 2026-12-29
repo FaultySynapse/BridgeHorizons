@@ -14,3 +14,60 @@ export async function draw(page: Page, from: number, to: number, y: number): Pro
 
 /** A concrete beam across the gap, which its own weight bends more than concrete can take. */
 export const drawBridge = (page: Page) => draw(page, 0.07, 0.93, 0.5);
+
+/** One press being dragged. Places are fractions of the view. */
+export interface Drag {
+  to(x: number, y: number): Promise<void>;
+  lift(): Promise<void>;
+}
+
+/**
+ * Presses the view to start a drag, with a finger where the device has a touch screen.
+ *
+ * Playwright can only tap a touch screen, so this sends touches through Chromium's own protocol.
+ */
+export async function startDrag(
+  page: Page,
+  hasTouch: boolean,
+  x: number,
+  y: number,
+): Promise<Drag> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const start = { x: x * width, y: y * height };
+  const pointer = await (hasTouch ? pressFinger(page, start) : pressMouse(page, start));
+  let from = start;
+  return {
+    async to(toX, toY) {
+      const to = { x: toX * width, y: toY * height };
+      const steps = 4;
+      for (let i = 1; i <= steps; i++) {
+        await pointer.move({
+          x: from.x + ((to.x - from.x) * i) / steps,
+          y: from.y + ((to.y - from.y) * i) / steps,
+        });
+      }
+      from = to;
+    },
+    lift: pointer.lift,
+  };
+}
+
+interface Place {
+  x: number;
+  y: number;
+}
+
+async function pressMouse(page: Page, at: Place) {
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  return { move: (to: Place) => page.mouse.move(to.x, to.y), lift: () => page.mouse.up() };
+}
+
+async function pressFinger(page: Page, at: Place) {
+  const browser = await page.context().newCDPSession(page);
+  const send = async (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Place[]) => {
+    await browser.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  await send('touchStart', [at]);
+  return { move: (to: Place) => send('touchMove', [to]), lift: () => send('touchEnd', []) };
+}

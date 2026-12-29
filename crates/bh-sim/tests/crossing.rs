@@ -1,7 +1,8 @@
 //! Vehicles driving over designs as a player would draw them.
 
 use bh_model::{
-    Anchor, Axle, CurveType, MaterialId, Member, Point, Route, Site, Station, Structure, Vehicle,
+    Anchor, Axle, CurveType, Judge, MaterialId, Member, Outcome, PassRule, Point, Reason, Route,
+    Site, Station, Structure, Vehicle, Verdict,
 };
 use bh_sim::{
     AnalysisMesh, Crossing, CrossingRecording, Driving, FRAMES_PER_SECOND, SimError, Support,
@@ -306,6 +307,56 @@ fn an_arch_on_its_own_is_a_road() {
         .fold(0.0, f64::max);
     assert!((highest - 4.9).abs() < 0.2, "{highest}");
     assert_eq!(recording.vehicle.last().unwrap().driving, Driving::Arrived);
+}
+
+/// What the judge says of a test in which the truck has 15 seconds.
+fn judge(members: Vec<Member>, vehicle: &Vehicle) -> Judge {
+    let mut judge = Judge::new(&[PassRule::VehiclesCross { within: 15.0 }], 1, 0).unwrap();
+    let mut crossing = start(members, vehicle);
+    for _ in 0..16 {
+        crossing.record(seconds(1.0)).show_to(&mut judge);
+    }
+    assert!(!crossing.is_stuck());
+    judge
+}
+
+#[test]
+fn a_test_is_passed_when_the_truck_gets_across() {
+    // Level with the banks, so that it hardly slows down.
+    let points = [(-13.0, -0.5, 1.0), (13.0, -0.5, 1.0)];
+    let level = member(MaterialId::Steel, CurveType::Straight, &points);
+    let judge = judge(vec![level], &truck(40.0));
+    assert_eq!(judge.verdict(), Verdict::Passed);
+    // Its rear wheels have 28 m and its own 4 m to go, at 6 m/s or less.
+    let Outcome::Met { time } = judge.outcomes()[0] else {
+        unreachable!()
+    };
+    assert!((5.0..10.0).contains(&time), "{time}");
+}
+
+#[test]
+fn a_test_is_failed_when_the_truck_falls() {
+    let judge = judge(vec![deck(MaterialId::Timber, 0.25)], &truck(60.0));
+    let [
+        Outcome::NotMet {
+            time,
+            reason: Reason::VehicleFell { vehicle: 0 },
+        },
+    ] = judge.outcomes()
+    else {
+        panic!("{judge:?}")
+    };
+    assert!(*time < 6.0, "{time}");
+}
+
+#[test]
+fn a_test_is_failed_when_the_truck_is_stuck() {
+    // Its top is too high above the bank to get onto.
+    let points = [(-13.0, 1.0, 1.0), (13.0, 1.0, 1.0)];
+    let high = member(MaterialId::Steel, CurveType::Straight, &points);
+    let judge = judge(vec![high], &truck(20.0));
+    let reason = Reason::VehicleTooLate { vehicle: 0 };
+    assert_eq!(judge.outcomes(), [Outcome::NotMet { time: 15.0, reason }]);
 }
 
 #[test]
