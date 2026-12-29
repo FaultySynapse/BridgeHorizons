@@ -1,22 +1,28 @@
 import {
+  choiceFor,
   type Editor,
   movePoint,
   placePoint,
   previewDraft,
+  renumberJoints,
   samePoint,
   select,
+  selectedJoint,
   selectedMember,
+  selectJoint,
+  setJoint,
   snapToGrid,
 } from './editor';
-import { memberWithin, pointWithin } from './editor/hit';
-import { renumberJoints } from './editor/joints';
+import { isInside, memberWithin, pointWithin } from './editor/hit';
 import type { Subject } from './editor/live-shapes';
-import type { Member, MemberArea, Point } from './engine';
+import type { JointShape, Member, MemberArea, Point } from './engine';
 import type { ScreenPoint } from './ui/gestures';
 import type { PointerInputHandlers } from './ui/pointer-input';
 
 /** How close a press must be to a point or member, in CSS pixels. Sized for a fingertip. */
 const REACH = 22;
+/** The same for a joint. Shorter, because joints crowd the members they are on. */
+const JOINT_REACH = 11;
 
 /** The parts of the viewport that the tools need. */
 export interface Camera {
@@ -32,6 +38,8 @@ export interface BuildToolsOptions {
   editor: Editor;
   camera: Camera;
   gridStep: number;
+  /** Where pins can go, in metres apart. */
+  pinStep: number;
   /** Height of a new point. */
   height: number;
   /** The finished members as last drawn, which may be a moment behind the design. */
@@ -47,6 +55,7 @@ export interface Drawn {
   readonly members: Member[];
   /** One per member, in the same order. */
   readonly shapes: MemberArea[];
+  readonly joints: JointShape[];
 }
 
 interface Drag {
@@ -55,6 +64,10 @@ interface Drag {
   /** Where the dragged point was, and where it would go. */
   readonly start: Point;
   readonly to: Point;
+  /** The joint whose pin is dragged, or null for a point of a member. */
+  readonly joint: JointShape | null;
+  /** Whether it was selected before this press. */
+  readonly again: boolean;
 }
 
 /** Decides what pressing on the view does: draw, select, or move a point. */
@@ -91,7 +104,12 @@ export class BuildTools implements PointerInputHandlers {
       return { members, joints, active };
     }
     // A press that has not moved the point has changed nothing yet.
-    if (!this.drag || !design.selection || samePoint(this.drag.to, this.drag.start)) {
+    if (
+      !this.drag ||
+      this.drag.joint ||
+      !design.selection ||
+      samePoint(this.drag.to, this.drag.start)
+    ) {
       return { members, joints, active: null };
     }
     const { member } = design.selection;
@@ -109,11 +127,41 @@ export class BuildTools implements PointerInputHandlers {
   get handles(): { points: Point[]; current: Point | null } {
     if (!this.options.canEdit()) return { points: [], current: null };
     const { design } = this.options.editor;
+    const pin = this.drag?.joint ? this.drag.to : this.pinned?.pin;
+    if (pin) return { points: [], current: pin };
     const shaped =
       design.draft ?? selectedMember(this.drag ? movePoint(design, this.drag.to) : design);
     const points = shaped?.stations.map(({ position }) => position) ?? [];
     const current = design.draft ? this.cursor : points[design.selection?.point ?? -1];
     return { points, current: current ?? null };
+  }
+
+  /** The selected joint as last drawn, or null until it is. */
+  get drawnJoint(): JointShape | null {
+    if (!this.options.canEdit() || !this.upToDate) return null;
+    return selectedJoint(this.options.editor.design, this.options.drawn().joints);
+  }
+
+  /** The selected joint with the player's latest choice, which may not be drawn yet. */
+  get joint(): JointShape | null {
+    const drawn = this.drawnJoint;
+    const choice = drawn && choiceFor(this.options.editor.design, drawn);
+    if (!choice) return drawn;
+    const at = choice.type === 'pinned' ? choice.at : null;
+    const pin = at && isInside(drawn.region, at) ? at : drawn.pin;
+    return { ...drawn, joint: choice, pin };
+  }
+
+  /** The selected joint if it has a pin. */
+  private get pinned(): JointShape | null {
+    const { joint } = this;
+    return joint?.joint.type === 'pinned' ? joint : null;
+  }
+
+  /** Whether what is drawn has all the members of the design, and in the same order. */
+  private get upToDate(): boolean {
+    const { drawn, editor } = this.options;
+    return drawn().members === editor.design.structure.members;
   }
 
   hover(at: ScreenPoint | null): void {
@@ -130,13 +178,18 @@ export class BuildTools implements PointerInputHandlers {
       return true;
     }
     const from = camera.pointAt(at);
+    const { pinned } = this;
+    if (from && pinned && pointWithin([pinned.pin], from, this.reachAt(at, REACH)) !== null) {
+      this.drag = { from, start: pinned.pin, to: pinned.pin, joint: pinned, again: true };
+      return true;
+    }
     const { selection } = editor.design;
     const points = this.handles.points;
-    const point = from && pointWithin(points, from, this.reachAt(at));
+    const point = from && pointWithin(points, from, this.reachAt(at, REACH));
     const start = point === null ? undefined : points[point];
     if (!from || !selection || point === null || !start) return false;
     editor.apply((design) => select(design, { member: selection.member, point }), false);
-    this.drag = { from, start, to: start };
+    this.drag = { from, start, to: start, joint: null, again: selection.point === point };
     return true;
   }
 
@@ -155,9 +208,17 @@ export class BuildTools implements PointerInputHandlers {
     this.drag = null;
     this.placing = false;
     if (drag) {
+      const { joint, again } = drag;
       if (moved) {
         const to = this.dragTarget(drag, at);
-        editor.apply((design) => movePoint(design, to));
+        if (!joint) editor.apply((design) => movePoint(design, to));
+        else if (!samePoint(to, drag.start)) {
+          editor.apply((design) => setJoint(design, joint, { type: 'pinned', at: to }));
+        }
+      } else if (again) {
+        // Points and pins lie on joints, so pressing one again goes on to what is under it.
+        if (joint) this.tap(at);
+        else if (this.upToDate) this.pressJoint(at);
       }
     } else if (placing) {
       const point = this.gridPointAt(at);
@@ -205,6 +266,14 @@ export class BuildTools implements PointerInputHandlers {
 
   private selectPressed(): void {
     if (!this.waitingTap) return;
+    if (this.upToDate) {
+      if (this.pressJoint(this.waitingTap)) {
+        this.waitingTap = null;
+        return;
+      }
+    } else if (this.jointsAt(this.waitingTap).length > 0) {
+      return;
+    }
     const { editor } = this.options;
     const { members } = editor.design.structure;
     const drawn = this.options.drawn().members;
@@ -216,6 +285,33 @@ export class BuildTools implements PointerInputHandlers {
     if (member === -1 && drawn !== members) return;
     this.waitingTap = null;
     editor.apply((design) => select(design, member === -1 ? null : { member, point: null }), false);
+  }
+
+  /**
+   * The drawn joints under a pixel, or those within reach if there are none. Always in the same
+   * order, so that pressing again passes each one once.
+   */
+  private jointsAt(at: ScreenPoint): JointShape[] {
+    const { camera, drawn } = this.options;
+    const point = camera.pointAt(at);
+    if (!point) return [];
+    const { joints } = drawn();
+    const under = joints.filter(({ region }) => isInside(region, point));
+    if (under.length > 0) return under;
+    const reach = this.reachAt(at, JOINT_REACH);
+    return joints.filter(({ region }) => memberWithin([region], point, reach) !== null);
+  }
+
+  /**
+   * Selects the joint at a pixel, or the next one there. Returns false when past the last. What is
+   * drawn must be up to date.
+   */
+  private pressJoint(at: ScreenPoint): boolean {
+    const found = this.jointsAt(at);
+    const current = this.drawnJoint;
+    const next = found[current ? found.indexOf(current) + 1 : 0];
+    if (next) this.options.editor.apply((design) => selectJoint(design, next), false);
+    return next !== undefined;
   }
 
   /** Shows where a point would go. */
@@ -233,10 +329,13 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   /** Moves by as much as the pointer did, so that a point does not jump to an off-centre press. */
-  private dragTarget({ from, start }: Drag, at: ScreenPoint): Point {
+  private dragTarget({ from, start, to, joint }: Drag, at: ScreenPoint): Point {
     const now = this.options.camera.pointAt(at) ?? from;
     const moved = { x: start.x + now.x - from.x, y: start.y + now.y - from.y };
-    return snapToGrid(moved, this.options.gridStep);
+    if (!joint) return snapToGrid(moved, this.options.gridStep);
+    // A pin stops at the edge of its joint.
+    const pin = snapToGrid(moved, this.options.pinStep);
+    return isInside(joint.region, pin) ? pin : to;
   }
 
   /** Prefers the front face, then the other visible faces, then what is nearly under the pixel. */
@@ -247,14 +346,14 @@ export class BuildTools implements PointerInputHandlers {
     return (
       (point && memberWithin(shapes, point, 0)) ??
       camera.memberAt(at) ??
-      (point && memberWithin(shapes, point, this.reachAt(at)))
+      (point && memberWithin(shapes, point, this.reachAt(at, REACH)))
     );
   }
 
-  /** `REACH` in metres around a pixel. */
-  private reachAt(at: ScreenPoint): number {
+  /** A number of pixels around a pixel, in metres. */
+  private reachAt(at: ScreenPoint, reach: number): number {
     const { camera } = this.options;
-    const [a, b] = [camera.pointAt(at), camera.pointAt({ x: at.x + REACH, y: at.y })];
+    const [a, b] = [camera.pointAt(at), camera.pointAt({ x: at.x + reach, y: at.y })];
     return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
   }
 }

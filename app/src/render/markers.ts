@@ -10,12 +10,12 @@ import type { Point } from '../engine';
 /** Dots of a fixed size on screen, always drawn on top. */
 export class Markers {
   readonly object: Points<BufferGeometry, PointsMaterial>;
-  private readonly size: number;
 
   /** `size` is the diameter in CSS pixels. */
   constructor(size: number, color: number) {
-    this.size = size;
     const material = new PointsMaterial({
+      // The renderer turns this into the pixels of the screen.
+      size,
       color,
       map: discTexture(),
       transparent: true,
@@ -34,10 +34,6 @@ export class Markers {
     const positions = points.flatMap(({ x, y }) => [x, y, 0]);
     this.object.geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
     this.object.visible = points.length > 0;
-  }
-
-  setPixelRatio(ratio: number): void {
-    this.object.material.size = this.size * ratio;
   }
 }
 

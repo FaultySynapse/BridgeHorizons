@@ -1,4 +1,4 @@
-import type { CurveType, HeightProfile, MaterialId } from '../engine';
+import type { CurveType, HeightProfile, JointType, MaterialId } from '../engine';
 import { formatHeights, formatMass } from './format';
 
 export interface Style {
@@ -16,6 +16,8 @@ export interface ToolbarState {
   canFinish: boolean;
   /** The member being adjusted, or null. */
   selected: SelectedState | null;
+  /** The type of the joint being set up, or null. */
+  joint: JointType['type'] | null;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   /** Why own weight cannot be shown, or null. */
@@ -56,6 +58,7 @@ export interface ToolbarActions {
   fillHeights(profile: HeightProfile['type']): void;
   removePoint(): void;
   removeMember(): void;
+  setJoint(type: JointType['type']): void;
   addLoad(): void;
   /** `direction` is 1 for heavier and -1 for lighter. */
   changeLoad(direction: 1 | -1): void;
@@ -72,6 +75,8 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
 };
 
 const CURVE_NAMES: Record<CurveType, string> = { straight: 'Straight', smooth: 'Smooth' };
+
+const JOINT_NAMES: Record<JointType['type'], string> = { fixed: 'Fixed', pinned: 'Pinned' };
 
 const PROFILE_NAMES: Record<HeightProfile['type'], string> = {
   constant: 'Constant',
@@ -92,6 +97,8 @@ export class Toolbar {
   private readonly removePoint: HTMLButtonElement;
   private readonly profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
   private readonly curve = picker('Curve', CURVE_NAMES);
+  private readonly joints = row();
+  private readonly joint = picker('Joint type', JOINT_NAMES);
   private readonly material = picker('Material', MATERIAL_NAMES);
   private readonly draw: HTMLButtonElement;
   private readonly finish: HTMLButtonElement;
@@ -124,6 +131,11 @@ export class Toolbar {
       button('Remove load', actions.removeLoad),
     );
 
+    this.joint.addEventListener('change', () => {
+      actions.setJoint(this.joint.value as JointType['type']);
+    });
+    this.joints.append('Joint', this.joint);
+
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
     this.heights.className = 'heights';
@@ -152,7 +164,7 @@ export class Toolbar {
       this.redo,
       button('Fit', actions.fitView),
     );
-    root.append(this.hint, this.load, this.adjust, bar);
+    root.append(this.hint, this.load, this.joints, this.adjust, bar);
   }
 
   update(state: ToolbarState): void {
@@ -174,6 +186,9 @@ export class Toolbar {
       this.profile.value = selected.profile ?? '';
       this.removePoint.disabled = !selected.canRemovePoint;
     }
+
+    this.joints.hidden = !editing || !state.joint;
+    if (state.joint) this.joint.value = state.joint;
 
     const { loads } = state;
     this.addLoad.hidden = !loads || drawing;
@@ -205,7 +220,7 @@ export class Toolbar {
 }
 
 function hintFor(state: ToolbarState): string {
-  const { editing, note, pointsPlaced, selected, problem, ownWeightProblem, loads } = state;
+  const { editing, note, pointsPlaced, selected, problem, ownWeightProblem, loads, joint } = state;
   // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
   if (!editing) return note;
@@ -213,6 +228,8 @@ function hintFor(state: ToolbarState): string {
   if (loads?.placing) return 'Press where the load should stand';
   if (loads?.hanging) return 'A load has nothing under it, so it does not count';
   if (loads?.selected) return 'Drag the load to move it';
+  if (joint === 'fixed') return 'Choose how these are joined';
+  if (joint === 'pinned') return 'They turn about the pin. Drag it to move it';
   if (selected) return 'Drag a point, or press it to set its height';
   if (pointsPlaced === null) return note;
   if (pointsPlaced === 0) return 'Choose where the member starts';

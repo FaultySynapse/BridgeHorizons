@@ -1,6 +1,8 @@
-import { memberOutline, structureCost } from './pkg/bh_wasm.js';
+import { memberOutline, structureCost, structureJoints } from './pkg/bh_wasm.js';
 import { serve } from './serve';
-import type { Evaluation, EvaluationRequest, Outline } from './types';
+import type { Evaluation, EvaluationRequest, JointShape, Outline } from './types';
+
+type PlainJoint = Omit<JointShape, 'region'> & { rings: number[][] };
 
 serve(
   ({ structure, site, width }: EvaluationRequest): Evaluation => ({
@@ -9,8 +11,14 @@ serve(
       const [outline, ...holes] = memberOutline(member) as [Outline, ...Outline[]];
       return { outline, holes, material: member.material };
     }),
+    joints: (structureJoints(structure, site) as PlainJoint[]).map(({ rings, ...joint }) => {
+      const [outline, ...holes] = rings.map((ring) => new Float64Array(ring));
+      return { ...joint, region: { outline: outline as Outline, holes } };
+    }),
     cost: structureCost(structure, site, width),
   }),
-  ({ members }) =>
-    members.flatMap(({ outline, holes }) => [outline, ...holes].map((ring) => ring.buffer)),
+  ({ members, joints }) =>
+    [...members, ...joints.map(({ region }) => region)].flatMap(({ outline, holes }) =>
+      [outline, ...holes].map((ring) => ring.buffer),
+    ),
 );

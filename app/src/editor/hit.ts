@@ -16,6 +16,11 @@ export function memberWithin(members: MemberArea[], at: Point, reach: number): n
   );
 }
 
+/** Whether an area has a point. Its edge counts, though the core rounds where that is. */
+export function isInside(area: MemberArea, at: Point): boolean {
+  return distanceTo(area, at) < 1e-6;
+}
+
 function nearest(distances: number[], reach: number): number | null {
   let best: number | null = null;
   let least = reach;

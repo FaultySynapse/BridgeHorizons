@@ -16,10 +16,11 @@ import {
   select,
   selectedHeights,
   selectedMember,
+  setJoint,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { type Analysis, startEngine, type TestLoad } from './engine';
+import { type Analysis, type JointShape, startEngine, type TestLoad } from './engine';
 import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
 import { Modes } from './modes';
@@ -33,6 +34,7 @@ import {
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   LOWEST_HEIGHT,
+  PIN_STEP,
   SHOWN_MOVEMENT,
   SITE,
   SLENDER_SHARE,
@@ -61,6 +63,8 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
   return found;
 }
 
+const NO_JOINTS: JointShape[] = [];
+
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
 
@@ -81,20 +85,25 @@ const engine = startEngine();
 const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
   // Only one thing is selected at a time, and nothing while drawing.
-  if (editor.design.draft || editor.design.selection) {
+  if (editor.design.draft || editor.design.selection || editor.design.joint) {
     loads.select(null);
     loadTools.stopPlacing();
   }
   profiles.designChanged();
   show();
 });
-let drawn: Drawn = { members: [], shapes: [] };
+let drawn: Drawn = { members: [], shapes: [], joints: [] };
 let problem: string | null = null;
 const shapes = new LiveShapes(engine, editor, SITE, STRUCTURE_WIDTH, (latest) => {
-  drawn = { members: latest.subject.members, shapes: latest.members };
+  drawn = {
+    members: latest.subject.members,
+    shapes: latest.members,
+    joints: latest.joints,
+  };
   problem = latest.problem;
   viewport.setMembers(latest.members);
   viewport.setDraft(latest.active);
+  showHandles();
   showAnalysis();
   hud.setCost(latest.cost);
   showToolbar();
@@ -104,6 +113,7 @@ const tools = new BuildTools({
   editor,
   camera: viewport,
   gridStep: GRID_STEP,
+  pinStep: PIN_STEP,
   height: DEFAULT_HEIGHT,
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
@@ -211,6 +221,13 @@ const toolbar = new Toolbar(dock, FIRST_STYLE, {
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
+  setJoint(type) {
+    const { joint } = tools;
+    if (!joint) return;
+    editor.apply((design) =>
+      setJoint(design, joint, type === 'pinned' ? { type, at: null } : { type }),
+    );
+  },
   addLoad() {
     editor.apply((design) => select(design, null), false);
     loads.select(null);
@@ -328,11 +345,17 @@ function testNote(): string {
 
 function show(): void {
   showAnalysis();
-  const { points, current } = tools.handles;
-  viewport.setPoints(points, current);
+  showHandles();
   showToolbar();
   // Shapes and cost follow a moment later, because the engine works in the background.
   shapes.refresh(tools.subject);
+}
+
+/** What the player can take hold of: points, joints and pins. */
+function showHandles(): void {
+  const { points, current } = tools.handles;
+  viewport.setPoints(points, current);
+  viewport.setJoints(modes.rules.edit ? drawn.joints : NO_JOINTS, tools.drawnJoint);
 }
 
 function showToolbar(): void {
@@ -344,6 +367,7 @@ function showToolbar(): void {
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),
+    joint: tools.joint?.joint.type ?? null,
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),
