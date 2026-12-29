@@ -6,6 +6,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 
 - **Anchors** are permanent special members that come with the scenario. Each has its own support conditions and material, such as soil, rock or a footing.
 - **Loads** are test vehicles that apply loads through their axles. (v wrote "axial loads". We read this as axle loads.)
+- **Passing** is decided by a [test](testing.md), against criteria that suit the scenario. For example, did the train make it across, or is the observation deck still in about the same position at a given time? ([#46](https://github.com/FaultySynapse/BridgeHorizons/issues/46))
 - **Cost** is a price per volume for each material and a price for each joint. It should be predictable and should not penalise strange shapes.
 
 ## Current direction

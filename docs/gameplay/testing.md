@@ -4,11 +4,19 @@ The player should come away knowing why a structure held or failed, not just whe
 
 ## Stated
 
-- Stresses are visualised to help the player understand the mechanics.
+Stresses are visualised to help the player understand the mechanics. The player works in three modes. Build and Check are our names, for what v called the normal design view and a design mode with loads.
+
+- **Build** is the normal design view. It has no loads and no simulation.
+- **Check** shows the structure under its own weight, and lets the player place test loads on it. Overloads are shown, but nothing fails and nothing changes with time.
+- **Test** simulates the design over time and decides whether the [scenario is passed](scenarios.md).
+  - The load is applied and the structure stretches under it.
+  - Where it fails it splits, and the structure collapses. This is mostly for spectacle, but it also shows how one failure leads to the next. Falling pieces may pass through each other.
+  - The player can pause, reverse and slow down. This can be faked from saved moments, so the simulation does not have to repeat exactly.
+
+In Check and Test, the player can switch from the normal view to others, such as stress or strain.
 
 ## Current direction
 
-- Time control, so the player can study a moment.
 - Layers that show mass and forces.
 
 What works now, as a placeholder:
@@ -20,8 +28,11 @@ What works now, as a placeholder:
 
 ## Open
 
-- [What should happen when a structure is overloaded?](https://github.com/FaultySynapse/BridgeHorizons/issues/11)
-- [When should players see stress?](https://github.com/FaultySynapse/BridgeHorizons/issues/12)
+- [Can players reshape the structure while checking it?](https://github.com/FaultySynapse/BridgeHorizons/issues/49)
+- [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
+- [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
 - [How technical should the information be?](https://github.com/FaultySynapse/BridgeHorizons/issues/18)
+
+Only building exists so far. The rest is tracked as [switching modes](https://github.com/FaultySynapse/BridgeHorizons/issues/42), [Check](https://github.com/FaultySynapse/BridgeHorizons/issues/43), [a vehicle crossing](https://github.com/FaultySynapse/BridgeHorizons/issues/6), [collapse](https://github.com/FaultySynapse/BridgeHorizons/issues/44) and [playback](https://github.com/FaultySynapse/BridgeHorizons/issues/45).
 
 Code: [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), and their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts). The analysis works on its own but is not connected to designs yet ([#5](https://github.com/FaultySynapse/BridgeHorizons/issues/5)), so the layers appear only on a sample beam with made-up results, at `?sample=stress`.

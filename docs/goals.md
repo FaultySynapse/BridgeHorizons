@@ -2,12 +2,13 @@
 
 ## Short term: first playable slice
 
-Draw one curved member between two anchors, run the analysis, and watch stress change as a vehicle crosses.
+Draw one curved member between two anchors, check it under its own weight, then watch stress change as a vehicle crosses.
 
 Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/milestone/1). The [analysis approach](tech/analysis.md) is settled. Next is [turning a design into an analysis model](https://github.com/FaultySynapse/BridgeHorizons/issues/5).
 
 ## Next
 
+- [A test that can fail](https://github.com/FaultySynapse/BridgeHorizons/milestone/2): overloaded structures break and collapse, the player can replay it, and the scenario is passed or not.
 - Several members that join where they overlap, with configurable joints.
 - Material-specific settings such as preload and road deck.
 - Cost that players can predict.

@@ -53,10 +53,10 @@ Two 40 m beams joined by posts, in WebAssembly in desktop Chromium on a cloud ma
 
 Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
 
-## What the open questions would cost
+## What the game asks of it
 
-- **When stress shows ([#12](https://github.com/FaultySynapse/BridgeHorizons/issues/12)).** Either answer works. Live stress means preparing again on each edit, which the times above allow on a desktop. On a slow phone it would lag the finger slightly, or use one element through the depth while dragging.
-- **What overload does ([#11](https://github.com/FaultySynapse/BridgeHorizons/issues/11)).** Highlighting needs only a strength per material. A moving collapse needs large movement, inertia and breaking, below. That is a separate, larger piece of work on the same meshes.
+- **[Check](../gameplay/testing.md)** needs this solver and a strength per material. A placed load that moves reuses the preparation, so it can follow the finger.
+- **[Test](../gameplay/testing.md)** needs large movement, inertia and breaking, below. That is a separate, larger piece of work on the same meshes ([#44](https://github.com/FaultySynapse/BridgeHorizons/issues/44)). Until then, a vehicle crossing is solved as if still at each position ([#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6)).
 
 ## How it extends
 
