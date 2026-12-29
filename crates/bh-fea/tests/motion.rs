@@ -477,3 +477,16 @@ fn a_perfectly_straight_column_cannot_rest_past_its_buckling_load() {
     }
     assert_eq!(held(1.003), Err(MotionError::NoRest));
 }
+
+#[test]
+fn a_standing_structure_keeps_its_factorisation() {
+    let mut motion = motion(cantilever(10.0, 0.5, 20, 2), 0.002);
+    let own = weight(&motion);
+    motion.rest(&own).unwrap();
+    let before = motion.work().factorisations;
+    for _ in 0..240 {
+        motion.step(&own, 1.0 / 120.0).unwrap();
+    }
+    // One for the first step, which has no past, and one for the rest.
+    assert_eq!(motion.work().factorisations - before, 2);
+}

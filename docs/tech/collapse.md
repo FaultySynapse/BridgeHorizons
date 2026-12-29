@@ -10,12 +10,12 @@ A bridge is stiff, so waves cross an element in microseconds, but it sways and f
 
 | Method | 5 members | 13 members | 30 members |
 | --- | --- | --- | --- |
-| **Implicit, factorisation kept** | 0.09–0.20 s | 0.16–0.31 s | 0.30–0.58 s |
+| **Implicit, factorisation kept** | 0.08–0.18 s | 0.14–0.32 s | 0.25–0.56 s |
 | Explicit, at its longest stable step of 5 µs | 47 s | 51 s | 157 s |
 
 - **Explicit** steps are simple but tiny. The joints are the stiffest part. Without them it is still 14–48 s.
 - **Correcting one node at a time**, as fast game physics does (position-based and vertex-descent methods), hardly moves a structure this stiff. After 1,000 passes over the mesh in a step of 1/240 s, it was still 89–97% away from the answer. It would look like rubber and show the wrong stress. A plain Gauss–Seidel solve of the same equations stood in for these methods.
-- **Implicit** steps can be as long as the movement allows. While a structure stands its stiffness barely changes, so one factorisation lasts about twenty steps. A large part swinging slowly needs a new one every six to eight steps, and a small piece spinning fast needs one every step.
+- **Implicit** steps can be as long as the movement allows. While a structure stands its stiffness barely changes, so one factorisation can last the whole test. A large part swinging slowly needs a new one about every ten steps, and a small piece spinning fast needs one every step.
 
 The explicit and node-by-node trials were throwaway prototypes. The explicit times are its force calculation alone.
 
@@ -61,15 +61,15 @@ Tried and working in a prototype, to be added in its own pull request.
 
 | Members | Unknowns | Standing | Swinging |
 | --- | --- | --- | --- |
-| 5 | 3,279 | 93 ms per second | 204 ms per second |
-| 13 | 5,151 | 159 ms | 306 ms |
-| 30 | 9,129 | 302 ms | 582 ms |
+| 5 | 3,279 | 78 ms per second | 176 ms per second |
+| 13 | 5,151 | 135 ms | 317 ms |
+| 30 | 9,129 | 254 ms | 555 ms |
 
 So a test can play while it is still being computed, and pause, reverse and slow motion come from saved frames. Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
 
 ## Limits
 
-- Pieces that spin very fast slow down. At two turns a second they lose about 5% in ten seconds.
+- Pieces that spin very fast slow down. At two turns a second they lose about 5% in ten seconds, and the loss climbs steeply above that.
 - Pushed far beyond any real strength, an element can turn inside out and stay so. Breaking has to come first.
 - Materials spring back fully until they break. Steel does not bend permanently yet.
 - Ties that hold in one direction only do not turn with the parts they join. Pins and welds are fine, sliding joints are not ([#14](https://github.com/FaultySynapse/BridgeHorizons/issues/14)).

@@ -263,20 +263,34 @@ impl Motion {
             return Err(FeaError::InvalidNumber.into());
         }
         let end = self.time + duration;
-        while let Some(last) = self.last_step {
-            let left = end - self.time;
-            if left <= MAX_GROWTH * last {
-                break;
-            }
-            // Never leaves a last part shorter than this one.
-            self.step_in_parts(loads, (MAX_GROWTH * last).min(left / 2.0), MAX_CUTS)?;
-        }
-        self.step_in_parts(loads, end - self.time, MAX_CUTS)?;
+        self.step_in_parts(loads, duration, MAX_CUTS)?;
+        // Many parts would add up to not quite the same.
         self.time = end;
         Ok(())
     }
 
+    /// Splits off shorter parts first if this is much longer than the last step.
     fn step_in_parts(
+        &mut self,
+        loads: &Loads,
+        duration: f64,
+        cuts_left: u32,
+    ) -> Result<(), MotionError> {
+        // Kept exact when there is nothing to split off, because a factorisation is only good
+        // for one length of step.
+        let mut left = duration;
+        while let Some(last) = self.last_step
+            && left > MAX_GROWTH * last
+        {
+            // Never leaves a last part shorter than this one.
+            let part = (MAX_GROWTH * last).min(left / 2.0);
+            self.step_or_cut(loads, part, cuts_left)?;
+            left -= part;
+        }
+        self.step_or_cut(loads, left, cuts_left)
+    }
+
+    fn step_or_cut(
         &mut self,
         loads: &Loads,
         duration: f64,
