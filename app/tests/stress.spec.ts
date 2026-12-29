@@ -110,7 +110,8 @@ test('shows no simulation while building', async ({ page }) => {
   await bridge(page);
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await expect(layers(page)).toBeHidden();
-  expect(page.workers()).toHaveLength(1);
+  // Not even the solver is loaded.
+  expect(page.workers().filter((worker) => worker.url().includes('analysis'))).toHaveLength(0);
 });
 
 test('shows stress under own weight until it is switched off', async ({ page }) => {

@@ -3,6 +3,15 @@ import type { AnalysisMesh, AnalysisResult } from '../engine';
 /** Movement below this share of the structure's size is rounding, not something to enlarge. */
 const NEGLIGIBLE = 1e-9;
 
+/** How far the node that moves most has moved, in metres. */
+export function largestMovement({ displacements }: AnalysisResult): number {
+  let largest = 0;
+  for (let i = 0; i < displacements.length; i += 2) {
+    largest = Math.max(largest, Math.hypot(displacements[i] ?? 0, displacements[i + 1] ?? 0));
+  }
+  return largest;
+}
+
 /**
  * How many times to enlarge movement so that the largest is about `share` of the structure's size.
  *
@@ -11,14 +20,13 @@ const NEGLIGIBLE = 1e-9;
  */
 export function chooseExaggeration(
   { nodes }: AnalysisMesh,
-  { displacements }: AnalysisResult,
+  result: AnalysisResult,
   share: number,
 ): number {
-  let largest = 0;
+  const largest = largestMovement(result);
   const min = [Infinity, Infinity];
   const max = [-Infinity, -Infinity];
   for (let i = 0; i < nodes.length; i += 2) {
-    largest = Math.max(largest, Math.hypot(displacements[i] ?? 0, displacements[i + 1] ?? 0));
     for (const axis of [0, 1] as const) {
       const at = nodes[i + axis] ?? 0;
       min[axis] = Math.min(min[axis] ?? at, at);

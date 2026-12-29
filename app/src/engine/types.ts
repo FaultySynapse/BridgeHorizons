@@ -85,8 +85,28 @@ export interface AnalysisResult {
    * limit in compression. Where both act, the one closer to its limit.
    */
   stress: Float32Array<ArrayBuffer>;
-  /** How far each node moves, in metres, laid out like the nodes. */
-  displacements: Float64Array<ArrayBuffer>;
+  /** How far each node moves, in metres, laid out like the nodes. Always true to scale. */
+  displacements: Float32Array<ArrayBuffer> | Float64Array<ArrayBuffer>;
+}
+
+/** One saved moment of a test. Its arrays have their own buffers, so that dropping it frees them. */
+export interface TestFrame extends AnalysisResult {
+  /** Seconds since the test began. */
+  time: number;
+  /** Which of the recording's meshes this frame is on. */
+  mesh: number;
+}
+
+/**
+ * A test, or the next part of one. Nothing in the core returns this yet (#44).
+ *
+ * Frames are in time order. Where the structure breaks, a new mesh begins with two frames at one
+ * moment: the last on the old mesh, and the first on the new one with its pieces still in place.
+ */
+export interface TestRecording {
+  /** Every new mesh is added to those of earlier parts, and frames count from the first of all. */
+  meshes: AnalysisMesh[];
+  frames: TestFrame[];
 }
 
 export interface AnalysisRequest {

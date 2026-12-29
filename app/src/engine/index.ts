@@ -24,8 +24,11 @@ export type {
   MemberShape,
   Outline,
   Point,
+  Site,
   Station,
   Structure,
+  TestFrame,
+  TestRecording,
 } from './types';
 
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */

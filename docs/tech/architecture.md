@@ -5,7 +5,9 @@ A Rust core holds everything that decides an outcome. A TypeScript app draws it 
 ```
 app/src/main.ts          wires the parts together
   build-tools.ts         what pressing on the view does
+  test-player.ts         plays a recorded test in the view
   editor/                the design being edited, with undo
+  playback/              saved frames of a test, and where the player is in it
   ui/                    panels and input
   render/                3D view (three.js)
   engine/                the only door to WebAssembly
@@ -23,6 +25,7 @@ app/src/main.ts          wires the parts together
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
+| [`playback/`](../../app/src/playback/index.ts) | Key frames of a test, time, direction, speed | The editor, rendering, UI, WebAssembly |
 | [`render/`](../../app/src/render/viewport.ts) | Drawing, camera, what is under a pixel | The editor, UI, WebAssembly |
 | [`ui/`](../../app/src/ui/hud.ts) | Panels, input | Rendering, WebAssembly |
 
@@ -33,7 +36,8 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only one that asks for the shapes of the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
-- One worker answers one kind of question. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) runs the solver apart from [`worker.ts`](../../app/src/engine/worker.ts), so that shapes keep updating while it runs. It starts only when first needed.
+- A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
+- One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. Cost and drawing use it as `Member::outline`, and analysis as `Member::strips`, which cuts it at corners and follows curves more finely.
 - The types in [`engine/types.ts`](../../app/src/engine/types.ts) mirror `bh-model` by hand. Change both together.

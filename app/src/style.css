@@ -52,7 +52,8 @@ body {
   background: rgb(255 255 255 / 85%);
 }
 
-.toolbar {
+.toolbar,
+.playback {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -66,6 +67,8 @@ body {
 
 .toolbar button,
 .toolbar select,
+.playback button,
+.playback select,
 .switches > * {
   /* Large enough to hit with a finger. */
   min-width: 44px;
@@ -84,6 +87,82 @@ body {
   align-self: center;
   min-width: 9em;
   text-align: center;
+}
+
+.playback {
+  --thumb: 1.5rem;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(32rem, 100% - 1rem);
+}
+
+.playback .controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The labels change, so their widths must not. */
+.playback button {
+  width: 6rem;
+}
+
+.playback output {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track,
+.playback .controls {
+  width: 100%;
+}
+
+.track {
+  position: relative;
+}
+
+.track input {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: linear-gradient(#b8c4cf, #b8c4cf) center / 100% 4px no-repeat;
+  touch-action: none;
+}
+
+.track input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: #1f5fa8;
+}
+
+.track input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: #1f5fa8;
+}
+
+/* The marks lie over the timeline, and must not catch presses meant for it. */
+.marks {
+  pointer-events: none;
+}
+
+/* A break, lined up with the middle of the thumb at that time. */
+.marks i {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: calc(var(--at) * (100% - var(--thumb)) + var(--thumb) / 2 - 1.5px);
+  width: 3px;
+  background: #c8362e;
 }
 
 .toolbar .primary,

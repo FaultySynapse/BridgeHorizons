@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import type { Analysis, Engine, Structure } from './engine';
+import type { Analysis, Structure } from './engine';
 import { OwnWeightMode } from './own-weight';
 
 const structure = (): Structure => ({
@@ -19,7 +19,7 @@ function setUp() {
         });
       }),
   );
-  const engine: Engine = { evaluate: vi.fn(), analyse };
+  const engine = { analyse };
   const onChange = vi.fn();
   const mode = new OwnWeightMode(engine, { anchors: [] }, 4, onChange);
   return { mode, answers, analyse, onChange };

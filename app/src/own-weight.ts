@@ -5,7 +5,7 @@ import type { Analysis, Engine, Site, Structure } from './engine';
  * edit is analysed. Nothing fails and no time passes.
  */
 export class OwnWeightMode {
-  private readonly engine: Engine;
+  private readonly engine: Pick<Engine, 'analyse'>;
   private readonly site: Site;
   private readonly width: number;
   private readonly onChange: () => void;
@@ -14,7 +14,7 @@ export class OwnWeightMode {
   private answer: { structure: Structure; analysis: Analysis } | null = null;
 
   /** `onChange` is called when an answer arrives. */
-  constructor(engine: Engine, site: Site, width: number, onChange: () => void) {
+  constructor(engine: Pick<Engine, 'analyse'>, site: Site, width: number, onChange: () => void) {
     this.engine = engine;
     this.site = site;
     this.width = width;

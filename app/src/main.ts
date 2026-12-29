@@ -30,12 +30,18 @@ import {
   SITE,
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
+  TEST_MEMORY,
+  TEST_SPEEDS,
 } from './placeholders';
 import { chooseExaggeration } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
+import { sampleAnalysis } from './sample-analysis';
+import { sampleTest } from './sample-test';
+import { TestPlayer } from './test-player';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
+import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
 import { type SelectedState, Toolbar } from './ui/toolbar';
@@ -50,9 +56,15 @@ const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
 const hud = new Hud(ui);
+const dock = document.createElement('div');
+dock.className = 'dock';
+ui.append(dock);
 
+// PLACEHOLDER: a made-up test of one beam, at ?sample=test, until designs are tested (#44).
+const sampled = new URLSearchParams(location.search).get('sample') === 'test';
+const sample = sampled ? sampleAnalysis().structure : null;
 const engine = startEngine();
-const editor = new Editor(EMPTY_DESIGN, () => {
+const editor = new Editor(sample ? { ...EMPTY_DESIGN, structure: sample } : EMPTY_DESIGN, () => {
   tools.designChanged();
   profiles.designChanged();
   show();
@@ -91,9 +103,28 @@ const profiles = new ProfileFiller(
   },
 );
 
-const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
-  viewport.setLayers({ stress, exaggeration: movement ? exaggeration : 0 }),
-);
+const layers = new LayersPanel(ui, stressSwatches(), (choice) => {
+  if (player.active) player.setLayers(choice);
+  else {
+    const { stress, movement } = choice;
+    viewport.setLayers({
+      stress,
+      exaggeration: movement ? exaggeration : 0,
+      outline: movement,
+    });
+  }
+});
+const player: TestPlayer = new TestPlayer({
+  view: viewport,
+  controls: new PlaybackPanel(dock, TEST_SPEEDS, {
+    toggle: (direction) => player.toggle(direction),
+    seek: (time) => player.seek(time),
+    setSpeed: (speed) => player.setSpeed(speed),
+  }),
+  memory: TEST_MEMORY,
+  shownMovement: SHOWN_MOVEMENT,
+  onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
+});
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
 const ownWeight = new OwnWeightMode(engine, SITE, STRUCTURE_WIDTH, () => {
@@ -116,8 +147,11 @@ const commands = {
     else editor.undo();
   },
   redo: () => editor.redo(),
+  playPause: () => {
+    if (player.active) player.playPause();
+  },
 };
-const toolbar = new Toolbar(ui, FIRST_STYLE, {
+const toolbar = new Toolbar(dock, FIRST_STYLE, {
   ...commands,
   draw: (style) => editor.apply((design) => beginMember(design, style)),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
@@ -143,6 +177,21 @@ async function showGround(): Promise<void> {
 
 /** Shows results only for the structure they belong to, never for one edited or being dragged. */
 function showAnalysis(): void {
+  const testing =
+    sample !== null &&
+    !ownWeight.on &&
+    editor.design.structure === sample &&
+    tools.subject.members === sample.members;
+  // Both draw on the same view, so one leaves before the other enters.
+  if (!testing && player.active) {
+    player.stop();
+    layers.show(null);
+  }
+  showOwnWeight();
+  if (testing && !player.active) player.start(sampleTest(), true);
+}
+
+function showOwnWeight(): void {
   const analysis = currentAnalysis();
   viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
   if (analysis === shownAnalysis) return;

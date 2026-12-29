@@ -105,6 +105,36 @@
       }
     },
     {
+      "includes": ["src/playback/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/editor",
+                      "**/editor/**",
+                      "**/ui",
+                      "**/ui/**",
+                      "**/render",
+                      "**/render/**",
+                      "three",
+                      "three/**",
+                      "**/pkg/**"
+                    ],
+                    "message": "Playback must not depend on the editor, UI, rendering or WebAssembly."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/engine/**"],
       "linter": {
         "rules": {
