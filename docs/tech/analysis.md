@@ -2,7 +2,7 @@
 
 Chosen in December 2026 for [#1](https://github.com/FaultySynapse/BridgeHorizons/issues/1). Code: [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs).
 
-**Each member gets its own mesh, swept along its curve. Where members overlap, springs tie the meshes together.** Elements are 8-node quadrilaterals with 2×2 integration. The stiffness is factorised once, then reused for every load position.
+**Each member gets its own mesh, swept along its curve. Where members overlap, springs tie the meshes together.** Elements are 8-node quadrilaterals. The stiffness is factorised once, then reused for every load position.
 
 ## Why
 
@@ -12,13 +12,13 @@ Chosen in December 2026 for [#1](https://github.com/FaultySynapse/BridgeHorizons
 
 | Method | Elements through depth | Unknowns | Tip error | Edge error |
 | --- | --- | --- | --- | --- |
-| **Swept 8-node quads, 2×2** | 1 | 50 | under 0.01% | under 0.01% |
+| **Swept 8-node quads** | 1 | 100 | 0.02% | under 0.01% |
 | Fitted 6-node triangles | 1 | 120 | 0.08% | 1.7% |
 | | 2 | 400 | 0.01% | 0.4% |
 | Cut cells on a fixed grid, quadratic | 1 | 266 | 0.35% | 2.3% |
 | | 2 | 654 | under 0.01% | 0.6% |
 
-Each was loaded with the exact end stresses and held by the exact movement at the root. The quads were twice as long as deep, the others square. The triangles and cut cells were throwaway prototypes and are not in the repository. The triangles were cut from the same regular grid, which flatters them. The cut cells are the worst of five grid positions with ghost-penalty stabilisation.
+Each was loaded with the exact end stresses and held by the exact movement at the root. Elements were square. The triangles and cut cells were throwaway prototypes and are not in the repository. The triangles were cut from the same regular grid, which flatters them. The cut cells are the worst of five grid positions with ghost-penalty stabilisation.
 
 Both alternatives work, but cost more here. Triangles need a merged outline and a robust mesher for every overlap, and the merge loses which member is which. A fixed grid has to be fine enough for the thinnest member everywhere.
 
@@ -29,12 +29,14 @@ Both alternatives work, but cost more here. Triangles need a merged outline and 
 | Check | Mesh through depth | Error |
 | --- | --- | --- |
 | Patch test, bar in tension | any | rounding |
-| Cantilever, against Timoshenko | 2 | 0.15% slender |
-| Self-weight on a simple span: deflection, peak stress | 2 | 0.2%, 0.02% |
-| Moving load: midspan moment, reactions | 2 | rounding |
-| Curved beam, radius 3.5 × depth: edge stress | 2, then 4 | 3.3%, 0.9% |
-| Small hole: peak stress | 4, 8, then 16 outwards | 0.9% low, 0.04% high, 0.06% high |
-| Post tied to a beam, against one solid mesh | 1, 2, 4 | 4%, 1%, 1% |
+| Cantilever, against Timoshenko | 2 | 0.2% slender |
+| Self-weight on a simple span: deflection, peak stress | 2 | 0.2%, 0.03% |
+| Moving load: midspan moment, reactions | 2 | 0.02%, rounding |
+| Curved beam, radius 3.5 × depth: edge stress | 2, then 4 | 3.4%, 0.9% |
+| Small hole: peak stress | 4, 8, then 16 outwards | 0.7% low, 0.07% high, 0.06% high |
+| Post tied to a beam, against one solid mesh | 1, 2, 4 | 5%, 1%, 1% |
+
+Stiffness uses 3×3 integration. The cheaper 2×2 rule made short pieces one element wide many times too soft at a point support. Stress is still sampled at the 2×2 points, where it is most accurate.
 
 Use **two elements through the depth**, roughly square, and more at tight bends.
 
@@ -44,10 +46,10 @@ Two 40 m beams joined by posts, in WebAssembly in desktop Chromium on a cloud ma
 
 | Members | Through depth | Unknowns | Prepare | Each load position, with stress |
 | --- | --- | --- | --- | --- |
-| 5 | 2 | 3,279 | 5 ms | 0.2–0.5 ms |
-| 13 | 2 | 5,151 | 11 ms | 0.3–0.7 ms |
-| 30 | 2 | 9,129 | 25–30 ms | 0.6–1.5 ms |
-| 30 | 4 | 31,449 | 140–200 ms | 3–9 ms |
+| 5 | 2 | 3,279 | 6 ms | 0.3 ms |
+| 13 | 2 | 5,151 | 13 ms | 0.3 ms |
+| 30 | 2 | 9,129 | 30 ms | 0.6 ms |
+| 30 | 4 | 31,449 | 155–230 ms | 3–5 ms |
 
 Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
 
@@ -72,5 +74,5 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Tie stiffness is a compromise.** Use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
 - **Bends tighter than half the depth fold the inner edge.** The solver reports an inverted element. Outlines must avoid this ([#2](https://github.com/FaultySynapse/BridgeHorizons/issues/2)).
 - **Parts that can move freely are an error**, with a node on the loose part, so the game can show it. The check treats each member as rigid.
-- **Extremely slender members are refused.** Rounding grows with slenderness and with finer meshes. A trial load must reach the supports to within 1%, or the solver reports the model as too flexible. In review, a cantilever of 100 × 0.05 m still came out within 0.3%, and 200 × 0.05 m did not.
+- **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 130 m one is refused.
 - Small movements and linear materials only. No buckling yet.

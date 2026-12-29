@@ -59,7 +59,49 @@ fn a_span_too_slender_for_its_mesh_is_refused_rather_than_wrong() {
     let mesh = bar(500.0, 0.05, 20_000, 2);
     let (left, right) = (node_at(&mesh, 0.0, 0.0), node_at(&mesh, 500.0, 0.0));
     let supports = vec![(left, Axis::X), (left, Axis::Y), (right, Axis::Y)];
-    assert_eq!(error(model(mesh, supports)), Some(FeaError::TooFlexible));
+    let result = error(model(mesh, supports));
+    assert!(
+        matches!(result, Some(FeaError::TooFlexible { .. })),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_slender_part_is_found_beside_a_heavy_one() {
+    let fixed = |mesh: &Mesh, x: f64| -> Vec<_> {
+        (0..mesh.nodes.len())
+            .filter(|&n| mesh.nodes[n][0] == x)
+            .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+            .collect()
+    };
+    let mut mesh = bar(50.0, 50.0, 4, 4);
+    let mut supports = fixed(&mesh, 50.0);
+    let (first, _) = mesh.append(&bar(200.0, 0.05, 8000, 2));
+    supports.extend(fixed(&mesh, 0.0));
+    match error(model(mesh, supports)) {
+        Some(FeaError::TooFlexible { node }) => assert!(node >= first),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_piece_one_element_wide_is_not_softer_than_a_finer_one() {
+    let sag = |along, across| {
+        let mesh = bar(3.7, 1.0, along, across);
+        let (left, right) = (node_at(&mesh, 0.0, -0.5), node_at(&mesh, 3.7, -0.5));
+        let supports = vec![(left, Axis::X), (left, Axis::Y), (right, Axis::Y)];
+        let solver = Solver::new(model(mesh, supports)).unwrap();
+        let mut loads = Loads::new(solver.model());
+        loads.body(solver.model(), |_| [0.0, -77e3]).unwrap();
+        let moved = solver.solve(&loads).displacements;
+        moved.iter().flatten().fold(0.0f64, |a, u| a.max(u.abs()))
+    };
+    let fine = sag(16, 8);
+    for (along, across) in [(1, 1), (1, 2), (1, 4), (4, 1)] {
+        let ratio = sag(along, across) / fine;
+        // A coarse mesh is stiffer, never much softer.
+        assert!(ratio < 1.05 && ratio > 0.5, "{along} by {across}: {ratio}");
+    }
 }
 
 #[test]

@@ -51,6 +51,19 @@ impl UpperColumns {
             values,
         }
     }
+
+    /// `y -= A x`, for the full symmetric matrix.
+    pub fn subtract_product(&self, x: &[f64], y: &mut [f64]) {
+        for column in 0..x.len() {
+            let range = self.starts[column]..self.starts[column + 1];
+            for (&row, value) in self.rows[range.clone()].iter().zip(&self.values[range]) {
+                y[row] -= value * x[column];
+                if row != column {
+                    y[column] -= value * x[row];
+                }
+            }
+        }
+    }
 }
 
 pub(crate) struct Ldl {
@@ -190,6 +203,9 @@ mod tests {
         let ldl = Ldl::new(&a).unwrap();
         assert_eq!(ldl.stored_entries(), 3);
         let mut x = [4.0 + 2.0 + 3.0, 1.0 + 6.0, 1.0 + 6.0];
+        let mut left_over = x;
+        a.subtract_product(&[1.0, 2.0, 3.0], &mut left_over);
+        assert_eq!(left_over, [0.0; 3]);
         ldl.solve_in_place(&mut x);
         for (x, expected) in x.iter().zip([1.0, 2.0, 3.0]) {
             assert!((x - expected).abs() < 1e-14);

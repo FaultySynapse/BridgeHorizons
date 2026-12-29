@@ -1,4 +1,4 @@
-//! The 8-node quadrilateral with 2×2 integration.
+//! The 8-node quadrilateral.
 //!
 //! Local coordinates run from -1 to 1. Nodes go anticlockwise: four corners from
 //! (-1, -1), then the four midsides starting on the bottom side.
@@ -28,19 +28,14 @@ pub(crate) const GAUSS_3: [(f64, f64); 3] = [
     (0.774_596_669_241_483_4, 5.0 / 9.0),
 ];
 
-/// Points and weights for stiffness.
+/// Points and weights for stiffness: 3×3.
 ///
-/// The 2×2 rule is the accurate one, but it leaves an element one way to deform without strain.
-/// Two elements that share a side cannot both do it. One `alone` can, so it gets the full rule.
-pub(crate) fn stiffness_rule(alone: bool) -> Vec<(Vec2, f64)> {
-    if alone {
-        GAUSS_3
-            .iter()
-            .flat_map(|&(x, a)| GAUSS_3.map(|(y, b)| ([x, y], a * b)))
-            .collect()
-    } else {
-        GAUSS_2X2.map(|at| (at, 1.0)).to_vec()
-    }
+/// The common 2×2 rule leaves an element one way to deform without strain, which made pieces
+/// one element wide far too soft at point supports and ties.
+pub(crate) fn gauss_3x3() -> impl Iterator<Item = (Vec2, f64)> {
+    GAUSS_3
+        .into_iter()
+        .flat_map(|(x, a)| GAUSS_3.map(|(y, b)| ([x, y], a * b)))
 }
 
 /// A side of an element, named in its local coordinates.

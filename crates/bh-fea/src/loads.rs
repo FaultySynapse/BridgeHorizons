@@ -18,6 +18,7 @@ impl Loads {
 
     /// A force in newtons at a point in the material.
     pub fn point(&mut self, model: &Model, at: MaterialPoint, force: Vec2) -> Result<(), FeaError> {
+        self.check_model(model)?;
         model.check_point(at)?;
         finite(force)?;
         self.spread(model, at.element, at.local, force);
@@ -26,6 +27,7 @@ impl Loads {
 
     /// A force per volume (N/m³) on every element, such as density times gravity.
     pub fn body(&mut self, model: &Model, force: impl Fn(usize) -> Vec2) -> Result<(), FeaError> {
+        self.check_model(model)?;
         for (i, e) in model.mesh.elements.iter().enumerate() {
             let f = force(i);
             finite(f)?;
@@ -47,6 +49,7 @@ impl Loads {
         side: Side,
         traction: impl Fn(Vec2) -> Vec2,
     ) -> Result<(), FeaError> {
+        self.check_model(model)?;
         let mesh = &model.mesh;
         let section = mesh
             .elements
@@ -82,6 +85,14 @@ impl Loads {
             sum[1] += factor * force[1];
         }
         Ok(())
+    }
+
+    fn check_model(&self, model: &Model) -> Result<(), FeaError> {
+        if self.nodal.len() == model.mesh.nodes.len() {
+            Ok(())
+        } else {
+            Err(FeaError::MissingReference)
+        }
     }
 
     fn spread(&mut self, model: &Model, element: usize, at: Vec2, force: Vec2) {

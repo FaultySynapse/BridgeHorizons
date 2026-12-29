@@ -1,15 +1,13 @@
 use std::collections::BTreeMap;
 
-use crate::element::{
-    GAUSS_2X2, LOCAL_NODES, extrapolation, gradients, shape, stiffness_rule, strain,
-};
+use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, gauss_3x3, gradients, shape, strain};
 use crate::ldl::{Ldl, UpperColumns};
 use crate::stability::{bodies_by_element, find_loose_node};
 use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Stress, Tie, Vec2};
 
-/// How much of a trial load may go missing on its way to the supports before the model counts as
-/// too flexible. Errors in deflection are about the same size.
-const LOST_FORCE: f64 = 0.01;
+/// How much of a trial load on a piece may go missing before the piece counts as too flexible.
+/// Errors in deflection can be a few times larger.
+const LOST_FORCE: f64 = 0.005;
 
 /// A model with its stiffness factorised. Each solve after that is cheap.
 pub struct Solver {
@@ -18,8 +16,6 @@ pub struct Solver {
     equations: Vec<[Option<usize>; 2]>,
     unknowns: usize,
     factor: Ldl,
-    /// Elements that share no side with another.
-    alone: Vec<bool>,
 }
 
 /// How far each node moves, in metres.
@@ -35,11 +31,6 @@ impl Solver {
         if let Some(node) = find_loose_node(&model, &body_of) {
             return Err(FeaError::Unstable { node });
         }
-        let mut sizes = vec![0; body_of.len()];
-        for &body in &body_of {
-            sizes[body] += 1;
-        }
-        let alone: Vec<bool> = body_of.iter().map(|&body| sizes[body] == 1).collect();
         let (equations, unknowns) = number_equations(&model);
         let mut triplets = Vec::new();
         let mut add = |a: (usize, usize), b: (usize, usize), value: f64| {
@@ -51,7 +42,7 @@ impl Solver {
             }
         };
         for (i, element) in model.mesh.elements.iter().enumerate() {
-            let k = element_stiffness(&model, i, alone[i]);
+            let k = element_stiffness(&model, i);
             for (a, row) in k.iter().enumerate() {
                 for (b, value) in row.iter().enumerate() {
                     add(
@@ -76,40 +67,73 @@ impl Solver {
         }
         let matrix = UpperColumns::from_triplets(unknowns, &triplets);
         // Loose parts were caught above, so a failure here is stiffness lost to rounding.
-        let factor = Ldl::new(&matrix).map_err(|_| FeaError::TooFlexible)?;
+        let factor = Ldl::new(&matrix).map_err(|equation| FeaError::TooFlexible {
+            node: equations
+                .iter()
+                .position(|e| e.contains(&Some(equation)))
+                .expect("every equation belongs to a node"),
+        })?;
         let solver = Self {
             model,
             equations,
             unknowns,
             factor,
-            alone,
         };
-        if solver.loses_force() {
-            return Err(FeaError::TooFlexible);
+        match solver.find_inaccurate_node(&matrix, &body_of) {
+            Some(node) => Err(FeaError::TooFlexible { node }),
+            None => Ok(solver),
         }
-        Ok(solver)
     }
 
-    /// Whether rounding stops a trial load from reaching the supports in full.
-    fn loses_force(&self) -> bool {
+    /// Looks for a piece on which rounding loses part of a trial load. Returns a node on it.
+    fn find_inaccurate_node(&self, matrix: &UpperColumns, body_of: &[usize]) -> Option<usize> {
         let mut loads = Loads::new(&self.model);
         loads
             .body(&self.model, |_| [1.0, 1.0])
             .expect("the load is finite");
-        let reactions = self.reactions(&self.solve(&loads), &loads);
-        [Axis::X, Axis::Y].into_iter().any(|axis| {
-            let applied: f64 = loads.nodal.iter().map(|f| f[axis as usize]).sum();
-            let returned: f64 = self
-                .model
-                .supports
-                .iter()
-                .zip(&reactions)
-                .filter(|((_, a), _)| *a == axis)
-                .map(|(_, r)| r)
-                .sum();
-            let lost = (applied + returned).abs();
-            lost.is_nan() || lost > LOST_FORCE * applied
-        })
+        let mut missing = self.right_side(&loads);
+        let mut x = missing.clone();
+        self.factor.solve_in_place(&mut x);
+        matrix.subtract_product(&x, &mut missing);
+
+        struct Piece {
+            node: usize,
+            applied: Vec2,
+            lost: Vec2,
+        }
+        let mut pieces = BTreeMap::new();
+        let mut visited = vec![false; loads.nodal.len()];
+        for (element, &body) in self.model.mesh.elements.iter().zip(body_of) {
+            for node in element.nodes {
+                if std::mem::replace(&mut visited[node], true) {
+                    continue;
+                }
+                let piece = pieces.entry(body).or_insert(Piece {
+                    node,
+                    applied: [0.0; 2],
+                    lost: [0.0; 2],
+                });
+                for axis in 0..2 {
+                    piece.applied[axis] += loads.nodal[node][axis];
+                    piece.lost[axis] += self.equations[node][axis].map_or(0.0, |i| missing[i]);
+                }
+            }
+        }
+        // Not `lost > limit`, so that NaN counts as lost.
+        let kept = |p: &Piece| (0..2).all(|i| p.lost[i].abs() <= LOST_FORCE * p.applied[i]);
+        pieces.values().find(|p| !kept(p)).map(|p| p.node)
+    }
+
+    fn right_side(&self, loads: &Loads) -> Vec<f64> {
+        let mut x = vec![0.0; self.unknowns];
+        for (equations, force) in self.equations.iter().zip(&loads.nodal) {
+            for (equation, f) in equations.iter().zip(force) {
+                if let Some(i) = equation {
+                    x[*i] = *f;
+                }
+            }
+        }
+        x
     }
 
     pub fn model(&self) -> &Model {
@@ -133,14 +157,7 @@ impl Solver {
             self.equations.len(),
             "loads built for another model"
         );
-        let mut x = vec![0.0; self.unknowns];
-        for (equations, force) in self.equations.iter().zip(&loads.nodal) {
-            for (equation, f) in equations.iter().zip(force) {
-                if let Some(i) = equation {
-                    x[*i] = *f;
-                }
-            }
-        }
+        let mut x = self.right_side(loads);
         self.factor.solve_in_place(&mut x);
         Solution {
             displacements: self
@@ -191,7 +208,7 @@ impl Solver {
             if !element.nodes.iter().any(|n| needed.contains_key(n)) {
                 continue;
             }
-            let k = element_stiffness(model, i, self.alone[i]);
+            let k = element_stiffness(model, i);
             for (a, rows) in element.nodes.iter().zip(k.chunks(2)) {
                 if let Some(force) = needed.get_mut(a) {
                     for (force, row) in force.iter_mut().zip(rows) {
@@ -264,11 +281,11 @@ fn tie_weights(model: &Model, a: MaterialPoint, b: MaterialPoint) -> [(usize, f6
 }
 
 /// Rows and columns alternate x and y through the element's nodes.
-fn element_stiffness(model: &Model, element: usize, alone: bool) -> [[f64; 16]; 16] {
+fn element_stiffness(model: &Model, element: usize) -> [[f64; 16]; 16] {
     let section = model.sections[model.mesh.elements[element].section];
     let corners = model.mesh.corners(element);
     let mut k = [[0.0; 16]; 16];
-    for (at, weight) in stiffness_rule(alone) {
+    for (at, weight) in gauss_3x3() {
         let (g, det) = gradients(&corners, at);
         let volume = weight * det * section.thickness;
         for b in 0..16 {
