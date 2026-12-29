@@ -106,3 +106,21 @@ test('a press elsewhere lets go of the load and goes on to the design', () => {
   expect(others.tap).toHaveBeenCalledWith(at(9, 9));
   expect(onTap).toHaveBeenCalledWith(at(9, 9));
 });
+
+test('a press on a point that does not move also reads out what is there', () => {
+  const { tools, others, mode, onTap } = setUp();
+  others.grab.mockReturnValue(true);
+  tools.grab(at(3, 5));
+  tools.drop(at(9, 5), true);
+  expect(onTap).not.toHaveBeenCalled();
+  tools.grab(at(3, 5));
+  tools.drop(at(3, 5), false);
+  expect(onTap).toHaveBeenCalledWith(at(3, 5));
+  expect(others.drop).toHaveBeenLastCalledWith(at(3, 5), false);
+  // While drawing, a press places a point.
+  onTap.mockClear();
+  mode.canLoad = false;
+  tools.grab(at(3, 5));
+  tools.drop(at(3, 5), false);
+  expect(onTap).not.toHaveBeenCalled();
+});

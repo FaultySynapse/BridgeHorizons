@@ -62,6 +62,10 @@ body {
   white-space: nowrap;
 }
 
+.reading.below {
+  transform: translate(-50%, 0.75rem);
+}
+
 .reading[hidden] {
   display: none;
 }

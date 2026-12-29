@@ -275,7 +275,10 @@ export class Viewport {
    */
   readAt(at: Pixel): void {
     this.aimRay(at);
-    this.spot = this.analysis.coloured ? this.analysis.spotUnder(this.raycaster) : null;
+    const { analysis, vehicle, raycaster } = this;
+    // What is behind the vehicle cannot be seen.
+    const hidden = vehicle.object.visible && raycaster.intersectObject(vehicle.object).length > 0;
+    this.spot = analysis.coloured && !hidden ? analysis.spotUnder(raycaster) : null;
     this.requestFrame();
   }
 

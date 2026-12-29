@@ -17,7 +17,10 @@ export interface LoadToolsOptions {
   loadAt(at: ScreenPoint): number | null;
   /** Where a load is drawn, which may be above or below its own position. */
   footOf(load: TestLoad): Point;
-  /** Called for a press on the view that no load or point took. */
+  /**
+   * Called for a press that did not move, unless it is on a load or places something. It can be on a
+   * point or dot, which lie over much of a member on a phone.
+   */
   onTap(at: ScreenPoint): void;
   /** Called when placing starts or ends. */
   onPlacing(): void;
@@ -35,6 +38,8 @@ export class LoadTools implements PointerInputHandlers {
   private readonly options: LoadToolsOptions;
   private waiting = false;
   private drag: Drag | null = null;
+  /** Whether a press that others took is on a member, and does not draw one. */
+  private onMember = false;
 
   constructor(options: LoadToolsOptions) {
     this.options = options;
@@ -56,6 +61,7 @@ export class LoadTools implements PointerInputHandlers {
   grab(at: ScreenPoint): boolean {
     const { loads, mass, others, canLoad, pointAt, loadAt, footOf } = this.options;
     const point = canLoad() ? pointAt(at) : null;
+    this.onMember = point !== null;
     if (!point) return others.grab(at);
     if (this.waiting) {
       // It can still be dragged into place before it is let go.
@@ -86,8 +92,11 @@ export class LoadTools implements PointerInputHandlers {
   drop(at: ScreenPoint, moved: boolean): void {
     const { drag } = this;
     this.drag = null;
-    if (!drag) this.options.others.drop(at, moved);
-    else if (moved) this.follow(drag, at);
+    if (!drag) {
+      if (this.onMember && !moved) this.options.onTap(at);
+      this.options.others.drop(at, moved);
+    }
+    if (drag && moved) this.follow(drag, at);
   }
 
   cancel(): void {

@@ -8,6 +8,9 @@ export interface Reading {
   values: [number, number];
 }
 
+/** Height in CSS pixels that the label needs above its place. */
+const ROOM = 40;
+
 /** PLACEHOLDER: a plain label with the value at the place the player pressed (#18). */
 export class ReadingLabel {
   private readonly label = document.createElement('div');
@@ -24,6 +27,7 @@ export class ReadingLabel {
     if (!reading) return;
     const text = describeReading(reading);
     if (this.label.textContent !== text) this.label.textContent = text;
+    this.label.classList.toggle('below', reading.at.y < ROOM);
     this.label.style.setProperty('--x', `${reading.at.x}px`);
     this.label.style.setProperty('--y', `${reading.at.y}px`);
   }

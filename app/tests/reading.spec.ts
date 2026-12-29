@@ -49,6 +49,49 @@ test('a press in Check reads out the stress there and still selects the member',
   await expect(reading(page)).toBeVisible();
   await press(page, 'Build');
   await expect(reading(page)).toBeHidden();
+  // It does not come back with the results.
+  await press(page, 'Check');
+  await expect(layer(page, 'Stress')).toBeVisible();
+  await expect(reading(page)).toBeHidden();
+});
+
+test('a reading moves to a dot of the selected member, and goes when the member changes', async ({
+  page,
+}) => {
+  await drawStrongBridge(page);
+  await press(page, 'Check');
+  await expect(layer(page, 'Stress')).toBeVisible();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.click(0.3 * width, height / 2 + (0.35 * width) / 30);
+  await expect(reading(page)).toBeVisible();
+  const before = (await reading(page).boundingBox())?.x ?? 0;
+  // The small dot is in the middle.
+  await page.mouse.click(0.5 * width, 0.5 * height);
+  await expect
+    .poll(async () => (await reading(page).boundingBox())?.x)
+    .toBeGreaterThan(before + 0.1 * width);
+  await press(page, 'Higher');
+  await expect(page.getByText('Height 1.25 m')).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
+  await expect(reading(page)).toBeHidden();
+});
+
+test('a reading near the top of the screen stays on it', async ({ page }) => {
+  await drawStrongBridge(page);
+  await page.keyboard.press('Escape');
+  await press(page, 'Check');
+  await expect(layer(page, 'Stress')).toBeVisible();
+  await pressBeam(page, 'underside');
+  await page.keyboard.press('Escape');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.move(0.5 * width, 0.6 * height);
+  await page.mouse.down();
+  await page.mouse.move(0.5 * width, 0.12 * height, { steps: 4 });
+  await page.mouse.up();
+  await expect(reading(page)).toBeVisible();
+  await expect
+    .poll(async () => (await reading(page).boundingBox())?.y ?? -1)
+    .toBeGreaterThanOrEqual(0);
 });
 
 test('in Test the reading changes as the truck passes', async ({ page }) => {
@@ -68,6 +111,11 @@ test('in Test the reading changes as the truck passes', async ({ page }) => {
   await expect.poll(() => share(page)).toBeGreaterThan(empty);
   await timeline.fill('0');
   await expect.poll(() => share(page)).toBe(empty);
+  // Another test starts without it.
+  await press(page, 'Check');
+  await press(page, 'Test');
+  await expect(timeline).toBeVisible();
+  await expect(reading(page)).toBeHidden();
 });
 
 test('a reading stays with its piece when the bridge breaks', async ({ page }) => {
