@@ -8,13 +8,14 @@ mod build;
 mod crossing;
 mod error;
 mod join;
+mod loads;
 mod results;
 mod surface;
 mod sweep;
 mod test_run;
 mod vehicle;
 
-pub use analysis::Analysis;
+pub use analysis::{Analysis, Loaded, Standing};
 pub use crossing::{Crossing, CrossingRecording};
 pub use error::SimError;
 pub use results::{AnalysisMesh, AnalysisResult};

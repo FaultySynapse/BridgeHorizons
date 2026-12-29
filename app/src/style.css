@@ -195,6 +195,7 @@ body {
 }
 
 .toolbar .primary,
+.toolbar [aria-pressed="true"],
 .modes [aria-pressed="true"],
 .switches [aria-pressed="true"] {
   border-color: #1f5fa8;
@@ -279,5 +280,18 @@ body {
 @media (max-width: 35rem) and (max-height: 36rem) {
   .legend p {
     display: none;
+  }
+}
+
+/* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
+@media (max-width: 22rem) {
+  .toolbar {
+    gap: 0.25rem;
+    margin: 0;
+  }
+
+  .toolbar button,
+  .toolbar select {
+    padding: 0 0.4rem;
   }
 }

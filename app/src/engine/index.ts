@@ -1,6 +1,8 @@
 import { LatestClient } from './latest-client';
 import type {
   Analysis,
+  AnalysisMesh,
+  AnalysisReply,
   AnalysisRequest,
   Evaluation,
   EvaluationRequest,
@@ -9,6 +11,7 @@ import type {
   ProfileRequest,
   Site,
   Structure,
+  TestLoad,
 } from './types';
 
 export type {
@@ -27,9 +30,11 @@ export type {
   Point,
   Route,
   Site,
+  Standing,
   Station,
   Structure,
   TestFrame,
+  TestLoad,
   TestRecording,
   Vehicle,
   VehicleState,
@@ -50,10 +55,16 @@ export interface Engine {
   withHeightProfile(member: Member, profile: HeightProfile): Promise<Member | null>;
 
   /**
-   * What a structure does under its own weight. Runs apart from `evaluate`, so neither holds up
-   * the other. Resolves to `null` in the same case.
+   * What a structure does under its own weight and test loads. When only the loads differ from
+   * the last call, it is quick and the mesh is the same object. Runs apart from `evaluate`, so
+   * neither holds up the other. Resolves to `null` in the same case.
    */
-  analyse(structure: Structure, site: Site, width: number): Promise<Analysis | null>;
+  analyse(
+    structure: Structure,
+    loads: readonly TestLoad[],
+    site: Site,
+    width: number,
+  ): Promise<Analysis | null>;
 }
 
 /**
@@ -68,15 +79,21 @@ export function startEngine(): Engine {
     new Worker(new URL('./profile-worker.ts', import.meta.url), { type: 'module' }),
   );
   // Loads only when first needed, because many visits never analyse anything.
-  let analyses: LatestClient<AnalysisRequest, Analysis> | undefined;
+  let analyses: LatestClient<AnalysisRequest, AnalysisReply> | undefined;
+  let lastMesh: AnalysisMesh | null = null;
   return {
     evaluate: (structure, width) => evaluations.request({ structure, width }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
-    analyse(structure, site, width) {
+    async analyse(structure, loads, site, width) {
       analyses ??= new LatestClient(
         new Worker(new URL('./analysis-worker.ts', import.meta.url), { type: 'module' }),
       );
-      return analyses.request({ structure, site, width });
+      const reply = await analyses.request({ structure, loads, site, width });
+      if (!reply?.possible) return reply;
+      const mesh = reply.mesh ?? lastMesh;
+      if (!mesh) throw new Error('The engine sent results without a mesh');
+      lastMesh = mesh;
+      return { ...reply, mesh };
     },
   };
 }

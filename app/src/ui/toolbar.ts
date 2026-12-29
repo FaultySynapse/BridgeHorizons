@@ -1,5 +1,5 @@
 import type { CurveType, HeightProfile, MaterialId } from '../engine';
-import { formatHeights } from './format';
+import { formatHeights, formatMass } from './format';
 
 export interface Style {
   material: MaterialId;
@@ -20,8 +20,20 @@ export interface ToolbarState {
   problem: string | null;
   /** Why own weight cannot be shown, or null. */
   ownWeightProblem: string | null;
+  /** Test loads, or null when there can be none. */
+  loads: LoadsState | null;
   canUndo: boolean;
   canRedo: boolean;
+}
+
+export interface LoadsState {
+  /** Whether there is anything to put a load on. */
+  canAdd: boolean;
+  /** Whether the next press on the view places one. */
+  placing: boolean;
+  /** Whether some load has nothing under it. */
+  hanging: boolean;
+  selected: { mass: number; canGrow: boolean; canShrink: boolean } | null;
 }
 
 export interface SelectedState extends Style {
@@ -44,6 +56,10 @@ export interface ToolbarActions {
   fillHeights(profile: HeightProfile['type']): void;
   removePoint(): void;
   removeMember(): void;
+  addLoad(): void;
+  /** `direction` is 1 for heavier and -1 for lighter. */
+  changeLoad(direction: 1 | -1): void;
+  removeLoad(): void;
   undo(): void;
   redo(): void;
   fitView(): void;
@@ -68,6 +84,11 @@ export class Toolbar {
   private readonly hint = document.createElement('p');
   private readonly adjust = row();
   private readonly heights = document.createElement('output');
+  private readonly load = row();
+  private readonly mass = document.createElement('output');
+  private readonly addLoad: HTMLButtonElement;
+  private readonly lighter: HTMLButtonElement;
+  private readonly heavier: HTMLButtonElement;
   private readonly removePoint: HTMLButtonElement;
   private readonly profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
   private readonly curve = picker('Curve', CURVE_NAMES);
@@ -92,6 +113,17 @@ export class Toolbar {
     this.redo = button('Redo', actions.redo);
     this.removePoint = button('Delete point', actions.removePoint);
 
+    this.addLoad = button('Add load', actions.addLoad);
+    this.lighter = button('−', () => actions.changeLoad(-1), 'Lighter');
+    this.heavier = button('+', () => actions.changeLoad(1), 'Heavier');
+    this.mass.className = 'heights';
+    this.load.append(
+      this.lighter,
+      this.mass,
+      this.heavier,
+      button('Remove load', actions.removeLoad),
+    );
+
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
     this.heights.className = 'heights';
@@ -113,13 +145,14 @@ export class Toolbar {
       this.curve,
       this.material,
       this.draw,
+      this.addLoad,
       this.finish,
       this.cancel,
       this.undo,
       this.redo,
       button('Fit', actions.fitView),
     );
-    root.append(this.hint, this.adjust, bar);
+    root.append(this.hint, this.load, this.adjust, bar);
   }
 
   update(state: ToolbarState): void {
@@ -142,6 +175,17 @@ export class Toolbar {
       this.removePoint.disabled = !selected.canRemovePoint;
     }
 
+    const { loads } = state;
+    this.addLoad.hidden = !loads || drawing;
+    this.addLoad.disabled = !loads?.canAdd;
+    this.addLoad.setAttribute('aria-pressed', String(loads?.placing ?? false));
+    this.load.hidden = !loads?.selected;
+    if (loads?.selected) {
+      this.mass.textContent = `Load ${formatMass(loads.selected.mass)}`;
+      this.lighter.disabled = !loads.selected.canShrink;
+      this.heavier.disabled = !loads.selected.canGrow;
+    }
+
     const hint = hintFor(state);
     this.hint.hidden = hint === '';
     this.hint.textContent = hint;
@@ -161,10 +205,13 @@ export class Toolbar {
 }
 
 function hintFor(state: ToolbarState): string {
-  const { editing, note, pointsPlaced, selected, problem, ownWeightProblem } = state;
+  const { editing, note, pointsPlaced, selected, problem, ownWeightProblem, loads } = state;
   if (!editing) return note;
   if (problem) return `Not possible: ${problem}`;
   if (ownWeightProblem && pointsPlaced === null) return `Cannot show weight: ${ownWeightProblem}`;
+  if (loads?.placing) return 'Press where the load should stand';
+  if (loads?.hanging) return 'A load has nothing under it, so it does not count';
+  if (loads?.selected) return 'Drag the load to move it';
   if (selected) return 'Drag a point, or press it to set its height';
   if (pointsPlaced === null) return note;
   if (pointsPlaced === 0) return 'Choose where the member starts';

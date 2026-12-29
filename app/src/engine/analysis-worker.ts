@@ -1,28 +1,67 @@
-import { AnalysisProblem, OwnWeight } from './pkg/bh_wasm.js';
+import { Kept } from './kept';
+import { AnalysisProblem, LoadableStructure } from './pkg/bh_wasm.js';
 import { serve } from './serve';
-import type { Analysis, AnalysisMesh, AnalysisRequest, AnalysisResult } from './types';
+import type {
+  AnalysisMesh,
+  AnalysisReply,
+  AnalysisRequest,
+  AnalysisResult,
+  Standing,
+  TestLoad,
+} from './types';
 
-function analyse({ structure, site, width }: AnalysisRequest): Analysis {
+/** The last structure, so that moving a load does not start all over. */
+const kept = new Kept<LoadableStructure>();
+/** The structure whose mesh the app already has. */
+let sent: LoadableStructure | null = null;
+
+function analyse({ structure, loads, site, width }: AnalysisRequest): AnalysisReply {
   try {
-    const answer = new OwnWeight(structure, site, width);
+    const key = JSON.stringify([structure, site, width]);
+    const loadable = kept.get(key, () => new LoadableStructure(structure, site, width));
+    const answer = loadable.under(loads);
     // The core copies each array into its own buffer, which is never shared.
-    const mesh = { nodes: answer.nodes, triangles: answer.triangles } as AnalysisMesh;
     const result = {
       stress: answer.stress,
       displacements: answer.displacements,
     } as AnalysisResult;
+    const standing = readStanding(loads, answer.standing);
     answer.free();
-    return { possible: true, mesh, result };
+    let mesh: AnalysisMesh | null = null;
+    if (sent !== loadable) {
+      mesh = { nodes: loadable.nodes, triangles: loadable.triangles } as AnalysisMesh;
+      sent = loadable;
+    }
+    return { possible: true, mesh, result, sag: loadable.sag, standing };
   } catch (error) {
-    if (!(error instanceof AnalysisProblem)) throw error;
+    if (!(error instanceof AnalysisProblem)) {
+      // The core may have crashed halfway, so start afresh next time.
+      kept.drop();
+      throw error;
+    }
     const { reason, member } = error;
     error.free();
     return { possible: false, reason, member: member ?? null };
   }
 }
 
+/** `values` has four numbers for each load. */
+function readStanding(
+  loads: readonly TestLoad[],
+  values: Float64Array,
+): Map<number, Standing | null> {
+  return new Map(
+    loads.map(({ id, position: asked }, index) => {
+      const [x = 0, y = 0, dx = 0, dy = 0] = values.subarray(4 * index, 4 * index + 4);
+      const standing = { asked, position: { x, y }, displacement: { x: dx, y: dy } };
+      return [id, Number.isNaN(x) ? null : standing];
+    }),
+  );
+}
+
 serve(analyse, (analysis) => {
   if (!analysis.possible) return [];
   const { mesh, result } = analysis;
-  return [mesh.nodes, mesh.triangles, result.stress, result.displacements].map((a) => a.buffer);
+  const arrays = mesh ? [mesh.nodes, mesh.triangles] : [];
+  return [...arrays, result.stress, result.displacements].map(({ buffer }) => buffer);
 });
