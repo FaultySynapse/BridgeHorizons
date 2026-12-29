@@ -17,6 +17,8 @@ export function listenToShortcuts(run: (command: Command) => void): void {
   window.addEventListener('keydown', (event) => {
     const command = commandFor(event);
     if (!command) return;
+    // Holding the key must not go on from a point to the whole member.
+    if (command === 'remove' && event.repeat) return;
     // Enter on a focused control already activates that control.
     const onControl = event.target instanceof Element && event.target.closest('button, select');
     if (command === 'finish' && onControl) return;

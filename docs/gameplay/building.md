@@ -33,10 +33,10 @@ What works now, as a placeholder:
 
 - The player picks a curve type and a material, presses Draw, and places points on a 1 m grid. The shape and cost update before each point is placed.
 - Pressing shows where a point will go, sliding adjusts it, and lifting places it. Done, or pressing the last point again, ends the member and selects it.
-- Pressing a member selects it. The player can drag its points, change its curve type or material, and delete a point or the member.
+- Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member.
 - Minus and plus change the height at the selected point, or of the whole member when no point is selected.
 - Undo steps back one point at a time, even into a finished or cancelled member.
-- A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to its last possible shape.
+- A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to how it was before the change.
 - Two fingers, the mouse wheel or the right button move the view. When not drawing, one finger or the left button does too. Fit brings everything back into view.
 
 ## Open

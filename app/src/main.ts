@@ -1,4 +1,4 @@
-import { BuildTools } from './build-tools';
+import { BuildTools, type Drawn } from './build-tools';
 import {
   beginMember,
   cancelMember,
@@ -15,7 +15,7 @@ import {
   selectedMember,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
-import { type Outline, startEngine } from './engine';
+import { startEngine } from './engine';
 import {
   DEFAULT_HEIGHT,
   FIRST_STYLE,
@@ -45,13 +45,13 @@ const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
   show();
 });
-let outlines: Outline[] = [];
+let drawn: Drawn = { members: [], outlines: [] };
 let problem: string | null = null;
 const shapes = new LiveShapes(startEngine(), editor, STRUCTURE_WIDTH, (latest) => {
-  // While a member is dragged it is missing here, and the others would answer to its number.
-  if (latest.members.length === editor.design.structure.members.length) {
-    outlines = latest.members.map(({ outline }) => outline);
-  }
+  drawn = {
+    members: latest.subject.members,
+    outlines: latest.members.map(({ outline }) => outline),
+  };
   problem = latest.problem;
   viewport.setMembers(latest.members);
   viewport.setDraft(latest.active);
@@ -63,27 +63,26 @@ const tools = new BuildTools({
   camera: viewport,
   gridStep: GRID_STEP,
   height: DEFAULT_HEIGHT,
-  apply: (edit, recorded) => shapes.apply(edit, recorded),
-  outlines: () => outlines,
+  drawn: () => drawn,
   onPreview: show,
 });
 
 const commands = {
-  finish: () => shapes.apply(finishMember),
+  finish: () => editor.apply(finishMember),
   cancel: () => {
-    if (editor.design.draft) shapes.apply(cancelMember);
-    else shapes.apply((design) => select(design, null), false);
+    if (editor.design.draft) editor.apply(cancelMember);
+    else editor.apply((design) => select(design, null), false);
   },
-  remove: () => shapes.apply(removeSelected),
-  undo: () => shapes.undo(),
-  redo: () => shapes.redo(),
+  remove: () => editor.apply(removeSelected),
+  undo: () => editor.undo(),
+  redo: () => editor.redo(),
 };
 const toolbar = new Toolbar(ui, FIRST_STYLE, {
   ...commands,
-  draw: (style) => shapes.apply((design) => beginMember(design, style)),
-  restyle: (style) => shapes.apply((design) => restyle(design, style)),
+  draw: (style) => editor.apply((design) => beginMember(design, style)),
+  restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
-    shapes.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
+    editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
   fitView: () => viewport.fitView(),
 });
 listenToShortcuts((command) => commands[command]());

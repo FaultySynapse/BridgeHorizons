@@ -1,5 +1,4 @@
-import type { Engine, Member, MemberShape } from '../engine';
-import type { Edit } from './design';
+import type { Engine, Member, MemberShape, Structure } from '../engine';
 import type { Editor } from './index';
 
 /** What to show: finished members, and one that is still being shaped. */
@@ -9,6 +8,8 @@ export interface Subject {
 }
 
 export interface Shapes {
+  /** What these are the shapes of. The design may have moved on since. */
+  subject: Subject;
   members: MemberShape[];
   /** The member being shaped, or null when it has no possible shape. */
   active: MemberShape | null;
@@ -17,73 +18,40 @@ export interface Shapes {
   cost: number;
 }
 
-interface PendingEdit {
-  edit: Edit;
-  recorded: boolean;
-}
-
 /**
  * Keeps shapes and cost up to date with the design, and impossible shapes out of the structure.
  *
- * The engine works in the background, so everything goes through one loop that asks one question
- * at a time about the newest design. Answers therefore never arrive out of order or compete.
- * Every edit must come through here, so that edits also take effect in order.
+ * Edits take effect at once, so the player never acts on an outdated design. The engine checks
+ * each new structure in the background, and an edit that it rejects is rolled back.
+ *
+ * One loop asks one question at a time about the newest design, so answers never arrive out of
+ * order or compete.
  */
 export class LiveShapes {
   private readonly engine: Engine;
   private readonly editor: Editor;
   private readonly width: number;
   private readonly onShapes: (shapes: Shapes) => void;
+  private readonly accepted: WeakSet<Structure>;
   private subject: Subject = { members: [], active: null };
-  /** Edits that wait for the engine to accept their shape. */
-  private readonly pending: PendingEdit[] = [];
-  /** Why the last edit was dropped, until something else happens. */
+  /** Why the last edit was rolled back, until something else happens. */
   private rejection: string | null = null;
   private stale = false;
   private running = false;
 
-  /** `width` is the out-of-plane size of the structure. */
+  /** `width` is the out-of-plane size of the structure. The first design must be possible. */
   constructor(engine: Engine, editor: Editor, width: number, onShapes: (shapes: Shapes) => void) {
     this.engine = engine;
     this.editor = editor;
     this.width = width;
     this.onShapes = onShapes;
+    this.accepted = new WeakSet([editor.design.structure]);
   }
 
   /** Call when there is something new to show, which includes every change of the design. */
   refresh(subject: Subject): void {
     this.subject = subject;
     this.rejection = null;
-    this.wake();
-  }
-
-  /**
-   * Applies an edit. One that changes the structure waits until the engine accepts it, and is
-   * dropped if the shape is impossible. With `recorded` false it leaves no undo step.
-   */
-  apply(edit: Edit, recorded = true): void {
-    if (this.pending.length === 0) {
-      const { design } = this.editor;
-      const after = edit(design);
-      if (after.structure === design.structure) {
-        this.editor.apply(() => after, recorded);
-        return;
-      }
-    }
-    this.pending.push({ edit, recorded });
-    this.wake();
-  }
-
-  /** Takes back the last edit, even if it is still waiting. */
-  undo(): void {
-    if (!this.pending.pop()) this.editor.undo();
-  }
-
-  redo(): void {
-    if (this.pending.length === 0) this.editor.redo();
-  }
-
-  private wake(): void {
     this.stale = true;
     void this.run();
   }
@@ -94,7 +62,7 @@ export class LiveShapes {
     try {
       while (this.stale) {
         this.stale = false;
-        for (let next = this.pending[0]; next; next = this.pending[0]) await this.settle(next);
+        await this.check();
         await this.show();
       }
     } finally {
@@ -102,40 +70,42 @@ export class LiveShapes {
     }
   }
 
-  private async settle(next: PendingEdit): Promise<void> {
-    const before = this.editor.design;
-    const after = next.edit(before);
-    let rejection: string | null = null;
-    if (after.structure !== before.structure) {
+  /** Checks every new structure, oldest first, so that one bad edit does not cost a good one. */
+  private async check(): Promise<void> {
+    const isNew = (structure: Structure) => !this.accepted.has(structure);
+    for (
+      let structure = this.editor.findStructure(isNew);
+      structure;
+      structure = this.editor.findStructure(isNew)
+    ) {
       try {
-        await this.engine.evaluate(after.structure, this.width);
+        await this.engine.evaluate(structure, this.width);
+        this.accepted.add(structure);
       } catch (error) {
-        rejection = reasonFor(error);
+        // Nothing to roll back if the player has already undone it.
+        if (this.editor.rollBack(structure)) this.rejection = reasonFor(error);
       }
-      // Undo may have taken it back in the meantime.
-      if (this.pending[0] !== next) return;
     }
-    this.pending.shift();
-    if (rejection === null) this.editor.apply(() => after, next.recorded);
-    else this.rejection = rejection;
   }
 
   private async show(): Promise<void> {
-    const { members, active } = this.subject;
+    const { subject } = this;
+    const { members, active } = subject;
     let problem = this.rejection;
     let evaluation = null;
     try {
       const all = active ? [...members, active] : members;
       evaluation = await this.engine.evaluate({ members: all }, this.width);
     } catch (error) {
-      if (!active) throw error;
       if (this.stale) return;
+      if (!active) throw error;
       // PLACEHOLDER: an impossible shape is not drawn, and the player is told why (#22).
       problem = reasonFor(error);
       evaluation = await this.engine.evaluate({ members }, this.width);
     }
     if (!evaluation) return;
     this.onShapes({
+      subject,
       members: evaluation.members.slice(0, members.length),
       active: evaluation.members[members.length] ?? null,
       problem,

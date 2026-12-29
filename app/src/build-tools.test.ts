@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { BuildTools } from './build-tools';
-import { type Design, Editor, EMPTY_DESIGN } from './editor';
+import { type Design, Editor, EMPTY_DESIGN, removeSelected } from './editor';
 
 /** One metre is this many pixels, and the origin is at pixel 0, 0 with y down. */
 const SCALE = 40;
@@ -18,6 +18,9 @@ const DESIGN: Design = {
   },
 };
 
+/** Where the fake camera sees the top of the second member, though its front face is elsewhere. */
+const TOP_FACE = pixel(5, 8);
+
 function setup(design: Design = DESIGN) {
   const onPreview = vi.fn();
   const editor: Editor = new Editor(design, () => tools.designChanged());
@@ -25,14 +28,18 @@ function setup(design: Design = DESIGN) {
     editor,
     camera: {
       pointAt: ({ x, y }) => at(x / SCALE, -y / SCALE),
+      memberAt: ({ x, y }) => (x === TOP_FACE.x && y === TOP_FACE.y ? 1 : null),
       pan: vi.fn(),
       zoom: vi.fn(),
     },
     gridStep: 1,
     height: 1,
-    apply: (edit, recorded) => editor.apply(edit, recorded),
-    outlines: () =>
-      [0, 5].map((y) => new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5])),
+    drawn: () => ({
+      members: DESIGN.structure.members,
+      outlines: [0, 5].map(
+        (y) => new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5]),
+      ),
+    }),
     onPreview,
   });
   const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
@@ -49,6 +56,21 @@ test('pressing a member selects it, and pressing away from all of them deselects
   tools.tap(pixel(5, 2.5));
   expect(editor.design.selection).toBeNull();
   expect(editor.canUndo).toBe(false);
+});
+
+test('pressing the top face of a member selects it', () => {
+  const { editor, tools } = setup();
+  tools.tap(TOP_FACE);
+  expect(editor.design.selection?.member).toBe(1);
+});
+
+test('a press right after a delete selects what the player saw, not its old number', () => {
+  const { editor, tools } = setup({ ...DESIGN, selection: { member: 0, point: null } });
+  editor.apply(removeSelected);
+  tools.tap(pixel(5, 0));
+  expect(editor.design.selection).toBeNull();
+  tools.tap(pixel(5, 5));
+  expect(editor.design.selection).toEqual({ member: 0, point: null });
 });
 
 test('only the points of the selected member can be grabbed', () => {

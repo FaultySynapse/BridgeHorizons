@@ -1,5 +1,4 @@
 import {
-  type Edit,
   type Editor,
   movePoint,
   placePoint,
@@ -11,7 +10,7 @@ import {
 } from './editor';
 import { memberWithin, pointWithin } from './editor/hit';
 import type { Subject } from './editor/live-shapes';
-import type { Outline, Point } from './engine';
+import type { Member, Outline, Point } from './engine';
 import type { ScreenPoint } from './ui/gestures';
 import type { PointerInputHandlers } from './ui/pointer-input';
 
@@ -21,6 +20,8 @@ const REACH = 22;
 /** The parts of the viewport that the tools need. */
 export interface Camera {
   pointAt(at: ScreenPoint): Point | null;
+  /** The index of the drawn member under a pixel, on any of its faces. */
+  memberAt(at: ScreenPoint): number | null;
   pan(from: ScreenPoint, to: ScreenPoint): void;
   zoom(at: ScreenPoint, scale: number): void;
 }
@@ -31,11 +32,16 @@ export interface BuildToolsOptions {
   gridStep: number;
   /** Height of a new point. */
   height: number;
-  apply(edit: Edit, recorded?: boolean): void;
-  /** Outlines of the finished members, as last drawn. */
-  outlines(): Outline[];
+  /** The finished members as last drawn, which may be a moment behind the design. */
+  drawn(): Drawn;
   /** What the tools show has changed, though the design has not. */
   onPreview(): void;
+}
+
+export interface Drawn {
+  readonly members: Member[];
+  /** One per member, in the same order. */
+  readonly outlines: Outline[];
 }
 
 interface Drag {
@@ -90,7 +96,7 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   grab(at: ScreenPoint): boolean {
-    const { editor, camera, apply } = this.options;
+    const { editor, camera } = this.options;
     if (editor.design.draft) {
       this.aim(at);
       return true;
@@ -101,7 +107,7 @@ export class BuildTools implements PointerInputHandlers {
     const point = from && pointWithin(points, from, this.reachAt(at));
     const start = point === null ? undefined : points[point];
     if (!from || !selection || point === null || !start) return false;
-    apply((design) => select(design, { member: selection.member, point }), false);
+    editor.apply((design) => select(design, { member: selection.member, point }), false);
     this.drag = { from, start, to: start };
     return true;
   }
@@ -118,18 +124,18 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   drop(at: ScreenPoint, moved: boolean): void {
-    const { editor, apply, height, onPreview } = this.options;
+    const { editor, height, onPreview } = this.options;
     const { drag } = this;
     this.drag = null;
     if (drag) {
       if (moved) {
         const to = this.dragTarget(drag, at);
-        apply((design) => movePoint(design, to));
+        editor.apply((design) => movePoint(design, to));
       }
     } else if (editor.design.draft) {
       const point = this.gridPointAt(at);
       this.cursor = null;
-      if (point) apply((design) => placePoint(design, point, height));
+      if (point) editor.apply((design) => placePoint(design, point, height));
     }
     // The edit may change nothing, but the preview still has to go.
     onPreview();
@@ -142,10 +148,15 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   tap(at: ScreenPoint): void {
-    const { camera, outlines, apply } = this.options;
-    const point = camera.pointAt(at);
-    const member = point && memberWithin(outlines(), point, this.reachAt(at));
-    apply((design) => select(design, member === null ? null : { member, point: null }), false);
+    const { editor } = this.options;
+    const target = this.memberAt(at);
+    const member = target ? editor.design.structure.members.indexOf(target) : null;
+    // The member may have changed since it was drawn. The player can press again.
+    if (member === -1) return;
+    editor.apply(
+      (design) => select(design, member === null ? null : { member, point: null }),
+      false,
+    );
   }
 
   pan(from: ScreenPoint, to: ScreenPoint): void {
@@ -179,6 +190,18 @@ export class BuildTools implements PointerInputHandlers {
     const now = this.options.camera.pointAt(at) ?? from;
     const moved = { x: start.x + now.x - from.x, y: start.y + now.y - from.y };
     return snapToGrid(moved, this.options.gridStep);
+  }
+
+  /** Prefers the front face, then the other visible faces, then what is nearly under the pixel. */
+  private memberAt(at: ScreenPoint): Member | null {
+    const { camera, drawn } = this.options;
+    const { members, outlines } = drawn();
+    const point = camera.pointAt(at);
+    const index =
+      (point && memberWithin(outlines, point, 0)) ??
+      camera.memberAt(at) ??
+      (point && memberWithin(outlines, point, this.reachAt(at)));
+    return index === null ? null : (members[index] ?? null);
   }
 
   /** `REACH` in metres around a pixel. */

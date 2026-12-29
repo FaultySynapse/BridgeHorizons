@@ -207,7 +207,7 @@ test('a member that crosses itself cannot be finished until it is fixed', async 
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
 });
 
-test('pressing Done twice before the engine has loaded finishes one member', async ({ page }) => {
+test('quick changes all count while the engine is slow', async ({ page, hasTouch }) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -217,13 +217,13 @@ test('pressing Done twice before the engine has loaded finishes one member', asy
     await route.continue();
   });
   await page.reload();
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await press(page, 'Draw');
-  await page.mouse.click(width * 0.3, height * 0.5);
-  await page.mouse.click(width * 0.7, height * 0.5);
-  await press(page, 'Done');
-  await press(page, 'Done');
+  await drawAcross(page, hasTouch);
+  await press(page, 'Higher');
+  await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
+  await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
   release();
-  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  await expect(page.getByText('Height 1.25 m', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Curve' })).toHaveValue('smooth');
+  await expect(page.getByRole('combobox', { name: 'Material' })).toHaveValue('steel');
 });
