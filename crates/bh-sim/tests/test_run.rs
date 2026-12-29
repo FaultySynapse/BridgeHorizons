@@ -152,10 +152,10 @@ fn a_strong_bridge_stands_still_just_as_the_analysis_says() {
     for frame in &recording.frames {
         let (drop, stress) = (
             frame.result.displacements[middle][1],
-            frame.result.stress[middle],
+            frame.result.stress[middle].signed(),
         );
         assert!((drop / expected.displacements[middle][1] - 1.0).abs() < 0.01);
-        assert!((stress / expected.stress[middle] - 1.0).abs() < 0.01);
+        assert!((stress / expected.stress[middle].signed() - 1.0).abs() < 0.01);
     }
     assert!(!run.is_stuck());
 }
@@ -237,7 +237,7 @@ fn a_steel_bridge_that_gives_way_under_its_own_weight_starts_at_rest() {
     let long = straight(MaterialId::Steel, &[(-63.0, 0.0, 1.0), (63.0, 0.0, 1.0)]);
     let recording = start(vec![long], site).record(30, &mut OwnWeightOnly);
     let frames = &recording.frames;
-    assert!(frames[0].result.stress.iter().any(|s| s.abs() > 1.0));
+    assert!(frames[0].result.stress.iter().any(|s| s.worst() > 1.0));
     let lowest = |frame: usize| {
         let moved = &frames[frame].result.displacements;
         moved.iter().map(|u| u[1]).fold(0.0, f64::min)
@@ -353,7 +353,7 @@ fn a_member_that_crosses_itself_can_be_tested() {
         assert!(recording.meshes.len() > 1);
         let most = (recording.frames.iter().take_while(|f| f.mesh == 0))
             .flat_map(|f| &f.result.stress)
-            .fold(0.0f64, |a, s| a.max(s.abs()));
+            .fold(0.0f64, |a, s| a.max(s.worst()));
         assert_eq!(most > 1.2, gives_way, "{most}");
     }
 }
@@ -468,7 +468,7 @@ fn loose_members_joined_together_fall_without_strain() {
         let recording = start(members, banks()).record(30, &mut OwnWeightOnly);
         assert_eq!(recording.meshes.len(), 1);
         let last = &recording.frames.last().unwrap().result;
-        assert!(last.stress.iter().all(|s| s.abs() < 0.01));
+        assert!(last.stress.iter().all(|s| s.worst() < 0.01));
         let fall = -GRAVITY / 2.0;
         assert!(
             last.displacements

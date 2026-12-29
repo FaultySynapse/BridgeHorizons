@@ -6,7 +6,7 @@ use bh_model::{Site, Structure};
 
 use crate::SimError;
 use crate::build::{Parts, build};
-use crate::results::{AnalysisMesh, AnalysisResult, TRIANGLES, node_count, share_of_limit};
+use crate::results::{AnalysisMesh, AnalysisResult, Share, TRIANGLES, node_count, share_of_limit};
 
 /// Playback blends between frames, so it can look smoother than this.
 pub const FRAMES_PER_SECOND: usize = 30;
@@ -249,7 +249,7 @@ impl TestRun {
     }
 
     fn result(&self) -> AnalysisResult {
-        let mut stress = vec![0.0; self.motion.displacements().len()];
+        let mut stress = vec![Share::default(); self.motion.displacements().len()];
         let averages = self.motion.average_stresses();
         let elements = &self.motion.model().mesh.elements;
         for part in self.parts.members() {

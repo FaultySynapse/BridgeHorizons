@@ -1,13 +1,8 @@
-import {
-  type BufferAttribute,
-  type LineSegments,
-  type Mesh,
-  type MeshBasicMaterial,
-  Vector3,
-} from 'three';
+import { type BufferAttribute, type LineSegments, type Mesh, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { AnalysisView } from './analysis-view';
-import { stressCoordinate, stripeCoordinate } from './stress-scale';
+import type { StressMaterial } from './stress-material';
+import { stripeCoordinate } from './stress-scale';
 
 /** A 2 m by 1 m rectangle of two triangles. */
 const mesh = {
@@ -15,7 +10,7 @@ const mesh = {
   triangles: new Uint32Array([0, 1, 2, 0, 2, 3]),
 };
 const result = {
-  stress: new Float32Array([0, 0.5, -0.5, 1]),
+  stress: new Float32Array([0, 0, 0.5, 0, 0, 0.5, 1, 1]),
   displacements: new Float64Array([0, 0, 0.01, 0, 0.01, -0.02, 0, 0]),
 };
 
@@ -87,29 +82,33 @@ test('moves every copy of a node by the enlarged displacement, and back', () => 
 
 test('colours by the newest result, or plainly when stress is off', () => {
   const { view: v, surface } = view();
-  const material = surface.material as MeshBasicMaterial;
+  const material = surface.material as StressMaterial;
   v.setMesh(mesh);
   v.setLayers({ stress: true, exaggeration: 1, outline: true });
   v.setResult(result);
-  const uv = surface.geometry.getAttribute('uv') as BufferAttribute;
+  const shares = surface.geometry.getAttribute('shares') as BufferAttribute;
   const position = surface.geometry.getAttribute('position') as BufferAttribute;
-  const uploaded = [uv.version, position.version] as const;
-  v.setResult({ ...result, stress: new Float32Array([0, 0.25, 0, 0]) });
+  const uploaded = [shares.version, position.version] as const;
+  v.setResult({ ...result, stress: new Float32Array([0, 0, 0.25, 0.75, 0, 0, 0, 0]) });
   // Without a new version, the graphics card would keep drawing the old result.
-  expect(uv.version).toBeGreaterThan(uploaded[0]);
+  expect(shares.version).toBeGreaterThan(uploaded[0]);
   expect(position.version).toBeGreaterThan(uploaded[1]);
   for (const copy of [0, 1, 2, 3]) {
-    expect(uv.getX(4 * copy + 1)).toBeCloseTo(stressCoordinate(0.25));
-    expect(uv.getY(4 * copy + 1)).toBeCloseTo(stripeCoordinate(2, 0));
+    expect([shares.getX(4 * copy + 1), shares.getY(4 * copy + 1)]).toEqual([0.25, 0.75]);
+    const z = copy % 2 === 0 ? 2 : -2;
+    const stripe = surface.geometry.getAttribute('stripe').getX(4 * copy + 1);
+    expect(stripe).toBeCloseTo(stripeCoordinate(2, 0, z));
   }
-  expect(material.map).not.toBeNull();
+  expect(material.coloured).toBe(true);
+  expect(v.showsStress).toBe(true);
   v.setLayers({ stress: false, exaggeration: 1, outline: true });
-  expect(material.map).toBeNull();
+  expect(material.coloured).toBe(false);
+  expect(v.showsStress).toBe(false);
 });
 
 test('rejects a result for another mesh', () => {
   const { view: v } = view();
   expect(() => v.setResult(result)).toThrow('another mesh');
   v.setMesh(mesh);
-  expect(() => v.setResult({ ...result, stress: new Float32Array(3) })).toThrow('another mesh');
+  expect(() => v.setResult({ ...result, stress: new Float32Array(4) })).toThrow('another mesh');
 });

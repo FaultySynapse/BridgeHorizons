@@ -22,12 +22,38 @@ pub struct AnalysisMesh {
 /// One value per node of the [`AnalysisMesh`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisResult {
-    /// Share of what the material can take: 1 is its limit in tension and -1 its limit in
-    /// compression. Where both act, the one closer to its limit. A material that gives way before
-    /// it breaks goes past 1 while it stretches.
-    pub stress: Vec<f64>,
+    /// A material that gives way before it breaks goes past 1 while it stretches.
+    pub stress: Vec<Share>,
     /// Metres.
     pub displacements: Vec<Vec2>,
+}
+
+/// How much of what a material can take is used at a point, where 1 is the limit.
+///
+/// Both are kept because in shear they are about equal. A single number would jump from one sign
+/// to the other between neighbours, and a picture blended from it would show no stress there.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Share {
+    /// Never negative.
+    pub tension: f64,
+    /// Never negative.
+    pub compression: f64,
+}
+
+impl Share {
+    /// The one closer to its limit, with compression negative.
+    pub fn signed(self) -> f64 {
+        if self.tension >= self.compression {
+            self.tension
+        } else {
+            -self.compression
+        }
+    }
+
+    /// The one closer to its limit. Never negative.
+    pub fn worst(self) -> f64 {
+        self.tension.max(self.compression)
+    }
 }
 
 /// An element's corners cut off at its midsides, then the square that is left.
@@ -102,24 +128,30 @@ fn average_stresses(solver: &Solver, solution: &Solution, member: &Part) -> Vec<
         .collect()
 }
 
-/// How close a point is to its limit, and whether it is more pulled (positive) or pushed.
+/// How close a point is to its limits.
 ///
 /// A material that snaps is judged by its strongest pull and push in any direction, each against
 /// its own limit. One that gives way first is judged by the von Mises stress, which decides when
-/// it does, against its strength in tension.
-pub(crate) fn share_of_limit(stress: &Stress, material: &Material) -> f64 {
+/// it does, against its strength in tension. The stronger of pull and push gets that share, and
+/// the other is in proportion.
+pub(crate) fn share_of_limit(stress: &Stress, material: &Material) -> Share {
     let middle = (stress.xx + stress.yy) / 2.0;
     let radius = ((stress.xx - stress.yy) / 2.0).hypot(stress.xy);
+    let (pull, push) = ((middle + radius).max(0.0), (radius - middle).max(0.0));
     if material.ductility > 0.0 {
+        let strongest = pull.max(push);
+        if strongest == 0.0 {
+            return Share::default();
+        }
         let share = stress.von_mises() / material.tensile_strength;
-        return if middle >= 0.0 { share } else { -share };
+        return Share {
+            tension: share * (pull / strongest),
+            compression: share * (push / strongest),
+        };
     }
-    let tension = (middle + radius).max(0.0) / material.tensile_strength;
-    let compression = (radius - middle).max(0.0) / material.compressive_strength;
-    if tension >= compression {
-        tension
-    } else {
-        -compression
+    Share {
+        tension: pull / material.tensile_strength,
+        compression: push / material.compressive_strength,
     }
 }
 
@@ -132,7 +164,7 @@ mod tests {
     #[test]
     fn share_of_limit_takes_the_direction_closest_to_failing() {
         let concrete = MaterialId::Concrete.properties();
-        let share = |xx, yy, xy| share_of_limit(&Stress { xx, yy, xy }, &concrete);
+        let share = |xx, yy, xy| share_of_limit(&Stress { xx, yy, xy }, &concrete).signed();
         assert_eq!(share(0.0, 0.0, 0.0), 0.0);
         assert_eq!(share(1.5e6, 0.0, 0.0), 0.5);
         assert_eq!(share(0.0, -15e6, 0.0), -0.5);
@@ -147,12 +179,47 @@ mod tests {
     #[test]
     fn share_of_limit_says_when_steel_gives_way() {
         let steel = MaterialId::Steel.properties();
-        let share = |xx, yy, xy| share_of_limit(&Stress { xx, yy, xy }, &steel);
+        let share = |xx, yy, xy| share_of_limit(&Stress { xx, yy, xy }, &steel).signed();
         assert_eq!(share(0.0, 0.0, 0.0), 0.0);
         assert_eq!(share(125e6, 0.0, 0.0), 0.5);
         assert_eq!(share(0.0, -125e6, 0.0), -0.5);
         assert_eq!(share(-250e6, -250e6, 0.0), -1.0);
         // Steel takes only 1/√3 as much in shear.
         assert!((share(0.0, 0.0, 250e6 / 3f64.sqrt()) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn shear_is_near_both_limits() {
+        let shear = Stress {
+            xx: 0.0,
+            yy: 0.0,
+            xy: 1.5e6,
+        };
+        let concrete = share_of_limit(&shear, &MaterialId::Concrete.properties());
+        assert!((concrete.tension - 0.5).abs() < 1e-12);
+        // It takes ten times as much compression.
+        assert!((concrete.compression - 0.05).abs() < 1e-12);
+        let steel = share_of_limit(&shear, &MaterialId::Steel.properties());
+        assert!(steel.worst() > 0.0);
+        assert!((steel.tension - steel.compression).abs() < 1e-12);
+    }
+
+    #[test]
+    fn stress_in_one_direction_leaves_the_other_share_at_zero() {
+        for material in [MaterialId::Steel, MaterialId::Timber] {
+            let properties = material.properties();
+            let along = |xx| Stress {
+                xx,
+                yy: 0.0,
+                xy: 0.0,
+            };
+            let half = 0.5 * properties.tensile_strength;
+            let (pulled, pushed) = (
+                share_of_limit(&along(half), &properties),
+                share_of_limit(&along(-half), &properties),
+            );
+            assert_eq!((pulled.tension, pulled.compression), (0.5, 0.0));
+            assert_eq!((pushed.tension, pushed.compression), (0.0, 0.5));
+        }
     }
 }

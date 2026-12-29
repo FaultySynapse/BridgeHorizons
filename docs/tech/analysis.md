@@ -70,7 +70,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
 3. Hold the underside of each anchor.
 4. Load it with its own weight. [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else.
-5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone, and the worse one is kept. Steel gives way first, so it is judged by its von Mises stress.
+5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
 
 [`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
 

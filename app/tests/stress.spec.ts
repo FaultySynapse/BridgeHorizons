@@ -121,6 +121,19 @@ test('shows stress under own weight in Check until it is switched off', async ({
   await expect(layers(page)).toBeHidden();
 });
 
+test('does not tint the stress inside a joint', async ({ page }) => {
+  await drawBridge(page);
+  await page.keyboard.press('Escape');
+  const { height } = page.viewportSize() ?? { height: 0 };
+  // The lower half of the beam is in the ground here. There is hardly any stress, which is pale.
+  const brightness = async () => Math.min(...(await colourAt(page, 0.1, 0.5 + 3 / height)));
+  await press(page, 'Check');
+  await expect(layers(page)).toBeVisible();
+  await expect.poll(brightness).toBeGreaterThan(220);
+  await layer(page, 'Stress').click();
+  await expect.poll(brightness).toBeLessThan(200);
+});
+
 test('shows movement and says how much it is enlarged', async ({ page }) => {
   await drawBridge(page);
   // On a phone, the controls of a selected member would cover the beam.

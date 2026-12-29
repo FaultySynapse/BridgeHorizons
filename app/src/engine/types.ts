@@ -194,8 +194,9 @@ export interface AnalysisMesh {
 /** What the analysis found for one position of the loads. */
 export interface AnalysisResult {
   /**
-   * One per node, as a share of what the material can take: 1 is its limit in tension and -1 its
-   * limit in compression. Where both act, the one closer to its limit.
+   * Two per node, as shares of what the material can take: in tension, then in compression.
+   * Neither is negative, and 1 is the limit. In shear the two are about equal, so blend each one
+   * between nodes before choosing the larger.
    */
   stress: Float32Array<ArrayBuffer>;
   /** How far each node moves, in metres, laid out like the nodes. Always true to scale. */

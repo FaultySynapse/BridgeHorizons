@@ -32,7 +32,7 @@ impl CrossingRecording {
                 // It can break and be relieved between two frames.
                 f64::INFINITY
             } else {
-                (frame.result.stress.iter()).fold(0.0, |most, s| s.abs().max(most))
+                (frame.result.stress.iter()).fold(0.0, |most, s| s.worst().max(most))
             },
         })
     }

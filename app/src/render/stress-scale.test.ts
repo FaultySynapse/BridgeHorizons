@@ -1,11 +1,14 @@
 import { NearestFilter, RepeatWrapping } from 'three';
 import { expect, test } from 'vitest';
-import { stressCoordinate, stressSwatches, stressTexture, stripeCoordinate } from './stress-scale';
+import { STRESS_TO_SCALE, stressSwatches, stressTexture, stripeCoordinate } from './stress-scale';
 
 /** The colour the graphics card would pick for a stress, on a light or a dark stripe. */
 function colourOf(stress: number, row: 0 | 1 = 0): string {
   const { data, width } = stressTexture().image;
-  const column = Math.min(width - 1, Math.max(0, Math.floor(stressCoordinate(stress) * width)));
+  const column = Math.min(
+    width - 1,
+    Math.max(0, Math.floor((stress * STRESS_TO_SCALE + 0.5) * width)),
+  );
   const [r, g, b] = (data as Uint8Array).subarray((row * width + column) * 4);
   return `rgb(${r} ${g} ${b})`;
 }
@@ -48,7 +51,7 @@ test('stripes repeat across the structure with sharp edges', () => {
   const texture = stressTexture();
   expect(texture.wrapT).toBe(RepeatWrapping);
   expect([texture.magFilter, texture.minFilter]).toEqual([NearestFilter, NearestFilter]);
-  const row = (x: number) => Math.floor((stripeCoordinate(x, 0) % 1) * 2);
+  const row = (x: number) => Math.floor((stripeCoordinate(x, 0, 0) % 1) * 2);
   const rows = Array.from({ length: 100 }, (_, i) => row(i * 0.05));
   const changes = rows.filter((r, i) => i > 0 && r !== rows[i - 1]).length;
   expect(changes).toBeGreaterThan(5);

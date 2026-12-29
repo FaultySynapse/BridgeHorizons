@@ -3,8 +3,8 @@ import type { AnalysisMesh, TestFrame } from '../engine';
 import { Recording } from './recording';
 
 const PLENTY = 1e9;
-/** Three nodes of one stress and two displacements each, in single precision. */
-const FRAME_BYTES = 36;
+/** Three nodes of two stresses and two displacements each, in single precision. */
+const FRAME_BYTES = 48;
 
 const triangle: AnalysisMesh = {
   nodes: new Float64Array([0, 0, 1, 0, 0, 1]),
@@ -18,7 +18,7 @@ function frame(time: number, value: number, mesh = 0): TestFrame {
   return {
     time,
     mesh,
-    stress: new Float32Array(3).fill(value),
+    stress: new Float32Array(6).fill(value),
     displacements: new Float32Array(6).fill(value),
   };
 }
@@ -132,7 +132,7 @@ test('rejects frames that do not fit', () => {
   const add = (f: TestFrame) => () => recording.add({ meshes: [], frames: [f] });
   expect(add(frame(0, 0))).toThrow('fit its mesh');
   recording.add({ meshes: [triangle], frames: [frame(1, 0)] });
-  expect(add({ ...frame(2, 0), stress: new Float32Array(2) })).toThrow('fit its mesh');
+  expect(add({ ...frame(2, 0), stress: new Float32Array(3) })).toThrow('fit its mesh');
   expect(add(frame(0.5, 0))).toThrow('time order');
   expect(add(frame(Number.NaN, 0))).toThrow('time order');
 });

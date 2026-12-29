@@ -22,6 +22,11 @@ const LENGTH = 1;
 /** Kilograms per cubic metre, for a height that shows the weight. */
 const DENSITY = 8000;
 const LOWEST = 0.4;
+/**
+ * In front of any member that it shares its front face with, so that it can always be seen and
+ * held. Further than `StressMaterial` pulls members forward.
+ */
+const IN_FRONT = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4000 };
 
 /** Draws test loads as blocks across the structure. */
 export class LoadView {
@@ -42,7 +47,7 @@ export class LoadView {
       (block.material as MeshStandardMaterial).dispose();
     }
     while (this.object.children.length < loads.length) {
-      this.object.add(new Mesh(CUBE, new MeshStandardMaterial()));
+      this.object.add(new Mesh(CUBE, new MeshStandardMaterial(IN_FRONT)));
     }
     this.update();
   }

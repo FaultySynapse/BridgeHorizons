@@ -120,7 +120,7 @@ fn stress_under_a_crossing_truck_follows_the_influence_line() {
     assert_eq!(recording.structure.meshes.len(), 1);
     let middle = node_at(&recording.structure.meshes[0], 0.0, -height);
     let strength = MaterialId::Steel.properties().tensile_strength;
-    let at_rest = recording.structure.frames[0].result.stress[middle];
+    let at_rest = recording.structure.frames[0].result.stress[middle].signed();
     // Built in at both banks, a load P at a distance a from the nearer one bends the middle by
     // Pa²/2L.
     let bends = |distance: f64, load: f64| {
@@ -133,7 +133,7 @@ fn stress_under_a_crossing_truck_follows_the_influence_line() {
         let moment: f64 = (state.wheels.iter().zip([16e3, 24e3]))
             .map(|(wheel, mass)| bends(wheel.bottom[0], mass * GRAVITY))
             .sum();
-        let found = (frame.result.stress[middle] - at_rest) * strength;
+        let found = (frame.result.stress[middle].signed() - at_rest) * strength;
         let error = (found - moment / section).abs() / largest;
         assert!(error < 0.05, "at {}: off by {error}", frame.time);
         // The wheels stay on the deck, wherever it goes.
