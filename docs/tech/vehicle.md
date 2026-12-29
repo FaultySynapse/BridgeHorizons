@@ -27,7 +27,7 @@ Fixed, level road lies beyond both ends of the route.
 | `support()` | `AllWheels`, `SomeWheels` or `Nothing`. `Nothing` can be a hop after a bump, so also look at its height |
 | `driving` | `Arrived` once all wheels have stood on the road at the far end. It then brakes |
 
-Nothing ends the test. A vehicle that falls keeps falling, and one that cannot climb a slope stays on it. When to stop belongs to the [rules for passing](../../crates/bh-model/src/rules.rs), which read `progress()`.
+Nothing ends the test. A vehicle that falls keeps falling, and one that is stuck stays where it is. When to stop belongs to the [rules for passing](../../crates/bh-model/src/rules.rs), which read `progress()`. Leave room in the time limit: at 4 m/s, crossing a 20 m gap takes 10 to 15 seconds.
 
 In the app, `TestFrame` can carry the vehicle, playback blends it, and [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) draws it. The truck and its route are in [`placeholders.ts`](../../app/src/placeholders.ts). Where movement is enlarged, it is lifted or lowered to stay on the surface.
 
@@ -42,8 +42,9 @@ In the app, `TestFrame` can carry the vehicle, playback blends it, and [`vehicle
 
 ## Limits
 
-- All its numbers, such as grip and springs, are placeholders at the top of `vehicle.rs`. It climbs steps of up to 0.6 m and slopes of up to about 35°.
+- All its numbers, such as grip and springs, are placeholders at the top of `vehicle.rs`. It drives up steps of up to 1.1 m, which is enough for a deck 2 m high drawn level with the bank. It stops in front of anything higher.
 - A step from the bank onto the deck gives a jolt of up to about two and a half times its weight. A deck drawn level with the bank does not.
-- Where the road bends up sharply, driving too fast flips it over. At 4 m/s it crosses an arch that rises 3 m over 12 m.
+- It slows down for bends and steps in the road, but only as the road was before the test. The app's truck gets over a peak where straight members rise by 25°, or an arch that rises 4 m over 12 m. On steeper ones it tips over backwards ([#72](https://github.com/FaultySynapse/BridgeHorizons/issues/72)).
+- A vehicle that has tipped too far falls through everything, even the ground.
 - Only wheels touch anything. The body passes through the structure, and there is no check for headroom.
 - One stiff body, so a train needs couplings first. It drives from left to right only.

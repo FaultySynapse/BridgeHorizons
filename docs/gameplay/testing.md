@@ -26,7 +26,7 @@ What works now, as a placeholder:
 - Movement is enlarged enough to see, and the player is told by how much. A thin outline shows where the structure was built.
 - A test can be played, paused, reversed, slowed down, and dragged to any moment. Red marks on the timeline show when something broke. Layers can be switched at any moment.
 - During a test the structure moves at its real size. The Movement layer enlarges it until something breaks, then brings it back to real size within half a second, so that the collapse looks right.
-- A truck drives from left to right at an even speed. The structure bends and its stress changes as it goes. If its road breaks, it tips and falls with the pieces. If a slope is too steep, it gets stuck.
+- A truck drives from left to right, slowing down for steps and steep bends. The structure bends and its stress changes as it goes. If its road breaks, it tips and falls with the pieces. It stops in front of a deck that starts more than about a metre above the bank. On a road that is too steep, it tips over backwards and falls out of sight, which is a placeholder.
 - The player does not say which members are road. The truck takes the easiest way across, passing through posts and arches as if they stood beside it.
 - Results disappear as soon as the structure changes, because they no longer describe it.
 

@@ -115,7 +115,7 @@ fn stress_under_a_crossing_truck_follows_the_influence_line() {
     for station in &mut level.stations {
         station.position.y = -height / 2.0;
     }
-    let recording = record(vec![level], &truck(40.0), 6.0);
+    let recording = record(vec![level], &truck(40.0), 9.0);
     assert_eq!(recording.structure.meshes.len(), 1);
     let middle = node_at(&recording.structure.meshes[0], 0.0, -height);
     let strength = MaterialId::Steel.properties().tensile_strength;
@@ -145,7 +145,7 @@ fn stress_under_a_crossing_truck_follows_the_influence_line() {
 
 #[test]
 fn a_strong_deck_carries_the_truck_across() {
-    let recording = record(vec![deck(MaterialId::Steel, 1.0)], &truck(40.0), 9.0);
+    let recording = record(vec![deck(MaterialId::Steel, 1.0)], &truck(40.0), 18.0);
     assert_eq!(recording.structure.meshes.len(), 1);
     let end = recording.vehicle.last().unwrap();
     assert_eq!(
@@ -176,6 +176,47 @@ fn a_deck_that_breaks_drops_the_truck() {
 }
 
 #[test]
+fn a_thicker_deck_is_no_harder_to_get_onto() {
+    for height in [1.25, 2.0] {
+        let recording = record(vec![deck(MaterialId::Steel, height)], &truck(20.0), 16.0);
+        let end = recording.vehicle.last().unwrap();
+        assert_eq!(end.driving, Driving::Arrived, "{height} {end:?}");
+    }
+}
+
+#[test]
+fn stops_in_front_of_a_deck_too_high_to_get_onto() {
+    let recording = record(vec![deck(MaterialId::Steel, 3.0)], &truck(20.0), 10.0);
+    let end = recording.vehicle.last().unwrap();
+    assert_eq!(
+        (end.driving, end.support()),
+        (Driving::Crossing, Support::AllWheels)
+    );
+    assert!(end.velocity[0].abs() < 0.05);
+    assert!((-15.0..-13.0).contains(&end.wheels[0].bottom[0]), "{end:?}");
+}
+
+#[test]
+fn slows_down_enough_for_steep_bends() {
+    // A peak of 21° and one of 25°. Near the top the middle axle carries almost everything.
+    for rise in [5.0, 6.0] {
+        let peak = [(-13.0, 0.0, 1.0), (0.0, rise, 1.0), (13.0, 0.0, 1.0)];
+        let peak = member(MaterialId::Steel, CurveType::Straight, &peak);
+        let mass = |position, mass| Axle { position, mass };
+        for speed in [2.0, 4.0, 7.0] {
+            let loaded = Vehicle {
+                axles: vec![mass(0.0, 6e3), mass(3.8, 9e3), mass(5.1, 9e3)],
+                centre_height: 1.4,
+                speed,
+            };
+            let recording = record(vec![peak.clone()], &loaded, 26.0);
+            let end = recording.vehicle.last().unwrap();
+            assert_eq!(end.driving, Driving::Arrived, "{rise} m at {speed} m/s");
+        }
+    }
+}
+
+#[test]
 fn a_gap_is_not_crossed() {
     let recording = record(vec![], &truck(20.0), 4.0);
     let end = recording.vehicle.last().unwrap();
@@ -194,7 +235,7 @@ fn drives_on_the_deck_and_not_up_an_arch_through_it() {
         vec![deck(MaterialId::Steel, 1.0), arch.clone()],
         vec![arch, deck(MaterialId::Steel, 1.0)],
     ] {
-        let recording = record(members, &truck(20.0), 6.0);
+        let recording = record(members, &truck(20.0), 14.0);
         for state in &recording.vehicle {
             assert!((state.position[1] - 1.4).abs() < 0.8, "{state:?}");
         }
@@ -205,25 +246,25 @@ fn drives_on_the_deck_and_not_up_an_arch_through_it() {
 #[test]
 fn an_arch_on_its_own_is_a_road() {
     // Its ends are inside the banks, which are flatter but lead nowhere.
-    let arch = [(-12.0, -1.0, 1.0), (0.0, 2.0, 1.0), (12.0, -1.0, 1.0)];
+    let arch = [(-12.0, -1.0, 1.0), (0.0, 3.0, 1.0), (12.0, -1.0, 1.0)];
     let arch = member(MaterialId::Steel, CurveType::Smooth, &arch);
     let slow = Vehicle {
         speed: 4.0,
         ..truck(20.0)
     };
-    let recording = record(vec![arch], &slow, 10.0);
+    let recording = record(vec![arch], &slow, 18.0);
     let highest = (recording.vehicle.iter())
         .map(|s| s.position[1])
         .fold(0.0, f64::max);
-    assert!((highest - 3.9).abs() < 0.2, "{highest}");
+    assert!((highest - 4.9).abs() < 0.2, "{highest}");
     assert_eq!(recording.vehicle.last().unwrap().driving, Driving::Arrived);
 }
 
-/// What the judge says of a test in which the truck has 8 seconds.
+/// What the judge says of a test in which the truck has 15 seconds.
 fn judge(members: Vec<Member>, vehicle: &Vehicle) -> Judge {
-    let mut judge = Judge::new(&[PassRule::VehiclesCross { within: 8.0 }], 1, 0).unwrap();
+    let mut judge = Judge::new(&[PassRule::VehiclesCross { within: 15.0 }], 1, 0).unwrap();
     let mut crossing = start(members, vehicle);
-    for _ in 0..9 {
+    for _ in 0..16 {
         crossing.record(seconds(1.0)).show_to(&mut judge);
     }
     assert!(!crossing.is_stuck());
@@ -232,13 +273,16 @@ fn judge(members: Vec<Member>, vehicle: &Vehicle) -> Judge {
 
 #[test]
 fn a_test_is_passed_when_the_truck_gets_across() {
-    let judge = judge(vec![deck(MaterialId::Steel, 1.0)], &truck(40.0));
+    // Level with the banks, so that it hardly slows down.
+    let points = [(-13.0, -0.5, 1.0), (13.0, -0.5, 1.0)];
+    let level = member(MaterialId::Steel, CurveType::Straight, &points);
+    let judge = judge(vec![level], &truck(40.0));
     assert_eq!(judge.verdict(), Verdict::Passed);
-    // Its rear wheels have 28 m and its own 4 m to go, at 6 m/s.
+    // Its rear wheels have 28 m and its own 4 m to go, at 6 m/s or less.
     let Outcome::Met { time } = judge.outcomes()[0] else {
         unreachable!()
     };
-    assert!((time - 32.0 / 6.0).abs() < 0.3, "{time}");
+    assert!((5.0..10.0).contains(&time), "{time}");
 }
 
 #[test]
@@ -258,16 +302,12 @@ fn a_test_is_failed_when_the_truck_falls() {
 
 #[test]
 fn a_test_is_failed_when_the_truck_is_stuck() {
-    // A curve that gets steeper and steeper, so that it neither gets up nor falls off.
-    let points = [-13.0, -7.0, -1.0, 5.0].map(|x: f64| (x, (x + 13.0).powi(2) / 20.0 - 0.5, 1.0));
-    let ramp = member(MaterialId::Steel, CurveType::Smooth, &points);
-    let slow = Vehicle {
-        speed: 4.0,
-        ..truck(20.0)
-    };
-    let judge = judge(vec![ramp], &slow);
+    // Its top is too high above the bank to get onto.
+    let points = [(-13.0, 1.0, 1.0), (13.0, 1.0, 1.0)];
+    let high = member(MaterialId::Steel, CurveType::Straight, &points);
+    let judge = judge(vec![high], &truck(20.0));
     let reason = Reason::VehicleTooLate { vehicle: 0 };
-    assert_eq!(judge.outcomes(), [Outcome::NotMet { time: 8.0, reason }]);
+    assert_eq!(judge.outcomes(), [Outcome::NotMet { time: 15.0, reason }]);
 }
 
 #[test]
