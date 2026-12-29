@@ -13,3 +13,6 @@ export const DEFAULT_HEIGHT = 1;
 
 /** PLACEHOLDER: the material selected at the start. Scenarios may choose it later. */
 export const FIRST_MATERIAL: MaterialId = 'concrete';
+
+/** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
+export const SHOWN_MOVEMENT = 0.05;
