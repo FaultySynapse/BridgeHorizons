@@ -20,3 +20,9 @@ export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight
 
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;
+
+/** PLACEHOLDER: how fast a test can run, as a share of real time. The first is chosen at the start. */
+export const TEST_SPEEDS = [1, 0.5, 0.25, 0.1] as const;
+
+/** PLACEHOLDER: memory for the saved frames of a test, in bytes, until phones are measured (#8). */
+export const TEST_MEMORY = 48 * 1024 * 1024;
