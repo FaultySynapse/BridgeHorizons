@@ -11,7 +11,7 @@ use crate::join::{Body, close, fuse, weld};
 use crate::sweep::{ACROSS, Swept, sweep};
 
 /// m/s²
-const GRAVITY: f64 = 9.81;
+pub(crate) const GRAVITY: f64 = 9.81;
 
 /// Limits memory where many members lie on top of each other, to a few hundred MB.
 const MAX_TIES: usize = 60_000;

@@ -12,6 +12,7 @@ mod material;
 mod member;
 mod outline;
 mod site;
+mod vehicle;
 
 pub use cost::structure_cost;
 pub use curve::CurveType;
@@ -22,3 +23,4 @@ pub use material::{Material, MaterialId};
 pub use member::{Member, Station, Structure};
 pub use outline::{EdgePoint, Outline, Strip};
 pub use site::{Anchor, Site};
+pub use vehicle::{Axle, Route, Vehicle};

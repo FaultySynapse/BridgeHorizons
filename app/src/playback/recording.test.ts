@@ -63,6 +63,29 @@ test('never blends across a break, and shows the broken pieces from that moment'
   expect(valueAt(recording, 1.5)).toBe(6);
 });
 
+test('blends the vehicle, but not across a break', () => {
+  const recording = new Recording(PLENTY);
+  const at = (time: number, x: number, mesh = 0): TestFrame => ({
+    ...frame(time, 0, mesh),
+    vehicle: {
+      position: { x, y: 2 * x },
+      angle: -x,
+      wheels: [{ bottom: { x, y: 0 }, shift: { x: 0, y: x } }],
+    },
+  });
+  recording.add({
+    meshes: [triangle, other],
+    frames: [at(0, 0), at(1, 4), at(1, 4, 1), at(2, 5, 1)],
+  });
+  expect(recording.at(0.5)?.vehicle).toEqual({
+    position: { x: 2, y: 4 },
+    angle: -2,
+    wheels: [{ bottom: { x: 2, y: 0 }, shift: { x: 0, y: 2 } }],
+  });
+  expect(recording.at(1)?.vehicle?.position.x).toBe(4);
+  expect(recording.at(1.5)?.vehicle?.position.x).toBe(4.5);
+});
+
 test('holds the last frame if a new mesh begins later without a second frame', () => {
   const recording = new Recording(PLENTY);
   recording.add({ meshes: [triangle, other], frames: [frame(0, 1), frame(1, 5, 1)] });

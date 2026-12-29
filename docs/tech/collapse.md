@@ -35,7 +35,7 @@ It knows nothing about vehicles, pass criteria or playback.
 [`TestRun`](../../crates/bh-sim/src/test_run.rs) in `bh-sim` does this for a drawn structure on its site.
 
 - **Start:** at rest under its own weight. Loose members start as built and fall, rather than being an error as they are for the stress analysis. If something can swing or buckles, everything starts as built and the weight comes on over a second. That sways a long flexible structure, so one close to its limit may break where it would have stood.
-- **Loads** implement `LoadCase`. Before every step they are given the structure, with the position and speed of its surface, and answer with forces at points on it. Vehicles belong here ([#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6)).
+- **Loads** implement `LoadCase`. Before every step they are given the structure, with the position and speed of its surface, and answer with forces at points on it. [Vehicles](vehicle.md) are one.
 - **`record`** computes the next few frames, 30 for each second. Ask for a few at a time to play while computing. A break adds a new mesh and an extra frame, with the pieces still in place, so that playback can blend any two frames on one mesh.
 - **Pass criteria** ([#46](https://github.com/FaultySynapse/BridgeHorizons/issues/46)) can read the frames, or `structure()` between them.
 

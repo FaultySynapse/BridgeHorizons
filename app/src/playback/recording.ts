@@ -1,10 +1,18 @@
-import type { AnalysisMesh, AnalysisResult, TestFrame, TestRecording } from '../engine';
+import type {
+  AnalysisMesh,
+  AnalysisResult,
+  Point,
+  TestFrame,
+  TestRecording,
+  VehicleState,
+} from '../engine';
 
 /** What to draw at one moment of a test. */
 export interface Moment {
   mesh: AnalysisMesh;
   /** Overwritten by the next call to `at`. */
   result: AnalysisResult;
+  vehicle: VehicleState | null;
 }
 
 /** Allows for rounding when comparing times, in seconds. */
@@ -81,13 +89,18 @@ export class Recording {
     if (!before || !mesh) return null;
     const after = this.frames[low];
     if (!after || after.mesh !== before.mesh || time <= before.time) {
-      return { mesh, result: before };
+      return { mesh, result: before, vehicle: before.vehicle ?? null };
     }
-    return { mesh, result: this.blend(before, after, time) };
+    const share = (time - before.time) / (after.time - before.time);
+    return {
+      mesh,
+      result: this.blend(before, after, share),
+      vehicle:
+        before.vehicle && after.vehicle ? between(before.vehicle, after.vehicle, share) : null,
+    };
   }
 
-  private blend(before: TestFrame, after: TestFrame, time: number): AnalysisResult {
-    const share = (time - before.time) / (after.time - before.time);
+  private blend(before: TestFrame, after: TestFrame, share: number): AnalysisResult {
     if (this.blended.stress.length !== before.stress.length) {
       this.blended = {
         stress: new Float32Array(before.stress.length),
@@ -136,6 +149,22 @@ export class Recording {
 
 function size({ stress, displacements }: TestFrame): number {
   return stress.byteLength + displacements.byteLength;
+}
+
+function between(from: VehicleState, to: VehicleState, share: number): VehicleState {
+  const number = (a: number, b: number) => a + (b - a) * share;
+  const point = (a: Point, b: Point) => ({ x: number(a.x, b.x), y: number(a.y, b.y) });
+  return {
+    position: point(from.position, to.position),
+    angle: number(from.angle, to.angle),
+    wheels: from.wheels.map((wheel, i) => {
+      const next = to.wheels[i] ?? wheel;
+      return {
+        bottom: point(wheel.bottom, next.bottom),
+        shift: point(wheel.shift, next.shift),
+      };
+    }),
+  };
 }
 
 function mix(
