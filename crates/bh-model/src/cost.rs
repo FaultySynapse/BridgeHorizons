@@ -5,6 +5,9 @@ use crate::{ModelError, Structure};
 /// `width` is the out-of-plane size of the structure in metres.
 /// PLACEHOLDER: overlapping members are each charged in full, and joints are not yet priced.
 pub fn structure_cost(structure: &Structure, width: f64) -> Result<f64, ModelError> {
+    if !(width.is_finite() && width > 0.0) {
+        return Err(ModelError::InvalidWidth);
+    }
     structure
         .members
         .iter()
@@ -38,6 +41,16 @@ mod tests {
             * (MaterialId::Steel.properties().cost_per_volume
                 + MaterialId::Concrete.properties().cost_per_volume);
         assert!((structure_cost(&structure, 4.0).unwrap() - expected).abs() < 1e-9);
+    }
+
+    #[test]
+    fn rejects_invalid_width() {
+        for width in [0.0, -4.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(
+                structure_cost(&Structure::default(), width),
+                Err(ModelError::InvalidWidth)
+            );
+        }
     }
 
     #[test]

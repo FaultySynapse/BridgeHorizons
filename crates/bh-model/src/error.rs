@@ -6,6 +6,7 @@ pub enum ModelError {
     NonFinitePosition,
     CoincidentStations,
     InvalidHeight,
+    InvalidWidth,
 }
 
 impl fmt::Display for ModelError {
@@ -15,6 +16,7 @@ impl fmt::Display for ModelError {
             Self::NonFinitePosition => "a member point has an invalid position",
             Self::CoincidentStations => "neighbouring member points must not coincide",
             Self::InvalidHeight => "member height must be positive and finite",
+            Self::InvalidWidth => "structure width must be positive and finite",
         })
     }
 }

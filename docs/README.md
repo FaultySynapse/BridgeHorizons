@@ -12,4 +12,4 @@
 | [Architecture](tech/architecture.md) | Where does code belong? |
 | [Tech stack](tech/stack.md) | What are we built on, and why? |
 
-Gameplay docs use three headings. **Stated** is what v has asked for. **Current direction** is v's early idea, or ours, and is expected to change. **Open** links to questions for v.
+Gameplay docs open with a one-line summary of ours, then use three headings. **Stated** is what v has asked for. **Current direction** is v's early idea, or ours, and is expected to change. **Open** links to questions for v.

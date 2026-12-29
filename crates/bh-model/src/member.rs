@@ -139,6 +139,26 @@ mod tests {
     }
 
     #[test]
+    fn corner_is_offset_along_the_bisector() {
+        let outline = member(&[(0.0, 0.0, 2.0), (10.0, 0.0, 2.0), (10.0, 10.0, 2.0)])
+            .outline()
+            .unwrap();
+        let d = 0.5f64.sqrt();
+        let expected = [
+            (0.0, 1.0),
+            (10.0 - d, d),
+            (9.0, 10.0),
+            (11.0, 10.0),
+            (10.0 + d, -d),
+            (0.0, -1.0),
+        ];
+        assert_eq!(outline.len(), expected.len());
+        for (point, (x, y)) in outline.iter().zip(expected) {
+            assert!((point.x - x).abs() < 1e-12 && (point.y - y).abs() < 1e-12);
+        }
+    }
+
+    #[test]
     fn full_reversal_still_gives_a_finite_outline() {
         let outline = member(&[(0.0, 0.0, 1.0), (5.0, 0.0, 1.0), (1.0, 0.0, 1.0)])
             .outline()
