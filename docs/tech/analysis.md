@@ -56,7 +56,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 ## What the game asks of it
 
 - **[Check](../gameplay/testing.md)** needs this solver and a strength per material. A placed load that moves reuses the preparation, so it can follow the finger.
-- **[Test](../gameplay/testing.md)** needs large movement, inertia and breaking, which [Movement and collapse](collapse.md) covers on the same meshes. Until the game uses it, a vehicle crossing is solved as if still at each position ([#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6)).
+- **[Test](../gameplay/testing.md)** needs large movement, inertia and breaking, which [Movement and collapse](collapse.md) covers on the same meshes.
 
 ## From a drawing to a model
 
@@ -69,7 +69,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
 3. Hold the underside of each anchor.
-4. Load it with its own weight.
+4. Load it with its own weight. [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone, and the worse one is kept. Steel gives way first, so it is judged by its von Mises stress.
 
 [`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
@@ -78,6 +78,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | --- | --- |
 | Beam built in at both ends: midspan stress, deflection | 1%, 1% |
 | Cantilever: tip deflection | 1% |
+| Test load on the first beam at midspan: added stress, deflection | 1%, 1% |
+| Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
 | Beam on two pins: midspan stress, deflection | under 0.1% |

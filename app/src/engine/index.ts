@@ -1,6 +1,9 @@
 import { LatestClient } from './latest-client';
+import { runTest } from './run-test';
 import type {
   Analysis,
+  AnalysisMesh,
+  AnalysisReply,
   AnalysisRequest,
   Evaluation,
   EvaluationRequest,
@@ -9,6 +12,9 @@ import type {
   ProfileRequest,
   Site,
   Structure,
+  TestLoad,
+  TestMessage,
+  TestSetting,
 } from './types';
 
 export type {
@@ -30,10 +36,14 @@ export type {
   Point,
   Route,
   Site,
+  Standing,
   Station,
   Structure,
   TestFrame,
+  TestLoad,
+  TestMessage,
   TestRecording,
+  TestSetting,
   Vehicle,
   VehicleState,
 } from './types';
@@ -53,10 +63,26 @@ export interface Engine {
   withHeightProfile(member: Member, profile: HeightProfile): Promise<Member | null>;
 
   /**
-   * What a structure does under its own weight. Runs apart from `evaluate`, so neither holds up
-   * the other. Resolves to `null` in the same case.
+   * What a structure does under its own weight and test loads. When only the loads differ from
+   * the last call, it is quick and the mesh is the same object. Runs apart from `evaluate`, so
+   * neither holds up the other. Resolves to `null` in the same case.
    */
-  analyse(structure: Structure, site: Site, width: number): Promise<Analysis | null>;
+  analyse(
+    structure: Structure,
+    loads: readonly TestLoad[],
+    site: Site,
+    width: number,
+  ): Promise<Analysis | null>;
+
+  /**
+   * Tests a structure from start to end, and calls `receive` with each part once it is ready.
+   * Returns how to end it early, after which nothing more is received.
+   */
+  test(
+    structure: Structure,
+    setting: TestSetting,
+    receive: (message: TestMessage) => void,
+  ): () => void;
 }
 
 /**
@@ -71,15 +97,27 @@ export function startEngine(): Engine {
     new Worker(new URL('./profile-worker.ts', import.meta.url), { type: 'module' }),
   );
   // Loads only when first needed, because many visits never analyse anything.
-  let analyses: LatestClient<AnalysisRequest, Analysis> | undefined;
+  let analyses: LatestClient<AnalysisRequest, AnalysisReply> | undefined;
+  let lastMesh: AnalysisMesh | null = null;
   return {
     evaluate: (structure, site, width) => evaluations.request({ structure, site, width }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
-    analyse(structure, site, width) {
+    async analyse(structure, loads, site, width) {
       analyses ??= new LatestClient(
         new Worker(new URL('./analysis-worker.ts', import.meta.url), { type: 'module' }),
       );
-      return analyses.request({ structure, site, width });
+      const reply = await analyses.request({ structure, loads, site, width });
+      if (!reply?.possible) return reply;
+      const mesh = reply.mesh ?? lastMesh;
+      if (!mesh) throw new Error('The engine sent results without a mesh');
+      lastMesh = mesh;
+      return { ...reply, mesh };
     },
+    test: (structure, setting, receive) =>
+      runTest(
+        new Worker(new URL('./test-worker.ts', import.meta.url), { type: 'module' }),
+        { structure, ...setting },
+        receive,
+      ),
   };
 }

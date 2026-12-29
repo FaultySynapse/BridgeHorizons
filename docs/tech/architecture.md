@@ -7,6 +7,10 @@ app/src/main.ts          wires the parts together
   modes.ts               which mode the player is in, and what it allows
   build-tools.ts         what pressing on the view does
   own-weight.ts          asks for the results that Check shows
+  design-test.ts         runs the test of the design
+  test-loads.ts          the loads that stand on the structure in Check
+  load-footings.ts       where to draw them, also while results are missing
+  load-tools.ts          what pressing on the view does to them
   test-player.ts         plays a recorded test in the view
   editor/                the design being edited, with undo
   playback/              saved frames of a test, and where the player is in it
@@ -40,6 +44,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - [`Modes`](../../app/src/modes.ts) is the only place that knows the current mode. Ask its rules what is allowed instead of comparing modes, and end what a mode must not leave behind in `modeChanged` in `main.ts`. `showAnalysis` there starts and stops results.
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
 - A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
+- Each test gets [a worker of its own](../../app/src/engine/run-test.ts), which sends it in parts and ends with it. Ending the worker is also how a test is cut short, and it frees all its memory.
 - One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.

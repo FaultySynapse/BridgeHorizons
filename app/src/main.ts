@@ -1,4 +1,5 @@
 import { BuildTools, type Drawn } from './build-tools';
+import { DesignTest } from './design-test';
 import {
   beginMember,
   cancelMember,
@@ -18,28 +19,33 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { type Analysis, startEngine } from './engine';
+import { type Analysis, startEngine, type TestLoad } from './engine';
+import { type Footing, LoadFootings } from './load-footings';
+import { LoadTools } from './load-tools';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
   DEFAULT_HEIGHT,
+  FIRST_LOAD,
   FIRST_STYLE,
   GRID_STEP,
   HEIGHT_STEP,
+  LARGEST_SHOWN_MOVEMENT,
+  LOAD_MASSES,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
   SITE,
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
   TEST_MEMORY,
+  TEST_ROUTE,
   TEST_SPEEDS,
-  UNFINISHED_MODES,
+  TEST_VEHICLE,
 } from './placeholders';
-import { chooseExaggeration } from './render/deformation';
+import { exaggerationUnderLoads } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
-import { sampleAnalysis } from './sample-analysis';
-import { sampleTest } from './sample-test';
+import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
@@ -47,13 +53,16 @@ import { ModeSwitch } from './ui/mode-switch';
 import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { listenToShortcuts } from './ui/shortcuts';
-import { type SelectedState, Toolbar } from './ui/toolbar';
+import { type LoadsState, type SelectedState, Toolbar } from './ui/toolbar';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
   if (!(found instanceof type)) throw new Error(`Missing #${id}`);
   return found;
 }
+
+/** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
+const LOAD_REACH = 22;
 
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
@@ -68,12 +77,14 @@ const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
 
-// PLACEHOLDER: a made-up test of one beam, at ?sample=test, until designs are tested (#44).
-const sampled = new URLSearchParams(location.search).get('sample') === 'test';
-const sample = sampled ? sampleAnalysis().structure : null;
 const engine = startEngine();
-const editor = new Editor(sample ? { ...EMPTY_DESIGN, structure: sample } : EMPTY_DESIGN, () => {
+const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
+  // Only one thing is selected at a time, and nothing while drawing.
+  if (editor.design.draft || editor.design.selection) {
+    loads.select(null);
+    loadTools.stopPlacing();
+  }
   profiles.designChanged();
   show();
 });
@@ -97,6 +108,23 @@ const tools = new BuildTools({
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
   onPreview: show,
+});
+
+const loads = new TestLoads(LOAD_MASSES, () => {
+  if (loads.selected !== null) editor.apply((design) => select(design, null), false);
+  showAnalysis();
+  showToolbar();
+});
+const footings = new LoadFootings();
+const loadTools = new LoadTools({
+  loads,
+  mass: FIRST_LOAD,
+  others: tools,
+  canLoad: () => modes.rules.loads && !editor.design.draft,
+  pointAt: (at) => viewport.pointAt(at),
+  loadAt: (at) => viewport.loadAt(at, LOAD_REACH),
+  footOf: (load) => footingOf(load).position,
+  onPlacing: showToolbar,
 });
 
 const profiles = new ProfileFiller(
@@ -129,7 +157,7 @@ const player: TestPlayer = new TestPlayer({
   }),
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,
-  onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
+  onExaggeration: (now) => layers.show({ exaggeration: now }),
 });
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
@@ -139,13 +167,31 @@ const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
   showToolbar();
 });
 
+const designTest = new DesignTest(
+  engine,
+  { site: SITE, width: STRUCTURE_WIDTH, vehicle: TEST_VEHICLE, route: TEST_ROUTE },
+  ({ part, complete }, first) => {
+    if (first) player.start(part, complete);
+    else player.add(part, complete);
+  },
+  () => {
+    showAnalysis();
+    showToolbar();
+  },
+);
+
 const commands = {
   finish: () => editor.apply(finishMember),
   cancel: () => {
     if (editor.design.draft) editor.apply(cancelMember);
+    else if (loadTools.placing) loadTools.stopPlacing();
+    else if (loads.selected !== null) loads.select(null);
     else editor.apply((design) => select(design, null), false);
   },
-  remove: () => editor.apply(removeSelected),
+  remove: () => {
+    if (loads.selected !== null) loads.remove();
+    else editor.apply(removeSelected);
+  },
   removePoint: () => editor.apply(removePoint),
   removeMember: () => editor.apply(removeMember),
   undo: () => {
@@ -165,11 +211,19 @@ const toolbar = new Toolbar(dock, FIRST_STYLE, {
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
+  addLoad() {
+    editor.apply((design) => select(design, null), false);
+    loads.select(null);
+    if (loadTools.placing) loadTools.stopPlacing();
+    else loadTools.startPlacing();
+  },
+  changeLoad: (direction) => loads.resize(direction),
+  removeLoad: () => loads.remove(),
 });
 listenToShortcuts((command) => {
   if (modes.rules.edit || command === 'playPause') commands[command]();
 });
-listenToPointer(canvas, tools);
+listenToPointer(canvas, loadTools);
 modeSwitch.show(modes.current);
 void showGround();
 show();
@@ -186,49 +240,90 @@ function modeChanged(): void {
   modeSwitch.show(modes.current);
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
+  loadTools.cancel();
+  loadTools.stopPlacing();
+  loads.select(null);
   tools.cancel();
 }
 
 /** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
-  const testing =
-    modes.rules.results === 'test' &&
-    sample !== null &&
-    editor.design.structure === sample &&
-    tools.subject.members === sample.members;
+  const testing = modes.rules.results === 'test' && settled();
   // Both draw on the same view, so one leaves before the other enters.
-  if (!testing && player.active) {
-    player.stop();
-    layers.show(null);
+  if (!testing) {
+    designTest.stop();
+    if (player.active) {
+      player.stop();
+      layers.show(null);
+    }
   }
   showOwnWeight();
-  if (testing && !player.active) player.start(sampleTest(), true);
+  showLoads();
+  if (testing) designTest.show(editor.design.structure);
 }
 
 function showOwnWeight(): void {
   const analysis = currentAnalysis();
-  viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
+  const { status } = designTest;
+  if (status.state === 'refused') viewport.setFaulty(status.member);
+  else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
   if (analysis === shownAnalysis) return;
+  const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
   shownAnalysis = analysis;
   if (!analysis?.possible) {
     viewport.setAnalysisMesh(null);
     layers.show(null);
     return;
   }
-  const { mesh, result } = analysis;
-  viewport.setAnalysisMesh(mesh);
+  const { mesh, result, sag, standing } = analysis;
+  footings.update(standing);
+  if (mesh !== shownMesh) viewport.setAnalysisMesh(mesh);
   viewport.setAnalysisResult(result);
-  exaggeration = chooseExaggeration(mesh, result, SHOWN_MOVEMENT);
+  const shares = { usual: SHOWN_MOVEMENT, most: LARGEST_SHOWN_MOVEMENT };
+  exaggeration = exaggerationUnderLoads(mesh, sag, result, shares);
   layers.show({ exaggeration });
+}
+
+function showLoads(): void {
+  if (editor.design.structure.members.length === 0) footings.clear(loads.all);
+  viewport.setLoads(
+    (modes.rules.loads ? loads.all : []).map((load, index) => {
+      const { position, displacement, standing } = footingOf(load);
+      const selected = index === loads.selected;
+      return { foot: position, displacement, mass: load.mass, selected, standing };
+    }),
+  );
+}
+
+function footingOf(load: TestLoad): Footing {
+  return footings.of(load, shownAnalysis?.possible === true);
 }
 
 function currentAnalysis(): Analysis | null {
   if (modes.rules.results !== 'own-weight') return null;
-  const { structure } = editor.design;
-  const { members } = structure;
-  // Members reach the screen only once their shapes are known to be possible.
-  const settled = tools.subject.members === members && drawn.members === members;
-  return settled ? ownWeight.analysisOf(structure) : null;
+  return settled() ? ownWeight.analysisOf(editor.design.structure, loads.all) : null;
+}
+
+/** Whether the structure is what is on screen: its shapes are known to be possible. */
+function settled(): boolean {
+  const { members } = editor.design.structure;
+  return tools.subject.members === members && drawn.members === members;
+}
+
+/** What to say about the test, or an empty string. */
+function testNote(): string {
+  if (modes.rules.results !== 'test') return '';
+  const { status } = designTest;
+  switch (status.state) {
+    case 'none':
+      return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
+    case 'starting':
+      return 'Starting the test';
+    case 'playing':
+      return status.gaveUp ? 'The simulation could not follow this any further' : '';
+    case 'refused':
+      return `Cannot be tested: ${status.reason}`;
+  }
 }
 
 function show(): void {
@@ -245,15 +340,29 @@ function showToolbar(): void {
   const analysis = currentAnalysis();
   toolbar.update({
     editing: modes.rules.edit,
-    note: player.active ? '' : (UNFINISHED_MODES[modes.current] ?? ''),
+    note: testNote(),
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
+    loads: loadsState(),
     canUndo,
     canRedo,
   });
+}
+
+function loadsState(): LoadsState | null {
+  if (!modes.rules.loads) return null;
+  const load = loads.all[loads.selected ?? -1];
+  return {
+    canAdd: editor.design.structure.members.length > 0,
+    placing: loadTools.placing,
+    hanging: loads.all.some((load) => !footingOf(load).standing),
+    selected: load
+      ? { mass: load.mass, canGrow: loads.canResize(1), canShrink: loads.canResize(-1) }
+      : null,
+  };
 }
 
 function selectedState(): SelectedState | null {

@@ -19,11 +19,34 @@ export function largestMovement({ displacements }: AnalysisResult): number {
  * Choose it once per test, not per load position, or a bigger movement would not look bigger.
  */
 export function chooseExaggeration(
-  { nodes }: AnalysisMesh,
+  mesh: AnalysisMesh,
   result: AnalysisResult,
   share: number,
 ): number {
+  return exaggerationFor(largestMovement(result), sizeOf(mesh), share);
+}
+
+/**
+ * How many times to enlarge movement while the player changes loads.
+ *
+ * It depends on the structure's movement under own weight, `sag`, and not on the loads, so that a
+ * heavier load bends it more on screen. Movement that would pass `most` of its size stays there.
+ */
+export function exaggerationUnderLoads(
+  mesh: AnalysisMesh,
+  sag: number,
+  result: AnalysisResult,
+  shares: { usual: number; most: number },
+): number {
+  const size = sizeOf(mesh);
+  const usual = exaggerationFor(sag, size, shares.usual);
   const largest = largestMovement(result);
+  // Not rounded, or movement would shrink on screen at each step.
+  return largest * usual > shares.most * size ? Math.max(1, (shares.most * size) / largest) : usual;
+}
+
+/** From corner to corner. */
+function sizeOf({ nodes }: AnalysisMesh): number {
   const min = [Infinity, Infinity];
   const max = [-Infinity, -Infinity];
   for (let i = 0; i < nodes.length; i += 2) {
@@ -33,7 +56,10 @@ export function chooseExaggeration(
       max[axis] = Math.max(max[axis] ?? at, at);
     }
   }
-  const size = Math.hypot((max[0] ?? 0) - (min[0] ?? 0), (max[1] ?? 0) - (min[1] ?? 0));
+  return Math.hypot((max[0] ?? 0) - (min[0] ?? 0), (max[1] ?? 0) - (min[1] ?? 0));
+}
+
+function exaggerationFor(largest: number, size: number, share: number): number {
   // Written so that a result that is not a number also counts as no movement.
   if (!(largest > NEGLIGIBLE * size)) return 1;
   const ideal = (share * size) / largest;

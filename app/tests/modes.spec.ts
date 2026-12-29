@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge } from './drawing';
+import { drawBridge, drawStrongBridge, holdEngine } from './drawing';
 
 const mode = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Mode' }).getByRole('button', { name });
@@ -20,7 +20,7 @@ test('starts in Build, and shows which mode is on', async ({ page }) => {
   await expect(mode(page, 'Build')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('results of a design show in Check only', async ({ page }) => {
+test('results of a design show in Check and Test only', async ({ page }) => {
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
   await drawBridge(page);
@@ -28,8 +28,6 @@ test('results of a design show in Check only', async ({ page }) => {
   await mode(page, 'Check').click();
   await expect(layers(page)).toBeVisible();
   await mode(page, 'Test').click();
-  await expect(layers(page)).toBeHidden();
-  await mode(page, 'Check').click();
   await expect(layers(page)).toBeVisible();
   await mode(page, 'Build').click();
   await expect(layers(page)).toBeHidden();
@@ -37,7 +35,9 @@ test('results of a design show in Check only', async ({ page }) => {
 
 test('a test gives way to own weight in Check, and comes back', async ({ page }) => {
   const playback = page.getByRole('region', { name: 'Playback' });
-  await page.goto('./?sample=test');
+  await page.goto('./');
+  await expect(cost(page)).toHaveText('Cost $0');
+  await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   for (const [name, results, plays] of [
     ['Test', true, true],
@@ -52,7 +52,9 @@ test('a test gives way to own weight in Check, and comes back', async ({ page })
 });
 
 test('a design cannot change during a test', async ({ page }) => {
-  await page.goto('./?sample=test');
+  await page.goto('./');
+  await expect(cost(page)).toHaveText('Cost $0');
+  await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   const before = (await cost(page).textContent()) ?? '';
   await click(page, 0.5, 0.5);
@@ -72,35 +74,21 @@ test('a design cannot change during a test', async ({ page }) => {
 });
 
 test('a height profile still being worked out does not land during a test', async ({ page }) => {
-  // While `hold` is set, messages to the engine wait, so that its answer comes after the switch.
-  await page.addInitScript(() => {
-    const send = Worker.prototype.postMessage;
-    const waiting: (() => void)[] = [];
-    let hold = false;
-    Worker.prototype.postMessage = function (this: Worker, ...message: [unknown]) {
-      if (hold) waiting.push(() => send.apply(this, message));
-      else send.apply(this, message);
-    };
-    window.addEventListener('hold', () => {
-      hold = true;
-    });
-    window.addEventListener('release', () => {
-      hold = false;
-      for (const run of waiting.splice(0)) run();
-    });
-  });
-  await page.goto('./?sample=test');
+  const engine = await holdEngine(page);
+  await page.goto('./');
+  await expect(cost(page)).toHaveText('Cost $0');
+  await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   const before = (await cost(page).textContent()) ?? '';
   await click(page, 0.5, 0.5);
-  await page.evaluate(() => window.dispatchEvent(new Event('hold')));
+  await engine.hold();
   await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');
   await mode(page, 'Test').click();
-  await page.evaluate(() => window.dispatchEvent(new Event('release')));
+  await engine.release();
   // Time for the profile, and then the new cost, to come back.
   await page.waitForTimeout(1000);
   await mode(page, 'Build').click();
-  await expect(button(page, 'Undo')).toBeDisabled();
+  await expect(button(page, 'Redo')).toBeDisabled();
   await expect(cost(page)).toHaveText(before);
 });
 
@@ -123,7 +111,7 @@ test('the switch stays in place when the cost grows', async ({ page }) => {
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
   const before = await mode(page, 'Test').boundingBox();
-  await page.goto('./?sample=test');
+  await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$\d{3},/);
   expect(await mode(page, 'Test').boundingBox()).toEqual(before);
 });

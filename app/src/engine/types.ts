@@ -164,7 +164,7 @@ export interface TestFrame extends AnalysisResult {
 }
 
 /**
- * A test, or the next part of one. Nothing in the core returns this yet (#44).
+ * A test, or the next part of one.
  *
  * Frames are in time order. Where the structure breaks, a new mesh begins with two frames at one
  * moment: the last on the old mesh, and the first on the new one with its pieces still in place.
@@ -175,8 +175,60 @@ export interface TestRecording {
   frames: TestFrame[];
 }
 
+/** What a test needs besides the structure. */
+export interface TestSetting {
+  site: Site;
+  /** Out-of-plane width in metres. */
+  width: number;
+  vehicle: Vehicle;
+  route: Route;
+}
+
+export interface TestRequest extends TestSetting {
+  structure: Structure;
+}
+
+/** What a running test sends. */
+export type TestMessage =
+  | {
+      type: 'part';
+      part: TestRecording;
+      /** Whether this is the last part. */
+      complete: boolean;
+      /** Whether it ended early because the simulation could not follow it. */
+      gaveUp: boolean;
+    }
+  /** Nothing follows this. */
+  | {
+      type: 'refused';
+      reason: string;
+      /** The index of the member at fault, or null if it is not one member. */
+      member: number | null;
+    };
+
+/** Something heavy that the player puts on the structure. Mirrors `bh-model`. */
+export interface TestLoad {
+  /** Tells loads apart while they change. Only the app uses it. */
+  readonly id: number;
+  /** It stands on the surface nearest to this, straight above or below. */
+  readonly position: Point;
+  /** Kilograms. */
+  readonly mass: number;
+}
+
+/** Where a load stands. */
+export interface Standing {
+  /** The position of the load that this answers. */
+  asked: Point;
+  /** On the structure as built. */
+  position: Point;
+  /** How far the surface there moves, in metres. */
+  displacement: Point;
+}
+
 export interface AnalysisRequest {
   structure: Structure;
+  loads: readonly TestLoad[];
   site: Site;
   /** Out-of-plane width in metres. */
   width: number;
@@ -184,10 +236,23 @@ export interface AnalysisRequest {
 
 /** Results, or why there are none. */
 export type Analysis =
-  | { possible: true; mesh: AnalysisMesh; result: AnalysisResult }
+  | {
+      possible: true;
+      mesh: AnalysisMesh;
+      result: AnalysisResult;
+      /** The furthest that any point moves under own weight alone, in metres. */
+      sag: number;
+      /** By the load's `id`, or null if nothing is under it. Such a load is left out. */
+      standing: Map<number, Standing | null>;
+    }
   | {
       possible: false;
       reason: string;
       /** The index of the member at fault, or null if it is not one member. */
       member: number | null;
     };
+
+/** An `Analysis` from the worker. The mesh is null if it is that of the last possible one. */
+export type AnalysisReply =
+  | (Omit<Extract<Analysis, { possible: true }>, 'mesh'> & { mesh: AnalysisMesh | null })
+  | Extract<Analysis, { possible: false }>;

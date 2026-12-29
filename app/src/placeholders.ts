@@ -1,6 +1,5 @@
 import type { MemberStyle } from './editor';
 import type { Anchor, Route, Site, Vehicle } from './engine';
-import type { Mode } from './modes';
 
 // Values that stand in for design decisions v has not made yet.
 
@@ -26,6 +25,9 @@ export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;
 
+/** PLACEHOLDER: test loads can make it look this much larger before the whole view is scaled down. */
+export const LARGEST_SHOWN_MOVEMENT = 0.25;
+
 /** PLACEHOLDER: two blocks of ground with a 20 m gap, until there are scenarios (#10). */
 export const SITE: Site = { anchors: [block(-14, -10), block(10, 14)] };
 
@@ -35,10 +37,9 @@ function block(from: number, to: number): Anchor {
   return { body: { material: 'concrete', curve: 'straight', stations } };
 }
 
-/** PLACEHOLDER: what to say in modes that do nothing yet. Drop each once it works (#44). */
-export const UNFINISHED_MODES: Partial<Record<Mode, string>> = {
-  test: 'Tests are not here yet',
-};
+/** PLACEHOLDER: the test loads to choose from in Check, and the first, in kilograms (#75). */
+export const LOAD_MASSES = [1, 2, 5, 10, 20, 50, 100, 200].map((tonnes) => 1000 * tonnes);
+export const FIRST_LOAD = 10_000;
 
 /**
  * PLACEHOLDER: a loaded three-axle truck of 24 tonnes, until scenarios bring their own. It goes
