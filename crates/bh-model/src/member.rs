@@ -70,6 +70,8 @@ impl Member {
     /// The same member with its heights filled in from a profile.
     ///
     /// An arch needs a height in the middle, so a member with only two points gains one there.
+    /// Otherwise only existing points get heights, so an arch reaches its middle height only if
+    /// one of them is halfway along.
     pub fn with_height_profile(&self, profile: HeightProfile) -> Result<Self, ModelError> {
         self.validate_positions()?;
         let mut member = self.clone();
@@ -199,6 +201,46 @@ mod tests {
         // Uncut, the tip would reach 5.7 m.
         assert!(tip.fold(0.0, f64::max) < 1.2);
         assert_eq!(outline.len(), 7);
+        // The full bars, plus the wedge each half of the cut corner adds on the outside, less
+        // the overlap on the inside. The wedge is two triangles about the corner.
+        let (s, c) = 85f64.to_radians().sin_cos();
+        let (half, reach) = (0.5, 1.0);
+        let half_cut = (half - reach * c) / s;
+        let along_bar = reach * s - half_cut * c;
+        let wedge = half * along_bar + reach * half_cut;
+        let expected = 40.0 + wedge - half * half * s / c;
+        assert_relative(hairpin.area().unwrap(), expected, 1e-9);
+    }
+
+    #[test]
+    fn corner_at_the_cut_limit_works_at_any_rotation() {
+        for turn in [120f64, -120.0] {
+            for rotation in 0..360 {
+                let a = f64::from(rotation).to_radians();
+                let b = a + turn.to_radians();
+                let (x, y) = (-10.0 + 10.0 * a.cos(), -6.0 + 10.0 * a.sin());
+                let bent = straight(&[
+                    (-10.0, -6.0, 1.0),
+                    (x, y, 1.0),
+                    (x + 10.0 * b.cos(), y + 10.0 * b.sin(), 1.0),
+                ]);
+                // A full mitre adds outside exactly what the inside loses.
+                assert_relative(bent.area().unwrap(), 20.0, 1e-7);
+            }
+        }
+    }
+
+    #[test]
+    fn point_on_a_straight_run_does_not_limit_a_nearby_corner() {
+        for x in [8.0, 9.0, 9.9] {
+            let bent = straight(&[
+                (0.0, 0.0, 2.0),
+                (x, 0.0, 2.0),
+                (10.0, 0.0, 2.0),
+                (10.0, 10.0, 2.0),
+            ]);
+            assert_relative(bent.area().unwrap(), 40.0, 1e-12);
+        }
     }
 
     #[test]
@@ -319,6 +361,22 @@ mod tests {
         assert_eq!(
             short_leg(2.1).outline(),
             Err(ModelError::BendTooTight { station: 1 })
+        );
+        // Here the wide bend is the first one, and the short leg follows it.
+        let wide_first = straight(&[
+            (0.0, 0.0, 1.0),
+            (10.0, 0.0, 3.0),
+            (10.0, 1.6, 1.0),
+            (0.0, 9.0, 1.0),
+        ]);
+        assert_eq!(
+            wide_first.outline(),
+            Err(ModelError::BendTooTight { station: 1 })
+        );
+        // A smooth bend that is only too thick near its far end.
+        assert_eq!(
+            half_circle([1.0, 1.0, 30.0]).outline(),
+            Err(ModelError::BendTooTight { station: 2 })
         );
         // The inner radius reaches zero when the height is twice the radius.
         assert!(half_circle([19.0; 3]).outline().is_ok());

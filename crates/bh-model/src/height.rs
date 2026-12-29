@@ -134,6 +134,13 @@ mod tests {
     }
 
     #[test]
+    fn slope_favours_the_shorter_side() {
+        // Weights 2·3+1 and 3+2·1 on slopes 1 and 2: 12 / (7/1 + 5/2).
+        let curve = HeightCurve::new(&[0.0, 1.0, 4.0], &[1.0, 2.0, 8.0]);
+        assert!((curve.slopes[1] - 12.0 / 9.5).abs() < 1e-12);
+    }
+
+    #[test]
     fn reproduces_straight_tapers_and_evenly_spaced_parabolas() {
         let distances = [0.0, 1.0, 4.0, 5.0];
         let curve = HeightCurve::new(&distances, &[1.0, 1.2, 1.8, 2.0]);

@@ -13,6 +13,8 @@ const HEIGHT_STEPS: usize = 16;
 /// An outer corner may reach this many half heights from its point before its tip is cut off.
 /// Bends sharper than 120° are cut.
 const MITRE_LIMIT: f64 = 2.0;
+/// Turns this small are rounding, not bends. A cut this small would only repeat a point.
+const ROUNDING: f64 = 1e-9;
 
 /// The centreline as short straight steps, one list of points per piece.
 pub(crate) struct Centreline {
@@ -105,20 +107,16 @@ fn edge(
         })
         .collect();
 
+    check_room(&corners, &centreline.distances)?;
+
+    // The inside of a bend swallows nearby points. Those just beyond it go too, because they
+    // would make tiny edges.
+    let swallowed = |distance: f64| {
+        (corners.iter().zip(&centreline.distances))
+            .any(|(corner, at)| (distance - at).abs() < 1.1 * corner.inset)
+    };
     let mut edge = Vec::new();
     for (i, samples) in pieces.iter().enumerate() {
-        let (start, end) = (centreline.distances[i], centreline.distances[i + 1]);
-        let from = start + corners[i].inset;
-        let to = end - corners[i + 1].inset;
-        if from >= to {
-            let sharper = if corners[i].inset > corners[i + 1].inset {
-                i
-            } else {
-                i + 1
-            };
-            return Err(ModelError::BendTooTight { station: sharper });
-        }
-
         let offset =
             |s: &Sample| s.position + s.direction.left() * (side * curve.at(i, s.distance) / 2.0);
         for w in samples.windows(2) {
@@ -126,6 +124,7 @@ fn edge(
             let folds = (offset(&w[1]) - offset(&w[0])).dot(forward) <= 0.0
                 || w[0].direction.dot(w[1].direction) <= 0.0;
             if folds {
+                let (start, end) = (centreline.distances[i], centreline.distances[i + 1]);
                 let nearer_end = w[0].distance - start > end - w[1].distance;
                 return Err(ModelError::BendTooTight {
                     station: i + usize::from(nearer_end),
@@ -133,13 +132,13 @@ fn edge(
             }
         }
 
-        edge.extend(&corners[i].points);
-        // Leave out points close to a corner, which would make tiny edges.
-        let gap = (end - start) / (2.0 * (samples.len() - 1) as f64);
+        if corners[i].bends || !swallowed(centreline.distances[i]) {
+            edge.extend(&corners[i].points);
+        }
         edge.extend(
             samples[1..samples.len() - 1]
                 .iter()
-                .filter(|s| s.distance > from + gap && s.distance < to - gap)
+                .filter(|s| !swallowed(s.distance))
                 .map(offset),
         );
     }
@@ -147,9 +146,27 @@ fn edge(
     Ok(edge)
 }
 
+/// Checks that the insides of neighbouring bends fit between them. Stations on a straight run
+/// between two bends do not limit either.
+fn check_room(corners: &[Corner], distances: &[f64]) -> Result<(), ModelError> {
+    let last = corners.len() - 1;
+    let mut previous = 0;
+    for i in (1..=last).filter(|&i| i == last || corners[i].bends) {
+        let (a, b) = (corners[previous].inset, corners[i].inset);
+        if a + b >= distances[i] - distances[previous] {
+            let station = if a > b { previous } else { i };
+            return Err(ModelError::BendTooTight { station });
+        }
+        previous = i;
+    }
+    Ok(())
+}
+
 /// Where one edge passes a station.
 struct Corner {
     points: Vec<Point>,
+    /// False where the centreline runs straight on, or curves smoothly, through the station.
+    bends: bool,
     /// Length of centreline on either side whose edge is swallowed by the inside of the bend.
     inset: f64,
 }
@@ -163,10 +180,12 @@ impl Corner {
         let along = (before + after).unit().unwrap_or(before.left());
         let outward = along.left() * offset.signum();
         let half = offset.abs();
-        let inside = turn * offset > 0.0;
-        if inside || cos * MITRE_LIMIT >= 1.0 {
+        let bends = turn.abs() > ROUNDING;
+        let inside = bends && turn * offset > 0.0;
+        if inside || cos * MITRE_LIMIT >= 1.0 - ROUNDING {
             return Self {
                 points: vec![at + outward * (half / cos)],
+                bends,
                 inset: if inside { half * sin / cos } else { 0.0 },
             };
         }
@@ -175,6 +194,7 @@ impl Corner {
         let half_cut = along * ((half - reach * cos) / sin);
         Self {
             points: vec![tip - half_cut, tip + half_cut],
+            bends,
             inset: 0.0,
         }
     }

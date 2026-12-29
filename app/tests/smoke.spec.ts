@@ -10,6 +10,8 @@ test('loads the engine and draws the structure', async ({ page }) => {
   await page.goto('/');
 
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  // The core must stay off the main thread, so that solving never blocks drawing or input.
+  expect(page.workers()).toHaveLength(1);
 
   // A blank canvas is a single colour. Something drawn on it is not.
   const png = (await page.locator('#viewport').screenshot()).toString('base64');

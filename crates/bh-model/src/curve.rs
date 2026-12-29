@@ -10,7 +10,8 @@ use crate::geometry::Point;
 pub enum CurveType {
     /// Straight lines with a corner at each point.
     Straight,
-    /// Passes through every point without corners. Points on a circle give a circular arc.
+    /// Passes through every point without corners. Points on a circle give a circular arc,
+    /// unless a piece spans more than about half of it.
     Smooth,
 }
 
