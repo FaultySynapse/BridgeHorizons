@@ -101,6 +101,12 @@ impl Piece {
         let Self([a, b, c, d]) = *self;
         (b - a).angle_to(c - b) + (c - b).angle_to(d - c)
     }
+
+    /// Upper bound on the piece's length.
+    pub(crate) fn max_length(&self) -> f64 {
+        let Self([a, b, c, d]) = *self;
+        (b - a).length() + (c - b).length() + (d - c).length()
+    }
 }
 
 #[cfg(test)]

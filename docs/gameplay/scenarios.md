@@ -20,4 +20,4 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - [How should overlapping material be priced?](https://github.com/FaultySynapse/BridgeHorizons/issues/16)
 - [What makes a player want to improve a bridge that already works?](https://github.com/FaultySynapse/BridgeHorizons/issues/13)
 
-Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Scenarios, anchors and joints do not exist yet.
+Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, which is a placeholder. Players cannot see them yet. Scenarios and joint choices do not exist yet.

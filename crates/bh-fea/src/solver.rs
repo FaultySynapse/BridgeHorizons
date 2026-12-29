@@ -85,8 +85,8 @@ impl Solver {
         }
     }
 
-    /// Looks for a piece whose movement under a trial load is lost to rounding, and returns a
-    /// node on it. Each piece is judged alone, so that a large one cannot hide a small one.
+    /// Looks for the piece whose movement under a trial load is most lost to rounding, and
+    /// returns a node on it if that is too much. Each piece is judged alone, so that a large one cannot hide a small one.
     fn find_inaccurate_node(&self, matrix: &UpperColumns, body_of: &[usize]) -> Option<usize> {
         let mut loads = Loads::new(&self.model);
         loads
@@ -117,8 +117,19 @@ impl Solver {
         }
         pieces
             .into_values()
-            .find(|&(_, moved, corrected)| corrected.is_infinite() || corrected > ROUNDING * moved)
-            .map(|(node, ..)| node)
+            .map(|(node, moved, corrected)| {
+                let share = if corrected == 0.0 {
+                    0.0
+                } else if corrected.is_infinite() {
+                    f64::INFINITY
+                } else {
+                    corrected / moved
+                };
+                (node, share)
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|&(_, share)| share > ROUNDING)
+            .map(|(node, _)| node)
     }
 
     fn right_side(&self, loads: &Loads) -> Vec<f64> {
