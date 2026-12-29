@@ -16,6 +16,9 @@ export const DEFAULT_HEIGHT = 1;
 export const HEIGHT_STEP = 0.25;
 export const LOWEST_HEIGHT = 0.25;
 
+/** PLACEHOLDER: pins snap to a grid of this many metres, which is finer because joints are small. */
+export const PIN_STEP = 0.25;
+
 /** PLACEHOLDER: the slender part of a tapered or arched profile, as a share of the deep part. */
 export const SLENDER_SHARE = 0.5;
 

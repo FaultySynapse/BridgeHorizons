@@ -150,6 +150,17 @@ export interface MemberArea {
   holes: Outline[];
 }
 
+/** One place where two members, or a member and the ground, overlap. */
+export interface JointShape {
+  between: [PartId, PartId];
+  /** Names this joint in a `JointSetting`. */
+  near: Point;
+  joint: JointType;
+  /** Where the pin is, or where it would go in a joint of another type. */
+  pin: Point;
+  region: MemberArea;
+}
+
 export interface MemberShape extends MemberArea {
   material: MaterialId;
 }
@@ -158,6 +169,8 @@ export interface MemberShape extends MemberArea {
 export interface Evaluation {
   /** One per member, in the same order. */
   members: MemberShape[];
+  /** Every joint, whether or not the player has chosen its type. */
+  joints: JointShape[];
   /** Includes a price for each joint. */
   cost: number;
   /** One for each achievement asked about. Before a test, none is earned. */

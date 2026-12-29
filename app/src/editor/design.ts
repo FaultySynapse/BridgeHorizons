@@ -1,4 +1,4 @@
-import type { CurveType, MaterialId, Member, Point, Structure } from '../engine';
+import type { CurveType, MaterialId, Member, PartId, Point, Structure } from '../engine';
 
 /** The member the player is adjusting, and perhaps one of its points. Both are indices. */
 export interface Selection {
@@ -6,12 +6,20 @@ export interface Selection {
   readonly point: number | null;
 }
 
-/** What the player is working on. At most one of `draft` and `selection` is set. */
+/** A joint, named as in a `JointSetting`. */
+export interface JointPlace {
+  readonly between: readonly [PartId, PartId];
+  readonly near: Point;
+}
+
+/** What the player is working on. At most one of `draft`, `selection` and `joint` is set. */
 export interface Design {
   readonly structure: Structure;
   /** The member being drawn. Unlike a finished member, it may have fewer than two points. */
   readonly draft: Member | null;
   readonly selection: Selection | null;
+  /** The joint the player is setting up. */
+  readonly joint: JointPlace | null;
 }
 
 /** Returns the same design when it does not apply, so that it leaves no undo step. */
@@ -21,13 +29,16 @@ export const EMPTY_DESIGN: Design = {
   structure: { members: [], joints: [] },
   draft: null,
   selection: null,
+  joint: null,
 };
 
+/** Selects a member, or nothing at all. */
 export function select(design: Design, selection: Selection | null): Design {
   const { draft, structure, selection: current } = design;
   if (draft || (selection && !structure.members[selection.member])) return design;
-  if (current?.member === selection?.member && current?.point === selection?.point) return design;
-  return { ...design, selection };
+  if (!design.joint && current?.member === selection?.member && current?.point === selection?.point)
+    return design;
+  return { ...design, selection, joint: null };
 }
 
 export function selectedMember({ structure, selection }: Design): Member | null {

@@ -17,6 +17,7 @@ import {
 import type {
   AnalysisMesh,
   AnalysisResult,
+  JointShape,
   MaterialId,
   MemberShape,
   Point,
@@ -24,6 +25,7 @@ import type {
 } from '../engine';
 import { AnalysisView, type Layers } from './analysis-view';
 import { Grid } from './grid';
+import { JointView } from './joint-view';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
@@ -72,6 +74,8 @@ export class Viewport {
   private readonly vehicle = new VehicleView();
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
+  private readonly joints = new JointView();
+  private readonly pins = new Markers(12, 0xffffff);
   private readonly cursor = new Markers(22, 0xe0701a);
   private readonly width: number;
   private readonly plane: Plane;
@@ -94,6 +98,8 @@ export class Viewport {
     // A little narrower, so that members show where they reach into the ground.
     this.ground.scale.z = 0.998;
     this.points.object.position.z = width / 2;
+    this.joints.object.position.z = width / 2;
+    this.pins.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
     this.scene.add(
       new HemisphereLight(0xffffff, 0x8a8f94, 1.5),
@@ -105,6 +111,8 @@ export class Viewport {
       this.analysis.object,
       this.loads.object,
       this.vehicle.object,
+      this.joints.object,
+      this.pins.object,
       this.points.object,
       this.cursor.object,
     );
@@ -168,6 +176,15 @@ export class Viewport {
     this.loads.setExaggeration(layers.exaggeration);
     this.vehicle.setExaggeration(layers.exaggeration);
     this.showAnalysis();
+  }
+
+  /** The joints to mark, and the one of them that is selected. */
+  setJoints(joints: readonly JointShape[], selected: JointShape | null): void {
+    this.joints.set(joints, selected);
+    // The selected one has its pin shown as the current point.
+    const pinned = joints.filter((joint) => joint.joint.type === 'pinned' && joint !== selected);
+    this.pins.set(pinned.map(({ pin }) => pin));
+    this.requestFrame();
   }
 
   setLoads(loads: readonly DrawnLoad[]): void {
@@ -293,8 +310,6 @@ export class Viewport {
     const pixelRatio = Math.min(window.devicePixelRatio, 2);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(clientWidth, clientHeight, false);
-    this.points.setPixelRatio(pixelRatio);
-    this.cursor.setPixelRatio(pixelRatio);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
     // Resizing clears the canvas, so draw now rather than flash an empty frame.

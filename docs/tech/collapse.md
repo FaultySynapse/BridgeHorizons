@@ -104,7 +104,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 ## Limits
 
-- Joints never break. Members break beside them ([#14](https://github.com/FaultySynapse/BridgeHorizons/issues/14)).
+- Joints never break. Members break beside them ([#90](https://github.com/FaultySynapse/BridgeHorizons/issues/90)).
 - Stress at the sharp corner of a joint grows as the mesh is refined, so the load at which a member breaks there depends on the mesh.
 - Members resist breaking where the lines across them are tilted by more than about 53°, as they can be near very sharp corners.
 - A corner that belongs to one element is not judged. A member held all across its end breaks one element away from there, at slightly more than its true strength.
@@ -112,5 +112,5 @@ So a test can play while it is still being computed until it breaks up, when a l
 - Pieces that spin very fast slow down. At two turns a second they lose about 5% in ten seconds, and the loss climbs steeply above that.
 - Pushed far beyond any real strength, an element can turn inside out and stay so. Breaking has to come first.
 - Bent back and forth, steel gives way at the same stress both ways. Real steel gives way sooner on the way back.
-- Ties that hold in one direction only do not turn with the parts they join. Pins and welds are fine, sliding joints are not ([#14](https://github.com/FaultySynapse/BridgeHorizons/issues/14)).
+- Ties that hold in one direction only do not turn with the parts they join. Pins and welds are fine, sliding joints are not ([#89](https://github.com/FaultySynapse/BridgeHorizons/issues/89)).
 - Friction time damps fast vibrations more than slow ones. 0.002 s suits a bridge and has not been tuned.

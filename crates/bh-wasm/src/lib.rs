@@ -2,9 +2,13 @@
 //!
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
-use bh_model::{Achievement, Challenge, HeightProfile, Member, Point, Site, Structure, TestLoad};
+use bh_model::{
+    Achievement, Challenge, HeightProfile, JointType, Member, PartId, Point, Site, Structure,
+    TestLoad,
+};
 use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, Trial, VehicleState};
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
@@ -33,6 +37,38 @@ pub fn with_height_profile(member: JsValue, profile: JsValue) -> Result<JsValue,
     let profile = read::<HeightProfile>(profile)?;
     let shaped = read::<Member>(member)?.with_height_profile(profile)?;
     Ok(serde_wasm_bindgen::to_value(&shaped)?)
+}
+
+/// `JointShape` in `app/src/engine/types.ts`, but with the rings of its region as plain numbers.
+#[derive(Serialize)]
+struct JointShape {
+    between: [PartId; 2],
+    near: Point,
+    joint: JointType,
+    pin: Point,
+    rings: Vec<Vec<f64>>,
+}
+
+/// Every joint of a structure, with itself and with the ground.
+#[wasm_bindgen(js_name = structureJoints)]
+pub fn structure_joints(structure: JsValue, site: JsValue) -> Result<JsValue, JsError> {
+    let joints = bh_model::joints(&read(structure)?, &read(site)?)
+        .map_err(|error| JsError::from(error.reason))?;
+    let shapes: Vec<JointShape> = (joints.into_iter())
+        .map(|joint| JointShape {
+            between: joint.between,
+            near: joint.near,
+            joint: joint.joint,
+            pin: joint.pin,
+            rings: std::iter::once(&joint.region.boundary)
+                .chain(&joint.region.holes)
+                .map(|ring| flatten(ring))
+                .collect(),
+        })
+        .collect();
+    // The app writes null for a pin that the player has not moved.
+    let as_null = serde_wasm_bindgen::Serializer::new().serialize_missing_as_null(true);
+    Ok(shapes.serialize(&as_null)?)
 }
 
 #[wasm_bindgen(js_name = structureCost)]

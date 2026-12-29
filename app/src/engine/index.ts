@@ -32,6 +32,7 @@ export type {
   GoalPart,
   HeightProfile,
   JointSetting,
+  JointShape,
   JointType,
   MaterialId,
   Member,

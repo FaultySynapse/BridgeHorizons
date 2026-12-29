@@ -45,6 +45,7 @@ class SlowEngine {
             outline: new Float64Array(),
             holes: [],
           })),
+          joints: [],
           cost: stations.length,
           achievements: achievements.map(() => 'possible' as const),
         });

@@ -83,3 +83,18 @@ test('the list and the verdict fit on a narrow phone', async ({ page }) => {
   expect(line.x).toBeGreaterThanOrEqual(0);
   expect(line.y + line.height).toBeLessThanOrEqual(controls.y);
 });
+
+test('the layers do not cover the verdict on a phone held sideways', async ({ page }) => {
+  await drawStrongBridge(page);
+  await runTest(page);
+  for (const [width, height] of [
+    [568, 320],
+    [740, 360],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const line = await verdict(page).boundingBox();
+    const layers = await page.getByRole('region', { name: 'Layers' }).boundingBox();
+    if (!line || !layers) throw new Error('Not shown');
+    expect(line.x + line.width).toBeLessThanOrEqual(layers.x);
+  }
+});
