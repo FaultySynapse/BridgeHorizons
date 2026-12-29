@@ -25,6 +25,28 @@ The first build compiles a WebAssembly tool and can take a few minutes. `@playwr
 - Do not wait on v. Build a placeholder that can grow into the full design, mark it `PLACEHOLDER` in the code, and track the question as an issue labelled `ux-question`.
 - Nothing in the design is final. Expect it to change with learning and testing.
 
+## For now: merge into `development`
+
+GitHub is not running CI until v resolves billing. Until this section is removed, it replaces the CI rules under Pull requests.
+
+- Open pull requests against `development`, and leave `main` alone.
+- A separate reviewer is still required.
+- Before merging, merge the latest `development` into your branch. Then run every check below on that exact commit, and list the results in the pull request. If `development` moves before you merge, do it again.
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cd app
+npm ci
+npm run lint
+npm run build
+npm test
+npm run test:e2e -- --project '*-chromium'
+```
+
+WebKit cannot run in the cloud containers, so nothing here is tested on it. When billing is resolved, one pull request brings `development` into `main` after CI passes, WebKit included. Merge that one with a merge commit, not a squash, and remove this section in it.
+
 ## Code
 
 - Keep the boundaries in [architecture](docs/tech/architecture.md). Simulation, game rules, rendering and UI do not reach into each other.
