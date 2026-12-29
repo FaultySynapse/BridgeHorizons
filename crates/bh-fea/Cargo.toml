@@ -1,0 +1,9 @@
+[package]
+name = "bh-fea"
+description = "Finite element analysis. Knows about meshes and mechanics, never about the game."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

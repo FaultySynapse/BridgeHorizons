@@ -1,0 +1,7 @@
+/target
+node_modules
+/app/dist
+/app/src/engine/pkg
+/app/test-results
+/app/playwright-report
+.DS_Store

@@ -1,0 +1,35 @@
+{
+  "name": "bridge-horizons",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build:wasm": "wasm-pack build ../crates/bh-wasm --target web --out-dir ../../app/src/engine/pkg --no-pack",
+    "dev": "npm run build:wasm && vite",
+    "build": "npm run build:wasm && tsc && vite build",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
+    "test": "vitest run src",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.63.0",
+    "@types/three": "0.188.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "wasm-pack": "0.15.2"
+  },
+  "overrides": {
+    "wasm-pack": {
+      "tar": "^8.2.3"
+    }
+  }
+}
