@@ -1,7 +1,7 @@
 //! A test: the structure moves in time under its loads, breaks where it is overloaded, and is
 //! recorded for playback. `docs/tech/collapse.md` explains the method.
 
-use bh_fea::{Loads, MaterialPoint, Motion, MotionError, Strength, Vec2};
+use bh_fea::{Loads, MaterialPoint, Motion, MotionError, Strength, Vec2, Yielding};
 use bh_model::{Site, Structure};
 
 use crate::SimError;
@@ -17,6 +17,9 @@ const STEP: f64 = 1.0 / (FRAMES_PER_SECOND * STEPS_PER_FRAME) as f64;
 /// Seconds. PLACEHOLDER: damps like a welded steel bridge would, but is not tuned, and should
 /// depend on the material.
 const FRICTION_TIME: f64 = 0.002;
+/// How much more stress a material takes as it gives way, as a share of its stiffness. PLACEHOLDER:
+/// about right for steel. Much less would stretch it all at one place.
+const HARDENING: f64 = 0.01;
 /// Seconds over which weight comes on when the structure cannot rest: a part can swing, or buckles.
 /// Letting go all at once would load it twice as hard.
 const EASE_IN: f64 = 1.0;
@@ -114,6 +117,20 @@ impl TestRun {
             MotionError::NoRest | MotionError::Stuck => SimError::OutOfRange,
         };
         let mut motion = Motion::new(model, &densities, FRICTION_TIME).map_err(explain)?;
+        // Nor does the ground give way.
+        for (section, part) in parts.members().iter().enumerate() {
+            let material = &part.material;
+            if material.ductility > 0.0 {
+                let yielding = Yielding {
+                    stress: material.tensile_strength,
+                    hardening: HARDENING * material.youngs_modulus,
+                    stretch: material.ductility,
+                };
+                motion
+                    .set_yielding(section, yielding)
+                    .map_err(|error| parts.explain(error))?;
+            }
+        }
         let weight = parts.weight(motion.model(), 1.0);
         let eases_in = match motion.rest_except_loose(&weight) {
             Ok(()) => false,

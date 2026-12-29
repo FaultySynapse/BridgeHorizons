@@ -217,6 +217,55 @@ fn slows_down_enough_for_steep_bends() {
 }
 
 #[test]
+fn crosses_every_ordinary_road() {
+    use CurveType::{Smooth, Straight};
+    let road = |curve, points: &[(f64, f64)], height: f64| {
+        let points: Vec<_> = points.iter().map(|&(x, y)| (x, y, height)).collect();
+        member(MaterialId::Steel, curve, &points)
+    };
+    let sag = |low, height| road(Smooth, &[(-13.0, 0.0), (0.0, low), (13.0, 0.0)], height);
+    // Two members that meet at an angle, with a gap between their square ends.
+    let meet = |at: f64, height| {
+        vec![
+            road(Straight, &[(-13.0, -2.0), (at, -1.0)], height),
+            road(Straight, &[(at, -1.0), (13.0, -1.0)], height),
+        ]
+    };
+    let down = |x: f64, y: f64, height| {
+        vec![
+            road(Straight, &[(-13.0, 0.0), (x, y)], height),
+            road(Straight, &[(x, y), (13.0, 0.0)], height),
+        ]
+    };
+    let designs = [
+        ("sag of 2 m", vec![sag(-2.0, 1.25)]),
+        ("deeper sag", vec![sag(-3.0, 1.0)]),
+        ("deep and thick sag", vec![sag(-3.0, 1.5)]),
+        ("steep way down", down(-11.0, -1.0, 1.0)),
+        ("long way down", down(-8.0, -2.0, 1.0)),
+        ("gap, 4 m high", meet(0.0, 4.0)),
+        ("gap, 3.5 m high", meet(-5.0, 3.5)),
+        ("gap, 3 m high", meet(-8.0, 3.0)),
+        ("gap, 2.5 m high", meet(-8.0, 2.5)),
+    ];
+    let loaded = Vehicle {
+        axles: [(0.0, 6e3), (3.8, 9e3), (5.1, 9e3)]
+            .map(|(position, mass)| Axle { position, mass })
+            .to_vec(),
+        centre_height: 1.4,
+        speed: 4.0,
+    };
+    let stopped: Vec<_> = (designs.into_iter())
+        .filter_map(|(name, members)| {
+            let recording = record(members, &loaded, 22.0);
+            let end = recording.vehicle.last().unwrap();
+            (end.driving != Driving::Arrived).then_some((name, end.position))
+        })
+        .collect();
+    assert!(stopped.is_empty(), "{stopped:?}");
+}
+
+#[test]
 fn a_gap_is_not_crossed() {
     let recording = record(vec![], &truck(20.0), 4.0);
     let end = recording.vehicle.last().unwrap();
