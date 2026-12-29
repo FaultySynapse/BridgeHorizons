@@ -1,0 +1,17 @@
+import { expect, test } from 'vitest';
+import { commandFor } from './shortcuts';
+
+const plain = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
+
+test.each([
+  [{ key: 'z', ctrlKey: true }, 'undo'],
+  [{ key: 'z', metaKey: true }, 'undo'],
+  [{ key: 'Z', metaKey: true, shiftKey: true }, 'redo'],
+  [{ key: 'y', ctrlKey: true }, 'redo'],
+  [{ key: 'Enter' }, 'finish'],
+  [{ key: 'Escape' }, 'cancel'],
+  [{ key: 'z' }, null],
+  [{ key: 'z', ctrlKey: true, altKey: true }, null],
+])('%o runs %s', (keys, command) => {
+  expect(commandFor({ ...plain, ...keys })).toBe(command);
+});

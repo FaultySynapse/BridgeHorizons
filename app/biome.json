@@ -46,8 +46,8 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**/ui", "**/ui/**", "**/pkg/**"],
-                    "message": "Rendering must not depend on UI or WebAssembly."
+                    "group": ["**/editor", "**/editor/**", "**/ui", "**/ui/**", "**/pkg/**"],
+                    "message": "Rendering must not depend on the editor, UI or WebAssembly."
                   }
                 ]
               }
@@ -77,7 +77,7 @@
       }
     },
     {
-      "includes": ["src/engine/**"],
+      "includes": ["src/editor/**"],
       "linter": {
         "rules": {
           "style": {
@@ -92,9 +92,39 @@
                       "**/render",
                       "**/render/**",
                       "three",
+                      "three/**",
+                      "**/pkg/**"
+                    ],
+                    "message": "The editor must not depend on UI, rendering or WebAssembly."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/engine/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/editor",
+                      "**/editor/**",
+                      "**/ui",
+                      "**/ui/**",
+                      "**/render",
+                      "**/render/**",
+                      "three",
                       "three/**"
                     ],
-                    "message": "The engine must not depend on UI or rendering."
+                    "message": "The engine must not depend on the editor, UI or rendering."
                   }
                 ]
               }
