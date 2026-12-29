@@ -15,30 +15,39 @@ pub struct Material {
     /// Pa
     pub youngs_modulus: f64,
     pub poisson_ratio: f64,
+    /// The most stress it can take in tension and in compression, both positive. Pa
+    pub tensile_strength: f64,
+    pub compressive_strength: f64,
     /// Game currency per m³
     pub cost_per_volume: f64,
 }
 
 impl MaterialId {
-    /// PLACEHOLDER: typical textbook stiffness and density, with untuned costs.
+    /// PLACEHOLDER: typical textbook stiffness, strength and density, with untuned costs.
     pub fn properties(self) -> Material {
         match self {
             Self::Steel => Material {
                 density: 7850.0,
                 youngs_modulus: 200e9,
                 poisson_ratio: 0.3,
+                tensile_strength: 250e6,
+                compressive_strength: 250e6,
                 cost_per_volume: 1000.0,
             },
             Self::Concrete => Material {
                 density: 2400.0,
                 youngs_modulus: 30e9,
                 poisson_ratio: 0.2,
+                tensile_strength: 3e6,
+                compressive_strength: 30e6,
                 cost_per_volume: 100.0,
             },
             Self::Timber => Material {
                 density: 500.0,
                 youngs_modulus: 11e9,
                 poisson_ratio: 0.35,
+                tensile_strength: 20e6,
+                compressive_strength: 20e6,
                 cost_per_volume: 200.0,
             },
         }

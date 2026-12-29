@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+use crate::curve::Piece;
 use crate::geometry::polygon_area;
-use crate::outline::{Centreline, outline};
+use crate::outline::{Centreline, Strip, outline, strips};
 use crate::{CurveType, HeightProfile, MaterialId, ModelError, Point};
 
 /// A point the player placed, with the member's height there.
@@ -58,8 +59,19 @@ impl Member {
     /// This is the single source of a member's shape for cost, analysis and rendering.
     pub fn outline(&self) -> Result<Vec<Point>, ModelError> {
         self.validate()?;
-        let heights: Vec<f64> = self.stations.iter().map(|s| s.height).collect();
-        outline(&self.centreline(Centreline::steps_for(&heights)), &heights)
+        let heights = self.heights();
+        let steps = Centreline::steps_for(&heights);
+        outline(&Centreline::new(&self.pieces(), |_| steps), &heights)
+    }
+
+    /// The shape of [`Member::outline`] cut at its corners, with its curves followed more
+    /// closely, for building a mesh. Fails whenever the outline does, and rarely when only
+    /// the closer look finds that a bend is too tight.
+    pub fn strips(&self) -> Result<Vec<Strip>, ModelError> {
+        self.outline()?;
+        let (heights, pieces) = (self.heights(), self.pieces());
+        let steps = |i| Centreline::fine_steps_for(&pieces, &heights, i);
+        strips(&Centreline::new(&pieces, steps), &heights)
     }
 
     /// Area in the design plane, in m².
@@ -82,7 +94,7 @@ impl Member {
             };
             member.stations.insert(1, middle);
         }
-        let distances = member.centreline(1).distances;
+        let distances = Centreline::new(&member.pieces(), |_| 1).distances;
         let length = distances[distances.len() - 1];
         for (station, distance) in member.stations.iter_mut().zip(distances) {
             station.height = profile.at(distance / length);
@@ -91,9 +103,13 @@ impl Member {
         Ok(member)
     }
 
-    fn centreline(&self, min_steps: usize) -> Centreline {
+    fn heights(&self) -> Vec<f64> {
+        self.stations.iter().map(|s| s.height).collect()
+    }
+
+    fn pieces(&self) -> Vec<Piece> {
         let points: Vec<Point> = self.stations.iter().map(|s| s.position).collect();
-        Centreline::new(&self.curve.pieces(&points), min_steps)
+        self.curve.pieces(&points)
     }
 }
 
@@ -200,7 +216,7 @@ mod tests {
             .map(|p| (*p - corner).length());
         // Uncut, the tip would reach 5.7 m.
         assert!(tip.fold(0.0, f64::max) < 1.2);
-        assert_eq!(outline.len(), 7);
+        assert_eq!(outline.len(), 8);
         // The full bars, plus the wedge each half of the cut corner adds on the outside, less
         // the overlap on the inside. The wedge is two triangles about the corner.
         let (s, c) = 85f64.to_radians().sin_cos();
@@ -228,6 +244,52 @@ mod tests {
                 assert_relative(bent.area().unwrap(), 20.0, 1e-7);
             }
         }
+    }
+
+    #[test]
+    fn strips_have_the_area_of_the_outline_and_meet_at_corners() {
+        let mut cases = vec![
+            straight(&[(0.0, 0.0, 1.0), (10.0, 0.0, 3.0), (10.0, 10.0, 1.0)]),
+            straight(&[(0.0, 0.0, 1.0), (20.0, 0.0, 1.0), (1.0, 4.0, 1.0)]),
+            straight(&[
+                (0.0, 0.0, 2.0),
+                (9.9, 0.0, 2.0),
+                (10.0, 0.0, 2.0),
+                (10.0, -9.0, 2.0),
+            ]),
+            half_circle([1.0, 2.0, 1.5]),
+        ];
+        for i in 0..cases.len() {
+            let mut reversed = cases[i].clone();
+            reversed.stations.reverse();
+            cases.push(reversed);
+        }
+        for member in cases {
+            let strips = member.strips().unwrap();
+            let positions = |edge: &[crate::EdgePoint]| -> Vec<Point> {
+                edge.iter().map(|p| p.position).collect()
+            };
+            let area: f64 = strips
+                .iter()
+                .map(|s| {
+                    let mut loop_ = positions(&s.left);
+                    loop_.extend(positions(&s.right).iter().rev());
+                    polygon_area(&loop_)
+                })
+                .sum();
+            assert_relative(area, member.area().unwrap(), 2e-3);
+            for s in &strips {
+                for edge in [&s.left, &s.right] {
+                    assert!(edge.windows(2).all(|w| w[0].along < w[1].along), "{edge:?}");
+                }
+            }
+            for w in strips.windows(2) {
+                assert_eq!(w[0].end, w[1].start);
+                assert_eq!(w[0].left.last().unwrap().position, w[1].left[0].position);
+                assert_eq!(w[0].right.last().unwrap().position, w[1].right[0].position);
+            }
+        }
+        assert_eq!(half_circle([1.0; 3]).strips().unwrap().len(), 1);
     }
 
     #[test]

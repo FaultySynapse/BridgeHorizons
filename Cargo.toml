@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+bh-fea = { path = "crates/bh-fea" }
 bh-model = { path = "crates/bh-model" }
 serde = { version = "1", features = ["derive"] }
 

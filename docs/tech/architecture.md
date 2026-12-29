@@ -11,14 +11,16 @@ app/src/main.ts          wires the parts together
   render/                3D view (three.js)
   engine/                the only door to WebAssembly
     crates/bh-wasm       conversion only
-      crates/bh-model    what the player builds, and its rules
-      crates/bh-fea      meshes and mechanics
+      crates/bh-sim      a design as an analysis, and its results
+        crates/bh-model  what the player builds, and its rules
+        crates/bh-fea    meshes and mechanics
 ```
 
 | Part | Owns | Must not know about |
 | --- | --- | --- |
 | [`bh-fea`](../../crates/bh-fea/src/lib.rs) | Meshes, ties between them, the [stress solver](analysis.md) | The game |
-| [`bh-model`](../../crates/bh-model/src/lib.rs) | Members, materials, cost | Analysis, rendering, UI |
+| [`bh-model`](../../crates/bh-model/src/lib.rs) | Members, anchors, materials, cost | Analysis, rendering, UI |
+| [`bh-sim`](../../crates/bh-sim/src/lib.rs) | Turning a design into a [model](analysis.md#from-a-drawing-to-a-model), and answers into something to draw | Rendering, UI |
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
@@ -27,7 +29,7 @@ app/src/main.ts          wires the parts together
 
 Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/biome.json) enforce the app's.
 
-- A `bh-sim` crate will join `bh-model` and `bh-fea`, so that neither depends on the other ([#5](https://github.com/FaultySynapse/BridgeHorizons/issues/5)).
+- `bh-sim` is the only crate that knows both `bh-model` and `bh-fea`. The app does not reach it yet ([#5](https://github.com/FaultySynapse/BridgeHorizons/issues/5)).
 - The core runs in a web worker, so the app only ever waits for it with `await`. Results come back as transferred typed arrays.
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only caller for the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
@@ -35,5 +37,5 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
 - One worker answers one kind of question. Give the solver its own worker, so that shapes keep updating while it runs.
 - No shared-memory threads, because they need special server headers.
-- A member's shape is computed once, by `Member::outline`, and shared by cost, analysis and drawing.
+- A member's shape is computed in one place, `outline.rs`. Cost and drawing use it as `Member::outline`, and analysis as `Member::strips`, which cuts it at corners and follows curves more finely.
 - The types in [`engine/types.ts`](../../app/src/engine/types.ts) mirror `bh-model` by hand. Change both together.

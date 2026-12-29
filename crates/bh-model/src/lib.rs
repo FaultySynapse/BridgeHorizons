@@ -1,4 +1,4 @@
-//! The player's design (members, materials) and the rules that apply to it (cost).
+//! The player's design (members, materials), the place it stands in (anchors) and the rules that apply to it (cost).
 //!
 //! This crate must not depend on analysis, rendering or UI.
 //! Units are SI. The design plane is x right, y up.
@@ -11,6 +11,7 @@ mod height;
 mod material;
 mod member;
 mod outline;
+mod site;
 
 pub use cost::structure_cost;
 pub use curve::CurveType;
@@ -19,3 +20,5 @@ pub use geometry::Point;
 pub use height::HeightProfile;
 pub use material::{Material, MaterialId};
 pub use member::{Member, Station, Structure};
+pub use outline::{EdgePoint, Strip};
+pub use site::{Anchor, Site};

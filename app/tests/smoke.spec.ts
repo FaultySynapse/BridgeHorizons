@@ -7,7 +7,7 @@ test('loads the engine and draws the view', async ({ page }) => {
     if (message.type() === 'error') problems.push(message.text());
   });
 
-  await page.goto('/');
+  await page.goto('./');
 
   await expect(page.getByText(/^Cost \$\d/)).toBeVisible();
   // The core must stay off the main thread, so that solving never blocks drawing or input.

@@ -1,4 +1,4 @@
-//! Turns a centreline and heights into one closed outline.
+//! Turns a centreline and heights into edges, as one closed outline or as strips to mesh.
 
 use crate::ModelError;
 use crate::curve::Piece;
@@ -10,6 +10,11 @@ use crate::height::HeightCurve;
 const MAX_TURN: f64 = std::f64::consts::PI / 60.0;
 /// Edges per piece that follow a changing height.
 const HEIGHT_STEPS: usize = 16;
+/// Edges per height along a piece that is not straight-sided, when the shape is to be meshed.
+/// The kinks between them must be small next to an element.
+const STEPS_PER_HEIGHT: f64 = 8.0;
+/// Keeps an extremely long and thin member from using up all memory.
+const MAX_STEPS: usize = 2000;
 /// An outer corner may reach this many half heights from its point before its tip is cut off.
 /// Bends sharper than 120° are cut.
 const MITRE_LIMIT: f64 = 2.0;
@@ -29,14 +34,35 @@ struct Sample {
     distance: f64,
 }
 
+/// A stretch of a member between two of its corners or ends. Both edges run all along it, and
+/// their first and last points are shared with the neighbouring strips.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Strip {
+    /// Distance along the centreline at each end.
+    pub start: f64,
+    pub end: f64,
+    pub left: Vec<EdgePoint>,
+    pub right: Vec<EdgePoint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EdgePoint {
+    /// Distance along the centreline to where this point is square to it. At a corner this
+    /// falls short of the strip's end on the inside, and runs past it on the outside.
+    pub along: f64,
+    pub position: Point,
+}
+
 impl Centreline {
-    pub(crate) fn new(pieces: &[Piece], min_steps: usize) -> Self {
+    /// `min_steps` gives the fewest steps for each piece. Turning may need more.
+    pub(crate) fn new(pieces: &[Piece], min_steps: impl Fn(usize) -> usize) -> Self {
         let mut distance = 0.0;
         let mut distances = vec![0.0];
         let sampled = pieces
             .iter()
-            .map(|piece| {
-                let steps = ((piece.turning() / MAX_TURN).ceil() as usize).max(min_steps);
+            .enumerate()
+            .map(|(i, piece)| {
+                let steps = ((piece.turning() / MAX_TURN).ceil() as usize).max(min_steps(i));
                 let mut previous = piece.position(0.0);
                 let samples = (0..=steps)
                     .map(|step| {
@@ -61,18 +87,58 @@ impl Centreline {
         }
     }
 
+    /// The samples on either side of a station. At an end, both are the same.
+    fn around(&self, station: usize) -> (&Sample, &Sample) {
+        let before = station
+            .checked_sub(1)
+            .and_then(|piece| self.pieces[piece].last());
+        let after = self.pieces.get(station).and_then(|piece| piece.first());
+        match (before.or(after), after.or(before)) {
+            (Some(a), Some(b)) => (a, b),
+            _ => unreachable!("every station touches a piece"),
+        }
+    }
+
+    fn bends_at(&self, station: usize) -> bool {
+        let (before, after) = self.around(station);
+        is_bend(before.direction, after.direction)
+    }
+
     /// Steps needed per piece for the outline to follow these heights.
     pub(crate) fn steps_for(heights: &[f64]) -> usize {
-        let linear = heights.len() == 2 || heights.windows(2).all(|w| w[0] == w[1]);
-        if linear { 1 } else { HEIGHT_STEPS }
+        if changes_linearly(heights) {
+            1
+        } else {
+            HEIGHT_STEPS
+        }
     }
+
+    /// Steps needed in piece `i` for a mesh to follow its edges closely.
+    pub(crate) fn fine_steps_for(pieces: &[Piece], heights: &[f64], i: usize) -> usize {
+        let piece = &pieces[i];
+        if piece.turning() < ROUNDING && changes_linearly(heights) {
+            return 1;
+        }
+        let height = heights[i].min(heights[i + 1]);
+        ((STEPS_PER_HEIGHT * piece.max_length() / height).ceil() as usize).min(MAX_STEPS)
+    }
+}
+
+fn changes_linearly(heights: &[f64]) -> bool {
+    heights.len() == 2 || heights.windows(2).all(|w| w[0] == w[1])
 }
 
 /// Outline with the left edge first, then the right edge back. Ends are cut square.
 pub(crate) fn outline(centreline: &Centreline, heights: &[f64]) -> Result<Vec<Point>, ModelError> {
+    // Neighbouring strips share a point.
+    let join = |strips: Vec<Vec<EdgePoint>>| {
+        let mut points: Vec<Point> = strips.concat().iter().map(|p| p.position).collect();
+        points.dedup();
+        points
+    };
     let curve = HeightCurve::new(&centreline.distances, heights);
-    let mut outline = edge(centreline, heights, &curve, 1.0)?;
-    let right = edge(centreline, heights, &curve, -1.0)?;
+    let mut outline = join(edge(centreline, heights, &curve, 1.0)?);
+    let right = join(edge(centreline, heights, &curve, -1.0)?);
     outline.extend(right.into_iter().rev());
     if !outline.iter().all(|p| p.is_finite()) {
         return Err(ModelError::NonFinitePosition);
@@ -83,21 +149,39 @@ pub(crate) fn outline(centreline: &Centreline, heights: &[f64]) -> Result<Vec<Po
     Ok(outline)
 }
 
-/// One edge from start to end. `side` is 1 for left of the centreline and -1 for right.
+/// The same shape cut at its corners. Does not check whether it crosses itself.
+pub(crate) fn strips(centreline: &Centreline, heights: &[f64]) -> Result<Vec<Strip>, ModelError> {
+    let curve = HeightCurve::new(&centreline.distances, heights);
+    let left = edge(centreline, heights, &curve, 1.0)?;
+    let right = edge(centreline, heights, &curve, -1.0)?;
+    let last = heights.len() - 1;
+    let cuts: Vec<f64> = (0..=last)
+        .filter(|&i| i == 0 || i == last || centreline.bends_at(i))
+        .map(|i| centreline.distances[i])
+        .collect();
+    Ok(cuts
+        .windows(2)
+        .zip(left.into_iter().zip(right))
+        .map(|(cut, (left, right))| Strip {
+            start: cut[0],
+            end: cut[1],
+            left,
+            right,
+        })
+        .collect())
+}
+
+/// One edge from start to end, cut at each corner. `side` is 1 for left of the centreline and -1 for right.
 fn edge(
     centreline: &Centreline,
     heights: &[f64],
     curve: &HeightCurve,
     side: f64,
-) -> Result<Vec<Point>, ModelError> {
+) -> Result<Vec<Vec<EdgePoint>>, ModelError> {
     let pieces = &centreline.pieces;
     let corners: Vec<Corner> = (0..heights.len())
         .map(|i| {
-            let before = i.checked_sub(1).and_then(|b| pieces[b].last());
-            let after = pieces.get(i).and_then(|p| p.first());
-            let (Some(a), Some(b)) = (before.or(after), after.or(before)) else {
-                unreachable!("every station touches a piece")
-            };
+            let (a, b) = centreline.around(i);
             Corner::new(
                 a.position,
                 a.direction,
@@ -115,7 +199,8 @@ fn edge(
         (corners.iter().zip(&centreline.distances))
             .any(|(corner, at)| (distance - at).abs() < 1.1 * corner.inset)
     };
-    let mut edge = Vec::new();
+    let mut strips = Vec::new();
+    let mut strip = corners[0].leaving(centreline.distances[0]);
     for (i, samples) in pieces.iter().enumerate() {
         let offset =
             |s: &Sample| s.position + s.direction.left() * (side * curve.at(i, s.distance) / 2.0);
@@ -132,18 +217,27 @@ fn edge(
             }
         }
 
-        if i == 0 || corners[i].bends || !swallowed(centreline.distances[i]) {
-            edge.extend(&corners[i].points);
+        let at = centreline.distances[i];
+        if corners[i].bends {
+            strip.extend(corners[i].arriving(at));
+            strips.push(std::mem::replace(&mut strip, corners[i].leaving(at)));
+        } else if i > 0 && !swallowed(at) {
+            strip.extend(corners[i].leaving(at));
         }
-        edge.extend(
+        strip.extend(
             samples[1..samples.len() - 1]
                 .iter()
                 .filter(|s| !swallowed(s.distance))
-                .map(offset),
+                .map(|s| EdgePoint {
+                    along: s.distance,
+                    position: offset(s),
+                }),
         );
     }
-    edge.extend(&corners[heights.len() - 1].points);
-    Ok(edge)
+    let last = heights.len() - 1;
+    strip.extend(corners[last].arriving(centreline.distances[last]));
+    strips.push(strip);
+    Ok(strips)
 }
 
 /// Checks that the insides of neighbouring bends fit between them. Stations on a straight run
@@ -162,8 +256,17 @@ fn check_room(corners: &[Corner], distances: &[f64]) -> Result<(), ModelError> {
     Ok(())
 }
 
+fn is_bend(before: Point, after: Point) -> bool {
+    before.cross(after).atan2(before.dot(after)).abs() > ROUNDING
+}
+
 /// Where one edge passes a station.
 struct Corner {
+    at: Point,
+    /// Directions of the centreline on either side.
+    before: Point,
+    after: Point,
+    /// One point, or three in line where the tip is cut off, with the cut's middle between.
     points: Vec<Point>,
     /// False where the centreline runs straight on, or curves smoothly, through the station.
     bends: bool,
@@ -180,10 +283,13 @@ impl Corner {
         let along = (before + after).unit().unwrap_or(before.left());
         let outward = along.left() * offset.signum();
         let half = offset.abs();
-        let bends = turn.abs() > ROUNDING;
+        let bends = is_bend(before, after);
         let inside = bends && turn * offset > 0.0;
         if inside || cos * MITRE_LIMIT >= 1.0 - ROUNDING {
             return Self {
+                at,
+                before,
+                after,
                 points: vec![at + outward * (half / cos)],
                 bends,
                 inset: if inside { half * sin / cos } else { 0.0 },
@@ -193,9 +299,35 @@ impl Corner {
         let tip = at + outward * reach;
         let half_cut = along * ((half - reach * cos) / sin);
         Self {
-            points: vec![tip - half_cut, tip + half_cut],
+            at,
+            before,
+            after,
+            points: vec![tip - half_cut, tip, tip + half_cut],
             bends,
             inset: 0.0,
+        }
+    }
+
+    /// The part of the corner that ends the strip before it.
+    fn arriving(&self, distance: f64) -> Vec<EdgePoint> {
+        self.points[..=self.points.len() / 2]
+            .iter()
+            .map(|&p| self.edge_point(p, self.before, distance))
+            .collect()
+    }
+
+    /// The part of the corner that starts the strip after it.
+    fn leaving(&self, distance: f64) -> Vec<EdgePoint> {
+        self.points[self.points.len() / 2..]
+            .iter()
+            .map(|&p| self.edge_point(p, self.after, distance))
+            .collect()
+    }
+
+    fn edge_point(&self, position: Point, direction: Point, distance: f64) -> EdgePoint {
+        EdgePoint {
+            along: distance + (position - self.at).dot(direction),
+            position,
         }
     }
 }

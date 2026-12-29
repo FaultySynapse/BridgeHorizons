@@ -1,4 +1,5 @@
 use crate::Vec2;
+use crate::element::{determinant, jacobian, shape};
 
 /// An 8-node quadrilateral. Nodes go anticlockwise: four corners, then four midsides,
 /// the first midside lying between the first two corners.
@@ -72,7 +73,64 @@ impl Mesh {
         first
     }
 
+    /// Where a local position in an element lies in the plane.
+    pub fn position(&self, element: usize, local: Vec2) -> Vec2 {
+        let mut position = [0.0; 2];
+        for (n, p) in shape(local).iter().zip(self.corners(element)) {
+            position[0] += n * p[0];
+            position[1] += n * p[1];
+        }
+        position
+    }
+
+    /// The local position of a point in an element, or `None` if it lies outside.
+    pub fn locate(&self, element: usize, point: Vec2) -> Option<Vec2> {
+        const TOLERANCE: f64 = 1e-9;
+        let corners = self.corners(element);
+        let mut local = [0.0; 2];
+        // Newton's method. It is exact at once for a parallelogram.
+        for _ in 0..20 {
+            let at = self.position(element, local);
+            let (dx, dy) = (point[0] - at[0], point[1] - at[1]);
+            let j = jacobian(&corners, local);
+            let det = determinant(j);
+            let step = [
+                (j[1][1] * dx - j[1][0] * dy) / det,
+                (j[0][0] * dy - j[0][1] * dx) / det,
+            ];
+            local = [local[0] + step[0], local[1] + step[1]];
+            if !local.iter().all(|c| c.abs() < 10.0) {
+                return None;
+            }
+            if step[0].abs().max(step[1].abs()) < TOLERANCE {
+                let inside = local.iter().all(|c| c.abs() <= 1.0 + TOLERANCE);
+                return inside.then(|| local.map(|c| c.clamp(-1.0, 1.0)));
+            }
+        }
+        None
+    }
+
     pub(crate) fn corners(&self, element: usize) -> [Vec2; 8] {
         self.elements[element].nodes.map(|n| self.nodes[n])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locate_undoes_position_on_a_curved_element() {
+        let ring = |s: f64, t: f64| {
+            let (sin, cos) = (1.0 - 0.6 * s).sin_cos();
+            [(2.0 + t) * cos, (2.0 + t) * sin]
+        };
+        let mesh = Mesh::mapped(2, 1, 0, ring);
+        for local in [[0.0, 0.0], [0.9, -0.8], [-1.0, 1.0], [1.0, 0.3]] {
+            let found = mesh.locate(1, mesh.position(1, local)).unwrap();
+            assert!((found[0] - local[0]).hypot(found[1] - local[1]) < 1e-9);
+        }
+        assert_eq!(mesh.locate(1, mesh.position(0, [0.0, 0.0])), None);
+        assert_eq!(mesh.locate(0, [500.0, -90.0]), None);
     }
 }

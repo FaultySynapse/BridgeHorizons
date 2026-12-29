@@ -1,12 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const url = 'http://localhost:4173';
+// The public site lives under this path, so the tests catch links that only work from the root.
+const base = '/BridgeHorizons/';
+const url = `http://localhost:4173${base}`;
 
 export default defineConfig({
   testDir: 'tests',
   forbidOnly: true,
   use: { baseURL: url },
-  webServer: { command: 'npx vite preview --port 4173 --strictPort', url },
+  webServer: { command: `npx vite preview --port 4173 --strictPort --base ${base}`, url },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone-chromium', use: { ...devices['Pixel 7'] } },

@@ -1,0 +1,307 @@
+//! Designs as a player would draw them, against results known from theory.
+
+use bh_model::{
+    Anchor, CurveType, MaterialId, Member, ModelError, Point, Site, Station, Structure,
+};
+use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, SimError};
+
+const GRAVITY: f64 = 9.81;
+const WIDTH: f64 = 4.0;
+
+fn member(material: MaterialId, curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
+    Member {
+        material,
+        curve,
+        stations: points
+            .iter()
+            .map(|&(x, y, height)| Station {
+                position: Point { x, y },
+                height,
+            })
+            .collect(),
+    }
+}
+
+fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
+    member(material, CurveType::Straight, points)
+}
+
+/// Steel, so that it hardly gives under the materials tested on it.
+fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
+    Anchor {
+        body: straight(MaterialId::Steel, &[(from, y, height), (to, y, height)]),
+    }
+}
+
+fn analyse(members: Vec<Member>, anchors: Vec<Anchor>) -> Result<Analysis, SimError> {
+    Analysis::new(&Structure { members }, &Site { anchors }, WIDTH)
+}
+
+fn assert_within(actual: f64, expected: f64, tolerance: f64) {
+    let error = (actual / expected - 1.0).abs();
+    assert!(error < tolerance, "{actual} != {expected}, off by {error}");
+}
+
+fn node_at(mesh: &AnalysisMesh, member: usize, x: f64, y: f64) -> usize {
+    let distance = |n: &usize| (mesh.nodes[*n][0] - x).hypot(mesh.nodes[*n][1] - y);
+    let nearest = mesh.members[member]
+        .clone()
+        .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+        .unwrap();
+    assert!(distance(&nearest) < 1e-6, "no node at {x}, {y}");
+    nearest
+}
+
+fn own_weight(members: Vec<Member>, anchors: Vec<Anchor>) -> (AnalysisMesh, AnalysisResult) {
+    let analysis = analyse(members, anchors).unwrap();
+    (analysis.mesh(), analysis.under_own_weight())
+}
+
+#[test]
+fn beam_between_two_blocks_matches_beam_theory() {
+    let (gap, height) = (20.0, 1.0);
+    let beam = straight(
+        MaterialId::Timber,
+        &[(-13.0, 0.0, height), (13.0, 0.0, height)],
+    );
+    let blocks = vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    let (mesh, result) = own_weight(vec![beam], blocks);
+
+    let timber = MaterialId::Timber.properties();
+    let weight = timber.density * GRAVITY; // per volume
+    let (e, inertia) = (timber.youngs_modulus, height.powi(3) / 12.0);
+    let shear_modulus = e / (2.0 * (1.0 + timber.poisson_ratio));
+    let stress = |moment: f64| moment * (height / 2.0) / inertia / timber.tensile_strength;
+
+    let bottom = result.stress[node_at(&mesh, 0, 0.0, -0.5)];
+    let top = result.stress[node_at(&mesh, 0, 0.0, 0.5)];
+    let middle = -result.displacements[node_at(&mesh, 0, 0.0, 0.0)][1];
+    // Built in at both ends: wL²/24 at midspan, and wL⁴/384EI plus shear.
+    let moment = weight * height * gap * gap / 24.0;
+    let drop = weight * height * gap.powi(4) / (384.0 * e * inertia)
+        + weight * gap * gap / (8.0 * 5.0 / 6.0 * shear_modulus);
+    // The blocks and joints give a little, as if the gap were wider.
+    assert_within(bottom, stress(moment), 0.05);
+    assert_within(-top, stress(moment), 0.05);
+    assert_within(middle, drop, 0.08);
+}
+
+#[test]
+fn cantilever_from_a_block_matches_beam_theory() {
+    // 20 m clear of the block, drawn towards it and away from it.
+    for ends in [(-26.0, 0.0), (0.0, -26.0)] {
+        let beam = straight(
+            MaterialId::Timber,
+            &[(ends.0, 0.0, 1.0), (ends.1, 0.0, 1.0)],
+        );
+        let (mesh, result) = own_weight(vec![beam], vec![block(-30.0, -20.0, 0.0, 3.0)]);
+        let timber = MaterialId::Timber.properties();
+        let weight = timber.density * GRAVITY;
+        let tip = -result.displacements[node_at(&mesh, 0, 0.0, 0.0)][1];
+        let drop = weight * 20f64.powi(4) / (8.0 * timber.youngs_modulus / 12.0);
+        assert_within(tip, drop, 0.05);
+        // Halfway out the moment is wL²/8, whatever the block does.
+        let stress = weight * 20f64.powi(2) / 8.0 * 6.0 / timber.tensile_strength;
+        assert_within(result.stress[node_at(&mesh, 0, -10.0, 0.5)], stress, 0.03);
+    }
+}
+
+#[test]
+fn posts_carry_the_whole_beam_through_their_joints() {
+    // Tops of the posts reach the middle of the beam, as they would on a grid.
+    let beam = straight(MaterialId::Concrete, &[(-10.0, 0.0, 1.0), (10.0, 0.0, 1.0)]);
+    let post = |x: f64| straight(MaterialId::Concrete, &[(x, -8.0, 1.0), (x, 0.0, 1.0)]);
+    let feet = vec![block(-8.0, -4.0, -9.0, 3.0), block(4.0, 8.0, -9.0, 3.0)];
+    let (mesh, result) = own_weight(vec![beam, post(-6.0), post(6.0)], feet);
+    let concrete = MaterialId::Concrete.properties();
+    // Half the beam and 4 m of post. Bending cancels in the middle of the post's depth.
+    let push = concrete.density * GRAVITY * (10.0 + 4.0);
+    for (member, x) in [(1, -6.0), (2, 6.0)] {
+        let share = result.stress[node_at(&mesh, member, x, -4.0)];
+        assert_within(-share, push / concrete.compressive_strength, 0.02);
+    }
+}
+
+#[test]
+fn slender_arch_carries_its_weight_in_compression() {
+    // Circular through these points, 40 m wide and 5 m high.
+    let arch = member(
+        MaterialId::Concrete,
+        CurveType::Smooth,
+        &[(-20.0, 0.0, 0.3), (0.0, 5.0, 0.3), (20.0, 0.0, 0.3)],
+    );
+    let ends = vec![block(-21.0, -19.5, -0.5, 2.0), block(19.5, 21.0, -0.5, 2.0)];
+    let (mesh, result) = own_weight(vec![arch], ends);
+    let concrete = MaterialId::Concrete.properties();
+    let crown = result.stress[node_at(&mesh, 0, 0.0, 5.0)] * concrete.compressive_strength;
+    // A parabola with an even load has thrust wL²/8f.
+    let push = concrete.density * GRAVITY * 40f64.powi(2) / (8.0 * 5.0);
+    assert_within(-crown, push, 0.06);
+}
+
+#[test]
+fn answer_does_not_depend_on_drawing_order_or_side() {
+    let beam = straight(MaterialId::Steel, &[(-12.0, 0.0, 0.8), (12.0, 0.0, 0.8)]);
+    let brace = straight(MaterialId::Timber, &[(-10.0, -5.0, 0.6), (-3.0, 0.0, 0.6)]);
+    let mirrored = |m: &Member| {
+        let mut m = m.clone();
+        for s in &mut m.stations {
+            s.position.x = -s.position.x;
+        }
+        m
+    };
+    let anchors = || {
+        vec![
+            block(-15.0, -9.0, 0.0, 2.0),
+            block(9.0, 15.0, 0.0, 2.0),
+            block(-12.0, -9.0, -5.0, 2.0),
+            block(9.0, 12.0, -5.0, 2.0),
+        ]
+    };
+    let drop = |members: Vec<Member>, beam: usize| {
+        let (mesh, result) = own_weight(members, anchors());
+        result.displacements[node_at(&mesh, beam, 0.0, 0.0)][1]
+    };
+    let reference = drop(vec![beam.clone(), brace.clone()], 0);
+    assert_within(drop(vec![brace.clone(), beam.clone()], 1), reference, 1e-6);
+    assert_within(
+        drop(vec![beam.clone(), mirrored(&brace)], 0),
+        reference,
+        1e-3,
+    );
+    // The brace helps, so its joints do something.
+    assert!(drop(vec![beam], 0) < 1.2 * reference);
+}
+
+#[test]
+fn results_are_laid_out_for_drawing() {
+    let beam = straight(MaterialId::Steel, &[(-4.0, 0.0, 1.0), (4.0, 0.0, 1.0)]);
+    let post = straight(MaterialId::Steel, &[(0.0, 0.0, 1.0), (0.0, 4.0, 1.0)]);
+    let (mesh, result) = own_weight(vec![beam, post], vec![block(-6.0, -2.0, 0.0, 3.0)]);
+    assert_eq!(mesh.members[0].start, 0);
+    assert_eq!(mesh.members[0].end, mesh.members[1].start);
+    // Nothing of the anchor is left in.
+    assert_eq!(mesh.members[1].end, mesh.nodes.len());
+    assert_eq!(result.stress.len(), mesh.nodes.len());
+    assert_eq!(result.displacements.len(), mesh.nodes.len());
+    let area: f64 = (mesh.triangles.iter())
+        .map(|t| {
+            let [a, b, c] = t.map(|n| mesh.nodes[n]);
+            let twice = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            assert!(twice > 0.0, "clockwise triangle");
+            twice / 2.0
+        })
+        .sum();
+    assert_within(area, 8.0 + 4.0, 1e-9);
+}
+
+#[test]
+fn says_which_member_is_the_problem() {
+    let ground = || vec![block(-6.0, -2.0, 0.0, 3.0)];
+    let from = |x: f64, y: f64| straight(MaterialId::Steel, &[(x, y, 1.0), (x + 8.0, y, 1.0)]);
+    let beam = |y| from(-4.0, y);
+    let error = |members| analyse(members, ground()).err();
+    assert_eq!(error(vec![beam(0.0)]), None);
+    // Clear of everything, and touching without overlapping.
+    for loose in [beam(5.0), from(4.0, 0.0)] {
+        let expected = Some(SimError::NotHeld { member: 1 });
+        assert_eq!(error(vec![beam(0.0), loose]), expected);
+    }
+    assert_eq!(
+        error(vec![
+            beam(0.0),
+            straight(MaterialId::Steel, &[(0.0, 0.0, 1.0)])
+        ]),
+        Some(SimError::Shape {
+            member: 1,
+            reason: ModelError::TooFewStations
+        })
+    );
+    let wire = straight(MaterialId::Steel, &[(-4.0, 0.0, 0.01), (500.0, 0.0, 0.01)]);
+    assert_eq!(
+        error(vec![beam(0.0), wire]),
+        Some(SimError::TooSlender { member: 1 })
+    );
+    let no_anchor = analyse(vec![beam(0.0)], vec![]).err();
+    assert_eq!(no_anchor, Some(SimError::NotHeld { member: 0 }));
+    let bad_anchor = analyse(vec![beam(0.0)], vec![block(1.0, 1.0, 0.0, 3.0)]).err();
+    assert_eq!(bad_anchor, Some(SimError::Anchor { anchor: 0 }));
+    let structure = Structure::default();
+    for width in [0.0, f64::NAN] {
+        let error = Analysis::new(&structure, &Site::default(), width).err();
+        assert_eq!(error, Some(SimError::InvalidWidth));
+    }
+}
+
+#[test]
+fn nothing_built_gives_an_empty_answer() {
+    for anchors in [vec![], vec![block(0.0, 2.0, 0.0, 1.0)]] {
+        let (mesh, result) = own_weight(vec![], anchors);
+        assert!(mesh.nodes.is_empty() && mesh.triangles.is_empty());
+        assert!(result.stress.is_empty());
+    }
+}
+
+#[test]
+fn anchor_is_held_underneath_only() {
+    // A soft, tall block squashes under its own weight. In the middle of a wide one the sides
+    // cannot spread, so the top sinks by wh²/2E, times (1 - ν²).
+    let height = 4.0;
+    let anchor = Anchor {
+        body: straight(
+            MaterialId::Timber,
+            &[(-20.0, 0.0, height), (20.0, 0.0, height)],
+        ),
+    };
+    // A thin plate that rides on top without adding much.
+    let plate = straight(MaterialId::Timber, &[(-1.0, 1.95, 0.1), (1.0, 1.95, 0.1)]);
+    let (mesh, result) = own_weight(vec![plate], vec![anchor]);
+    let sunk = -result.displacements[node_at(&mesh, 0, 0.0, 1.95)][1];
+    let timber = MaterialId::Timber.properties();
+    let free = timber.density * GRAVITY * height * height / (2.0 * timber.youngs_modulus);
+    let expected = free * (1.0 - timber.poisson_ratio.powi(2));
+    assert_within(sunk, expected, 0.08);
+}
+
+#[test]
+fn width_does_not_change_the_answer_under_own_weight() {
+    let results = [1.0, 20.0].map(|width| {
+        let members = vec![
+            straight(MaterialId::Timber, &[(-9.0, 0.0, 1.0), (9.0, 0.0, 1.0)]),
+            straight(MaterialId::Steel, &[(0.0, 0.0, 0.5), (0.0, 3.0, 0.5)]),
+        ];
+        let site = Site {
+            anchors: vec![block(-12.0, -6.0, 0.0, 3.0), block(6.0, 12.0, 0.0, 3.0)],
+        };
+        let analysis = Analysis::new(&Structure { members }, &site, width).unwrap();
+        let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+        result.displacements[node_at(&mesh, 1, 0.0, 3.0)][1]
+    });
+    assert_within(results[1], results[0], 1e-6);
+}
+
+#[test]
+fn stress_does_not_depend_on_which_way_a_member_points() {
+    // At 45° half of the bending stress shows up as shear.
+    let beam = straight(MaterialId::Timber, &[(0.0, 0.0, 1.0), (20.0, 20.0, 1.0)]);
+    let (mesh, result) = own_weight(vec![beam], vec![block(-3.0, 3.0, 0.0, 6.0)]);
+    let timber = MaterialId::Timber.properties();
+    let weight = timber.density * GRAVITY;
+    // 10√2 m of the member hangs beyond the middle, with its weight centred 5 m out.
+    let beyond = 10.0 * 2f64.sqrt();
+    let bending = weight * beyond * 5.0 * 6.0;
+    let push = weight * beyond / 2f64.sqrt();
+    let half = 0.5 / 2f64.sqrt();
+    let top = result.stress[node_at(&mesh, 0, 10.0 - half, 10.0 + half)];
+    assert_within(top, (bending - push) / timber.tensile_strength, 0.02);
+}
+
+#[test]
+fn stacked_members_are_refused_before_memory_runs_out() {
+    let stack = |count| {
+        let beam = straight(MaterialId::Steel, &[(-5.0, 0.0, 0.2), (35.0, 0.0, 0.2)]);
+        analyse(vec![beam; count], vec![block(-6.0, 0.0, 0.0, 3.0)]).err()
+    };
+    assert_eq!(stack(2), None);
+    assert_eq!(stack(30), Some(SimError::TooMuchOverlap));
+}

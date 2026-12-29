@@ -4,6 +4,10 @@ A bridge-building game about shaping composite structures and seeing how they ca
 
 It is at an early stage: the project skeleton runs, but there is no game to play yet. See the [goals](docs/goals.md).
 
+## Try the latest build
+
+It is at <https://faultysynapse.github.io/BridgeHorizons/>. Anyone with the link can open it.
+
 ## Run it
 
 You need [Rust](https://rustup.rs) and Node 22.12 or later.
