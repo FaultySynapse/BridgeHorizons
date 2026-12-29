@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 /// is still placed to a billionth of a metre, and areas fit easily in the 128 bits used for them.
 const GRID: f64 = (1u64 << 40) as f64;
 
+/// Lines at a smaller angle than this, in radians, run side by side rather than cross.
+const SIDE_BY_SIDE: f64 = 0.02;
+
 /// A position in the design plane in metres, or a vector between two of them.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
@@ -290,7 +293,7 @@ pub(crate) fn segments_nearest(
         .map(|(p, _, _)| p);
     let (u, v) = (b - a, d - c);
     let cross = u.cross(v);
-    if cross.abs() > 1e-9 * u.length() * v.length() {
+    if cross.abs() > SIDE_BY_SIDE * u.length() * v.length() {
         let [s, t] = [(c - a).cross(v) / cross, (c - a).cross(u) / cross];
         let crossing = ((0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t)).then(|| a + u * s);
         // An end just past the other line is where the player meant them to meet.
@@ -298,7 +301,7 @@ pub(crate) fn segments_nearest(
             .min_by(|&p, &q| distance(p).total_cmp(&distance(q)))
             .or(crossing);
     }
-    // They run side by side, so they may be close along a whole stretch.
+    // They run side by side, or nearly, so they may be close along a whole stretch.
     let p = nearest_on_segment(a, b, target);
     let along = (nearest_on_segment(c, d, p) - p).length() <= reach;
     ends.chain(along.then_some(p))

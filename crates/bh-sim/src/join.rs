@@ -13,6 +13,10 @@ const PROBES: usize = 2;
 /// `docs/tech/analysis.md` gives the reasons for this and for [`TIES`].
 const TIE_STIFFNESS: f64 = 1000.0;
 
+/// A mesh follows a curve more closely than the outline does. Ties up to this share of an element
+/// outside a joint still belong to it.
+const OFF_THE_MESH: f64 = 0.1;
+
 /// One member's or anchor's share of the whole mesh.
 pub(crate) struct Body {
     pub mesh: Mesh,
@@ -30,20 +34,20 @@ pub(crate) fn connect(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> 
         return Vec::new();
     }
     let mut ties = weld(a, b, thickness);
-    if joints.iter().all(|joint| joint.joint == JointType::Fixed) {
-        return ties;
-    }
     let pins: Vec<Tie> = (joints.iter())
         .filter(|joint| matches!(joint.joint, JointType::Pinned { .. }))
         .filter_map(|joint| pin(a, b, joint.pin, &ties, thickness))
         .collect();
-    // Ties that hold all over stay only in fixed joints.
+    // Ties that hold all over stay only in fixed joints. The two may also touch elsewhere, which
+    // joins nothing.
+    let reach = OFF_THE_MESH * element_size(&a.mesh).min(element_size(&b.mesh)).sqrt();
     ties.retain(|tie| {
         let [x, y] = position(a, b, tie.a);
         let distance = |joint: &&&Joint| joint.region.distance_to(Point { x, y });
         (joints.iter())
-            .min_by(|i, j| distance(i).total_cmp(&distance(j)))
-            .is_some_and(|joint| joint.joint == JointType::Fixed)
+            .map(|joint| (distance(&joint), joint.joint))
+            .min_by(|i, j| i.0.total_cmp(&j.0))
+            .is_some_and(|(distance, joint)| distance <= reach && joint == JointType::Fixed)
     });
     ties.extend(pins);
     ties
@@ -471,6 +475,19 @@ mod tests {
         assert!((total(&all) / expected - 1.0).abs() < 1e-6);
 
         assert!(connect(&below, &above, &[], 3.0).is_empty());
+    }
+
+    #[test]
+    fn a_place_that_only_touches_is_not_held_by_a_joint_elsewhere() {
+        // The left end reaches 1 cm into the other, and the right end half a metre.
+        let below = bar([0.0, 0.0], 8, 1e9);
+        let mut above = bar([0.0, 0.99], 2, 1e9);
+        above.mesh.append(&bar([5.0, 0.5], 3, 1e9).mesh);
+        above.first_element = below.mesh.elements.len();
+        let right = joint(JointType::Fixed, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
+        let ties = connect(&below, &above, &[&right], 1.0);
+        assert!(!ties.is_empty());
+        assert!((ties.iter()).all(|tie| position(&below, &above, tie.a)[0] > 4.9));
     }
 
     #[test]

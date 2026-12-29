@@ -56,8 +56,9 @@ impl JointType {
 
 /// A player's choice for one joint. Those without one are of the default type.
 ///
-/// It applies to the overlap nearest to `near`, so it stays with its joint when members move. It
-/// waits, without effect, while the two parts do not overlap.
+/// It applies to the overlap of the two parts nearest to `near`, however far that is. So it follows
+/// the only joint of two parts anywhere, but can jump between several (#79). It waits, without
+/// effect, while the two do not overlap.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct JointSetting {
     /// In either order.
@@ -117,6 +118,7 @@ struct Part {
     id: PartId,
     outline: Outline,
     centreline: Vec<Point>,
+    /// The lowest along it, since the joint may be there.
     height: f64,
     low: Point,
     high: Point,
@@ -125,19 +127,14 @@ struct Part {
 impl Part {
     fn new(id: PartId, body: &Member) -> Result<Self, ModelError> {
         let outline = body.outline()?;
-        let corner = |pick: fn(f64, f64) -> f64| {
-            let first = outline.boundary[0];
-            (outline.boundary.iter()).fold(first, |c, p| Point {
-                x: pick(c.x, p.x),
-                y: pick(c.y, p.y),
-            })
-        };
+        let (low, high) = outline.bounds();
+        let heights = body.stations.iter().map(|s| s.height);
         Ok(Self {
             id,
             centreline: body.centreline(),
-            height: body.stations.iter().map(|s| s.height).fold(0.0, f64::max),
-            low: corner(f64::min),
-            high: corner(f64::max),
+            height: heights.fold(f64::INFINITY, f64::min),
+            low,
+            high,
             outline,
         })
     }
@@ -202,13 +199,21 @@ fn joints_between(a: &Part, b: &Part, settings: &[JointSetting]) -> Vec<Joint> {
 fn default_pin(region: &Outline, a: &Part, b: &Part, meeting: f64) -> Point {
     let middle = region.centroid();
     let to_middle = |p: &Point| (*p - middle).length();
+    // Only the steps near the region matter, and a curve has many.
+    let (low, high) = region.bounds();
+    let near = |part: &Part| -> Vec<(Point, Point)> {
+        let apart = |from: f64, to: f64, low: f64, high: f64| {
+            from.max(to) < low - 2.0 * meeting || from.min(to) > high + 2.0 * meeting
+        };
+        (part.centreline.windows(2))
+            .map(|s| (s[0], s[1]))
+            .filter(|(p, q)| !apart(p.x, q.x, low.x, high.x) && !apart(p.y, q.y, low.y, high.y))
+            .collect()
+    };
+    let (of_a, of_b) = (near(a), near(b));
     let nearest = |p: &Point, q: &Point| -> Ordering { to_middle(p).total_cmp(&to_middle(q)) };
-    a.centreline
-        .windows(2)
-        .flat_map(|s| {
-            (b.centreline.windows(2))
-                .filter_map(|t| segments_nearest((s[0], s[1]), (t[0], t[1]), meeting, middle))
-        })
+    of_a.iter()
+        .flat_map(|&s| (of_b.iter()).filter_map(move |&t| segments_nearest(s, t, meeting, middle)))
         .filter(|&p| region.distance_to(p) <= meeting)
         .min_by(nearest)
         .unwrap_or_else(|| region.inner_point())
@@ -278,6 +283,17 @@ mod tests {
     }
 
     #[test]
+    fn slender_tips_of_deep_members_are_joined() {
+        let tapered = |from: f64, to: f64| {
+            let mut member = straight(&[(from, 0.0), (to, 0.0)]);
+            (member.stations[0].height, member.stations[1].height) = (4.0, 0.05);
+            member
+        };
+        let tips = vec![tapered(-10.0, 0.1), tapered(10.0, -0.1)];
+        assert_eq!(joints_of(tips, vec![]).len(), 1);
+    }
+
+    #[test]
     fn a_curve_that_rests_along_an_edge_is_not_joined() {
         // Both follow the same circle, one just outside the other.
         let arc = |r: f64| shape(CurveType::Smooth, 1.0, &[(-r, 0.0), (0.0, r), (r, 0.0)]);
@@ -328,6 +344,12 @@ mod tests {
             straight(&[(4.0, 0.0), (9.0, 0.0)]),
         ];
         assert_at(joints_of(lapped, vec![])[0].pin, at(5.0, 0.0));
+        // Also when one is not quite level.
+        let lapped = vec![
+            straight(&[(0.0, 0.0), (6.0, 0.0)]),
+            straight(&[(4.0, 0.0), (9.0, 0.001)]),
+        ];
+        assert!((joints_of(lapped, vec![])[0].pin - at(5.0, 0.0)).length() < 0.01);
         // The overlap is a thin arc whose middle is outside it.
         let arc = |y: f64| {
             let points = [(-10.0, y), (0.0, y + 10.0), (10.0, y)];

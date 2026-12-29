@@ -47,7 +47,7 @@ Joints in the simulation so far, both placeholders. The player cannot choose the
 - Every overlap is joined, between members and with the ground. It starts out **fixed**, as if the parts were cast in one piece.
 - A **pinned** joint holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.
 - Where three members meet there is a joint for each pair.
-- A choice stays with its joint when members move. If they no longer overlap, it waits until they do.
+- A choice stays with its two members when they move. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed.
 
 ## Open
 

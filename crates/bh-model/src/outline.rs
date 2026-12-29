@@ -276,16 +276,21 @@ impl Outline {
             .fold(f64::INFINITY, f64::min)
     }
 
+    /// Opposite corners of the smallest upright box around it.
+    pub(crate) fn bounds(&self) -> (Point, Point) {
+        let corner = |pick: fn(f64, f64) -> f64| {
+            (self.boundary.iter()).fold(self.boundary[0], |c, p| Point {
+                x: pick(c.x, p.x),
+                y: pick(c.y, p.y),
+            })
+        };
+        (corner(f64::min), corner(f64::max))
+    }
+
     /// From end to end of the smallest upright box around it.
     pub(crate) fn length(&self) -> f64 {
-        let size = |along: fn(&Point) -> f64| {
-            let (low, high) = (self.boundary.iter().map(along))
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
-                    (low.min(v), high.max(v))
-                });
-            high - low
-        };
-        size(|p| p.x).hypot(size(|p| p.y))
+        let (low, high) = self.bounds();
+        (high - low).length()
     }
 
     /// The middle of its area, which can be outside it.
