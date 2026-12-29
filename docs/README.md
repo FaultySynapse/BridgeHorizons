@@ -10,6 +10,7 @@
 | [Scenarios and cost](gameplay/scenarios.md) | What is the player asked to solve, and with what limits? |
 | **Technical** | |
 | [Architecture](tech/architecture.md) | Where does code belong? |
+| [Stress analysis](tech/analysis.md) | How is stress computed, how accurate and fast is it, and why this way? |
 | [Tech stack](tech/stack.md) | What are we built on, and why? |
 
 Gameplay docs open with a one-line summary of ours, then use three headings. **Stated** is what v has asked for. **Current direction** is v's early idea, or ours, and is expected to change. **Open** links to questions for v.

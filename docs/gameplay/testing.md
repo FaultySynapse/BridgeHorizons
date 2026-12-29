@@ -17,4 +17,4 @@ The player should come away knowing why a structure held or failed, not just whe
 - [When should players see stress?](https://github.com/FaultySynapse/BridgeHorizons/issues/12)
 - [How technical should the information be?](https://github.com/FaultySynapse/BridgeHorizons/issues/18)
 
-Code: [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. Nothing is analysed yet.
+Code: [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The analysis works on its own but is not connected to the game yet.
