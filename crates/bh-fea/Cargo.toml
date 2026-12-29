@@ -5,5 +5,9 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[dependencies]
+# Fill-reducing ordering for the sparse factorisation. Pure Rust.
+amd = "0.2"
+
 [lints]
 workspace = true

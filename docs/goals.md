@@ -4,7 +4,7 @@
 
 Draw one curved member between two anchors, run the analysis, and watch stress change as a vehicle crosses.
 
-Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/milestone/1). The first question to settle is the [analysis approach](https://github.com/FaultySynapse/BridgeHorizons/issues/1).
+Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/milestone/1). The [analysis approach](tech/analysis.md) is settled. Next is [turning a design into an analysis model](https://github.com/FaultySynapse/BridgeHorizons/issues/5).
 
 ## Next
 
