@@ -10,12 +10,12 @@ A bridge is stiff, so waves cross an element in microseconds, but it sways and f
 
 | Method | 5 members | 13 members | 30 members |
 | --- | --- | --- | --- |
-| **Implicit, factorisation kept** | 0.08–0.16 s | 0.14–0.29 s | 0.25–0.56 s |
+| **Implicit, factorisation kept** | 0.09–0.20 s | 0.16–0.31 s | 0.30–0.58 s |
 | Explicit, at its longest stable step of 5 µs | 47 s | 51 s | 157 s |
 
 - **Explicit** steps are simple but tiny. The joints are the stiffest part. Without them it is still 14–48 s.
 - **Correcting one node at a time**, as fast game physics does (position-based and vertex-descent methods), hardly moves a structure this stiff. After 1,000 passes over the mesh in a step of 1/240 s, it was still 89–97% away from the answer. It would look like rubber and show the wrong stress. A plain Gauss–Seidel solve of the same equations stood in for these methods.
-- **Implicit** steps can be as long as the movement allows. While a structure stands its stiffness barely changes, so one factorisation lasts the whole test. Turning parts need a new one about every six steps.
+- **Implicit** steps can be as long as the movement allows. While a structure stands its stiffness barely changes, so one factorisation lasts about twenty steps. A large part swinging slowly needs a new one every six to eight steps, and a small piece spinning fast needs one every step.
 
 The explicit and node-by-node trials were throwaway prototypes. The explicit times are its force calculation alone.
 
@@ -24,8 +24,8 @@ Steps use the second-order backward difference formula. It takes almost nothing 
 ## Use
 
 1. `Motion::new` with a model, densities and an internal friction time.
-2. `rest` moves straight to where it hangs still under its own weight. It fails if a part is loose or buckles. `step` works regardless.
-3. `step` with the loads for each moment. Loads act at points of the material, so they follow it. **Use 120 steps per second.**
+2. `rest` moves straight to where it hangs still under its own weight. It fails if a part is loose, free to turn on one pin, buckles, or is too slender to follow. `step` works regardless.
+3. `step` with the loads for each moment. Loads act at points of the material, so they follow it. **Use 120 steps per second.** A step much longer than the last is taken in parts.
 4. Read movement, speed and stress at any time. Movement is true to scale.
 
 It knows nothing about vehicles, pass criteria or playback. A vehicle reads the position and speed of the surface and gives back loads.
@@ -53,6 +53,7 @@ Tried and working in a prototype, to be added in its own pull request.
 | Loss from internal friction | 5% |
 | Bar swinging down from level | 1% |
 | Loose piece: momentum, spin | 0.2%, 2% |
+| Piece turning about once a second for ten seconds: spin | loses up to 3%, never gains |
 
 ## Speed
 
@@ -60,14 +61,16 @@ Tried and working in a prototype, to be added in its own pull request.
 
 | Members | Unknowns | Standing | Swinging |
 | --- | --- | --- | --- |
-| 5 | 3,279 | 77 ms per second | 157 ms per second |
-| 13 | 5,151 | 136 ms | 291 ms |
-| 30 | 9,129 | 250 ms | 556 ms |
+| 5 | 3,279 | 93 ms per second | 204 ms per second |
+| 13 | 5,151 | 159 ms | 306 ms |
+| 30 | 9,129 | 302 ms | 582 ms |
 
 So a test can play while it is still being computed, and pause, reverse and slow motion come from saved frames. Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
 
 ## Limits
 
+- Pieces that spin very fast slow down. At two turns a second they lose about 5% in ten seconds.
+- Pushed far beyond any real strength, an element can turn inside out and stay so. Breaking has to come first.
 - Materials spring back fully until they break. Steel does not bend permanently yet.
 - Ties that hold in one direction only do not turn with the parts they join. Pins and welds are fine, sliding joints are not ([#14](https://github.com/FaultySynapse/BridgeHorizons/issues/14)).
 - Friction time damps fast vibrations more than slow ones. 0.002 s suits a bridge and has not been tuned.

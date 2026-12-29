@@ -12,11 +12,12 @@ use crate::large_movement::{
 };
 use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
+use crate::stability::{bodies_by_element, find_loose_node};
 use crate::{FeaError, Loads, MaterialPoint, Model, Strain, Stress, Vec2};
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
 /// of the size of its elements. That is about the error in strain, and concrete cracks at 1e-4.
-const TOLERANCE: f64 = 1e-7;
+const TOLERANCE: f64 = 1e-8;
 /// Solving with a kept factorisation until this many more tries would be needed is cheaper than
 /// making a new one.
 const PATIENCE: f64 = 8.0;
@@ -24,7 +25,7 @@ const PATIENCE: f64 = 8.0;
 const MAX_FACTORS: usize = 12;
 /// A step may be cut in two this many times over.
 const MAX_CUTS: u32 = 10;
-/// The formula can lose stability if a step is much longer than the last one.
+/// The formula can lose stability if a step is longer than the last one by more than this.
 const MAX_GROWTH: f64 = 2.0;
 /// Tries at finding a shape at rest.
 const REST_TRIES: usize = 30;
@@ -33,7 +34,8 @@ const REST_TRIES: usize = 30;
 pub enum MotionError {
     /// The model or an input cannot be used.
     Model(FeaError),
-    /// Nothing holds this shape at rest under these loads: a part is loose, or buckles.
+    /// No shape at rest was found under these loads. Usually a part is loose or buckles, but
+    /// extremely slender parts can also bend too far to follow in one go.
     NoRest,
     /// The next moment could not be found, however short the step.
     Stuck,
@@ -43,7 +45,7 @@ impl fmt::Display for MotionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Model(error) => error.fmt(f),
-            Self::NoRest => f.write_str("the structure cannot stay at rest under these loads"),
+            Self::NoRest => f.write_str("no shape at rest was found under these loads"),
             Self::Stuck => f.write_str("the next moment could not be found"),
         }
     }
@@ -207,9 +209,13 @@ impl Motion {
 
     /// Moves straight to where the structure stays at rest under these loads. Takes no time.
     ///
-    /// On an error, nothing has changed.
+    /// Parts that nothing stops from turning are refused, even if they would hang still. On an
+    /// error, nothing has changed.
     pub fn rest(&mut self, loads: &Loads) -> Result<(), MotionError> {
         self.check(loads)?;
+        if find_loose_node(&self.model, &bodies_by_element(&self.model)).is_some() {
+            return Err(MotionError::NoRest);
+        }
         let count = self.now.displacements.len();
         let step = Step {
             rate: 0.0,
@@ -233,6 +239,8 @@ impl Motion {
             }
             // Newton's method squares the error, so the next change would be far smaller.
             if size <= TOLERANCE.sqrt() / 10.0 {
+                // Balance is not enough: a buckled column balances too, but pushes itself over.
+                Ldl::new(&self.matrix(&step, &u, false)).map_err(|_| MotionError::NoRest)?;
                 self.now = State {
                     displacements: u,
                     velocities: vec![[0.0; 2]; count],
@@ -247,14 +255,25 @@ impl Motion {
     /// Moves on by `duration` seconds, with the loads there will be at the end of it.
     ///
     /// Use steps short enough to follow the movement that matters. This cuts a step up when it
-    /// cannot solve it whole, not when it is too long to be accurate. On an error, the structure
-    /// stays at the last moment that could be found.
+    /// cannot solve it whole, or when it is much longer than the last, not when it is too long to
+    /// be accurate. On an error, the structure stays at the last moment that could be found.
     pub fn step(&mut self, loads: &Loads, duration: f64) -> Result<(), MotionError> {
         self.check(loads)?;
         if !(duration.is_finite() && duration > 0.0) {
             return Err(FeaError::InvalidNumber.into());
         }
-        self.step_in_parts(loads, duration, MAX_CUTS)
+        let end = self.time + duration;
+        while let Some(last) = self.last_step {
+            let left = end - self.time;
+            if left <= MAX_GROWTH * last {
+                break;
+            }
+            // Never leaves a last part shorter than this one.
+            self.step_in_parts(loads, (MAX_GROWTH * last).min(left / 2.0), MAX_CUTS)?;
+        }
+        self.step_in_parts(loads, end - self.time, MAX_CUTS)?;
+        self.time = end;
+        Ok(())
     }
 
     fn step_in_parts(
@@ -283,10 +302,7 @@ impl Motion {
     fn try_step(&mut self, loads: &Loads, duration: f64) -> bool {
         // The backward difference formula for steps of different lengths. With no history,
         // `ratio` is zero, which leaves the backward Euler method.
-        let ratio = (self.last_step)
-            .map(|last| duration / last)
-            .filter(|&ratio| ratio <= MAX_GROWTH)
-            .unwrap_or(0.0);
+        let ratio = self.last_step.map_or(0.0, |last| duration / last);
         let rate = (1.0 + 2.0 * ratio) / (1.0 + ratio) / duration;
         let now = -(1.0 + ratio) / duration;
         let before = ratio * ratio / (1.0 + ratio) / duration;
@@ -308,8 +324,16 @@ impl Motion {
             past_strain_rate: self.past_strain_rate(now, before),
             loads,
         };
-        let guess = (self.now.displacements.iter().zip(&self.now.velocities))
-            .map(|(u, v)| [0, 1].map(|c| u[c] + duration * v[c]))
+        // Going straight on would stretch a part that turns, so the guess curves as before.
+        let curve = self
+            .last_step
+            .map_or(0.0, |last| 0.5 * duration * duration / last);
+        let guess = (self.now.displacements.iter())
+            .zip(&self.now.velocities)
+            .zip(&self.before.velocities)
+            .map(|((u, v), before)| {
+                [0, 1].map(|c| u[c] + duration * v[c] + curve * (v[c] - before[c]))
+            })
             .collect();
         let Some(displacements) = self.find_balance(&step, guess) else {
             return false;
@@ -348,12 +372,13 @@ impl Motion {
     }
 
     /// The displacements at which all forces balance, starting from a guess.
-    fn find_balance(&mut self, step: &Step, mut u: Vec<Vec2>) -> Option<Vec<Vec2>> {
+    fn find_balance(&mut self, step: &Step, guess: Vec<Vec2>) -> Option<Vec<Vec2>> {
         if self.factor.as_ref().is_some_and(|f| f.rate != step.rate) {
             self.factor = None;
         }
+        let mut u = guess.clone();
         let mut factors_left = MAX_FACTORS;
-        let mut last_size = None;
+        let mut last_size: Option<f64> = None;
         loop {
             let factor = match self.factor.take() {
                 Some(factor) => factor,
@@ -374,8 +399,16 @@ impl Motion {
             factor.ldl.solve_in_place(&mut change);
             self.work.iterations += 1;
             let size = self.apply(&change, &mut u);
-            if !size.is_finite() {
-                return None;
+            let shrink = last_size.map(|last| size / last);
+            if !size.is_finite() || shrink.is_some_and(|s| s >= 1.0) {
+                if factors_left == MAX_FACTORS {
+                    // The kept factorisation is for a part turned another way, and has spoiled
+                    // the guess.
+                    u.clone_from(&guess);
+                } else if !size.is_finite() {
+                    return None;
+                }
+                continue;
             }
             if size <= TOLERANCE {
                 self.factor = Some(factor);
@@ -383,14 +416,13 @@ impl Motion {
             }
             let mut keep = true;
             // Each change is about `shrink` times the one before, so the rest add up to this.
-            if let Some(last) = last_size {
-                let shrink: f64 = size / last;
-                if shrink < 1.0 && size * shrink / (1.0 - shrink) <= TOLERANCE {
+            if let Some(shrink) = shrink {
+                if size * shrink / (1.0 - shrink) <= TOLERANCE {
                     self.factor = Some(factor);
                     return Some(u);
                 }
                 let tries_left = (TOLERANCE / size).ln() / shrink.ln();
-                keep = shrink < 1.0 && tries_left <= PATIENCE;
+                keep = tries_left <= PATIENCE;
             }
             if keep {
                 self.factor = Some(factor);

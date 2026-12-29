@@ -348,3 +348,132 @@ fn unusable_input_is_refused() {
     assert!(motion.step(&loads, 0.0).is_err());
     assert_eq!(motion.rest(&weight(&motion)), Err(MotionError::NoRest));
 }
+
+/// A free bar set turning by a push up on one end and down on the other.
+fn turning_bar(push: f64) -> Motion {
+    let mut motion = motion(free(bar(4.0, 0.5, 8, 2)), 0.002);
+    let mut loads = Loads::new(motion.model());
+    for (element, x, force) in [(0, -1.0, -push), (14, 1.0, push)] {
+        let at = MaterialPoint {
+            element,
+            local: [x, 0.0],
+        };
+        loads.point(motion.model(), at, [0.0, force]).unwrap();
+    }
+    for _ in 0..24 {
+        motion.step(&loads, 1.0 / 120.0).unwrap();
+    }
+    motion
+}
+
+#[test]
+fn a_fast_turning_piece_never_gains_spin_and_stays_cheap() {
+    let mut motion = turning_bar(2e5);
+    let nothing = Loads::new(motion.model());
+    // Let the end of the push take effect, which takes a step or two.
+    for _ in 0..24 {
+        motion.step(&nothing, 1.0 / 120.0).unwrap();
+    }
+    let (start, before) = (momentum(&motion), motion.work());
+    for _ in 0..1200 {
+        motion.step(&nothing, 1.0 / 120.0).unwrap();
+    }
+    let end = momentum(&motion);
+    let turning = |m: [f64; 3]| m[2] - 2.0 * m[1];
+    // About 7 rad/s. The formula takes a little.
+    let kept = turning(end) / turning(start);
+    assert!((0.97..=1.0).contains(&kept), "{kept}");
+    let work = motion.work();
+    assert_eq!(work.steps - before.steps, 1200);
+    assert!(work.factorisations - before.factorisations <= 2 * 1200);
+}
+
+#[test]
+fn uneven_steps_follow_the_same_path_as_even_ones() {
+    let swing = |steps: &[f64]| {
+        let mesh = bar(5.0, 0.25, 20, 2);
+        let pin = node_at(&mesh, 0.0, 0.0);
+        let mut model = free(mesh);
+        model.supports = vec![(pin, Axis::X), (pin, Axis::Y)];
+        let mut motion = motion(model, 0.0);
+        let loads = weight(&motion);
+        for step in steps.iter().cycle().take(180 * steps.len()) {
+            motion.step(&loads, *step).unwrap();
+        }
+        assert_within(motion.time(), 3.0, 1e-9);
+        motion.displacement_at(end(20, 2))
+    };
+    let even = swing(&[1.0 / 120.0, 1.0 / 120.0]);
+    // The last grows by more than the formula can take in one go.
+    for ratio in [2.0, 5.0] {
+        let short = 1.0 / 60.0 / (1.0 + ratio);
+        let uneven = swing(&[short, ratio * short]);
+        // The bar is 5 m long and its end has travelled about 13 m.
+        let apart = (uneven[0] - even[0]).hypot(uneven[1] - even[1]);
+        assert!(apart < 0.03, "{ratio}: {apart} m apart");
+    }
+}
+
+#[test]
+fn a_step_too_hard_to_solve_whole_is_cut_and_still_takes_its_full_time() {
+    let mut motion = turning_bar(3e6);
+    let nothing = Loads::new(motion.model());
+    let (start, before) = (motion.time(), motion.work().steps);
+    let middle = |m: &Motion| m.displacements()[node_at(&m.model().mesh, 2.0, 0.0)];
+    let resting = middle(&motion);
+    for _ in 0..20 {
+        // Half a turn at a time.
+        motion.step(&nothing, 0.15).unwrap();
+    }
+    assert!(motion.work().steps - before > 20);
+    assert_within(motion.time() - start, 3.0, 1e-9);
+    let moved = middle(&motion);
+    assert!((moved[0] - resting[0]).hypot(moved[1] - resting[1]) < 0.05);
+}
+
+#[test]
+fn a_failed_step_leaves_a_usable_structure() {
+    let mut motion = motion(cantilever(10.0, 1.0, 20, 2), 0.0);
+    let own = weight(&motion);
+    motion.rest(&own).unwrap();
+    let droop = motion.displacement_at(end(20, 2))[1];
+    let absurd = end_load(&motion, 20, 2, [0.0, -1e18]);
+    let failed = motion.step(&absurd, 1.0 / 120.0);
+    assert_eq!(failed, Err(MotionError::Stuck));
+    let at = motion.time();
+    motion.step(&own, 1.0 / 120.0).unwrap();
+    assert_within(motion.time() - at, 1.0 / 120.0, 1e-9);
+    motion.rest(&own).unwrap();
+    assert_within(motion.displacement_at(end(20, 2))[1], droop, 1e-6);
+}
+
+#[test]
+fn what_would_fall_over_cannot_rest() {
+    // A post standing on one pinned node.
+    for (cells, height) in [(1, 1.0), (2, 2.0), (4, 5.0), (8, 10.0)] {
+        let mesh = Mesh::mapped(4 * cells, cells, 0, |s, t| [0.5 - t, height * s]);
+        let pin = node_at(&mesh, if cells == 1 { 0.5 } else { 0.0 }, 0.0);
+        let mut model = free(mesh);
+        model.supports = vec![(pin, Axis::X), (pin, Axis::Y)];
+        let mut motion = motion(model, 0.0);
+        let own = weight(&motion);
+        assert_eq!(motion.rest(&own), Err(MotionError::NoRest));
+        assert!(motion.displacements().iter().all(|u| *u == [0.0; 2]));
+    }
+}
+
+#[test]
+fn a_perfectly_straight_column_cannot_rest_past_its_buckling_load() {
+    let (length, height, along) = (10.0, 0.2f64, 50);
+    let critical = PI * PI * E * height.powi(3) / 12.0 / (4.0 * length * length);
+    let mut motion = motion(cantilever(length, height, along, 2), 0.0);
+    // Raised little by little, so that each change is small.
+    let mut held = |share: f64| {
+        let load = end_load(&motion, along, 2, [-share * critical, 0.0]);
+        motion.rest(&load)
+    };
+    for share in [0.5, 0.9, 0.99, 0.997] {
+        held(share).unwrap();
+    }
+    assert_eq!(held(1.003), Err(MotionError::NoRest));
+}
