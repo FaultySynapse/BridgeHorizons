@@ -8,6 +8,10 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
+  /* A long press draws, so it must not select text. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #viewport {

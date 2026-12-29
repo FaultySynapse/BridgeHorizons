@@ -103,3 +103,29 @@ test('pinching while drawing zooms without placing a point', async ({
   await expect(hint(page)).toHaveText('Choose where the member starts');
   await expect.poll(async () => before.equals(await page.screenshot())).toBe(false);
 });
+
+test('fit keeps the member being drawn in view', async ({ page, hasTouch }) => {
+  const nothing = await centreColour(page);
+  await press(page, 'Draw');
+  // Zoom out, so that the points land outside the area shown when there is nothing to fit.
+  const zoomOut = () =>
+    page.locator('#viewport').dispatchEvent('wheel', { deltaY: 1000, clientX: 200, clientY: 300 });
+  for (let i = 0; i < 4; i++) await zoomOut();
+  await tap(page, hasTouch, 0.75, 0.2);
+  await tap(page, hasTouch, 0.95, 0.2);
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  await press(page, 'Fit');
+  // Let the fitted view reach the screen, so that the old view cannot pass the check.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+  // The member is alone in the view, so fitting puts it in the middle.
+  expect(await centreColour(page)).not.toBe(nothing);
+});
+
+test('enter finishes the member after a button was clicked', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Needs a keyboard.');
+  await press(page, 'Draw');
+  for (const x of [0.3, 0.5, 0.7]) await tap(page, false, x, 0.5);
+  await press(page, 'Undo');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
+});

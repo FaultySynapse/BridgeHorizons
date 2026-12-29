@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { panView, zoomView } from './view';
+import { fitBounds, panView, zoomView } from './view';
 
 const view = { target: { x: 10, y: 4 }, distance: 40 };
 
@@ -21,4 +21,24 @@ test('zooming at a limit leaves the view still', () => {
   const furthest = zoomView(view, { x: 0, y: 0 }, 1e-6);
   expect(Number.isFinite(furthest.distance)).toBe(true);
   expect(zoomView(furthest, { x: 100, y: 0 }, 0.5)).toEqual(furthest);
+});
+
+test.each([
+  ['a wide screen', 16 / 9],
+  ['a phone held upright', 0.46],
+])('fitting shows a long, low structure on %s', (_, aspect) => {
+  const { target, distance } = fitBounds(
+    { min: { x: 0, y: 2 }, max: { x: 150, y: 6 } },
+    40,
+    aspect,
+  );
+  expect(target).toEqual({ x: 75, y: 4 });
+  const halfHeight = distance * Math.tan((20 * Math.PI) / 180);
+  expect(halfHeight * aspect).toBeGreaterThan(75);
+  expect(halfHeight).toBeGreaterThan(2);
+});
+
+test('fitting a single point does not put the camera on it', () => {
+  const point = { x: 3, y: 4 };
+  expect(fitBounds({ min: point, max: point }, 40, 1).distance).toBeGreaterThan(1);
 });

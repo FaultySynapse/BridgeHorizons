@@ -25,7 +25,7 @@ What works now, as a placeholder:
 - The player picks a material, presses Draw, and places points on a 1 m grid. The shape and cost update before each point is placed.
 - Pressing shows where a point will go, sliding adjusts it, and lifting places it. Done, or pressing the last point again, ends the member.
 - Undo steps back one point at a time, even into a finished or cancelled member.
-- Two fingers, the mouse wheel or the right button move the view. When not drawing, one finger or the left button does too.
+- Two fingers, the mouse wheel or the right button move the view. When not drawing, one finger or the left button does too. Fit brings everything back into view.
 
 ## Open
 

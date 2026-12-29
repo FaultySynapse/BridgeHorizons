@@ -18,7 +18,7 @@ import type { MaterialId, MemberShape, Point } from '../engine';
 import { Grid } from './grid';
 import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
-import { panView, type View, zoomView } from './view';
+import { fitBounds, panView, type View, zoomView } from './view';
 
 /** A position in CSS pixels from the top left of the canvas. */
 interface Pixel {
@@ -48,7 +48,7 @@ const EMPTY_BOUNDS = new Box3(new Vector3(-12, -5, 0), new Vector3(12, 5, 0));
 export class Viewport {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(40, 1, 0.1, 1000);
+  private readonly camera = new PerspectiveCamera(40);
   private readonly raycaster = new Raycaster();
   private readonly members = new Group();
   private readonly draft = new Group();
@@ -123,16 +123,14 @@ export class Viewport {
     if (fixed) this.setView(zoomView(this.view, fixed, scale));
   }
 
-  /** Shows the whole structure, or a default area when there is none. */
+  /** Shows everything, including the member being drawn, or a default area when there is nothing. */
   fitView(): void {
-    const members = new Box3().setFromObject(this.members);
-    const bounds = members.isEmpty() ? EMPTY_BOUNDS : members;
-    const { x, y } = bounds.getCenter(new Vector3());
-    const radius = bounds.getSize(new Vector3()).length() / 2;
-    const halfVertical = (this.camera.fov * Math.PI) / 360;
-    const halfHorizontal = Math.atan(Math.tan(halfVertical) * this.camera.aspect);
-    const distance = radius / Math.sin(Math.min(halfVertical, halfHorizontal));
-    this.setView(zoomView({ target: { x, y }, distance }, { x, y }, 1));
+    const bounds = new Box3();
+    for (const object of [this.members, this.draft, this.points.object]) {
+      bounds.expandByObject(object);
+    }
+    const { min, max } = bounds.isEmpty() ? EMPTY_BOUNDS : bounds;
+    this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
   }
 
   private setView(view: View): void {
@@ -140,6 +138,10 @@ export class Viewport {
     const target = new Vector3(view.target.x, view.target.y, this.width / 2);
     this.camera.position.copy(target).addScaledVector(VIEW_DIRECTION, view.distance);
     this.camera.lookAt(target);
+    // Depth limits that follow the distance keep the grid just behind the front face at any zoom.
+    this.camera.near = view.distance / 10;
+    this.camera.far = view.distance * 10;
+    this.camera.updateProjectionMatrix();
     // Picking may happen before the next frame is drawn.
     this.camera.updateMatrixWorld();
     this.grid.follow(view);

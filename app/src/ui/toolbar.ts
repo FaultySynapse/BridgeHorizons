@@ -93,5 +93,7 @@ function button(label: string, onClick: () => void): HTMLButtonElement {
   element.type = 'button';
   element.textContent = label;
   element.addEventListener('click', onClick);
+  // A mouse press does not take focus, so that Enter still finishes the member afterwards.
+  element.addEventListener('mousedown', (event) => event.preventDefault());
   return element;
 }

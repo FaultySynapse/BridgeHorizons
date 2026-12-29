@@ -7,7 +7,9 @@ export interface View {
 }
 
 const MIN_DISTANCE = 5;
-const MAX_DISTANCE = 400;
+const MAX_DISTANCE = 1000;
+/** Space left around a fitted structure, as a multiple of its size. */
+const FIT_MARGIN = 1.2;
 
 /** Moves the view so that what was at `from` on the drawing plane appears at `to`. */
 export function panView({ target, distance }: View, from: Point, to: Point): View {
@@ -25,4 +27,20 @@ export function zoomView({ target, distance }: View, fixed: Point, scale: number
     },
     distance: next,
   };
+}
+
+/** A rectangle on the drawing plane, in metres. */
+export interface Bounds {
+  readonly min: Point;
+  readonly max: Point;
+}
+
+/** Centres the bounds and shows all of them. `verticalFov` is in degrees. */
+export function fitBounds({ min, max }: Bounds, verticalFov: number, aspect: number): View {
+  const tangent = Math.tan((verticalFov * Math.PI) / 360);
+  const across = (max.x - min.x) / 2 / (tangent * aspect);
+  const up = (max.y - min.y) / 2 / tangent;
+  const target = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2 };
+  const distance = Math.max(across, up) * FIT_MARGIN;
+  return { target, distance: Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, distance)) };
 }
