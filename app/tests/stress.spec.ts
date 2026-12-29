@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawBridge, press } from './drawing';
+import { draw, drawBridge, press, startDrag } from './drawing';
 
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const layer = (page: Page, name: string) => layers(page).getByRole('button', { name });
@@ -174,8 +174,12 @@ test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
   await expect(layers(page)).toBeVisible();
 });
 
-test('keeps saying why an edit was undone while results arrive', async ({ page, hasTouch }) => {
-  test.skip(hasTouch, 'Playwright cannot drag by touch.');
+test('keeps saying why an edit was undone while results arrive', async ({
+  page,
+  browserName,
+  hasTouch,
+}) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   await press(page, 'Draw');
@@ -190,29 +194,26 @@ test('keeps saying why an edit was undone while results arrive', async ({ page, 
   await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
   // The free end goes onto the line it came along, so the curve would turn straight back.
-  await page.mouse.move(width * 0.5, height * 0.3);
-  await page.mouse.down();
-  await page.mouse.move(width * 0.5, height * 0.5, { steps: 4 });
-  await page.mouse.up();
+  const drag = await startDrag(page, hasTouch, 0.5, 0.3);
+  await drag.to(0.5, 0.5);
+  await drag.lift();
   await expect(page.locator('.hint')).toHaveText(/turns back too sharply/);
   await expect(layers(page)).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.locator('.hint')).toHaveText(/turns back too sharply/);
 });
 
-test('hides results while a point is dragged', async ({ page, hasTouch }) => {
-  test.skip(hasTouch, 'Playwright cannot drag by touch.');
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+test('hides results while a point is dragged', async ({ page, browserName, hasTouch }) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await drawBridge(page);
   await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
-  await page.mouse.move(width * 0.915, height / 2);
-  await page.mouse.down();
-  await page.mouse.move(width * 0.7, height / 2, { steps: 4 });
+  const drag = await startDrag(page, hasTouch, 0.915, 0.5);
+  await drag.to(0.7, 0.5);
   await expect(layers(page)).toBeHidden();
   // Back where it began, nothing has changed.
-  await page.mouse.move(width * 0.915, height / 2, { steps: 4 });
-  await page.mouse.up();
+  await drag.to(0.915, 0.5);
+  await drag.lift();
   await expect(layers(page)).toBeVisible();
 });
 
