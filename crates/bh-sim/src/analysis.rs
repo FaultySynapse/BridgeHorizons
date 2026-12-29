@@ -12,8 +12,8 @@ use crate::sweep::{ACROSS, sweep};
 /// m/s²
 const GRAVITY: f64 = 9.81;
 
-/// Limits memory where many members lie on top of each other, to around 400 MB.
-const MAX_TIES: usize = 100_000;
+/// Limits memory where many members lie on top of each other, to a few hundred MB.
+const MAX_TIES: usize = 60_000;
 
 /// A structure on its site, ready to be asked what loads do to it.
 ///
