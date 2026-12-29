@@ -2,8 +2,9 @@
 //!
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
-use bh_model::{HeightProfile, Member, Point, Structure};
-use js_sys::Float64Array;
+use bh_model::{HeightProfile, Member, Point, Site, Structure};
+use bh_sim::{AnalysisMesh, AnalysisResult};
+use js_sys::{Float32Array, Float64Array, Uint32Array};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
@@ -16,11 +17,15 @@ fn flatten(points: &[Point]) -> Vec<f64> {
     points.iter().flat_map(|p| [p.x, p.y]).collect()
 }
 
-/// Copied out of WebAssembly memory, so a worker can transfer it.
+/// The member's boundary, then each of its holes. Copied out of WebAssembly memory, so a worker can
+/// transfer them.
 #[wasm_bindgen(js_name = memberOutline)]
-pub fn member_outline(member: JsValue) -> Result<Float64Array, JsError> {
+pub fn member_outline(member: JsValue) -> Result<Vec<Float64Array>, JsError> {
     let outline = read::<Member>(member)?.outline()?;
-    Ok(Float64Array::from(flatten(&outline).as_slice()))
+    Ok(std::iter::once(&outline.boundary)
+        .chain(&outline.holes)
+        .map(|ring| Float64Array::from(flatten(ring).as_slice()))
+        .collect())
 }
 
 #[wasm_bindgen(js_name = withHeightProfile)]
@@ -36,6 +41,69 @@ pub fn structure_cost(structure: JsValue, width: f64) -> Result<f64, JsError> {
         &read::<Structure>(structure)?,
         width,
     )?)
+}
+
+/// Why a structure cannot be analysed, thrown in place of an `Error`.
+#[wasm_bindgen]
+pub struct AnalysisProblem(bh_sim::SimError);
+
+#[wasm_bindgen]
+impl AnalysisProblem {
+    #[wasm_bindgen(getter)]
+    pub fn reason(&self) -> String {
+        self.0.to_string()
+    }
+
+    /// The index of the member at fault, if it is one member.
+    #[wasm_bindgen(getter)]
+    pub fn member(&self) -> Option<usize> {
+        self.0.member()
+    }
+}
+
+/// A structure under its own weight: `AnalysisMesh` and `AnalysisResult` in
+/// `app/src/engine/types.ts`. Each getter copies.
+#[wasm_bindgen]
+pub struct OwnWeight {
+    mesh: AnalysisMesh,
+    result: AnalysisResult,
+}
+
+#[wasm_bindgen]
+impl OwnWeight {
+    #[wasm_bindgen(constructor)]
+    pub fn new(structure: JsValue, site: JsValue, width: f64) -> Result<OwnWeight, JsValue> {
+        let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
+        let analysis = bh_sim::Analysis::new(&structure, &site, width).map_err(AnalysisProblem)?;
+        Ok(Self {
+            mesh: analysis.mesh(),
+            result: analysis.under_own_weight(),
+        })
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn nodes(&self) -> Float64Array {
+        Float64Array::from(self.mesh.nodes.as_flattened())
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn triangles(&self) -> Uint32Array {
+        let indices: Vec<u32> = (self.mesh.triangles.as_flattened().iter())
+            .map(|&node| node as u32)
+            .collect();
+        Uint32Array::from(indices.as_slice())
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn stress(&self) -> Float32Array {
+        let stress: Vec<f32> = self.result.stress.iter().map(|&s| s as f32).collect();
+        Float32Array::from(stress.as_slice())
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn displacements(&self) -> Float64Array {
+        Float64Array::from(self.result.displacements.as_flattened())
+    }
 }
 
 #[cfg(test)]

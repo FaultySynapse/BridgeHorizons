@@ -10,7 +10,7 @@ import {
 } from './editor';
 import { memberWithin, pointWithin } from './editor/hit';
 import type { Subject } from './editor/live-shapes';
-import type { Member, Outline, Point } from './engine';
+import type { Member, MemberArea, Point } from './engine';
 import type { ScreenPoint } from './ui/gestures';
 import type { PointerInputHandlers } from './ui/pointer-input';
 
@@ -35,6 +35,8 @@ export interface BuildToolsOptions {
   height: number;
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;
+  /** Whether the current mode allows changes. When it does not, only the view can be moved. */
+  canEdit(): boolean;
   /** What the tools show has changed, though the design has not. */
   onPreview(): void;
 }
@@ -43,7 +45,7 @@ export interface Drawn {
   /** The same array as in the design that was drawn, which tells whether it is up to date. */
   readonly members: Member[];
   /** One per member, in the same order. */
-  readonly outlines: Outline[];
+  readonly shapes: MemberArea[];
 }
 
 interface Drag {
@@ -81,10 +83,15 @@ export class BuildTools implements PointerInputHandlers {
   get subject(): Subject {
     const { design } = this.options.editor;
     const { members } = design.structure;
+    // An unfinished member waits, out of sight, until the player can go on with it.
+    if (!this.options.canEdit()) return { members, active: null };
     if (design.draft) {
       return { members, active: previewDraft(design, this.cursor, this.options.height) };
     }
-    if (!this.drag || !design.selection) return { members, active: null };
+    // A press that has not moved the point has changed nothing yet.
+    if (!this.drag || !design.selection || samePoint(this.drag.to, this.drag.start)) {
+      return { members, active: null };
+    }
     const { member } = design.selection;
     return {
       members: members.filter((_, index) => index !== member),
@@ -94,6 +101,7 @@ export class BuildTools implements PointerInputHandlers {
 
   /** The points of the member being shaped, and the one that is being placed or is selected. */
   get handles(): { points: Point[]; current: Point | null } {
+    if (!this.options.canEdit()) return { points: [], current: null };
     const { design } = this.options.editor;
     const shaped =
       design.draft ?? selectedMember(this.drag ? movePoint(design, this.drag.to) : design);
@@ -109,6 +117,7 @@ export class BuildTools implements PointerInputHandlers {
   grab(at: ScreenPoint): boolean {
     const { editor, camera } = this.options;
     this.waitingTap = null;
+    if (!this.options.canEdit()) return false;
     this.placing = editor.design.draft !== null;
     if (this.placing) {
       this.aim(at);
@@ -154,6 +163,7 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   cancel(): void {
+    this.waitingTap = null;
     this.cursor = null;
     this.placing = false;
     this.drag = null;
@@ -161,6 +171,7 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   tap(at: ScreenPoint): void {
+    if (!this.options.canEdit()) return;
     this.waitingTap = at;
     this.selectPressed();
   }
@@ -203,6 +214,7 @@ export class BuildTools implements PointerInputHandlers {
 
   /** Shows where a point would go. */
   private aim(at: ScreenPoint | null): void {
+    if (!this.options.canEdit()) return;
     const next = at && this.gridPointAt(at);
     if (samePoint(next, this.cursor)) return;
     this.cursor = next;
@@ -224,12 +236,12 @@ export class BuildTools implements PointerInputHandlers {
   /** Prefers the front face, then the other visible faces, then what is nearly under the pixel. */
   private memberAt(at: ScreenPoint): number | null {
     const { camera, drawn } = this.options;
-    const { outlines } = drawn();
+    const { shapes } = drawn();
     const point = camera.pointAt(at);
     return (
-      (point && memberWithin(outlines, point, 0)) ??
+      (point && memberWithin(shapes, point, 0)) ??
       camera.memberAt(at) ??
-      (point && memberWithin(outlines, point, this.reachAt(at)))
+      (point && memberWithin(shapes, point, this.reachAt(at)))
     );
   }
 

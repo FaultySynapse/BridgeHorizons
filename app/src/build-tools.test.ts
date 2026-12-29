@@ -31,6 +31,7 @@ const TOP_FACE = pixel(5, 8);
 function setup(design: Design = DESIGN) {
   let drawn = design.structure.members;
   const onPreview = vi.fn();
+  const mode = { canEdit: true };
   const editor: Editor = new Editor(design, () => tools.designChanged());
   const tools: BuildTools = new BuildTools({
     editor,
@@ -45,10 +46,14 @@ function setup(design: Design = DESIGN) {
     height: 1,
     drawn: () => ({
       members: drawn,
-      outlines: drawn
+      shapes: drawn
         .map(({ stations }) => stations[0]?.position.y ?? 0)
-        .map((y) => new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5])),
+        .map((y) => ({
+          outline: new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5]),
+          holes: [],
+        })),
     }),
+    canEdit: () => mode.canEdit,
     onPreview,
   });
   const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
@@ -57,7 +62,7 @@ function setup(design: Design = DESIGN) {
     drawn = editor.design.structure.members;
     tools.membersDrawn();
   };
-  return { editor, tools, onPreview, position, draw };
+  return { editor, tools, onPreview, position, draw, mode };
 }
 
 const SELECTED: Design = { ...DESIGN, selection: { member: 1, point: null } };
@@ -188,4 +193,56 @@ test('a second finger or an undo during a drag leaves the point where it was', (
     tools.drop(pixel(14, 5), true);
     expect(position(1)).toEqual(at(10, 5));
   }
+});
+
+test('without editing, presses neither select nor grab, and no points show', () => {
+  const { editor, tools, mode } = setup(SELECTED);
+  mode.canEdit = false;
+  expect(tools.handles).toEqual({ points: [], current: null });
+  expect(tools.grab(pixel(10, 5))).toBe(false);
+  tools.tap(pixel(5, 0));
+  expect(editor.design).toBe(SELECTED);
+});
+
+test('an unfinished member is out of sight without editing, and still there afterwards', () => {
+  const stations = [0, 4].map((x) => ({ position: at(x, 2), height: 1 }));
+  const draft = { material: 'steel', curve: 'straight', stations } as const;
+  const { editor, tools, mode } = setup({ ...DESIGN, draft: { ...draft, stations } });
+  mode.canEdit = false;
+  tools.hover(pixel(8, 2));
+  expect(tools.grab(pixel(8, 2))).toBe(false);
+  expect(tools.subject).toEqual({ members: DESIGN.structure.members, active: null });
+  mode.canEdit = true;
+  expect(tools.subject.active?.stations).toEqual(stations);
+  expect(editor.design.draft?.stations).toEqual(stations);
+});
+
+test('cancelling drops a press that waits for members to be drawn', () => {
+  const { editor, tools, draw } = setup(SELECTED);
+  editor.apply(removeSelected);
+  tools.tap(pixel(5, 5));
+  tools.cancel();
+  const before = editor.design;
+  draw();
+  expect(editor.design).toBe(before);
+});
+
+test('a drag that is cancelled by a switch moves nothing when it ends', () => {
+  const { editor, tools, mode, position } = setup(SELECTED);
+  expect(tools.grab(pixel(10, 5))).toBe(true);
+  tools.move(pixel(12, 5), true);
+  mode.canEdit = false;
+  tools.cancel();
+  tools.move(pixel(13, 5), true);
+  tools.drop(pixel(13, 5), true);
+  expect(position(1)).toEqual(at(10, 5));
+  expect(editor.canUndo).toBe(false);
+});
+
+test('a press on a point changes nothing until it moves', () => {
+  const { tools } = setup(SELECTED);
+  expect(tools.grab(pixel(10, 5))).toBe(true);
+  expect(tools.subject).toEqual({ members: DESIGN.structure.members, active: null });
+  tools.move(pixel(12, 5), true);
+  expect(tools.subject.active).not.toBeNull();
 });

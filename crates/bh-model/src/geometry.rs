@@ -2,7 +2,16 @@
 
 use std::ops::{Add, Mul, Sub};
 
+use i_overlay::core::fill_rule::FillRule;
+use i_overlay::core::overlay::Overlay;
+use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::i_float::int::point::IntPoint;
+use i_overlay::i_shape::int::shape::IntShapes;
 use serde::{Deserialize, Serialize};
+
+/// Steps from the origin to the furthest point when shapes are merged. A structure a kilometre away
+/// is still placed to a billionth of a metre, and areas fit easily in the 128 bits used for them.
+const GRID: f64 = (1u64 << 40) as f64;
 
 /// A position in the design plane in metres, or a vector between two of them.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -111,6 +120,50 @@ pub(crate) fn crosses_itself(polygon: &[Point]) -> bool {
     })
 }
 
+/// Everything covered by triangles, as an outer ring followed by its holes. The triangles must be
+/// connected along their edges, may overlap, and can run either way round. Holes smaller than
+/// `smallest_hole` are filled in. Empty if nothing is covered.
+pub(crate) fn union(triangles: &[[Point; 3]], smallest_hole: f64) -> Vec<Vec<Point>> {
+    let size =
+        (triangles.iter().flatten()).fold(0.0, |size: f64, p| size.max(p.x.abs()).max(p.y.abs()));
+    if !(size > 0.0 && size.is_finite()) {
+        return Vec::new();
+    }
+    let scale = GRID / size;
+    let snapped: IntShapes<i64> = triangles
+        .iter()
+        .map(|triangle| {
+            let snap = |v: f64| (v * scale).round() as i64;
+            let [a, b, c] = triangle.map(|p| IntPoint::new(snap(p.x), snap(p.y)));
+            // All must run the same way, or opposite ones would cancel out where they overlap.
+            let wide = |v: i64| i128::from(v);
+            let twice_area = wide(b.x - a.x) * wide(c.y - a.y) - wide(b.y - a.y) * wide(c.x - a.x);
+            vec![if twice_area < 0 {
+                vec![a, c, b]
+            } else {
+                vec![a, b, c]
+            }]
+        })
+        .collect();
+    let mut largest = Overlay::<i64>::from_subj(&snapped)
+        .overlay(OverlayRule::Subject, FillRule::NonZero)
+        .into_iter()
+        .map(|shape| -> Vec<Vec<Point>> {
+            let restore = |p: IntPoint<i64>| Point {
+                x: p.x as f64 / scale,
+                y: p.y as f64 / scale,
+            };
+            let ring = |ring: Vec<IntPoint<i64>>| ring.into_iter().map(restore).collect();
+            shape.into_iter().map(ring).collect()
+        })
+        // Rounding can leave specks beside the real shape.
+        .max_by(|a, b| polygon_area(&a[0]).total_cmp(&polygon_area(&b[0])))
+        .unwrap_or_default();
+    let mut is_outer = true;
+    largest.retain(|ring| std::mem::take(&mut is_outer) || polygon_area(ring) >= smallest_hole);
+    largest
+}
+
 fn segments_meet((a, b): (Point, Point), (c, d): (Point, Point)) -> bool {
     let apart = |a: f64, b: f64, c: f64, d: f64| a.max(b) < c.min(d) || c.max(d) < a.min(b);
     if apart(a.x, b.x, c.x, d.x) || apart(a.y, b.y, c.y, d.y) {
@@ -155,5 +208,50 @@ mod tests {
         assert!(!crosses_itself(&polygon(&square[..3])));
         assert!(crosses_itself(&polygon(&bow_tie)));
         assert!(crosses_itself(&polygon(&touching)));
+    }
+
+    /// A four-sided polygon as two triangles.
+    fn halves(p: &[Point]) -> [[Point; 3]; 2] {
+        [[p[0], p[1], p[2]], [p[0], p[2], p[3]]]
+    }
+
+    #[test]
+    fn union_keeps_holes_and_ignores_direction() {
+        let bar = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            halves(&polygon(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]))
+        };
+        let mut frame = [
+            bar(0.0, 0.0, 5.0, 1.0),
+            bar(0.0, 0.0, 1.0, 5.0),
+            bar(4.0, 0.0, 5.0, 5.0),
+            bar(0.0, 4.0, 5.0, 5.0),
+        ];
+        for reversed in 0..4 {
+            frame[reversed][0].reverse();
+            let rings = union(&frame.concat(), 1.0);
+            let areas: Vec<f64> = rings.iter().map(|r| polygon_area(r)).collect();
+            assert_eq!(areas.len(), 2);
+            assert!((areas[0] - 25.0).abs() < 1e-9 && (areas[1] - 9.0).abs() < 1e-9);
+        }
+        assert_eq!(union(&frame.concat(), 9.5).len(), 1);
+    }
+
+    #[test]
+    fn union_closes_shared_edges_at_any_angle() {
+        // A ring cut into sectors that share sloping edges.
+        let at = |radius: f64, i: usize| {
+            let (sin, cos) = (i as f64 * 0.7).sin_cos();
+            Point {
+                x: 3.0 + radius * cos,
+                y: radius * sin,
+            }
+        };
+        let sectors = |count: usize| -> Vec<[Point; 3]> {
+            (0..count)
+                .flat_map(|i| halves(&[at(1.0, i), at(1.0, i + 1), at(2.0, i + 1), at(2.0, i)]))
+                .collect()
+        };
+        assert_eq!(union(&sectors(8), 1e-3).len(), 1);
+        assert_eq!(union(&sectors(9), 1e-3).len(), 2);
     }
 }

@@ -104,7 +104,7 @@ export class LiveShapes {
     } catch (error) {
       if (this.stale) return;
       if (!active) throw error;
-      // PLACEHOLDER: an impossible shape is not drawn, and the player is told why (#22).
+      // An impossible shape is not drawn, and the player is told why.
       problem = reasonFor(error);
       evaluation = await this.engine.evaluate({ members }, this.width);
     }

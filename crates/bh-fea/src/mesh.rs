@@ -1,5 +1,5 @@
 use crate::Vec2;
-use crate::element::{determinant, jacobian, shape};
+use crate::element::{GAUSS_2X2, LOCAL_NODES, determinant, jacobian, shape};
 
 /// An 8-node quadrilateral. Nodes go anticlockwise: four corners, then four midsides,
 /// the first midside lying between the first two corners.
@@ -108,6 +108,16 @@ impl Mesh {
             }
         }
         None
+    }
+
+    /// The first element that is inside out or folded anywhere, which the solver would refuse.
+    pub fn inverted_element(&self) -> Option<usize> {
+        (0..self.elements.len()).find(|&e| self.is_inverted(e))
+    }
+
+    pub(crate) fn is_inverted(&self, element: usize) -> bool {
+        let corners = self.corners(element);
+        (GAUSS_2X2.iter().chain(&LOCAL_NODES)).any(|at| determinant(jacobian(&corners, *at)) <= 0.0)
     }
 
     pub(crate) fn corners(&self, element: usize) -> [Vec2; 8] {

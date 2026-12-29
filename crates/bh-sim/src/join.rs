@@ -18,6 +18,9 @@ pub(crate) struct Body {
     /// Its first element in the whole mesh.
     pub first_element: usize,
     pub youngs_modulus: f64,
+    /// How much of the full thickness each element has. Less than 1 where the body lies over
+    /// itself, so that its layers add up to one solid.
+    pub shares: Vec<f64>,
 }
 
 /// Holds two bodies together over the area they share. Touching edges share none.
@@ -34,81 +37,178 @@ pub(crate) fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
     } else {
         (b, a, all_a)
     };
-    let coarse_bounds: Vec<Bounds> = (0..coarse.mesh.elements.len())
-        .map(|e| Bounds::of_element(&coarse.mesh, e))
-        .collect();
+    let coarse_bounds = element_bounds(&coarse.mesh);
     let softer = fine.youngs_modulus.min(coarse.youngs_modulus);
-    // An element is the depth over `ACROSS` in size, so its size drops out.
-    let per_element = TIE_STIFFNESS * softer * thickness / (ACROSS * ACROSS) as f64;
-
     let mut ties = Vec::new();
-    for element in 0..fine.mesh.elements.len() {
-        let bounds = Bounds::of_element(&fine.mesh, element);
+    for (element, bounds) in element_bounds(&fine.mesh).iter().enumerate() {
         if !bounds.meets(&shared) {
             continue;
         }
         let near: Vec<usize> = (0..coarse_bounds.len())
-            .filter(|&e| coarse_bounds[e].meets(&bounds))
+            .filter(|&e| coarse_bounds[e].meets(bounds))
             .collect();
-        if near.is_empty() {
-            continue;
-        }
-        let find = |local: Vec2| {
-            let position = fine.mesh.position(element, local);
-            near.iter().find_map(|&e| {
-                coarse.mesh.locate(e, position).map(|local| MaterialPoint {
-                    element: coarse.first_element + e,
-                    local,
-                })
-            })
-        };
-        let before = ties.len();
-        for part in 0..TIES * TIES {
-            if let Some((local, other, share)) = middle_of_overlap(part, find) {
-                ties.push(Tie {
-                    a: MaterialPoint {
-                        element: fine.first_element + element,
-                        local,
-                    },
-                    b: other,
-                    stiffness: Stiffness::uniform(per_element * share),
-                });
-            }
-        }
-        if ties.len() > before {
-            continue;
-        }
-        // The probes can miss an overlap that only just reaches into the element.
-        for &e in &near {
-            if let Some((local, other, share)) = sliver(&fine.mesh, element, &coarse.mesh, e) {
-                ties.push(Tie {
-                    a: MaterialPoint {
-                        element: fine.first_element + element,
-                        local,
-                    },
-                    b: MaterialPoint {
-                        element: coarse.first_element + e,
-                        local: other,
-                    },
-                    stiffness: Stiffness::uniform(per_element * share),
-                });
-            }
-        }
+        let stiffness = tie_stiffness(softer, thickness * fine.shares[element]);
+        ties.extend(tie_element(fine, element, coarse, &near, stiffness));
     }
     ties
 }
 
-/// The middle of what overlaps in one part of an element, the point there in the other mesh,
-/// and the share of the whole element it stands for.
+/// Makes a body that lies over itself one solid: shares its thickness between the layers, and
+/// holds them together.
+pub(crate) fn fuse(body: &mut Body, thickness: f64) -> Vec<Tie> {
+    let mesh = &body.mesh;
+    let count = mesh.elements.len();
+    let bounds = element_bounds(mesh);
+    let sizes: Vec<f64> = (0..count).map(|e| area(&corners(mesh, e))).collect();
+    // Elements that share a node lie side by side. Passing over them only saves time.
+    let beside = |e: usize, f: usize| {
+        let nodes = &mesh.elements[f].nodes;
+        mesh.elements[e].nodes.iter().any(|n| nodes.contains(n))
+    };
+    let layers: Vec<Vec<usize>> = (0..count)
+        .map(|e| {
+            (0..count)
+                .filter(|&f| bounds[e].meets(&bounds[f]) && !beside(e, f))
+                .collect()
+        })
+        .collect();
+    body.shares = (0..count)
+        .map(|e| share_of_thickness(mesh, e, &layers[e]))
+        .collect();
+
+    let mut ties = Vec::new();
+    for e in 0..count {
+        // The smaller of two elements places the ties.
+        let larger: Vec<usize> = (layers[e].iter().copied())
+            .filter(|&f| (sizes[e], e) < (sizes[f], f))
+            .collect();
+        let stiffness = tie_stiffness(body.youngs_modulus, thickness * body.shares[e]);
+        ties.extend(tie_element(body, e, body, &larger, stiffness));
+    }
+    ties
+}
+
+/// Holds the end of a swept body to its start, where one lies along the other.
+pub(crate) fn close(body: &Body, thickness: f64) -> Vec<Tie> {
+    /// Where the ties go along each element. More of them would lock the elements.
+    const ALONG: [f64; 2] = [-0.577, 0.577];
+    let last_column = body.mesh.elements.len() - ACROSS;
+    // The elements along each end, and the side of them that lies on it.
+    let (start, end) = ((0, -1.0), (last_column, 1.0));
+    let at = |(first, side): (usize, f64), row: usize, along: f64| {
+        body.mesh.position(first + row, [side, along])
+    };
+    let line = |end| {
+        let [a, b] = [at(end, 0, -1.0), at(end, ACROSS - 1, 1.0)];
+        (a, [b[0] - a[0], b[1] - a[1]])
+    };
+    let dot = |a: Vec2, b: Vec2| a[0] * b[0] + a[1] * b[1];
+    let squared = |end| dot(line(end).1, line(end).1);
+    let (short, long) = if squared(start) <= squared(end) {
+        (start, end)
+    } else {
+        (end, start)
+    };
+    let (origin, direction) = line(long);
+    // Per length instead of per area, so over the depth instead of its square.
+    let stiffness = TIE_STIFFNESS * body.youngs_modulus * thickness / (ACROSS * ALONG.len()) as f64;
+    (0..ACROSS)
+        .flat_map(|row| ALONG.map(|along| (row, along)))
+        .map(|(row, along)| {
+            let [x, y] = at(short, row, along);
+            let share = dot([x - origin[0], y - origin[1]], direction) / squared(long);
+            let rows = share.clamp(0.0, 1.0) * ACROSS as f64;
+            let other = (rows as usize).min(ACROSS - 1);
+            let point = |(first, side): (usize, f64), row: usize, along: f64| MaterialPoint {
+                element: body.first_element + first + row,
+                local: [side, along],
+            };
+            Tie {
+                a: point(short, row, along),
+                b: point(long, other, 2.0 * (rows - other as f64) - 1.0),
+                stiffness: Stiffness::uniform(stiffness),
+            }
+        })
+        .collect()
+}
+
+/// One over the number of layers, averaged over an element.
+fn share_of_thickness(mesh: &Mesh, element: usize, others: &[usize]) -> f64 {
+    /// Points along each side that count the layers.
+    const POINTS: usize = 6;
+    if others.is_empty() {
+        return 1.0;
+    }
+    let at = |i: usize| 2.0 * (i as f64 + 0.5) / POINTS as f64 - 1.0;
+    let total: f64 = (0..POINTS * POINTS)
+        .map(|i| mesh.position(element, [at(i / POINTS), at(i % POINTS)]))
+        .map(|p| {
+            let over = (others.iter())
+                .filter(|&&f| mesh.locate(f, p).is_some())
+                .count();
+            1.0 / (1 + over) as f64
+        })
+        .sum();
+    total / (POINTS * POINTS) as f64
+}
+
+/// Stiffness of the ties over a whole element. An element is the depth over `ACROSS` in size, so
+/// its size drops out.
+fn tie_stiffness(youngs_modulus: f64, thickness: f64) -> f64 {
+    TIE_STIFFNESS * youngs_modulus * thickness / (ACROSS * ACROSS) as f64
+}
+
+/// Ties an element to those of `near` that it overlaps, which belong to `other`.
+fn tie_element(
+    body: &Body,
+    element: usize,
+    other: &Body,
+    near: &[usize],
+    stiffness: f64,
+) -> Vec<Tie> {
+    let tie = |local: Vec2, (e, other_local): (usize, Vec2), share: f64| Tie {
+        a: MaterialPoint {
+            element: body.first_element + element,
+            local,
+        },
+        b: MaterialPoint {
+            element: other.first_element + e,
+            local: other_local,
+        },
+        stiffness: Stiffness::uniform(stiffness * share),
+    };
+    let find = |local: Vec2| {
+        let position = body.mesh.position(element, local);
+        near.iter()
+            .find_map(|&e| other.mesh.locate(e, position).map(|local| (e, local)))
+    };
+    let ties: Vec<Tie> = (0..TIES * TIES)
+        .filter_map(|part| middle_of_overlap(part, find))
+        .map(|(local, found, share)| tie(local, found, share))
+        .collect();
+    if !ties.is_empty() {
+        return ties;
+    }
+    // The probes can miss an overlap that only just reaches into the element.
+    near.iter()
+        .filter_map(|&e| {
+            let (local, other_local, share) = sliver(&body.mesh, element, &other.mesh, e)?;
+            Some(tie(local, (e, other_local), share))
+        })
+        .collect()
+}
+
+/// The middle of what overlaps in one part of an element, the element and point there in the
+/// other mesh, and the share of the whole element it stands for.
 fn middle_of_overlap(
     part: usize,
-    find: impl Fn(Vec2) -> Option<MaterialPoint>,
-) -> Option<(Vec2, MaterialPoint, f64)> {
+    find: impl Fn(Vec2) -> Option<(usize, Vec2)>,
+) -> Option<(Vec2, (usize, Vec2), f64)> {
     let (column, row) = (part / TIES, part % TIES);
     let probe = |cell: usize, i: usize| {
         2.0 * ((cell * PROBES + i) as f64 + 0.5) / (TIES * PROBES) as f64 - 1.0
     };
-    let inside: Vec<(Vec2, MaterialPoint)> = (0..PROBES * PROBES)
+    let inside: Vec<(Vec2, (usize, Vec2))> = (0..PROBES * PROBES)
         .map(|i| [probe(column, i / PROBES), probe(row, i % PROBES)])
         .filter_map(|local| find(local).map(|other| (local, other)))
         .collect();
@@ -189,6 +289,12 @@ struct Bounds {
     max: Vec2,
 }
 
+fn element_bounds(mesh: &Mesh) -> Vec<Bounds> {
+    (0..mesh.elements.len())
+        .map(|e| Bounds::of_element(mesh, e))
+        .collect()
+}
+
 impl Bounds {
     fn of<'a>(points: impl IntoIterator<Item = &'a Vec2>) -> Self {
         let empty = Self {
@@ -221,6 +327,7 @@ mod tests {
             mesh: Mesh::mapped(2 * length, 2, 0, shape),
             first_element: 0,
             youngs_modulus,
+            shares: vec![1.0; 2 * length * 2],
         }
     }
 
@@ -250,5 +357,31 @@ mod tests {
         for from in [[1.0, 1.0], [4.0, 0.0], [4.0, 1.0], [0.1 + 0.2 + 3.7, 0.0]] {
             assert!(weld(&beam, &bar(from, 2, 1e9), 1.0).is_empty());
         }
+    }
+
+    #[test]
+    fn a_body_over_itself_shares_its_thickness() {
+        // Two bars in one body, one over the right half of the other and half a metre higher.
+        let mut body = bar([0.0, 0.0], 4, 1e9);
+        body.mesh.append(&bar([2.0, 0.5], 2, 1e9).mesh);
+        let ties = fuse(&mut body, 3.0);
+        let mass: f64 = (body.shares.iter().enumerate())
+            .map(|(e, share)| share * area(&corners(&body.mesh, e)))
+            .sum();
+        // Together they cover 4 + 2 square metres, less the one they share.
+        assert!((mass - 5.0).abs() < 1e-9, "{mass}");
+        let expected = 1000.0 * 1e9 / 4.0 / 0.25 * 1.0 * 3.0 / 2.0;
+        assert!((total(&ties) / expected - 1.0).abs() < 1e-6);
+
+        // Where it shares its thickness, it is held to others by as much less.
+        let mut upper = bar([2.0, 0.5], 2, 1e9);
+        upper.shares = body.shares[8 * 2..].to_vec();
+        let ties = weld(&upper, &bar([2.0, 0.5], 2, 1e9), 3.0);
+        let expected = 1000.0 * 1e9 / 4.0 / 0.25 * 1.5 * 3.0;
+        assert!((total(&ties) / expected - 1.0).abs() < 1e-6);
+
+        let mut plain = bar([0.0, 0.0], 4, 1e9);
+        assert!(fuse(&mut plain, 3.0).is_empty());
+        assert!(plain.shares.iter().all(|&s| s == 1.0));
     }
 }

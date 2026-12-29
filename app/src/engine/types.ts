@@ -30,6 +30,16 @@ export interface Structure {
   members: Member[];
 }
 
+/** A part of the ground that members can be built into. */
+export interface Anchor {
+  body: Member;
+}
+
+/** What is there before the player builds. */
+export interface Site {
+  anchors: Anchor[];
+}
+
 /** Drives across during a test, from left to right. */
 export interface Vehicle {
   axles: Axle[];
@@ -66,8 +76,14 @@ export interface ProfileRequest {
   profile: HeightProfile;
 }
 
-export interface MemberShape {
+/** Where a member has material: inside the outline, and outside the holes. */
+export interface MemberArea {
   outline: Outline;
+  /** Openings left where the member loops around. */
+  holes: Outline[];
+}
+
+export interface MemberShape extends MemberArea {
   material: MaterialId;
 }
 
@@ -79,15 +95,15 @@ export interface Evaluation {
 }
 
 /**
- * The mesh a structure was analysed on. Nothing in the core returns this yet (#5).
+ * The mesh a structure was analysed on.
  *
  * Nodes are not shared between members, because stress jumps from one member to the next.
  */
 export interface AnalysisMesh {
   /** Node positions in metres: x0, y0, x1, y1 and so on. */
-  nodes: Float64Array;
+  nodes: Float64Array<ArrayBuffer>;
   /** Three node indices each, anticlockwise. */
-  triangles: Uint32Array;
+  triangles: Uint32Array<ArrayBuffer>;
 }
 
 /** What the analysis found for one position of the loads. */
@@ -96,9 +112,9 @@ export interface AnalysisResult {
    * One per node, as a share of what the material can take: 1 is its limit in tension and -1 its
    * limit in compression. Where both act, the one closer to its limit.
    */
-  stress: Float32Array;
+  stress: Float32Array<ArrayBuffer>;
   /** How far each node moves, in metres, laid out like the nodes. Always true to scale. */
-  displacements: Float32Array | Float64Array;
+  displacements: Float32Array<ArrayBuffer> | Float64Array<ArrayBuffer>;
 }
 
 /** Where a vehicle is at one moment of a test. All in the design plane, in metres. */
@@ -139,3 +155,20 @@ export interface TestRecording {
   meshes: AnalysisMesh[];
   frames: TestFrame[];
 }
+
+export interface AnalysisRequest {
+  structure: Structure;
+  site: Site;
+  /** Out-of-plane width in metres. */
+  width: number;
+}
+
+/** Results, or why there are none. */
+export type Analysis =
+  | { possible: true; mesh: AnalysisMesh; result: AnalysisResult }
+  | {
+      possible: false;
+      reason: string;
+      /** The index of the member at fault, or null if it is not one member. */
+      member: number | null;
+    };

@@ -341,11 +341,22 @@ impl Motion {
             past_stress_rate: vec![[NO_STRESS; 9]; self.elements.len()],
             loads,
         };
+        // A slender part that bends far has to overshoot on its way, so that comes first.
+        self.find_rest(&step, false).or_else(|error| {
+            if !self.can_yield() {
+                return Err(error);
+            }
+            self.find_rest(&step, true)
+        })
+    }
+
+    fn find_rest(&mut self, step: &Step, shorten: bool) -> Result<(), MotionError> {
+        let count = self.now.displacements.len();
         let mut u = self.now.displacements.clone();
         self.factor = None;
-        let mut unbalanced = self.unbalanced(&step, &u);
+        let mut unbalanced = self.unbalanced(step, &u);
         for _ in 0..REST_TRIES {
-            let matrix = self.matrix(&step, &u, false);
+            let matrix = self.matrix(step, &u, false);
             let ldl = Ldl::new(&matrix).map_err(|_| MotionError::NoRest)?;
             let mut change = unbalanced.clone();
             ldl.solve_in_place(&mut change);
@@ -358,7 +369,7 @@ impl Motion {
             // Newton's method squares the error, so the next change would be far smaller.
             if size <= TOLERANCE.sqrt() / 10.0 {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
-                Ldl::new(&self.matrix(&step, &u, false)).map_err(|_| MotionError::NoRest)?;
+                Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
                 self.now = State {
                     stresses: self.settle(&u),
                     displacements: u,
@@ -367,8 +378,11 @@ impl Motion {
                 self.last_step = None;
                 return Ok(());
             }
-            // Never shortened here: a slender part that bends far has to overshoot on its way.
-            unbalanced = self.unbalanced(&step, &u);
+            if shorten {
+                self.shorten_if_too_far(step, &change, &mut u, &mut unbalanced);
+            } else {
+                unbalanced = self.unbalanced(step, &u);
+            }
         }
         Err(MotionError::NoRest)
     }

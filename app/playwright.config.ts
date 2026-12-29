@@ -7,6 +7,7 @@ const url = `http://localhost:4173${base}`;
 export default defineConfig({
   testDir: 'tests',
   forbidOnly: true,
+  workers: 2,
   use: { baseURL: url },
   webServer: { command: `npx vite preview --port 4173 --strictPort --base ${base}`, url },
   projects: [
