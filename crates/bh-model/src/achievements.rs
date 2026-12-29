@@ -80,9 +80,7 @@ mod tests {
             curve: CurveType::Straight,
             stations: vec![],
         };
-        Structure {
-            members: materials.iter().map(member).collect(),
-        }
+        Structure::from(materials.iter().map(member).collect::<Vec<_>>())
     }
 
     fn test(verdict: Verdict, peak_stress: f64) -> Option<TestSoFar> {

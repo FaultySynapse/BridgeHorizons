@@ -4,6 +4,7 @@ import type { Structure, TestMessage, TestSetting } from './engine';
 
 const structure = (): Structure => ({
   members: [{ material: 'steel', curve: 'straight', stations: [] }],
+  joints: [],
 });
 const setting = {} as TestSetting;
 const part = (complete = false, gaveUp = false) => ({
@@ -57,7 +58,7 @@ test('ends a test that is no longer wanted, and runs a new one next time', () =>
 
 test('tests nothing when nothing is built', () => {
   const { designTest, start } = setUp();
-  designTest.show({ members: [] });
+  designTest.show({ members: [], joints: [] });
   expect(start).not.toHaveBeenCalled();
   expect(designTest.status.state).toBe('none');
 });

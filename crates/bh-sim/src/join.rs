@@ -1,6 +1,7 @@
 //! Ties meshes together where they overlap.
 
 use bh_fea::{MaterialPoint, Mesh, Stiffness, Tie, Vec2};
+use bh_model::{Joint, JointType, Point};
 
 use crate::sweep::ACROSS;
 
@@ -11,6 +12,10 @@ const PROBES: usize = 2;
 /// Stiffness per area is this many times Young's modulus over the depth squared.
 /// `docs/tech/analysis.md` gives the reasons for this and for [`TIES`].
 const TIE_STIFFNESS: f64 = 1000.0;
+
+/// A mesh follows a curve more closely than the outline does. Ties up to this share of an element
+/// outside a joint still belong to it.
+const OFF_THE_MESH: f64 = 0.1;
 
 /// One member's or anchor's share of the whole mesh.
 pub(crate) struct Body {
@@ -23,10 +28,80 @@ pub(crate) struct Body {
     pub shares: Vec<f64>,
 }
 
-/// Holds two bodies together over the area they share. Touching edges share none.
+/// Holds two bodies together as their joints say. `joints` are all those between the two.
+pub(crate) fn connect(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> Vec<Tie> {
+    if joints.is_empty() {
+        return Vec::new();
+    }
+    let mut ties = weld(a, b, thickness);
+    let pins: Vec<Tie> = (joints.iter())
+        .filter(|joint| matches!(joint.joint, JointType::Pinned { .. }))
+        .filter_map(|joint| pin(a, b, joint.pin, &ties, thickness))
+        .collect();
+    // Ties that hold all over stay only in fixed joints. The two may also touch elsewhere, which
+    // joins nothing.
+    let reach = OFF_THE_MESH * element_size(&a.mesh).min(element_size(&b.mesh)).sqrt();
+    ties.retain(|tie| {
+        let [x, y] = position(a, b, tie.a);
+        let distance = |joint: &&&Joint| joint.region.distance_to(Point { x, y });
+        (joints.iter())
+            .map(|joint| (distance(&joint), joint.joint))
+            .min_by(|i, j| i.0.total_cmp(&j.0))
+            .is_some_and(|(distance, joint)| distance <= reach && joint == JointType::Fixed)
+    });
+    ties.extend(pins);
+    ties
+}
+
+/// A single tie, which lets both bodies turn about it. It is as stiff as the ties of one element in
+/// a fixed joint. The elements around it spread its force, about as a real pin of a quarter of the
+/// depth would.
 ///
-/// PLACEHOLDER: every overlap is joined all over, as if welded or cast together (#14).
-pub(crate) fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
+/// `ties` are those of a fixed joint. The nearest gives the place if a mesh does not quite reach the
+/// pin, as at the inside of a tight curve. None if there are none.
+fn pin(a: &Body, b: &Body, at: Point, ties: &[Tie], thickness: f64) -> Option<Tie> {
+    let at = [at.x, at.y];
+    let find = |body: &Body| {
+        let element_at = |e| {
+            let local = body.mesh.locate(e, at)?;
+            let element = body.first_element + e;
+            Some(MaterialPoint { element, local })
+        };
+        (0..body.mesh.elements.len())
+            .filter(|&e| Bounds::of_element(&body.mesh, e).meets(&Bounds { min: at, max: at }))
+            .find_map(element_at)
+    };
+    let (a_point, b_point) = find(a).zip(find(b)).or_else(|| {
+        let distance = |tie: &&Tie| {
+            let [x, y] = position(a, b, tie.a);
+            (x - at[0]).hypot(y - at[1])
+        };
+        let nearest = (ties.iter()).min_by(|i, j| distance(i).total_cmp(&distance(j)))?;
+        Some((nearest.a, nearest.b))
+    })?;
+    let softer = a.youngs_modulus.min(b.youngs_modulus);
+    Some(Tie {
+        a: a_point,
+        b: b_point,
+        stiffness: Stiffness::uniform(tie_stiffness(softer, thickness)),
+    })
+}
+
+/// Where a point of either body is.
+fn position(a: &Body, b: &Body, at: MaterialPoint) -> Vec2 {
+    let body = [a, b]
+        .into_iter()
+        .find(|body| {
+            (body.first_element..body.first_element + body.mesh.elements.len())
+                .contains(&at.element)
+        })
+        .expect("the point is in one of the two");
+    body.mesh
+        .position(at.element - body.first_element, at.local)
+}
+
+/// Holds two bodies together over the area they share. Touching edges share none.
+fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
     let (all_a, all_b) = (Bounds::of(&a.mesh.nodes), Bounds::of(&b.mesh.nodes));
     if !all_a.meets(&all_b) {
         return Vec::new();
@@ -318,6 +393,8 @@ impl Bounds {
 
 #[cfg(test)]
 mod tests {
+    use bh_model::{Outline, PartId};
+
     use super::*;
 
     /// Square elements half a metre wide, 1 m high.
@@ -356,6 +433,74 @@ mod tests {
         let beam = bar([0.0, 0.0], 4, 1e9);
         for from in [[1.0, 1.0], [4.0, 0.0], [4.0, 1.0], [0.1 + 0.2 + 3.7, 0.0]] {
             assert!(weld(&beam, &bar(from, 2, 1e9), 1.0).is_empty());
+        }
+    }
+
+    fn joint(joint: JointType, (left, right): (f64, f64), pin: Point) -> Joint {
+        let corners = [(left, 0.5), (right, 0.5), (right, 1.0), (left, 1.0)];
+        Joint {
+            between: [PartId::Member(0), PartId::Member(1)],
+            near: pin,
+            joint,
+            pin,
+            region: Outline {
+                boundary: corners.map(|(x, y)| Point { x, y }).to_vec(),
+                holes: vec![],
+            },
+        }
+    }
+
+    #[test]
+    fn each_place_where_two_bodies_overlap_is_joined_in_its_own_way() {
+        // One beam rests in another at both of its ends.
+        let below = bar([0.0, 0.0], 8, 1e9);
+        let mut above = bar([0.0, 0.5], 2, 1e9);
+        above.mesh.append(&bar([5.0, 0.5], 3, 1e9).mesh);
+        above.first_element = below.mesh.elements.len();
+        let pinned = JointType::Pinned { at: None };
+        let left = joint(JointType::Fixed, (0.0, 2.0), Point { x: 1.0, y: 0.75 });
+        let right = joint(pinned, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
+
+        let ties = connect(&below, &above, &[&left, &right], 3.0);
+        let (pins, others): (Vec<&Tie>, Vec<&Tie>) =
+            (ties.iter()).partition(|tie| position(&below, &above, tie.a)[0] > 2.0);
+        assert_eq!(pins.len(), 1);
+        for end in [pins[0].a, pins[0].b] {
+            let [x, y] = position(&below, &above, end);
+            assert!((x - 6.0).hypot(y - 0.75) < 1e-9);
+        }
+        let all: Vec<Tie> = others.into_iter().copied().collect();
+        // Half a metre deep and two metres long.
+        let expected = 1000.0 * 1e9 / 4.0 / 0.25 * 3.0;
+        assert!((total(&all) / expected - 1.0).abs() < 1e-6);
+
+        assert!(connect(&below, &above, &[], 3.0).is_empty());
+    }
+
+    #[test]
+    fn a_place_that_only_touches_is_not_held_by_a_joint_elsewhere() {
+        // The left end reaches 1 cm into the other, and the right end half a metre.
+        let below = bar([0.0, 0.0], 8, 1e9);
+        let mut above = bar([0.0, 0.99], 2, 1e9);
+        above.mesh.append(&bar([5.0, 0.5], 3, 1e9).mesh);
+        above.first_element = below.mesh.elements.len();
+        let right = joint(JointType::Fixed, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
+        let ties = connect(&below, &above, &[&right], 1.0);
+        assert!(!ties.is_empty());
+        assert!((ties.iter()).all(|tie| position(&below, &above, tie.a)[0] > 4.9));
+    }
+
+    #[test]
+    fn a_pin_just_off_the_mesh_moves_to_the_nearest_place_both_have() {
+        let (below, mut above) = (bar([0.0, 0.0], 4, 1e9), bar([0.0, 0.5], 4, 1e9));
+        above.first_element = below.mesh.elements.len();
+        let pinned = JointType::Pinned { at: None };
+        let off = joint(pinned, (0.0, 4.0), Point { x: 3.0, y: 0.45 });
+        let ties = connect(&below, &above, &[&off], 1.0);
+        assert_eq!(ties.len(), 1);
+        for end in [ties[0].a, ties[0].b] {
+            let [x, y] = position(&below, &above, end);
+            assert!((x - 3.0).hypot(y - 0.5) < 0.2, "{x}, {y}");
         }
     }
 

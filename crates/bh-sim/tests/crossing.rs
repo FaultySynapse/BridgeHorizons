@@ -70,7 +70,7 @@ fn start(members: Vec<Member>, vehicle: &Vehicle) -> Crossing {
         from: Point { x: -14.0, y: 0.0 },
         to: Point { x: 14.0, y: 0.0 },
     };
-    Crossing::new(&Structure { members }, &banks(), WIDTH, vehicle, &route).unwrap()
+    Crossing::new(&Structure::from(members), &banks(), WIDTH, vehicle, &route).unwrap()
 }
 
 fn seconds(seconds: f64) -> usize {
@@ -341,7 +341,7 @@ fn a_sturdy_deck_keeps_clear_of_failure_and_a_slender_one_only_carries_the_truck
         let members = vec![deck(MaterialId::Timber, height)];
         let judge = judge(members.clone(), &truck(40.0));
         assert_eq!(judge.verdict(), Verdict::Passed, "{height}");
-        clear.standing(&Structure { members }, 0.0, Some(&judge.so_far()))
+        clear.standing(&Structure::from(members), 0.0, Some(&judge.so_far()))
     };
     assert_eq!(standing(0.5), Standing::Earned);
     // It breaks at 0.3 m.

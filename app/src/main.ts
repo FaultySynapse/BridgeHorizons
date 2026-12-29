@@ -90,7 +90,7 @@ const editor = new Editor(EMPTY_DESIGN, () => {
 });
 let drawn: Drawn = { members: [], shapes: [] };
 let problem: string | null = null;
-const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
+const shapes = new LiveShapes(engine, editor, SITE, STRUCTURE_WIDTH, (latest) => {
   drawn = { members: latest.subject.members, shapes: latest.members };
   problem = latest.problem;
   viewport.setMembers(latest.members);
@@ -230,7 +230,8 @@ show();
 
 async function showGround(): Promise<void> {
   const members = SITE.anchors.map(({ body }) => body);
-  const ground = await engine.evaluate({ members }, STRUCTURE_WIDTH);
+  const nowhere = { anchors: [] };
+  const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
   if (ground) viewport.setGround(ground.members);
 }
 

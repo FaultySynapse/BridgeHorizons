@@ -63,7 +63,9 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 [`bh-sim`](../../crates/bh-sim/src/build.rs) does this for every member and anchor.
 
 1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
-2. [Tie](../../crates/bh-sim/src/join.rs) it to every other one it overlaps. Edges that only touch are not joined.
+2. [Tie](../../crates/bh-sim/src/join.rs) it to others at each of its [joints](../../crates/bh-model/src/joint.rs). Edges that only touch are not joined, and neither are overlaps thinner than 2% of the member.
+   - A fixed joint has ties all over.
+   - A pinned joint has a single tie, so both parts can turn about it. The elements around it spread its force.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
 3. Hold the underside of each anchor.
@@ -80,6 +82,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
+| Beam on two pins: midspan stress, deflection | under 0.1% |
+| Two bars leaning on each other, pinned at three points: push along them | under 0.1% |
 | Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
 
 ## How it extends

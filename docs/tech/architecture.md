@@ -26,7 +26,7 @@ app/src/main.ts          wires the parts together
 | Part | Owns | Must not know about |
 | --- | --- | --- |
 | [`bh-fea`](../../crates/bh-fea/src/lib.rs) | Meshes, ties between them, the [stress solver](analysis.md), [movement in time](collapse.md) | The game |
-| [`bh-model`](../../crates/bh-model/src/lib.rs) | Members, anchors, materials, cost, vehicles, goals and achievements | Analysis, rendering, UI |
+| [`bh-model`](../../crates/bh-model/src/lib.rs) | Members, joints, anchors, materials, cost, vehicles, goals and achievements | Analysis, rendering, UI |
 | [`bh-sim`](../../crates/bh-sim/src/lib.rs) | Turning a design into a [model](analysis.md#from-a-drawing-to-a-model), running a [test](collapse.md#from-a-drawing-to-a-recording), and answers into something to draw | Rendering, UI |
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
@@ -48,4 +48,5 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.
+- `Structure.joints` holds only the player's choices. [`joints`](../../crates/bh-model/src/joint.rs) finds every overlap and applies them. It is the only place that decides what is joined, for cost, analysis and drawing alike.
 - The types in [`engine/types.ts`](../../app/src/engine/types.ts) mirror `bh-model` by hand. Change both together.

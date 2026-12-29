@@ -9,6 +9,7 @@ import {
   snapToGrid,
 } from './editor';
 import { memberWithin, pointWithin } from './editor/hit';
+import { renumberJoints } from './editor/joints';
 import type { Subject } from './editor/live-shapes';
 import type { Member, MemberArea, Point } from './engine';
 import type { ScreenPoint } from './ui/gestures';
@@ -82,19 +83,24 @@ export class BuildTools implements PointerInputHandlers {
 
   get subject(): Subject {
     const { design } = this.options.editor;
-    const { members } = design.structure;
+    const { members, joints } = design.structure;
     // An unfinished member waits, out of sight, until the player can go on with it.
-    if (!this.options.canEdit()) return { members, active: null };
+    if (!this.options.canEdit()) return { members, joints, active: null };
     if (design.draft) {
-      return { members, active: previewDraft(design, this.cursor, this.options.height) };
+      const active = previewDraft(design, this.cursor, this.options.height);
+      return { members, joints, active };
     }
     // A press that has not moved the point has changed nothing yet.
     if (!this.drag || !design.selection || samePoint(this.drag.to, this.drag.start)) {
-      return { members, active: null };
+      return { members, joints, active: null };
     }
     const { member } = design.selection;
     return {
       members: members.filter((_, index) => index !== member),
+      joints: renumberJoints(joints, (index) => {
+        if (index === member) return members.length - 1;
+        return index > member ? index - 1 : index;
+      }),
       active: selectedMember(movePoint(design, this.drag.to)),
     };
   }

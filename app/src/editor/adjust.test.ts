@@ -29,7 +29,7 @@ function member(...points: [x: number, height: number][]): Member {
 /** Two members, with a point of the second selected. */
 function design(point: number | null, second = member([0, 1], [5, 2], [10, 3])): Design {
   const members = [member([0, 1], [1, 1]), second];
-  return { ...EMPTY_DESIGN, structure: { members }, selection: { member: 1, point } };
+  return { ...EMPTY_DESIGN, structure: { members, joints: [] }, selection: { member: 1, point } };
 }
 
 const stations = ({ structure }: Design, index = 1) => structure.members[index]?.stations;

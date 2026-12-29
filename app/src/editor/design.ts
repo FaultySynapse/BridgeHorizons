@@ -17,7 +17,11 @@ export interface Design {
 /** Returns the same design when it does not apply, so that it leaves no undo step. */
 export type Edit = (design: Design) => Design;
 
-export const EMPTY_DESIGN: Design = { structure: { members: [] }, draft: null, selection: null };
+export const EMPTY_DESIGN: Design = {
+  structure: { members: [], joints: [] },
+  draft: null,
+  selection: null,
+};
 
 export function select(design: Design, selection: Selection | null): Design {
   const { draft, structure, selection: current } = design;
