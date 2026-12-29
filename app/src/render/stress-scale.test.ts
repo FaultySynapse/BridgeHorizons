@@ -1,11 +1,14 @@
 import { NearestFilter, RepeatWrapping } from 'three';
 import { expect, test } from 'vitest';
-import { stressCoordinate, stressSwatches, stressTexture, stripeCoordinate } from './stress-scale';
+import { STRESS_TO_SCALE, stressSwatches, stressTexture, stripeCoordinate } from './stress-scale';
 
 /** The colour the graphics card would pick for a stress, on a light or a dark stripe. */
 function colourOf(stress: number, row: 0 | 1 = 0): string {
   const { data, width } = stressTexture().image;
-  const column = Math.min(width - 1, Math.max(0, Math.floor(stressCoordinate(stress) * width)));
+  const column = Math.min(
+    width - 1,
+    Math.max(0, Math.floor((stress * STRESS_TO_SCALE + 0.5) * width)),
+  );
   const [r, g, b] = (data as Uint8Array).subarray((row * width + column) * 4);
   return `rgb(${r} ${g} ${b})`;
 }

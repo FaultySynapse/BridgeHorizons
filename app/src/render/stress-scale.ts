@@ -14,7 +14,10 @@ const STRIPE: Rgb = [29, 39, 51];
 const STEPS = 10;
 /** The steps in both directions, with an overload column at each end. */
 const COLUMNS = 2 * STEPS + 2;
-/** Share of the texture's width for a stress of 1. */
+/**
+ * Share of the texture's width from no stress, in its middle, to the limit. The limits fall on the
+ * edges of the overload columns.
+ */
 export const STRESS_TO_SCALE = STEPS / COLUMNS;
 /**
  * Size of one light and one dark stripe together, in metres along x + y + z, which changes along
@@ -38,11 +41,6 @@ export function stressSwatches(): StressSwatches {
       tension: [css(TENSION), css(STRIPE)],
     },
   };
-}
-
-/** Where a stress falls across the texture, with compression negative. The limits fall on the edges of the overload columns. */
-export function stressCoordinate(stress: number): number {
-  return stress * STRESS_TO_SCALE + 0.5;
 }
 
 /** Where a point falls across the overload stripes. */

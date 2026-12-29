@@ -33,7 +33,7 @@ What works now, as a placeholder:
 - If a member stops the structure from being checked, for example because nothing holds it, it glows red in Check and the player is told why.
 - Test does not refuse a loose member. It falls. If a design cannot be tested at all, the player is told why, and the member at fault glows red.
 - Two layers in Check and Test, each switched on or off: **Stress** and **Movement**.
-- Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed, and a dark rim marks spots too small for a stripe.
+- Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed, with a dark rim at the edge so that small spots show too.
 - Where members overlap, the player sees the one closer to its limit. Joints are only outlined, so that they do not tint the stress.
 - Material that is pulled one way and pushed the other, as in shear, shows the stronger of the two. It never looks unstressed.
 - Movement is enlarged enough to see, and the player is told by how much. A thin outline shows where the structure was built.

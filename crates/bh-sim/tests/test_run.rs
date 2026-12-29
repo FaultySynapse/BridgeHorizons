@@ -126,10 +126,7 @@ fn assert_well_formed(recording: &Recording) {
                 for (&a, &b) in a.iter().zip(b) {
                     assert_eq!(old.nodes[a], mesh.nodes[b]);
                     assert_eq!(last.result.displacements[a], frame.result.displacements[b]);
-                    assert_eq!(
-                        last.result.stress[a].signed(),
-                        frame.result.stress[b].signed()
-                    );
+                    assert_eq!(last.result.stress[a], frame.result.stress[b]);
                 }
             }
         } else if let Some(last) = last {

@@ -1,6 +1,7 @@
 import { OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import type { AnalysisMesh } from '../../src/engine';
 import { AnalysisView } from '../../src/render/analysis-view';
+import { LoadView } from '../../src/render/load-view';
 import { stressSwatches } from '../../src/render/stress-scale';
 
 /** A 1 m square on screen for every 100 pixels, seen straight from the front. */
@@ -9,10 +10,12 @@ export interface Picture {
   height: number;
   mesh: { nodes: number[]; triangles: number[] };
   stress: number[];
+  /** Puts a test load of 1 m on this place. */
+  load?: { x: number; y: number };
 }
 
 /** Draws a structure and returns the colours as CSS, row by row from the bottom. */
-function draw({ width, height, mesh, stress }: Picture): string[] {
+function draw({ width, height, mesh, stress, load }: Picture): string[] {
   const renderer = new WebGLRenderer({ antialias: false });
   renderer.setSize(width, height);
   const view = new AnalysisView(1);
@@ -27,6 +30,12 @@ function draw({ width, height, mesh, stress }: Picture): string[] {
   camera.position.z = 10;
   const scene = new Scene();
   scene.add(view.object);
+  if (load) {
+    const loads = new LoadView(1);
+    const still = { x: 0, y: 0 };
+    loads.set([{ foot: load, displacement: still, mass: 1e5, selected: false, standing: true }]);
+    scene.add(loads.object);
+  }
   renderer.render(scene, camera);
   const pixels = new Uint8Array(width * height * 4);
   const gl = renderer.getContext();

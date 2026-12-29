@@ -84,6 +84,29 @@ test('shows the worse of two members that overlap, whichever is first', async ({
   }
 });
 
+test('looks at stress between the nodes to find the worse member', async ({ page }) => {
+  const colours = await swatches(page);
+  const mesh = {
+    nodes: [...SQUARE.nodes, ...SQUARE.nodes],
+    triangles: [...SQUARE.triangles, ...SQUARE.triangles.map((node) => node + 4)],
+  };
+  // One goes from push to pull and has none in the middle. The other is pulled evenly.
+  const turning = [0, 0.85, 0.85, 0, 0.85, 0, 0, 0.85];
+  const seen = await draw(page, { ...SIZE, mesh, stress: [...turning, ...even(0.55, 0)] });
+  const row = 50 * SIZE.width;
+  expect(seen[row + 50]).toBe(legend(colours, 0.55));
+  expect(seen[row + 1]).toBe(legend(colours, -0.85));
+  expect(seen[row + 98]).toBe(legend(colours, 0.85));
+});
+
+test('keeps a test load in front of stressed members', async ({ page }) => {
+  const colours = await swatches(page);
+  const picture = { ...SIZE, mesh: SQUARE, stress: even(0, 3) };
+  const seen = await draw(page, { ...picture, load: { x: 0.5, y: 0 } });
+  const overload: string[] = colours.overload.compression;
+  expect(seen.filter((colour) => overload.includes(colour))).toEqual([]);
+});
+
 test('marks a spot over the limit that is too small for a stripe, and none below it', async ({
   page,
 }) => {
