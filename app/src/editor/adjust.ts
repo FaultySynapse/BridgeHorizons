@@ -41,31 +41,37 @@ export function restyle(design: Design, { material, curve }: MemberStyle): Desig
   return change(design, { material, curve });
 }
 
-/** Whether removing would take only the selected point. A member keeps at least two. */
-export function removesPoint(design: Design): boolean {
-  const count = selectedMember(design)?.stations.length ?? 0;
-  return typeof design.selection?.point === 'number' && count > 2;
+/** A member keeps at least two points. */
+export function canRemovePoint(design: Design): boolean {
+  return removePoint(design) !== design;
 }
 
-/** Removes the selected point, or the whole member when there is no point to remove. */
-export function removeSelected(design: Design): Design {
-  const { selection, structure } = design;
-  const member = selectedMember(design);
-  if (!selection || !member) return design;
-  if (!removesPoint(design)) {
-    const members = structure.members.filter((_, index) => index !== selection.member);
-    return { ...design, structure: { members }, selection: null };
-  }
-  const stations = member.stations.filter((_, index) => index !== selection.point);
+export function removePoint(design: Design): Design {
+  const { selection } = design;
+  const stations = selectedMember(design)?.stations;
+  if (!selection || selection.point === null || !stations?.[selection.point]) return design;
+  const left = stations.filter((_, index) => index !== selection.point);
   // Removing a point can bring two others that share a place together. Keep one of them.
-  const distinct = stations.filter(
-    ({ position }, index) => !samePoint(position, stations[index - 1]?.position),
+  const distinct = left.filter(
+    ({ position }, index) => !samePoint(position, left[index - 1]?.position),
   );
   if (distinct.length < 2) return design;
   return {
     ...change(design, { stations: distinct }),
     selection: { member: selection.member, point: null },
   };
+}
+
+export function removeMember(design: Design): Design {
+  const { selection, structure } = design;
+  if (!selection || !selectedMember(design)) return design;
+  const members = structure.members.filter((_, index) => index !== selection.member);
+  return { ...design, structure: { members }, selection: null };
+}
+
+/** Removes the selected point if it can go, or else the member. */
+export function removeSelected(design: Design): Design {
+  return canRemovePoint(design) ? removePoint(design) : removeMember(design);
 }
 
 function isSelected({ selection }: Design, point: number): boolean {

@@ -94,7 +94,7 @@ async function drawAcross(page: Page, hasTouch: boolean): Promise<void> {
   await tap(page, hasTouch, 0.2, 0.4);
   await tap(page, hasTouch, 0.8, 0.4);
   await press(page, 'Done');
-  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
 }
 
 test('adjusts the heights of a member and of one point', async ({ page, hasTouch }) => {
@@ -116,7 +116,7 @@ test('adjusts the heights of a member and of one point', async ({ page, hasTouch
 test('selects a member again to restyle or delete it', async ({ page, hasTouch }) => {
   await drawAcross(page, hasTouch);
   await tap(page, hasTouch, 0.5, 0.15);
-  await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
   await tap(page, hasTouch, 0.5, 0.4);
   const concrete = await cost(page).textContent();
   await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');

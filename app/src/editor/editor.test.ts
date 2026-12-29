@@ -117,3 +117,14 @@ test('snaps to the nearest grid point', () => {
   expect(snapToGrid({ x: 2.6, y: -0.2 }, 1)).toEqual({ x: 3, y: 0 });
   expect(snapToGrid({ x: 2.6, y: -1.3 }, 0.5)).toEqual({ x: 2.5, y: -1.5 });
 });
+
+test('rolling back forgets the edit and all after it, and cannot be redone', () => {
+  const { editor } = editorWith(begin, place(0), place(5), finishMember, begin, place(9));
+  const bad = editor.design.structure;
+  editor.undo();
+  expect(editor.rollBack(bad)).toBe(true);
+  expect(editor.design.draft?.stations).toHaveLength(2);
+  expect(editor.canRedo).toBe(false);
+  editor.undo();
+  expect(editor.design.draft?.stations).toHaveLength(1);
+});

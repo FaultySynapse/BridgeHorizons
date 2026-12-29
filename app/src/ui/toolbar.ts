@@ -23,8 +23,7 @@ export interface SelectedState extends Style {
   heights: [number, number];
   /** Whether a single point is selected. */
   point: boolean;
-  /** Whether removing takes only that point. */
-  removesPoint: boolean;
+  canRemovePoint: boolean;
 }
 
 export interface ToolbarActions {
@@ -34,7 +33,8 @@ export interface ToolbarActions {
   restyle(style: Style): void;
   /** `direction` is 1 for higher and -1 for lower. */
   changeHeight(direction: 1 | -1): void;
-  remove(): void;
+  removePoint(): void;
+  removeMember(): void;
   undo(): void;
   redo(): void;
   fitView(): void;
@@ -53,7 +53,7 @@ export class Toolbar {
   private readonly hint = document.createElement('p');
   private readonly adjust = row();
   private readonly heights = document.createElement('output');
-  private readonly remove: HTMLButtonElement;
+  private readonly removePoint: HTMLButtonElement;
   private readonly curve = picker('Curve', CURVE_NAMES);
   private readonly material = picker('Material', MATERIAL_NAMES);
   private readonly draw: HTMLButtonElement;
@@ -74,7 +74,7 @@ export class Toolbar {
     this.cancel = button('Cancel', actions.cancel);
     this.undo = button('Undo', actions.undo);
     this.redo = button('Redo', actions.redo);
-    this.remove = button('Delete member', actions.remove);
+    this.removePoint = button('Delete point', actions.removePoint);
 
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
@@ -83,7 +83,9 @@ export class Toolbar {
       button('−', () => actions.changeHeight(-1), 'Lower'),
       this.heights,
       button('+', () => actions.changeHeight(1), 'Higher'),
-      this.remove,
+      // Two buttons that stay in place, so that a double press cannot go on to the member.
+      this.removePoint,
+      button('Delete member', actions.removeMember),
     );
     const bar = row();
     bar.append(
@@ -115,7 +117,7 @@ export class Toolbar {
     if (selected) {
       this.showStyle(selected);
       this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
-      this.remove.textContent = selected.removesPoint ? 'Delete point' : 'Delete member';
+      this.removePoint.disabled = !selected.canRemovePoint;
     }
 
     const hint = hintFor(state);

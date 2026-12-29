@@ -2,13 +2,13 @@ import { expect, test } from 'vitest';
 import type { Member } from '../engine';
 import {
   beginMember,
+  canRemovePoint,
   changeHeight,
   type Design,
   Editor,
   EMPTY_DESIGN,
   movePoint,
   removeSelected,
-  removesPoint,
   restyle,
   select,
   selectedHeights,
@@ -75,7 +75,7 @@ test('removes a point while two are left, and otherwise the member', () => {
   expect(fewer.selection).toEqual({ member: 1, point: null });
 
   const short = design(1, member([0, 1], [5, 1]));
-  expect(removesPoint(short)).toBe(false);
+  expect(canRemovePoint(short)).toBe(false);
   const gone = removeSelected(short);
   expect(gone.structure.members).toHaveLength(1);
   expect(gone.selection).toBeNull();
@@ -85,7 +85,7 @@ test('removing the point between two that share a place keeps one of them', () =
   const loop = member([0, 1], [5, 1], [9, 1], [5, 1]);
   expect(stations(removeSelected(design(2, loop)))).toHaveLength(2);
   const back = design(1, member([0, 1], [5, 1], [0, 1]));
-  expect(removeSelected(back)).toBe(back);
+  expect(canRemovePoint(back)).toBe(false);
 });
 
 test('selecting leaves no undo step, and undo restores what was selected', () => {

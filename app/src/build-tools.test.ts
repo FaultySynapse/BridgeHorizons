@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { BuildTools } from './build-tools';
-import { type Design, Editor, EMPTY_DESIGN, removeSelected } from './editor';
+import { type Design, Editor, EMPTY_DESIGN, finishMember, removeSelected } from './editor';
 
 /** One metre is this many pixels, and the origin is at pixel 0, 0 with y down. */
 const SCALE = 40;
@@ -22,6 +22,7 @@ const DESIGN: Design = {
 const TOP_FACE = pixel(5, 8);
 
 function setup(design: Design = DESIGN) {
+  let drawn = design.structure.members;
   const onPreview = vi.fn();
   const editor: Editor = new Editor(design, () => tools.designChanged());
   const tools: BuildTools = new BuildTools({
@@ -35,15 +36,20 @@ function setup(design: Design = DESIGN) {
     gridStep: 1,
     height: 1,
     drawn: () => ({
-      members: DESIGN.structure.members,
-      outlines: [0, 5].map(
-        (y) => new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5]),
-      ),
+      members: drawn,
+      outlines: drawn
+        .map(({ stations }) => stations[0]?.position.y ?? 0)
+        .map((y) => new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5])),
     }),
     onPreview,
   });
   const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
-  return { editor, tools, onPreview, position };
+  /** Brings what is drawn up to date with the design. */
+  const draw = () => {
+    drawn = editor.design.structure.members;
+    tools.membersDrawn();
+  };
+  return { editor, tools, onPreview, position, draw };
 }
 
 const SELECTED: Design = { ...DESIGN, selection: { member: 1, point: null } };
@@ -64,13 +70,44 @@ test('pressing the top face of a member selects it', () => {
   expect(editor.design.selection?.member).toBe(1);
 });
 
-test('a press right after a delete selects what the player saw, not its old number', () => {
-  const { editor, tools } = setup({ ...DESIGN, selection: { member: 0, point: null } });
+test('a press right after a delete waits, and selects what is there once drawn', () => {
+  const { editor, tools, draw } = setup({ ...DESIGN, selection: { member: 0, point: null } });
   editor.apply(removeSelected);
-  tools.tap(pixel(5, 0));
-  expect(editor.design.selection).toBeNull();
   tools.tap(pixel(5, 5));
+  expect(editor.design.selection).toBeNull();
+  draw();
   expect(editor.design.selection).toEqual({ member: 0, point: null });
+});
+
+test('a press right after a member is finished selects it once drawn', () => {
+  const { editor, tools, draw } = setup({
+    ...EMPTY_DESIGN,
+    draft: DESIGN.structure.members[0] ?? null,
+  });
+  editor.apply(finishMember);
+  tools.tap(pixel(5, 9));
+  tools.tap(pixel(5, 0));
+  draw();
+  expect(editor.design.selection).toEqual({ member: 0, point: null });
+});
+
+test('moving the view drops a press that is still waiting', () => {
+  const { editor, tools, draw } = setup({ ...DESIGN, selection: { member: 0, point: null } });
+  editor.apply(removeSelected);
+  tools.tap(pixel(5, 5));
+  tools.zoom(pixel(0), 2);
+  draw();
+  expect(editor.design.selection).toBeNull();
+});
+
+test('a drag never places a point, even if a draft comes back during it', () => {
+  const { editor, tools } = setup({ ...EMPTY_DESIGN, draft: DESIGN.structure.members[0] ?? null });
+  editor.apply(finishMember);
+  expect(tools.grab(pixel(10, 0))).toBe(true);
+  editor.undo();
+  tools.move(pixel(14, 0), true);
+  tools.drop(pixel(14, 0), true);
+  expect(editor.design.draft?.stations).toHaveLength(2);
 });
 
 test('only the points of the selected member can be grabbed', () => {

@@ -3,12 +3,14 @@ import {
   beginMember,
   cancelMember,
   canFinish,
+  canRemovePoint,
   changeHeight,
   Editor,
   EMPTY_DESIGN,
   finishMember,
+  removeMember,
+  removePoint,
   removeSelected,
-  removesPoint,
   restyle,
   select,
   selectedHeights,
@@ -57,6 +59,7 @@ const shapes = new LiveShapes(startEngine(), editor, STRUCTURE_WIDTH, (latest) =
   viewport.setDraft(latest.active);
   hud.setCost(latest.cost);
   showToolbar();
+  tools.membersDrawn();
 });
 const tools = new BuildTools({
   editor,
@@ -74,6 +77,8 @@ const commands = {
     else editor.apply((design) => select(design, null), false);
   },
   remove: () => editor.apply(removeSelected),
+  removePoint: () => editor.apply(removePoint),
+  removeMember: () => editor.apply(removeMember),
   undo: () => editor.undo(),
   redo: () => editor.redo(),
 };
@@ -119,6 +124,6 @@ function selectedState(): SelectedState | null {
     curve: member.curve,
     heights,
     point: typeof design.selection?.point === 'number',
-    removesPoint: removesPoint(design),
+    canRemovePoint: canRemovePoint(design),
   };
 }

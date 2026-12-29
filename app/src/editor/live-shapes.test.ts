@@ -122,7 +122,7 @@ test('an impossible member cannot be finished', async () => {
 });
 
 test('undo during a check takes back the edit, and a late rejection changes nothing', async () => {
-  const { engine, editor } = await setup();
+  const { engine, editor, latest } = await setup();
   editor.apply((design) => placePoint(design, IMPOSSIBLE, 1));
   await engine.answerAll();
   editor.apply(finishMember);
@@ -133,6 +133,7 @@ test('undo during a check takes back the edit, and a late rejection changes noth
   const undone = editor.design;
   await engine.answerAll();
   expect(editor.design).toBe(undone);
+  expect(latest()?.problem).toBeNull();
   expect(editor.canRedo).toBe(true);
 });
 

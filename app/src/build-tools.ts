@@ -39,6 +39,7 @@ export interface BuildToolsOptions {
 }
 
 export interface Drawn {
+  /** The same array as in the design that was drawn, which tells whether it is up to date. */
   readonly members: Member[];
   /** One per member, in the same order. */
   readonly outlines: Outline[];
@@ -57,6 +58,10 @@ export class BuildTools implements PointerInputHandlers {
   private readonly options: BuildToolsOptions;
   private cursor: Point | null = null;
   private drag: Drag | null = null;
+  /** Whether the current press began while drawing, and so places a point. */
+  private placing = false;
+  /** A press that waits until the members it could mean are on screen. */
+  private waitingTap: ScreenPoint | null = null;
 
   constructor(options: BuildToolsOptions) {
     this.options = options;
@@ -65,6 +70,11 @@ export class BuildTools implements PointerInputHandlers {
   /** Call when the design changes. A drag belongs to the design it began in. */
   designChanged(): void {
     this.drag = null;
+  }
+
+  /** Call when the finished members have been drawn. */
+  membersDrawn(): void {
+    this.selectPressed();
   }
 
   get subject(): Subject {
@@ -97,7 +107,9 @@ export class BuildTools implements PointerInputHandlers {
 
   grab(at: ScreenPoint): boolean {
     const { editor, camera } = this.options;
-    if (editor.design.draft) {
+    this.waitingTap = null;
+    this.placing = editor.design.draft !== null;
+    if (this.placing) {
       this.aim(at);
       return true;
     }
@@ -113,10 +125,8 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   move(at: ScreenPoint, moved: boolean): void {
-    if (!this.drag) {
-      this.aim(at);
-      return;
-    }
+    if (this.placing) this.aim(at);
+    if (!this.drag) return;
     const to = moved ? this.dragTarget(this.drag, at) : this.drag.start;
     if (samePoint(to, this.drag.to)) return;
     this.drag = { ...this.drag, to };
@@ -125,14 +135,15 @@ export class BuildTools implements PointerInputHandlers {
 
   drop(at: ScreenPoint, moved: boolean): void {
     const { editor, height, onPreview } = this.options;
-    const { drag } = this;
+    const { drag, placing } = this;
     this.drag = null;
+    this.placing = false;
     if (drag) {
       if (moved) {
         const to = this.dragTarget(drag, at);
         editor.apply((design) => movePoint(design, to));
       }
-    } else if (editor.design.draft) {
+    } else if (placing) {
       const point = this.gridPointAt(at);
       this.cursor = null;
       if (point) editor.apply((design) => placePoint(design, point, height));
@@ -143,33 +154,44 @@ export class BuildTools implements PointerInputHandlers {
 
   cancel(): void {
     this.cursor = null;
+    this.placing = false;
     this.drag = null;
     this.options.onPreview();
   }
 
   tap(at: ScreenPoint): void {
-    const { editor } = this.options;
-    const target = this.memberAt(at);
-    const member = target ? editor.design.structure.members.indexOf(target) : null;
-    // The member may have changed since it was drawn. The player can press again.
-    if (member === -1) return;
-    editor.apply(
-      (design) => select(design, member === null ? null : { member, point: null }),
-      false,
-    );
+    this.waitingTap = at;
+    this.selectPressed();
   }
 
   pan(from: ScreenPoint, to: ScreenPoint): void {
+    // A waiting press would mean another place once the view has moved.
+    this.waitingTap = null;
     this.options.camera.pan(from, to);
   }
 
   pinch(from: ScreenPoint, to: ScreenPoint, scale: number): void {
-    this.options.camera.pan(from, to);
-    this.options.camera.zoom(to, scale);
+    this.pan(from, to);
+    this.zoom(to, scale);
   }
 
   zoom(at: ScreenPoint, scale: number): void {
+    this.waitingTap = null;
     this.options.camera.zoom(at, scale);
+  }
+
+  private selectPressed(): void {
+    const { editor, drawn } = this.options;
+    const { draft, structure } = editor.design;
+    // What is drawn can be a moment behind the design, such as right after a member is finished.
+    if (!this.waitingTap || drawn().members !== structure.members) return;
+    const member = this.memberAt(this.waitingTap);
+    this.waitingTap = null;
+    if (draft) return;
+    editor.apply(
+      (design) => select(design, member === null ? null : { member, point: null }),
+      false,
+    );
   }
 
   /** Shows where a point would go. */
@@ -193,15 +215,15 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   /** Prefers the front face, then the other visible faces, then what is nearly under the pixel. */
-  private memberAt(at: ScreenPoint): Member | null {
+  private memberAt(at: ScreenPoint): number | null {
     const { camera, drawn } = this.options;
-    const { members, outlines } = drawn();
+    const { outlines } = drawn();
     const point = camera.pointAt(at);
-    const index =
+    return (
       (point && memberWithin(outlines, point, 0)) ??
       camera.memberAt(at) ??
-      (point && memberWithin(outlines, point, this.reachAt(at)));
-    return index === null ? null : (members[index] ?? null);
+      (point && memberWithin(outlines, point, this.reachAt(at)))
+    );
   }
 
   /** `REACH` in metres around a pixel. */
