@@ -14,6 +14,10 @@ export interface ToolbarState {
   selected: SelectedState | null;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
+  /** Whether the structure is shown under its own weight. */
+  ownWeight: boolean;
+  /** Why it cannot be, or null. */
+  ownWeightProblem: string | null;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -38,6 +42,7 @@ export interface ToolbarActions {
   undo(): void;
   redo(): void;
   fitView(): void;
+  toggleOwnWeight(): void;
 }
 
 const MATERIAL_NAMES: Record<MaterialId, string> = {
@@ -61,6 +66,7 @@ export class Toolbar {
   private readonly cancel: HTMLButtonElement;
   private readonly undo: HTMLButtonElement;
   private readonly redo: HTMLButtonElement;
+  private readonly ownWeight: HTMLButtonElement;
 
   constructor(root: HTMLElement, style: Style, actions: ToolbarActions) {
     this.showStyle(style);
@@ -74,6 +80,8 @@ export class Toolbar {
     this.cancel = button('Cancel', actions.cancel);
     this.undo = button('Undo', actions.undo);
     this.redo = button('Redo', actions.redo);
+    // PLACEHOLDER: stands in for the switch to Check mode (#42).
+    this.ownWeight = button('Own weight', actions.toggleOwnWeight);
     this.removePoint = button('Delete point', actions.removePoint);
 
     this.hint.className = 'hint';
@@ -97,6 +105,7 @@ export class Toolbar {
       this.undo,
       this.redo,
       button('Fit', actions.fitView),
+      this.ownWeight,
     );
     const dock = document.createElement('div');
     dock.className = 'dock';
@@ -112,6 +121,7 @@ export class Toolbar {
     this.finish.disabled = !canFinish;
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
+    this.ownWeight.setAttribute('aria-pressed', String(state.ownWeight));
 
     this.adjust.hidden = !selected;
     if (selected) {
@@ -138,8 +148,10 @@ export class Toolbar {
   }
 }
 
-function hintFor({ pointsPlaced, selected, problem }: ToolbarState): string {
+function hintFor(state: ToolbarState): string {
+  const { pointsPlaced, selected, problem, ownWeightProblem } = state;
   if (problem) return `Not possible: ${problem}`;
+  if (ownWeightProblem && pointsPlaced === null) return `Cannot show weight: ${ownWeightProblem}`;
   if (selected) return 'Drag a point, or press it to set its height';
   if (pointsPlaced === null) return '';
   if (pointsPlaced === 0) return 'Choose where the member starts';

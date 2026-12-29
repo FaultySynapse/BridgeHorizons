@@ -1,4 +1,5 @@
 import type { MemberStyle } from './editor';
+import type { Anchor, Site } from './engine';
 
 // Values that stand in for design decisions v has not made yet.
 
@@ -20,3 +21,12 @@ export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight
 
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;
+
+/** PLACEHOLDER: two blocks of ground with a 20 m gap, until there are scenarios (#10). */
+export const SITE: Site = { anchors: [block(-14, -10), block(10, 14)] };
+
+/** A block with its top at y = 0, held underneath. */
+function block(from: number, to: number): Anchor {
+  const stations = [from, to].map((x) => ({ position: { x, y: -2 }, height: 4 }));
+  return { body: { material: 'concrete', curve: 'straight', stations } };
+}

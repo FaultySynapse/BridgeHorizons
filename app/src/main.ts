@@ -17,7 +17,8 @@ import {
   selectedMember,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
-import { startEngine } from './engine';
+import { type Analysis, startEngine } from './engine';
+import { OwnWeightMode } from './own-weight';
 import {
   DEFAULT_HEIGHT,
   FIRST_STYLE,
@@ -25,12 +26,12 @@ import {
   HEIGHT_STEP,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
+  SITE,
   STRUCTURE_WIDTH,
 } from './placeholders';
 import { chooseExaggeration } from './render/deformation';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
-import { sampleAnalysis } from './sample-analysis';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
 import { listenToPointer } from './ui/pointer-input';
@@ -48,17 +49,14 @@ const ui = element('ui', HTMLDivElement);
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
 const hud = new Hud(ui);
 
-// PLACEHOLDER: made-up results for one beam, at ?sample=stress, until designs are analysed (#5).
-const sample =
-  new URLSearchParams(location.search).get('sample') === 'stress' ? sampleAnalysis() : null;
-const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
-const editor = new Editor(start, () => {
+const engine = startEngine();
+const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
   show();
 });
 let drawn: Drawn = { members: [], outlines: [] };
 let problem: string | null = null;
-const shapes = new LiveShapes(startEngine(), editor, STRUCTURE_WIDTH, (latest) => {
+const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
   drawn = {
     members: latest.subject.members,
     outlines: latest.members.map(({ outline }) => outline),
@@ -66,6 +64,7 @@ const shapes = new LiveShapes(startEngine(), editor, STRUCTURE_WIDTH, (latest) =
   problem = latest.problem;
   viewport.setMembers(latest.members);
   viewport.setDraft(latest.active);
+  showAnalysis();
   hud.setCost(latest.cost);
   showToolbar();
   tools.membersDrawn();
@@ -83,7 +82,8 @@ const layers = new LayersPanel(ui, stressSwatches(), ({ stress, movement }) =>
   viewport.setLayers({ stress, exaggeration: movement ? exaggeration : 0 }),
 );
 let exaggeration = 0;
-let analysisShown = false;
+let shownAnalysis: Analysis | null = null;
+const ownWeight = new OwnWeightMode(engine, SITE, STRUCTURE_WIDTH, show);
 
 const commands = {
   finish: () => editor.apply(finishMember),
@@ -104,26 +104,45 @@ const toolbar = new Toolbar(ui, FIRST_STYLE, {
   changeHeight: (direction) =>
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
   fitView: () => tools.fitView(),
+  toggleOwnWeight() {
+    ownWeight.toggle();
+    show();
+  },
 });
 listenToShortcuts((command) => commands[command]());
 listenToPointer(canvas, tools);
+void showGround();
 show();
+
+async function showGround(): Promise<void> {
+  const members = SITE.anchors.map(({ body }) => body);
+  const ground = await engine.evaluate({ members }, STRUCTURE_WIDTH);
+  if (ground) viewport.setGround(ground.members);
+}
 
 /** Shows results only for the structure they belong to, never for one edited or being dragged. */
 function showAnalysis(): void {
-  const { structure } = editor.design;
-  const valid =
-    sample !== null &&
-    structure === sample.structure &&
-    tools.subject.members === structure.members;
-  if (valid === analysisShown) return;
-  analysisShown = valid;
-  viewport.setAnalysisMesh(valid ? sample.mesh : null);
-  if (valid) {
-    viewport.setAnalysisResult(sample.result);
-    exaggeration = chooseExaggeration(sample.mesh, sample.result, SHOWN_MOVEMENT);
+  const analysis = currentAnalysis();
+  // The members on screen can be a moment behind the design that the index refers to.
+  const upToDate = drawn.members === editor.design.structure.members;
+  viewport.setFaulty(analysis?.possible === false && upToDate ? analysis.member : null);
+  if (analysis === shownAnalysis) return;
+  shownAnalysis = analysis;
+  if (!analysis?.possible) {
+    viewport.setAnalysisMesh(null);
+    layers.show(null);
+    return;
   }
-  layers.show(valid ? { exaggeration, note: 'Sample data' } : null);
+  const { mesh, result } = analysis;
+  viewport.setAnalysisMesh(mesh);
+  viewport.setAnalysisResult(result);
+  exaggeration = chooseExaggeration(mesh, result, SHOWN_MOVEMENT);
+  layers.show({ exaggeration });
+}
+
+function currentAnalysis(): Analysis | null {
+  const { structure } = editor.design;
+  return tools.subject.members === structure.members ? ownWeight.analysisOf(structure) : null;
 }
 
 function show(): void {
@@ -137,11 +156,14 @@ function show(): void {
 
 function showToolbar(): void {
   const { design, canUndo, canRedo } = editor;
+  const analysis = currentAnalysis();
   toolbar.update({
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),
     problem,
+    ownWeight: ownWeight.on,
+    ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     canUndo,
     canRedo,
   });

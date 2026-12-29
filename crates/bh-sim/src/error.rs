@@ -33,6 +33,21 @@ pub enum SimError {
     },
 }
 
+impl SimError {
+    /// The member at fault, if it is one member.
+    pub fn member(&self) -> Option<usize> {
+        match *self {
+            Self::Shape { member, .. }
+            | Self::Unmeshable { member }
+            | Self::NotHeld { member }
+            | Self::TooSlender { member } => Some(member),
+            Self::InvalidWidth | Self::TooMuchOverlap | Self::OutOfRange | Self::Anchor { .. } => {
+                None
+            }
+        }
+    }
+}
+
 impl fmt::Display for SimError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Players count from one.

@@ -44,6 +44,7 @@ name = "bh-wasm"
 version = "0.1.0"
 dependencies = [
  "bh-model",
+ "bh-sim",
  "js-sys",
  "serde",
  "serde-wasm-bindgen",

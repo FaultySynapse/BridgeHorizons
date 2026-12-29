@@ -46,63 +46,83 @@ async function look(page: Page): Promise<{ seen: Seen; lowestRed: number }> {
 
 const seen = async (page: Page) => (await look(page)).seen;
 
-test('offers no layers when nothing has been analysed', async ({ page }) => {
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+
+/** Draws a level member between two places, given as fractions of the view, and lets go of it. */
+async function draw(page: Page, from: number, to: number, y: number): Promise<void> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Draw');
+  for (const x of [from, to]) await page.mouse.click(x * width, y * height);
+  await press(page, 'Done');
+}
+
+/** A concrete beam across the gap, which its own weight bends more than concrete can take. */
+const bridge = (page: Page) => draw(page, 0.07, 0.93, 0.5);
+
+test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
+});
+
+test('shows no simulation while building', async ({ page }) => {
+  await bridge(page);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await expect(layers(page)).toBeHidden();
+  expect(page.workers()).toHaveLength(1);
+});
+
+test('shows stress under own weight until it is switched off', async ({ page }) => {
+  await bridge(page);
+  await press(page, 'Own weight');
+  await expect(layers(page)).toContainText('Compression');
+  await expect.poll(async () => (await seen(page)).red).toBe(true);
+
+  await layer(page, 'Stress').click();
+  await expect(layers(page)).not.toContainText('Compression', { useInnerText: true });
+  await expect.poll(async () => (await seen(page)).red).toBe(false);
+
+  await press(page, 'Own weight');
   await expect(layers(page)).toBeHidden();
 });
 
-test.describe('with the sample', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('./?sample=stress');
-    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
-  });
+test('shows movement and says how much it is enlarged', async ({ page }) => {
+  await bridge(page);
+  await press(page, 'Own weight');
+  await expect(layers(page)).toBeVisible();
+  await expect(layers(page)).not.toContainText('enlarged', { useInnerText: true });
+  await expect.poll(async () => (await seen(page)).red).toBe(true);
+  const before = (await look(page)).lowestRed;
+  await layer(page, 'Movement').click();
+  await expect(layers(page)).toContainText(/enlarged \d+×/, { useInnerText: true });
+  // The middle of the beam sags.
+  await expect.poll(async () => (await look(page)).lowestRed).toBeGreaterThan(before + 0.05);
+});
 
-  test('shows tension, compression and overload until stress is switched off', async ({ page }) => {
-    await expect(layers(page)).toContainText('Sample data');
-    await expect(layers(page)).toContainText('Compression');
-    await expect.poll(() => seen(page)).toEqual({ red: true, blue: true, stripes: true });
+test('follows edits, and says when a member is loose', async ({ page }) => {
+  await bridge(page);
+  await press(page, 'Own weight');
+  await expect(layers(page)).toBeVisible();
+  // Clear of the beam, and of the panel on a phone.
+  await draw(page, 0.3, 0.7, 0.35);
+  await expect(page.locator('.hint')).toHaveText(/nothing holds member 2/);
+  await expect(layers(page)).toBeHidden();
+  await press(page, 'Undo');
+  await press(page, 'Cancel');
+  await expect(layers(page)).toBeVisible();
+});
 
-    await layer(page, 'Stress').click();
-    await expect(layers(page)).not.toContainText('Compression', { useInnerText: true });
-    await expect.poll(() => seen(page)).toEqual({ red: false, blue: false, stripes: false });
-  });
-
-  test('shows movement and says how much it is enlarged', async ({ page }) => {
-    await expect(layers(page)).not.toContainText('enlarged', { useInnerText: true });
-    await expect.poll(async () => (await seen(page)).red).toBe(true);
-    const before = (await look(page)).lowestRed;
-    await layer(page, 'Movement').click();
-    await expect(layers(page)).toContainText(/enlarged \d+×/, { useInnerText: true });
-    // The middle of the beam sags.
-    await expect.poll(async () => (await look(page)).lowestRed).toBeGreaterThan(before + 0.05);
-  });
-
-  test('hides results once the structure they belong to changes', async ({ page }) => {
-    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-    await page.getByRole('button', { name: 'Draw' }).click();
-    await page.mouse.click(width * 0.3, height * 0.65);
-    await page.mouse.click(width * 0.7, height * 0.65);
-    await expect(layers(page)).toBeVisible();
-    await page.getByRole('button', { name: 'Done' }).click();
-    await expect(layers(page)).toBeHidden();
-    await page.getByRole('button', { name: 'Undo' }).click();
-    await expect(layers(page)).toBeVisible();
-  });
-
-  test('hides results while a point is dragged', async ({ page, hasTouch }) => {
-    test.skip(hasTouch, 'Playwright cannot drag by touch.');
-    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-    await page.mouse.click(width / 2, height / 2);
-    await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
-    // The right end of the sample beam, in the view that the game starts with.
-    await page.mouse.move(width * 0.847, height / 2);
-    await page.mouse.down();
-    await page.mouse.move(width * 0.7, height / 2, { steps: 4 });
-    await expect(layers(page)).toBeHidden();
-    // Back where it began, nothing has changed.
-    await page.mouse.move(width * 0.847, height / 2, { steps: 4 });
-    await page.mouse.up();
-    await expect(layers(page)).toBeVisible();
-  });
+test('hides results while a point is dragged', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Playwright cannot drag by touch.');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await bridge(page);
+  await press(page, 'Own weight');
+  await expect(layers(page)).toBeVisible();
+  await page.mouse.move(width * 0.915, height / 2);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.7, height / 2, { steps: 4 });
+  await expect(layers(page)).toBeHidden();
+  // Back where it began, nothing has changed.
+  await page.mouse.move(width * 0.915, height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(layers(page)).toBeVisible();
 });

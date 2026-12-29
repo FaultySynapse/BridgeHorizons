@@ -87,6 +87,7 @@ body {
 }
 
 .toolbar .primary,
+.toolbar [aria-pressed="true"],
 .switches [aria-pressed="true"] {
   border-color: #1f5fa8;
   background: #1f5fa8;

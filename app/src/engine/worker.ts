@@ -1,10 +1,6 @@
-import type { Reply } from './latest-client';
-import init, { memberOutline, structureCost } from './pkg/bh_wasm.js';
+import { memberOutline, structureCost } from './pkg/bh_wasm.js';
+import { serve } from './serve';
 import type { Evaluation, EvaluationRequest, Outline } from './types';
-
-const ready = init();
-// Each request reports a failed load. This stops it from also being reported as unhandled.
-ready.catch(() => {});
 
 function evaluate({ structure, width }: EvaluationRequest): Evaluation {
   return {
@@ -17,16 +13,4 @@ function evaluate({ structure, width }: EvaluationRequest): Evaluation {
   };
 }
 
-self.addEventListener('message', async (event: MessageEvent<EvaluationRequest>) => {
-  let reply: Reply<Evaluation>;
-  let transfer: Transferable[] = [];
-  try {
-    await ready;
-    const result = evaluate(event.data);
-    reply = { ok: true, result };
-    transfer = result.members.map(({ outline }) => outline.buffer);
-  } catch (error) {
-    reply = { ok: false, message: error instanceof Error ? error.message : String(error) };
-  }
-  self.postMessage(reply, { transfer });
-});
+serve(evaluate, ({ members }) => members.map(({ outline }) => outline.buffer));
