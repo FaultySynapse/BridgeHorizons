@@ -28,11 +28,14 @@ export type {
   Outline,
   PartId,
   Point,
+  Route,
   Site,
   Station,
   Structure,
   TestFrame,
   TestRecording,
+  Vehicle,
+  VehicleState,
 } from './types';
 
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */

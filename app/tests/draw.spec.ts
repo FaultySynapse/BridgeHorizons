@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { startDrag } from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
 const hint = (page: Page) => page.locator('.hint');
@@ -57,31 +58,31 @@ test('draws a member, then undoes and redoes it', async ({ page, hasTouch }) => 
   await expect(cost(page)).toHaveText(finished ?? '');
 });
 
-test('a point follows the press and lands where it lifts', async ({ page, hasTouch }) => {
-  test.skip(hasTouch, 'Playwright cannot drag by touch. Gesture unit tests cover it.');
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+test('a point follows the press and lands where it lifts', async ({
+  page,
+  browserName,
+  hasTouch,
+}) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await press(page, 'Draw');
-  await tap(page, false, 0.3, 0.5);
+  await tap(page, hasTouch, 0.3, 0.5);
   // Pressing on the first point alone would add nothing.
-  await page.mouse.move(width * 0.3, height * 0.5);
-  await page.mouse.down();
-  await page.mouse.move(width * 0.7, height * 0.5, { steps: 4 });
-  await page.mouse.up();
+  const drag = await startDrag(page, hasTouch, 0.3, 0.5);
+  await drag.to(0.7, 0.5);
+  await drag.lift();
   await expect(page.getByRole('button', { name: 'Done' })).toBeEnabled();
 });
 
-test('dragging moves the view when not drawing', async ({ page, hasTouch }) => {
-  test.skip(hasTouch, 'Playwright cannot drag by touch. Gesture unit tests cover it.');
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+test('dragging moves the view when not drawing', async ({ page, browserName, hasTouch }) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await press(page, 'Draw');
-  await tap(page, false, 0.4, 0.5);
-  await tap(page, false, 0.6, 0.5);
+  await tap(page, hasTouch, 0.4, 0.5);
+  await tap(page, hasTouch, 0.6, 0.5);
   await press(page, 'Done');
   const drawn = await centreColour(page);
-  await page.mouse.move(width / 2, height / 2);
-  await page.mouse.down();
-  await page.mouse.move(width / 2, height / 4, { steps: 4 });
-  await page.mouse.up();
+  const drag = await startDrag(page, hasTouch, 0.5, 0.5);
+  await drag.to(0.5, 0.25);
+  await drag.lift();
   await expect.poll(() => centreColour(page)).not.toBe(drawn);
   await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
 });
@@ -156,15 +157,13 @@ test('selects a member again to restyle or delete it', async ({ page, hasTouch }
   await expect(cost(page)).toHaveText('Cost $0');
 });
 
-test('drags a point of the selected member', async ({ page, hasTouch }) => {
-  test.skip(hasTouch, 'Playwright cannot drag by touch. Unit tests cover it.');
+test('drags a point of the selected member', async ({ page, browserName, hasTouch }) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await drawAcross(page, hasTouch);
   const before = await cost(page).textContent();
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await page.mouse.move(width * 0.8, height * 0.4);
-  await page.mouse.down();
-  await page.mouse.move(width * 0.6, height * 0.4, { steps: 4 });
-  await page.mouse.up();
+  const drag = await startDrag(page, hasTouch, 0.8, 0.4);
+  await drag.to(0.6, 0.4);
+  await drag.lift();
   await expect(cost(page)).not.toHaveText(before ?? '');
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(before ?? '');
