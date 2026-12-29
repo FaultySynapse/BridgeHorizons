@@ -5,9 +5,9 @@ use crate::ldl::{Ldl, UpperColumns};
 use crate::stability::{bodies_by_element, find_loose_node};
 use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Stress, Tie, Vec2};
 
-/// How much of a trial load on a piece may go missing before the piece counts as too flexible.
-/// Errors in deflection can be a few times larger.
-const LOST_FORCE: f64 = 0.005;
+/// The largest share of a piece's movement that may be rounding error, estimated by solving again
+/// for whatever force the first answer left out of balance. True errors can be a few times larger.
+const ROUNDING: f64 = 0.005;
 
 /// A model with its stiffness factorised. Each solve after that is cheap.
 pub struct Solver {
@@ -85,43 +85,40 @@ impl Solver {
         }
     }
 
-    /// Looks for a piece on which rounding loses part of a trial load. Returns a node on it.
+    /// Looks for a piece whose movement under a trial load is lost to rounding, and returns a
+    /// node on it. Each piece is judged alone, so that a large one cannot hide a small one.
     fn find_inaccurate_node(&self, matrix: &UpperColumns, body_of: &[usize]) -> Option<usize> {
         let mut loads = Loads::new(&self.model);
         loads
             .body(&self.model, |_| [1.0, 1.0])
             .expect("the load is finite");
-        let mut missing = self.right_side(&loads);
-        let mut x = missing.clone();
+        let mut unbalanced = self.right_side(&loads);
+        let mut x = unbalanced.clone();
         self.factor.solve_in_place(&mut x);
-        matrix.subtract_product(&x, &mut missing);
+        matrix.subtract_product(&x, &mut unbalanced);
+        self.factor.solve_in_place(&mut unbalanced);
+        let correction = unbalanced;
 
-        struct Piece {
-            node: usize,
-            applied: Vec2,
-            lost: Vec2,
-        }
-        let mut pieces = BTreeMap::new();
-        let mut visited = vec![false; loads.nodal.len()];
-        for (element, &body) in self.model.mesh.elements.iter().zip(body_of) {
-            for node in element.nodes {
-                if std::mem::replace(&mut visited[node], true) {
-                    continue;
-                }
-                let piece = pieces.entry(body).or_insert(Piece {
-                    node,
-                    applied: [0.0; 2],
-                    lost: [0.0; 2],
-                });
-                for axis in 0..2 {
-                    piece.applied[axis] += loads.nodal[node][axis];
-                    piece.lost[axis] += self.equations[node][axis].map_or(0.0, |i| missing[i]);
-                }
+        // A node on each piece, its largest movement and the largest correction to it.
+        let mut pieces: BTreeMap<usize, (usize, f64, f64)> = BTreeMap::new();
+        for (element, body) in self.model.mesh.elements.iter().zip(body_of) {
+            let piece = pieces.entry(*body).or_insert((element.nodes[0], 0.0, 0.0));
+            for i in element
+                .nodes
+                .iter()
+                .flat_map(|&n| self.equations[n])
+                .flatten()
+            {
+                // `max` would skip NaN, so let it through as infinite.
+                let size = |v: f64| if v.is_nan() { f64::INFINITY } else { v.abs() };
+                piece.1 = piece.1.max(size(x[i]));
+                piece.2 = piece.2.max(size(correction[i]));
             }
         }
-        // Not `lost > limit`, so that NaN counts as lost.
-        let kept = |p: &Piece| (0..2).all(|i| p.lost[i].abs() <= LOST_FORCE * p.applied[i]);
-        pieces.values().find(|p| !kept(p)).map(|p| p.node)
+        pieces
+            .into_values()
+            .find(|&(_, moved, corrected)| corrected.is_infinite() || corrected > ROUNDING * moved)
+            .map(|(node, ..)| node)
     }
 
     fn right_side(&self, loads: &Loads) -> Vec<f64> {

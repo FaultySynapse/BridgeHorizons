@@ -31,7 +31,7 @@ Both alternatives work, but cost more here. Triangles need a merged outline and 
 | Patch test, bar in tension | any | rounding |
 | Cantilever, against Timoshenko | 2 | 0.2% slender |
 | Self-weight on a simple span: deflection, peak stress | 2 | 0.2%, 0.03% |
-| Moving load: midspan moment, reactions | 2 | 0.02%, rounding |
+| Moving load: midspan moment, reactions | 2 | 0.04%, rounding |
 | Curved beam, radius 3.5 × depth: edge stress | 2, then 4 | 3.4%, 0.9% |
 | Small hole: peak stress | 4, 8, then 16 outwards | 0.7% low, 0.07% high, 0.06% high |
 | Post tied to a beam, against one solid mesh | 1, 2, 4 | 5%, 1%, 1% |
@@ -74,5 +74,5 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Tie stiffness is a compromise.** Use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
 - **Bends tighter than half the depth fold the inner edge.** The solver reports an inverted element. Outlines must avoid this ([#2](https://github.com/FaultySynapse/BridgeHorizons/issues/2)).
 - **Parts that can move freely are an error**, with a node on the loose part, so the game can show it. The check treats each member as rigid.
-- **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 130 m one is refused.
+- **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
 - Small movements and linear materials only. No buckling yet.

@@ -85,6 +85,45 @@ fn a_slender_part_is_found_beside_a_heavy_one() {
 }
 
 #[test]
+fn a_small_plate_on_a_long_span_is_not_mistaken_for_an_inaccurate_part() {
+    for (length, height, plate) in [(60.0, 0.1, 0.05), (100.0, 0.2, 0.05), (150.0, 0.5, 0.1)] {
+        let (left, base) = (length / 2.0, -plate / 2.0);
+        let columns = (2.0 * length / height) as usize;
+        let mut mesh = bar(length, height, columns, 2);
+        let (first_end, last_end) = (node_at(&mesh, 0.0, 0.0), node_at(&mesh, length, 0.0));
+        let supports = vec![
+            (first_end, Axis::X),
+            (first_end, Axis::Y),
+            (last_end, Axis::Y),
+        ];
+        let shape = Mesh::mapped(2, 2, 0, |s, t| [left + plate * s, base + plate * t]);
+        let (_, first) = mesh.append(&shape);
+        let find = |x: f64, y: f64, (columns, rows): (f64, f64), first: usize| {
+            let (a, b) = (x * columns, y * rows);
+            let (i, j) = (a.floor(), b.floor());
+            MaterialPoint {
+                element: first + i as usize * rows as usize + j as usize,
+                local: [2.0 * (a - i) - 1.0, 2.0 * (b - j) - 1.0],
+            }
+        };
+        let ties = tie_square(
+            plate,
+            2,
+            [left, base],
+            |x, y| find(x / length, y / height + 0.5, (columns as f64, 2.0), 0),
+            |x, y| find((x - left) / plate, (y - base) / plate, (2.0, 2.0), first),
+        );
+        assert_eq!(
+            error(Model {
+                ties,
+                ..model(mesh, supports)
+            }),
+            None
+        );
+    }
+}
+
+#[test]
 fn a_piece_one_element_wide_is_not_softer_than_a_finer_one() {
     let sag = |along, across| {
         let mesh = bar(3.7, 1.0, along, across);
