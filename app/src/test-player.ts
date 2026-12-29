@@ -179,11 +179,13 @@ export class TestPlayer {
     const { time, end, direction } = this.playback;
     const moment = this.recording?.at(time);
     if (!moment) return;
-    this.updateScales(time);
     if (moment.mesh !== this.shownMesh) {
       this.shownMesh = moment.mesh;
       view.setAnalysisMesh(moment.mesh);
     }
+    // After the mesh, because the view redraws at once, and its last result may have been overwritten
+    // by one for the new mesh.
+    this.updateScales(time);
     view.setAnalysisResult(moment.result);
     view.setVehicle(moment.vehicle);
     controls.update({ time, end, direction });
@@ -226,10 +228,13 @@ export class TestPlayer {
 
   /** The scale grows with the strain, and stays when a break lets go of it. */
   private chooseStrained({ frames }: TestRecording): void {
-    for (const frame of frames) {
+    for (const [i, frame] of frames.entries()) {
       this.mostStrain = Math.max(this.mostStrain, largestStrain(frame));
       const full = fullStrain(this.mostStrain);
-      if (full !== this.strained.at(-1)?.full) this.strained.push({ from: frame.time, full });
+      if (full !== this.strained.at(-1)?.full) {
+        // On the way to this frame, strain already passes the old end.
+        this.strained.push({ from: frames[i - 1]?.time ?? frame.time, full });
+      }
     }
   }
 

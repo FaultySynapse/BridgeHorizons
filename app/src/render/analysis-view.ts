@@ -93,7 +93,7 @@ export class AnalysisView {
     this.update();
   }
 
-  /** The strain at the ends of the scale. No strain shown may be larger. */
+  /** The strain at the ends of the scale. Anything larger looks the same. */
   setFullStrain(strain: number): void {
     if (strain === this.fullStrain) return;
     this.fullStrain = strain;
@@ -113,11 +113,10 @@ export class AnalysisView {
     if (!mesh || !result || !this.object.visible) return;
 
     moveSolid(this.surface.geometry, mesh, result, exaggeration);
-    if (stress) colourSolid(this.surface.geometry, result.stress);
+    if (stress) colourSolid(this.surface.geometry, result.stress, 1, Infinity);
+    // Strain has no limit to pass, so it never gets the stripes.
     else if (strain) {
-      // Strain has no limit to pass, so it never gets the stripes.
-      const share = (value: number) => Math.min(value / this.fullStrain, BELOW_LIMIT);
-      colourSolid(this.surface.geometry, result.strain.map(share));
+      colourSolid(this.surface.geometry, result.strain, this.fullStrain, BELOW_LIMIT);
     }
     this.surface.material.coloured = stress || strain;
     this.outline.visible = outline;
@@ -184,11 +183,21 @@ function moveSolid(
   positions.needsUpdate = true;
 }
 
-/** `values` has two shares of the scale for each node, like stress. */
-function colourSolid(geometry: BufferGeometry, values: Float32Array): void {
-  const shares = geometry.getAttribute('shares');
-  for (let copy = 0; copy < COPIES; copy++) shares.array.set(values, copy * values.length);
-  shares.needsUpdate = true;
+/**
+ * `values` has two for each node, like stress. They are drawn as shares of `full`, and none as more
+ * than `most`.
+ */
+function colourSolid(
+  geometry: BufferGeometry,
+  values: Float32Array,
+  full: number,
+  most: number,
+): void {
+  const { array } = geometry.getAttribute('shares');
+  const count = values.length;
+  for (let i = 0; i < count; i++) array[i] = Math.min((values[i] ?? 0) / full, most);
+  for (let copy = 1; copy < COPIES; copy++) array.copyWithin(copy * count, 0, count);
+  geometry.getAttribute('shares').needsUpdate = true;
 }
 
 function frontLines({ nodes }: AnalysisMesh, edges: Uint32Array, width: number): BufferGeometry {

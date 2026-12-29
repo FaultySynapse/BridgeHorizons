@@ -42,22 +42,30 @@ function setup() {
     told: 0,
     exaggeration: 0,
   };
+  /** The view draws what it was given last, whenever anything changes. */
+  const redraw = () => {
+    if (seen.result) expect(seen.result.strain.length).toBe(seen.mesh?.nodes.length);
+  };
   const player = new TestPlayer({
     view: {
       setAnalysisMesh: (mesh) => {
         seen.mesh = mesh;
+        seen.result = null;
       },
       setAnalysisResult: (result) => {
         seen.result = result;
+        redraw();
       },
       setVehicle: (vehicle) => {
         seen.vehicle = vehicle;
       },
       setLayers: (layers) => {
         seen.layers = layers;
+        redraw();
       },
       setFullStrain: (strain) => {
         seen.fullStrain = strain;
+        redraw();
       },
       setFullForce: (newtons) => {
         seen.fullForce = newtons;
@@ -272,4 +280,44 @@ test('the strain scale grows as the structure stretches, and is the same in reve
   expect(at(0.8 * BREAK_AT)).toBe(0.001);
   player.setLayers({ stress: false, strain: true, movement: false, forces: false });
   expect(seen.layers?.strain).toBe(true);
+});
+
+test('the strain scale stays when strain goes away, and starts afresh with each test', () => {
+  const { player, seen } = setup();
+  const eased = {
+    ...recording,
+    frames: recording.frames.map((frame) =>
+      frame.time > 1 ? { ...frame, strain: frame.strain.map(() => 1e-5) } : frame,
+    ),
+  };
+  player.start(eased, true);
+  player.seek(1);
+  const most = seen.fullStrain;
+  expect(most).toBeGreaterThan(1e-4);
+  player.seek(END);
+  expect(seen.fullStrain).toBe(most);
+  player.start(
+    {
+      ...recording,
+      frames: recording.frames.map((f) => ({ ...f, strain: f.strain.map(() => 1e-5) })),
+    },
+    true,
+  );
+  player.seek(END);
+  expect(seen.fullStrain).toBe(1e-5);
+});
+
+test.each([
+  { stress: false, strain: true, movement: false, forces: false },
+  { stress: true, strain: false, movement: true, forces: false },
+])('a break can be drawn while a scale changes: %o', (layers) => {
+  const { player, seen } = setup();
+  player.start(recording, true);
+  player.setLayers(layers);
+  // Between frames, where the recording blends into arrays that it uses again.
+  player.seek(BREAK_AT - 0.01);
+  player.seek(BREAK_AT + 0.21);
+  expect(seen.mesh).toBe(recording.meshes[1]);
+  player.seek(BREAK_AT - 0.01);
+  expect(seen.mesh).toBe(recording.meshes[0]);
 });
