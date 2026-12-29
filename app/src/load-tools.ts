@@ -16,7 +16,7 @@ export interface LoadToolsOptions {
   /** The index of the load drawn at or near a pixel. */
   loadAt(at: ScreenPoint): number | null;
   /** Where a load is drawn, which may be above or below its own position. */
-  footOf(load: TestLoad): Point | null;
+  footOf(load: TestLoad): Point;
   /** Called when placing starts or ends. */
   onPlacing(): void;
 }
@@ -62,10 +62,12 @@ export class LoadTools implements PointerInputHandlers {
       loads.add(point, mass);
       return true;
     }
+    // A point of the selected member is smaller, so it goes first.
+    if (others.grab(at)) return true;
     const index = loadAt(at);
     const load = index === null ? undefined : loads.all[index];
-    if (index === null || !load) return others.grab(at);
-    const foot = footOf(load) ?? load.position;
+    if (index === null || !load) return false;
+    const foot = footOf(load);
     this.drag = {
       offset: { x: foot.x - point.x, y: foot.y - point.y },
       start: load.position,
@@ -92,7 +94,11 @@ export class LoadTools implements PointerInputHandlers {
     this.drag = null;
     if (!drag) others.cancel();
     else if (drag.start) loads.move(drag.start);
-    else loads.remove();
+    else {
+      loads.remove();
+      // The player may only have wanted to zoom in first.
+      this.startPlacing();
+    }
   }
 
   tap(at: ScreenPoint): void {

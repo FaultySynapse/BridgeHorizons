@@ -2,14 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use bh_fea::{MaterialPoint, Mesh, Vec2};
-use bh_model::TestLoad;
+use bh_fea::{MaterialPoint, Mesh};
+use bh_model::{Point, TestLoad};
 
 /// Metres along the structure that a load presses on. A single point would press infinitely hard.
 ///
 /// PLACEHOLDER: about the length of road under a heavy axle pair.
 const FOOTPRINT: f64 = 1.0;
-/// Points that share the weight, evenly along the footprint.
+/// Points that share the weight, evenly along the footprint. At the end of a member, those still on
+/// it carry all of the weight.
 const SPREAD: usize = 10;
 /// Two heights closer than this are the same, in metres.
 const SAME: f64 = 1e-6;
@@ -58,11 +59,14 @@ impl<'a> Surface<'a> {
 
     /// `None` if there is nothing straight above or below.
     pub fn under(&self, load: &TestLoad) -> Option<Footing> {
-        let (height, middle) = self.nearest_top(load.position.x, load.position.y)?;
+        let Point { x, y } = load.position;
+        // Exactly at its right end, a member has already stopped.
+        let (height, middle) =
+            (self.nearest_top(x, y)).or_else(|| self.nearest_top(x - SAME, y))?;
         let spread = (0..SPREAD)
             .filter_map(|i| {
                 let aside = ((i as f64 + 0.5) / SPREAD as f64 - 0.5) * FOOTPRINT;
-                let (found, at) = self.nearest_top(load.position.x + aside, height)?;
+                let (found, at) = self.nearest_top(x + aside, height)?;
                 // Steeper than this is a step down to something else.
                 ((found - height).abs() <= FOOTPRINT).then_some(at)
             })
@@ -78,7 +82,7 @@ impl<'a> Surface<'a> {
     /// The open surface at `x` that faces up and is nearest to a height.
     fn nearest_top(&self, x: f64, height: f64) -> Option<(f64, MaterialPoint)> {
         let mut crossings: Vec<Crossing> = (self.sides.iter())
-            .filter_map(|&(element, number)| self.cross(element, number, x))
+            .flat_map(|&(element, number)| self.cross(element, number, x))
             .collect();
         // From the top down.
         crossings.sort_by(|a, b| b.height.total_cmp(&a.height));
@@ -106,40 +110,38 @@ impl<'a> Surface<'a> {
         best
     }
 
-    fn cross(&self, element: usize, number: usize, x: f64) -> Option<Crossing> {
+    /// A side that bulges sideways can meet the line twice.
+    fn cross(&self, element: usize, number: usize, x: f64) -> impl Iterator<Item = Crossing> {
         let nodes = self.mesh.elements[element].nodes;
         let [a, m, b] =
             [number, number + 4, (number + 1) % 4].map(|corner| self.mesh.nodes[nodes[corner]]);
-        // Close enough as two straight halves, because a side is short next to its bend. Each
-        // half has only its left end, so that neighbours do not both count.
-        let holds = |from: Vec2, to: Vec2| (from[0].min(to[0])..from[0].max(to[0])).contains(&x);
-        let (from, to, start) = if holds(a, m) {
-            (a, m, -1.0)
-        } else if holds(m, b) {
-            (m, b, 0.0)
-        } else {
-            return None;
-        };
-        let share = (x - from[0]) / (to[0] - from[0]);
-        let along = start + share;
-        let local = match number {
-            0 => [along, -1.0],
-            1 => [1.0, along],
-            2 => [-along, 1.0],
-            _ => [-1.0, -along],
-        };
-        Some(Crossing {
-            height: from[1] + share * (to[1] - from[1]),
-            // Going round an element anticlockwise, the material is on the left.
-            top: to[0] < from[0],
-            at: MaterialPoint { element, local },
-        })
+        // Close enough as two straight halves, because a side is short next to its bend.
+        [(a, m, -1.0), (m, b, 0.0)]
+            .into_iter()
+            // Each half has only its left end, so that neighbours do not both count.
+            .filter(move |(from, to, _)| (from[0].min(to[0])..from[0].max(to[0])).contains(&x))
+            .map(move |(from, to, start)| {
+                let share = (x - from[0]) / (to[0] - from[0]);
+                let along = start + share;
+                let local = match number {
+                    0 => [along, -1.0],
+                    1 => [1.0, along],
+                    2 => [-along, 1.0],
+                    _ => [-1.0, -along],
+                };
+                Crossing {
+                    height: from[1] + share * (to[1] - from[1]),
+                    // Going round an element anticlockwise, the material is on the left.
+                    top: to[0] < from[0],
+                    at: MaterialPoint { element, local },
+                }
+            })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use bh_model::Point;
+    use bh_fea::Vec2;
 
     use super::*;
 
@@ -212,5 +214,31 @@ mod tests {
         let (_, edge) = footing(&mesh, 9.9, 1.0).unwrap();
         assert!((1..SPREAD).contains(&edge.len()));
         assert!(edge.iter().all(|p| p[0] <= 10.0));
+    }
+
+    #[test]
+    fn stands_on_a_deck_right_beside_a_curve_that_bulges_over_it() {
+        let deck = |s: f64, t: f64| [20.0 * s, t];
+        // A bow that starts and ends over the deck, and is furthest left in between.
+        let bow = |s: f64, t: f64| {
+            let angle = 2.0 + 2.2 * s;
+            let radius = 6.0 - 2.0 * t;
+            [12.0 + radius * angle.cos(), 9.0 + radius * angle.sin()]
+        };
+        let mesh = mesh(&[&deck, &bow]);
+        for i in 0..4000 {
+            let x = 4.0 + f64::from(i) * 0.001 + 0.0003;
+            let height = stands_at(&mesh, x, 0.9).unwrap();
+            assert!((height - 1.0).abs() < 1e-9, "{height} at {x}");
+        }
+    }
+
+    #[test]
+    fn stands_at_both_ends_of_a_deck() {
+        let mesh = mesh(&[&|s: f64, t: f64| [10.0 * s, t]]);
+        for x in [0.0, 10.0] {
+            let (at, _) = footing(&mesh, x, 0.0).unwrap();
+            assert!((at[0] - x).abs() < 1e-5 && (at[1] - 1.0).abs() < 1e-9);
+        }
     }
 }

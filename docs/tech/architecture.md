@@ -8,6 +8,7 @@ app/src/main.ts          wires the parts together
   build-tools.ts         what pressing on the view does
   own-weight.ts          asks for the results that Check shows
   test-loads.ts          the loads that stand on the structure in Check
+  load-footings.ts       where to draw them, also while results are missing
   load-tools.ts          what pressing on the view does to them
   test-player.ts         plays a recorded test in the view
   editor/                the design being edited, with undo

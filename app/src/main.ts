@@ -18,7 +18,8 @@ import {
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { type Analysis, type Standing, startEngine, type TestLoad } from './engine';
+import { type Analysis, type AnalysisMesh, startEngine, type TestLoad } from './engine';
+import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
@@ -28,6 +29,7 @@ import {
   FIRST_STYLE,
   GRID_STEP,
   HEIGHT_STEP,
+  LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
@@ -116,6 +118,7 @@ const loads = new TestLoads(LOAD_MASSES, () => {
   showAnalysis();
   showToolbar();
 });
+const footings = new LoadFootings();
 const loadTools = new LoadTools({
   loads,
   mass: FIRST_LOAD,
@@ -123,7 +126,7 @@ const loadTools = new LoadTools({
   canLoad: () => modes.rules.loads && !editor.design.draft,
   pointAt: (at) => viewport.pointAt(at),
   loadAt: (at) => viewport.loadAt(at, LOAD_REACH),
-  footOf: (load) => standingOf(load)?.position ?? null,
+  footOf: (load) => footingOf(load).position,
   onPlacing: showToolbar,
 });
 
@@ -160,6 +163,8 @@ const player: TestPlayer = new TestPlayer({
   onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
 });
 let exaggeration = 0;
+/** Chosen once for each mesh, so that a heavier load looks heavier. */
+let enlarged: { mesh: AnalysisMesh; times: number } | null = null;
 let shownAnalysis: Analysis | null = null;
 const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
   // Not `show`, because no shapes have changed, and asking again would clear a message about them.
@@ -253,39 +258,38 @@ function showOwnWeight(): void {
   const analysis = currentAnalysis();
   viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
   if (analysis === shownAnalysis) return;
+  const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
   shownAnalysis = analysis;
   if (!analysis?.possible) {
     viewport.setAnalysisMesh(null);
     layers.show(null);
     return;
   }
-  const { mesh, result } = analysis;
-  viewport.setAnalysisMesh(mesh);
+  const { mesh, result, standing } = analysis;
+  footings.update(standing);
+  if (mesh !== shownMesh) viewport.setAnalysisMesh(mesh);
   viewport.setAnalysisResult(result);
-  exaggeration = chooseExaggeration(mesh, result, SHOWN_MOVEMENT);
+  if (enlarged?.mesh !== mesh) {
+    enlarged = { mesh, times: chooseExaggeration(mesh, result, SHOWN_MOVEMENT) };
+  }
+  const most = chooseExaggeration(mesh, result, LARGEST_SHOWN_MOVEMENT);
+  exaggeration = Math.min(enlarged.times, most);
   layers.show({ exaggeration });
 }
 
 function showLoads(): void {
-  const drawnLoads = modes.rules.loads ? loads.all : [];
+  if (editor.design.structure.members.length === 0) footings.clear(loads.all);
   viewport.setLoads(
-    drawnLoads.map((load, index) => {
-      const standing = standingOf(load);
-      return {
-        foot: standing?.position ?? load.position,
-        displacement: standing?.displacement ?? { x: 0, y: 0 },
-        mass: load.mass,
-        selected: index === loads.selected,
-        standing: standing !== null,
-      };
+    (modes.rules.loads ? loads.all : []).map((load, index) => {
+      const { position, displacement, standing } = footingOf(load);
+      const selected = index === loads.selected;
+      return { foot: position, displacement, mass: load.mass, selected, standing };
     }),
   );
 }
 
-/** Where a load stands, null if nothing is under it, or undefined if that is not known. */
-function standingOf({ id }: TestLoad): Standing | null | undefined {
-  const analysis = currentAnalysis();
-  return analysis?.possible ? analysis.standing.get(id) : undefined;
+function footingOf(load: TestLoad): Footing {
+  return footings.of(load, shownAnalysis?.possible === true);
 }
 
 function currentAnalysis(): Analysis | null {
@@ -329,7 +333,7 @@ function loadsState(): LoadsState | null {
   return {
     canAdd: editor.design.structure.members.length > 0,
     placing: loadTools.placing,
-    hanging: loads.all.some((load) => standingOf(load) === null),
+    hanging: loads.all.some((load) => !footingOf(load).standing),
     selected: load
       ? { mass: load.mass, canGrow: loads.canResize(1), canShrink: loads.canResize(-1) }
       : null,

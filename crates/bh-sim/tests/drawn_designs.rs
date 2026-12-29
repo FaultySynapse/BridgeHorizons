@@ -481,6 +481,14 @@ fn test_loads_on_a_cantilever_add_up_by_their_distance() {
     let moment = (3_000.0 * 8.0 + 5_000.0 * 4.0) * GRAVITY / WIDTH;
     let added = analysis.under(&loads).unwrap().result.stress[top] - alone;
     assert_within(added, moment * 6.0 / timber.tensile_strength, 0.01);
+    // Half over the edge, all of it still counts, on the half metre that is there.
+    let tip = analysis.under(&[load(-0.001, 0.5, 5_000.0)]).unwrap();
+    let moment = 5_000.0 * 9.75 * GRAVITY / WIDTH;
+    assert_within(
+        tip.result.stress[top] - alone,
+        moment * 6.0 / timber.tensile_strength,
+        0.01,
+    );
     // Closer to the block than that, it adds nothing there.
     let near = analysis.under(&[load(-14.0, 0.5, 5_000.0)]).unwrap();
     assert!((near.result.stress[top] - alone).abs() < 0.01 * added);

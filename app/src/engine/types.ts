@@ -127,6 +127,8 @@ export interface TestLoad {
 
 /** Where a load stands. */
 export interface Standing {
+  /** The position of the load that this answers. */
+  asked: Point;
   /** On the structure as built. */
   position: Point;
   /** How far the surface there moves, in metres. */
@@ -156,3 +158,8 @@ export type Analysis =
       /** The index of the member at fault, or null if it is not one member. */
       member: number | null;
     };
+
+/** An `Analysis` from the worker. The mesh is null if it is that of the last possible one. */
+export type AnalysisReply =
+  | (Omit<Extract<Analysis, { possible: true }>, 'mesh'> & { mesh: AnalysisMesh | null })
+  | Extract<Analysis, { possible: false }>;

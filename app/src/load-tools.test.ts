@@ -63,7 +63,7 @@ test('drags a load from where it stands, without a jump', () => {
   expect(positions()).toEqual([at(7, 5)]);
 });
 
-test('a second finger puts a dragged load back, and takes a new one away', () => {
+test('a second finger puts a dragged load back, and lets a new one be placed again', () => {
   const { tools, loads, positions } = setUp();
   loads.add(at(3, 0), 10);
   tools.grab(at(3, 5));
@@ -74,6 +74,16 @@ test('a second finger puts a dragged load back, and takes a new one away', () =>
   tools.grab(at(20, 5));
   tools.cancel();
   expect(positions()).toEqual([at(3, 0)]);
+  expect(tools.placing).toBe(true);
+});
+
+test('a point of the selected member comes before a load over it', () => {
+  const { tools, loads, others } = setUp();
+  loads.add(at(3, 0), 10);
+  loads.select(null);
+  others.grab.mockReturnValue(true);
+  expect(tools.grab(at(3, 5))).toBe(true);
+  expect(loads.selected).toBeNull();
 });
 
 test('leaves presses alone where loads are not allowed', () => {

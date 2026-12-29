@@ -26,6 +26,9 @@ export const FIRST_STYLE: MemberStyle = { material: 'concrete', curve: 'straight
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;
 
+/** PLACEHOLDER: test loads can make it look this much larger before the whole view is scaled down. */
+export const LARGEST_SHOWN_MOVEMENT = 0.25;
+
 /** PLACEHOLDER: two blocks of ground with a 20 m gap, until there are scenarios (#10). */
 export const SITE: Site = { anchors: [block(-14, -10), block(10, 14)] };
 

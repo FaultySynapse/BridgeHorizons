@@ -4,7 +4,12 @@ import { draw, drawBridge, press } from './drawing';
 const hint = (page: Page) => page.locator('.hint');
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const removeLoad = (page: Page) => page.getByRole('button', { name: 'Remove load' });
-const picture = (page: Page) => page.locator('#viewport').screenshot();
+/** The middle of the view, because the edges of the panels do not always come out the same. */
+function picture(page: Page): Promise<Buffer> {
+  const [x, y] = place(page, 0.1, 0.35);
+  const [width, height] = place(page, 0.8, 0.25);
+  return page.screenshot({ clip: { x, y, width, height } });
+}
 
 /** The place in pixels, from fractions of the view. */
 function place(page: Page, x: number, y: number): [number, number] {
@@ -18,10 +23,39 @@ async function addLoad(page: Page, x: number, y: number): Promise<void> {
   await page.mouse.click(...place(page, x, y));
 }
 
-/** How much movement is enlarged, which is less the further the structure moves. */
+/** How much movement is enlarged. */
 async function enlargement(page: Page): Promise<number> {
   const text = await layers(page).innerText();
   return Number(/enlarged ([\d.,]+)×/.exec(text)?.[1]?.replace(',', ''));
+}
+
+/** How far down the picture the middle of the bridge reaches, as a share of the view. */
+async function sag(page: Page): Promise<number> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const top = Math.round(height * 0.44);
+  // Beside the load, and above the panels.
+  const clip = { x: Math.round(width * 0.44), y: top, width: 1, height: Math.round(height * 0.2) };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  const lowest = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('No 2D context');
+    context.drawImage(image, 0, 0);
+    const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+    let found = 0;
+    for (let y = 0; y < image.height; y++) {
+      const i = 4 * y * image.width;
+      // The underside is pulled, so it is red. The sky and grid are bluest.
+      if ((pixels[i] ?? 0) - (pixels[i + 2] ?? 0) > 30) found = y / image.height;
+    }
+    return found;
+  }, png);
+  return (top + lowest * clip.height) / height;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -33,18 +67,26 @@ test('a load bends the bridge, more so when heavier, until it is removed', async
   await drawBridge(page);
   await press(page, 'Check');
   await layers(page).getByRole('button', { name: 'Movement' }).click();
-  const alone = await enlargement(page);
+  await expect.poll(() => sag(page)).toBeGreaterThan(0.45);
+  const scale = await enlargement(page);
+  const alone = await sag(page);
   await addLoad(page, 0.5, 0.45);
   await expect(page.getByText('Load 10 t')).toBeVisible();
+  let last = alone;
   for (const mass of [20, 50, 100, 200]) {
     await press(page, 'Heavier');
     await expect(page.getByText(`Load ${mass} t`)).toBeVisible();
+    if (mass < 50) continue;
+    const before = last;
+    await expect.poll(() => sag(page)).toBeGreaterThan(before);
+    // Drawn to the same scale, or a heavier load could look lighter.
+    expect(await enlargement(page)).toBe(scale);
+    last = await sag(page);
   }
   await expect(page.getByRole('button', { name: 'Heavier' })).toBeDisabled();
-  await expect.poll(() => enlargement(page)).toBeLessThan(alone);
   await removeLoad(page).click();
   await expect(removeLoad(page)).toBeHidden();
-  await expect.poll(() => enlargement(page)).toBe(alone);
+  await expect.poll(() => sag(page)).toBeCloseTo(alone, 3);
 });
 
 test('says when a load has nothing under it', async ({ page }) => {
@@ -97,14 +139,28 @@ test('a load can be dragged along the bridge', async ({ page, hasTouch }) => {
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   await addLoad(page, 0.5, 0.45);
   for (let i = 0; i < 4; i++) await press(page, 'Heavier');
-  await expect.poll(() => enlargement(page)).toBeLessThan(100);
-  const middle = await enlargement(page);
+  await expect(page.getByText('Load 200 t')).toBeVisible();
+  await page.waitForTimeout(300);
+  const middle = await sag(page);
   await page.mouse.move(...place(page, 0.5, 0.47));
   await page.mouse.down();
   // On the bank it hardly bends the bridge. Results stay on screen all the way.
   await page.mouse.move(...place(page, 0.1, 0.45), { steps: 8 });
   await expect(layers(page)).toBeVisible();
-  await expect.poll(() => enlargement(page)).toBeGreaterThan(middle);
+  await expect.poll(() => sag(page)).toBeLessThan(middle - 0.01);
   await page.mouse.up();
   await expect(hint(page)).toHaveText('Drag the load to move it');
+});
+
+test('a load is left with nothing under it when its member is deleted', async ({ page }) => {
+  await drawBridge(page);
+  await press(page, 'Check');
+  await addLoad(page, 0.5, 0.45);
+  await page.mouse.click(...place(page, 0.25, 0.5));
+  await press(page, 'Delete member');
+  await expect(hint(page)).toHaveText(/nothing under it/);
+  await expect(page.getByRole('button', { name: 'Add load' })).toBeDisabled();
+  await press(page, 'Undo');
+  await expect(layers(page)).toBeVisible();
+  await expect(hint(page)).not.toHaveText(/nothing under it/);
 });
