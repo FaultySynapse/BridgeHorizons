@@ -58,6 +58,25 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **[Check](../gameplay/testing.md)** needs this solver and a strength per material. A placed load that moves reuses the preparation, so it can follow the finger.
 - **[Test](../gameplay/testing.md)** needs large movement, inertia and breaking, below. That is a separate, larger piece of work on the same meshes ([#44](https://github.com/FaultySynapse/BridgeHorizons/issues/44)). Until then, a vehicle crossing is solved as if still at each position ([#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6)).
 
+## From a drawing to a model
+
+[`bh-sim`](../../crates/bh-sim/src/analysis.rs) does this for every member and anchor.
+
+1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
+2. [Tie](../../crates/bh-sim/src/join.rs) it to every other one it overlaps. Edges that only touch are not joined.
+3. Hold the underside of each anchor.
+4. Load it with its own weight.
+5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. The strongest pull and the strongest push at a point are each judged alone, and the worse one is kept.
+
+[`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
+
+| Check | Error |
+| --- | --- |
+| Beam built in at both ends: midspan stress, deflection | 1%, 1% |
+| Cantilever: tip deflection | 1% |
+| Beam on two posts: push in the posts | 1% |
+| Slender circular arch: push at the crown, against a parabola | 3% |
+
 ## How it extends
 
 | Need | This approach | Fitted triangles | Cut cells |
@@ -75,4 +94,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Bends tighter than half the depth fold the inner edge.** The solver reports an inverted element. Outlines must avoid this ([#2](https://github.com/FaultySynapse/BridgeHorizons/issues/2)).
 - **Parts that can move freely are an error**, with a node on the loose part, so the game can show it. The check treats each member as rigid.
 - **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
+- **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member.
+- **Many members on top of each other are refused**, to limit memory.
+- **Steel in pure shear is judged 1.7 times too kindly**, because pull and push are judged alone.
 - Small movements and linear materials only. No buckling yet.

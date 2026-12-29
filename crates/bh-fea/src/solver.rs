@@ -53,15 +53,15 @@ impl Solver {
                 }
             }
         }
-        for tie in &model.ties {
-            let weights = tie_weights(&model, tie.a, tie.b);
-            for (a, wa) in weights {
-                for (b, wb) in weights {
-                    for (i, row) in tie.stiffness.rows().iter().enumerate() {
-                        for (j, k) in row.iter().enumerate() {
-                            add((a, i), (b, j), wa * wb * k);
-                        }
-                    }
+        for ((a, b), k) in tie_stiffnesses(&model) {
+            let nodes = [model.mesh.elements[a].nodes, model.mesh.elements[b].nodes].concat();
+            for (row, values) in k.chunks(TIED).enumerate() {
+                for (column, value) in values.iter().enumerate() {
+                    add(
+                        (nodes[row / 2], row % 2),
+                        (nodes[column / 2], column % 2),
+                        *value,
+                    );
                 }
             }
         }
@@ -85,8 +85,8 @@ impl Solver {
         }
     }
 
-    /// Looks for a piece whose movement under a trial load is lost to rounding, and returns a
-    /// node on it. Each piece is judged alone, so that a large one cannot hide a small one.
+    /// Looks for the piece whose movement under a trial load is most lost to rounding, and
+    /// returns a node on it if that is too much. Each piece is judged alone, so that a large one cannot hide a small one.
     fn find_inaccurate_node(&self, matrix: &UpperColumns, body_of: &[usize]) -> Option<usize> {
         let mut loads = Loads::new(&self.model);
         loads
@@ -117,8 +117,19 @@ impl Solver {
         }
         pieces
             .into_values()
-            .find(|&(_, moved, corrected)| corrected.is_infinite() || corrected > ROUNDING * moved)
-            .map(|(node, ..)| node)
+            .map(|(node, moved, corrected)| {
+                let share = if corrected == 0.0 {
+                    0.0
+                } else if corrected.is_infinite() {
+                    f64::INFINITY
+                } else {
+                    corrected / moved
+                };
+                (node, share)
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|&(_, share)| share > ROUNDING)
+            .map(|(node, _)| node)
     }
 
     fn right_side(&self, loads: &Loads) -> Vec<f64> {
@@ -262,6 +273,32 @@ fn weighted(samples: &[Stress; 4], weights: [f64; 4]) -> Stress {
         yy: sum(|s| s.yy),
         xy: sum(|s| s.xy),
     }
+}
+
+/// Directions in which the nodes of two tied elements can move.
+const TIED: usize = 32;
+
+/// The stiffness that ties add between each pair of elements, by rows. Summing it first takes far
+/// less memory than adding every tie on its own.
+fn tie_stiffnesses(model: &Model) -> BTreeMap<(usize, usize), Vec<f64>> {
+    let mut pairs = BTreeMap::new();
+    for tie in &model.ties {
+        let sum = pairs
+            .entry((tie.a.element, tie.b.element))
+            .or_insert_with(|| vec![0.0; TIED * TIED]);
+        let weights = tie_weights(model, tie.a, tie.b);
+        let stiffness = tie.stiffness.rows();
+        for (a, (_, wa)) in weights.iter().enumerate() {
+            for (b, (_, wb)) in weights.iter().enumerate() {
+                for (i, row) in stiffness.iter().enumerate() {
+                    for (j, k) in row.iter().enumerate() {
+                        sum[(2 * a + i) * TIED + 2 * b + j] += wa * wb * k;
+                    }
+                }
+            }
+        }
+    }
+    pairs
 }
 
 /// Node weights that give the movement of `a` relative to `b`.
