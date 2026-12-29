@@ -127,12 +127,17 @@ export class Viewport {
   }
 
   /** The point on the drawing plane under a pixel, or null if the plane is not there. */
-  pointAt({ x, y }: Pixel): Point | null {
-    const { clientWidth, clientHeight } = this.renderer.domElement;
-    const position = new Vector2((x / clientWidth) * 2 - 1, 1 - (y / clientHeight) * 2);
-    this.raycaster.setFromCamera(position, this.camera);
+  pointAt(at: Pixel): Point | null {
+    this.aimRay(at);
     const hit = this.raycaster.ray.intersectPlane(this.plane, new Vector3());
     return hit && { x: hit.x, y: hit.y };
+  }
+
+  /** The index of the member under a pixel, on any of its faces, or null. */
+  memberAt(at: Pixel): number | null {
+    this.aimRay(at);
+    const [hit] = this.raycaster.intersectObjects(this.members.children, false);
+    return hit ? this.members.children.indexOf(hit.object) : null;
   }
 
   pan(from: Pixel, to: Pixel): void {
@@ -154,6 +159,12 @@ export class Viewport {
     }
     const { min, max } = bounds.isEmpty() ? EMPTY_BOUNDS : bounds;
     this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
+  }
+
+  private aimRay({ x, y }: Pixel): void {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const position = new Vector2((x / clientWidth) * 2 - 1, 1 - (y / clientHeight) * 2);
+    this.raycaster.setFromCamera(position, this.camera);
   }
 
   private setView(view: View): void {

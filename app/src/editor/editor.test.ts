@@ -16,7 +16,7 @@ const place =
   (x: number, y = 0) =>
   (design: Design) =>
     placePoint(design, at(x, y), 1);
-const begin = (design: Design) => beginMember(design, 'steel');
+const begin = (design: Design) => beginMember(design, { material: 'steel', curve: 'smooth' });
 
 function editorWith(...edits: ((design: Design) => Design)[]) {
   const onChange = vi.fn();
@@ -32,7 +32,7 @@ test('draws a member point by point', () => {
       members: [
         {
           material: 'steel',
-          curve: 'straight',
+          curve: 'smooth',
           stations: [
             { position: at(0), height: 1 },
             { position: at(5, 2), height: 1 },
@@ -42,6 +42,7 @@ test('draws a member point by point', () => {
       ],
     },
     draft: null,
+    selection: { member: 0, point: null },
   });
 });
 
@@ -115,4 +116,15 @@ test('the preview adds the cursor to the draft without changing it', () => {
 test('snaps to the nearest grid point', () => {
   expect(snapToGrid({ x: 2.6, y: -0.2 }, 1)).toEqual({ x: 3, y: 0 });
   expect(snapToGrid({ x: 2.6, y: -1.3 }, 0.5)).toEqual({ x: 2.5, y: -1.5 });
+});
+
+test('rolling back forgets the edit and all after it, and cannot be redone', () => {
+  const { editor } = editorWith(begin, place(0), place(5), finishMember, begin, place(9));
+  const bad = editor.design.structure;
+  editor.undo();
+  expect(editor.rollBack(bad)).toBe(true);
+  expect(editor.design.draft?.stations).toHaveLength(2);
+  expect(editor.canRedo).toBe(false);
+  editor.undo();
+  expect(editor.design.draft?.stations).toHaveLength(1);
 });

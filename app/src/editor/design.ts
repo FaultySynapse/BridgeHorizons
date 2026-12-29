@@ -1,50 +1,33 @@
-import type { MaterialId, Member, Point, Structure } from '../engine';
+import type { CurveType, MaterialId, Member, Point, Structure } from '../engine';
 
-/** What the player is working on: finished members, and the one being drawn. */
+/** The member the player is adjusting, and perhaps one of its points. Both are indices. */
+export interface Selection {
+  readonly member: number;
+  readonly point: number | null;
+}
+
+/** What the player is working on. At most one of `draft` and `selection` is set. */
 export interface Design {
   readonly structure: Structure;
-  /** Unlike a finished member, a draft may have fewer than two points. */
+  /** The member being drawn. Unlike a finished member, it may have fewer than two points. */
   readonly draft: Member | null;
+  readonly selection: Selection | null;
 }
 
-export const EMPTY_DESIGN: Design = { structure: { members: [] }, draft: null };
+/** Returns the same design when it does not apply, so that it leaves no undo step. */
+export type Edit = (design: Design) => Design;
 
-// Each edit returns the same design when it does not apply, so that it leaves no undo step.
+export const EMPTY_DESIGN: Design = { structure: { members: [] }, draft: null, selection: null };
 
-/** PLACEHOLDER: every member is straight until the player can pick a curve type (#4). */
-export function beginMember(design: Design, material: MaterialId): Design {
-  if (design.draft) return design;
-  return { ...design, draft: { material, curve: 'straight', stations: [] } };
+export function select(design: Design, selection: Selection | null): Design {
+  const { draft, structure, selection: current } = design;
+  if (draft || (selection && !structure.members[selection.member])) return design;
+  if (current?.member === selection?.member && current?.point === selection?.point) return design;
+  return { ...design, selection };
 }
 
-/** Adds a point to the draft. Placing the last point twice finishes the member. */
-export function placePoint(design: Design, position: Point, height: number): Design {
-  const { draft } = design;
-  if (!draft) return design;
-  if (endsAt(draft, position)) return finishMember(design);
-  return { ...design, draft: extend(draft, position, height) };
-}
-
-export function canFinish({ draft }: Design): boolean {
-  return draft !== null && draft.stations.length >= 2;
-}
-
-export function finishMember(design: Design): Design {
-  const { structure, draft } = design;
-  if (!draft || !canFinish(design)) return design;
-  return { structure: { members: [...structure.members, draft] }, draft: null };
-}
-
-export function cancelMember(design: Design): Design {
-  return design.draft ? { ...design, draft: null } : design;
-}
-
-/** The draft as it would look with a point at the cursor, or null if it has no shape yet. */
-export function previewDraft(design: Design, cursor: Point | null, height: number): Member | null {
-  const { draft } = design;
-  if (!draft) return null;
-  const preview = cursor && !endsAt(draft, cursor) ? extend(draft, cursor, height) : draft;
-  return preview.stations.length >= 2 ? preview : null;
+export function selectedMember({ structure, selection }: Design): Member | null {
+  return (selection && structure.members[selection.member]) ?? null;
 }
 
 export function snapToGrid({ x, y }: Point, step: number): Point {
@@ -52,11 +35,11 @@ export function snapToGrid({ x, y }: Point, step: number): Point {
   return { x: Math.round(x / step) * step + 0, y: Math.round(y / step) * step + 0 };
 }
 
-function extend(member: Member, position: Point, height: number): Member {
-  return { ...member, stations: [...member.stations, { position, height }] };
+export function samePoint(a: Point | null | undefined, b: Point | null | undefined): boolean {
+  return a?.x === b?.x && a?.y === b?.y;
 }
 
-function endsAt(member: Member, { x, y }: Point): boolean {
-  const last = member.stations.at(-1)?.position;
-  return last !== undefined && last.x === x && last.y === y;
+export interface MemberStyle {
+  readonly material: MaterialId;
+  readonly curve: CurveType;
 }

@@ -80,6 +80,12 @@ body {
   touch-action: manipulation;
 }
 
+.heights {
+  align-self: center;
+  min-width: 9em;
+  text-align: center;
+}
+
 .toolbar .primary,
 .switches [aria-pressed="true"] {
   border-color: #1f5fa8;

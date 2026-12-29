@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { commandFor } from './shortcuts';
 
-const plain = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
+const plain = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false };
 
 test.each([
   [{ key: 'z', ctrlKey: true }, 'undo'],
@@ -10,6 +10,9 @@ test.each([
   [{ key: 'y', ctrlKey: true }, 'redo'],
   [{ key: 'Enter' }, 'finish'],
   [{ key: 'Escape' }, 'cancel'],
+  [{ key: 'Delete' }, 'remove'],
+  [{ key: 'Backspace' }, 'remove'],
+  [{ key: 'Delete', repeat: true }, null],
   [{ key: 'z' }, null],
   [{ key: 'z', ctrlKey: true, altKey: true }, null],
 ])('%o runs %s', (keys, command) => {

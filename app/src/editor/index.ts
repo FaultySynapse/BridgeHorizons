@@ -1,7 +1,10 @@
-import type { Design } from './design';
+import type { Structure } from '../engine';
+import type { Design, Edit } from './design';
 import { type History, record, redo, startHistory, undo } from './history';
 
+export * from './adjust';
 export * from './design';
+export * from './draw';
 
 /** Holds the design and its undo history, and reports every change. */
 export class Editor {
@@ -25,9 +28,11 @@ export class Editor {
     return this.history.future.length > 0;
   }
 
-  /** Applies one edit as one undo step. */
-  apply(edit: (design: Design) => Design): void {
-    this.replace(record(this.history, edit(this.design)));
+  /** Applies one edit as one undo step, or as none, such as for a change of selection. */
+  apply(edit: Edit, recorded = true): void {
+    const present = edit(this.design);
+    if (present === this.design) return;
+    this.replace(recorded ? record(this.history, present) : { ...this.history, present });
   }
 
   undo(): void {
@@ -36,6 +41,22 @@ export class Editor {
 
   redo(): void {
     this.replace(redo(this.history));
+  }
+
+  /** The oldest structure in the undo history or the design that passes the test. */
+  findStructure(test: (structure: Structure) => boolean): Structure | undefined {
+    const { past, present } = this.history;
+    return [...past, present].map(({ structure }) => structure).find(test);
+  }
+
+  /** Forgets the edit that led to a structure, and all after it. Returns whether it was found. */
+  rollBack(structure: Structure): boolean {
+    const { past, present } = this.history;
+    const index = [...past, present].findIndex((design) => design.structure === structure);
+    const before = past[index - 1];
+    if (!before) return false;
+    this.replace({ past: past.slice(0, index - 1), present: before, future: [] });
+    return true;
   }
 
   private replace(history: History<Design>): void {

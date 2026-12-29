@@ -11,6 +11,11 @@ async function tap(page: Page, hasTouch: boolean, x: number, y: number): Promise
   else await page.mouse.click(x * width, y * height);
 }
 
+async function zoomOut(page: Page, times: number): Promise<void> {
+  const wheel = { deltaY: 1000, clientX: 200, clientY: 300 };
+  for (let i = 0; i < times; i++) await page.locator('#viewport').dispatchEvent('wheel', wheel);
+}
+
 /** Average colour of a small patch in the middle of the view. */
 async function centreColour(page: Page): Promise<string> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
@@ -81,6 +86,59 @@ test('dragging moves the view when not drawing', async ({ page, hasTouch }) => {
   await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
 });
 
+/** Draws a level member across the middle of the view, which leaves it selected. */
+async function drawAcross(page: Page, hasTouch: boolean): Promise<void> {
+  // Makes the grid fine enough that a point is always within reach of where it was placed.
+  await zoomOut(page, 2);
+  await press(page, 'Draw');
+  await tap(page, hasTouch, 0.2, 0.4);
+  await tap(page, hasTouch, 0.8, 0.4);
+  await press(page, 'Done');
+  await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
+}
+
+test('adjusts the heights of a member and of one point', async ({ page, hasTouch }) => {
+  await drawAcross(page, hasTouch);
+  await expect(page.getByText('Height 1 m', { exact: true })).toBeVisible();
+  const before = await cost(page).textContent();
+  await press(page, 'Higher');
+  await press(page, 'Higher');
+  await expect(page.getByText('Height 1.5 m', { exact: true })).toBeVisible();
+  await expect(cost(page)).not.toHaveText(before ?? '');
+
+  await tap(page, hasTouch, 0.8, 0.4);
+  await press(page, 'Lower');
+  await expect(page.getByText('Point height 1.25 m')).toBeVisible();
+  for (let i = 0; i < 3; i++) await press(page, 'Undo');
+  await expect(cost(page)).toHaveText(before ?? '');
+});
+
+test('selects a member again to restyle or delete it', async ({ page, hasTouch }) => {
+  await drawAcross(page, hasTouch);
+  await tap(page, hasTouch, 0.5, 0.15);
+  await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
+  await tap(page, hasTouch, 0.5, 0.4);
+  const concrete = await cost(page).textContent();
+  await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
+  await expect(cost(page)).not.toHaveText(concrete ?? '');
+  await press(page, 'Delete member');
+  await expect(cost(page)).toHaveText('Cost $0');
+});
+
+test('drags a point of the selected member', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Playwright cannot drag by touch. Unit tests cover it.');
+  await drawAcross(page, hasTouch);
+  const before = await cost(page).textContent();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.move(width * 0.8, height * 0.4);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.6, height * 0.4, { steps: 4 });
+  await page.mouse.up();
+  await expect(cost(page)).not.toHaveText(before ?? '');
+  await press(page, 'Undo');
+  await expect(cost(page)).toHaveText(before ?? '');
+});
+
 test('pinching while drawing zooms without placing a point', async ({
   page,
   browserName,
@@ -108,9 +166,7 @@ test('fit keeps the member being drawn in view', async ({ page, hasTouch }) => {
   const nothing = await centreColour(page);
   await press(page, 'Draw');
   // Zoom out, so that the points land outside the area shown when there is nothing to fit.
-  const zoomOut = () =>
-    page.locator('#viewport').dispatchEvent('wheel', { deltaY: 1000, clientX: 200, clientY: 300 });
-  for (let i = 0; i < 4; i++) await zoomOut();
+  await zoomOut(page, 4);
   await tap(page, hasTouch, 0.75, 0.2);
   await tap(page, hasTouch, 0.95, 0.2);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
@@ -151,7 +207,7 @@ test('a member that crosses itself cannot be finished until it is fixed', async 
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
 });
 
-test('pressing Done twice before the engine has loaded finishes one member', async ({ page }) => {
+test('quick changes all count while the engine is slow', async ({ page, hasTouch }) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -161,13 +217,13 @@ test('pressing Done twice before the engine has loaded finishes one member', asy
     await route.continue();
   });
   await page.reload();
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await press(page, 'Draw');
-  await page.mouse.click(width * 0.3, height * 0.5);
-  await page.mouse.click(width * 0.7, height * 0.5);
-  await press(page, 'Done');
-  await press(page, 'Done');
+  await drawAcross(page, hasTouch);
+  await press(page, 'Higher');
+  await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
+  await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
   release();
-  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  await expect(page.getByText('Height 1.25 m', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Curve' })).toHaveValue('smooth');
+  await expect(page.getByRole('combobox', { name: 'Material' })).toHaveValue('steel');
 });

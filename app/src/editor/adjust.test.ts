@@ -1,0 +1,108 @@
+import { expect, test } from 'vitest';
+import type { Member } from '../engine';
+import {
+  beginMember,
+  canRemovePoint,
+  changeHeight,
+  type Design,
+  Editor,
+  EMPTY_DESIGN,
+  movePoint,
+  removeSelected,
+  restyle,
+  select,
+  selectedHeights,
+} from '.';
+
+const at = (x: number, y = 0) => ({ x, y });
+
+function member(...points: [x: number, height: number][]): Member {
+  return {
+    material: 'steel',
+    curve: 'straight',
+    stations: points.map(([x, height]) => ({ position: at(x), height })),
+  };
+}
+
+/** Two members, with a point of the second selected. */
+function design(point: number | null, second = member([0, 1], [5, 2], [10, 3])): Design {
+  const members = [member([0, 1], [1, 1]), second];
+  return { ...EMPTY_DESIGN, structure: { members }, selection: { member: 1, point } };
+}
+
+const stations = ({ structure }: Design, index = 1) => structure.members[index]?.stations;
+const heights = (d: Design) => stations(d)?.map(({ height }) => height);
+
+test('moves only the selected point', () => {
+  const before = design(1);
+  const after = movePoint(before, at(6, 2));
+  expect(stations(after)?.map(({ position }) => position)).toEqual([at(0), at(6, 2), at(10)]);
+  expect(heights(after)).toEqual([1, 2, 3]);
+  expect(stations(after, 0)).toBe(stations(before, 0));
+});
+
+test('a point cannot move onto its neighbour, or without being selected', () => {
+  for (const place of [at(0), at(5), at(10)]) {
+    const before = design(1);
+    expect(movePoint(before, place)).toBe(before);
+  }
+  const whole = design(null);
+  expect(movePoint(whole, at(7))).toBe(whole);
+});
+
+test('changes the height of one point or of the whole member', () => {
+  expect(heights(changeHeight(design(1), 0.5, 0.25))).toEqual([1, 2.5, 3]);
+  expect(heights(changeHeight(design(null), 0.5, 0.25))).toEqual([1.5, 2.5, 3.5]);
+  expect(selectedHeights(design(1))).toEqual([2, 2]);
+  expect(selectedHeights(design(null))).toEqual([1, 3]);
+});
+
+test('heights stop at the lowest, and then leave no undo step', () => {
+  const lowest = changeHeight(design(null), -5, 0.25);
+  expect(heights(lowest)).toEqual([0.25, 0.25, 0.25]);
+  expect(changeHeight(lowest, -5, 0.25)).toBe(lowest);
+});
+
+test('restyles the selected member only', () => {
+  const after = restyle(design(null), { material: 'timber', curve: 'smooth' });
+  expect(after.structure.members.map(({ material }) => material)).toEqual(['steel', 'timber']);
+  expect(restyle(after, { material: 'timber', curve: 'smooth' })).toBe(after);
+});
+
+test('removes a point while two are left, and otherwise the member', () => {
+  const fewer = removeSelected(design(1));
+  expect(stations(fewer)?.map(({ position }) => position)).toEqual([at(0), at(10)]);
+  expect(fewer.selection).toEqual({ member: 1, point: null });
+
+  const short = design(1, member([0, 1], [5, 1]));
+  expect(canRemovePoint(short)).toBe(false);
+  const gone = removeSelected(short);
+  expect(gone.structure.members).toHaveLength(1);
+  expect(gone.selection).toBeNull();
+});
+
+test('removing the point between two that share a place keeps one of them', () => {
+  const loop = member([0, 1], [5, 1], [9, 1], [5, 1]);
+  expect(stations(removeSelected(design(2, loop)))).toHaveLength(2);
+  const back = design(1, member([0, 1], [5, 1], [0, 1]));
+  expect(canRemovePoint(back)).toBe(false);
+});
+
+test('selecting leaves no undo step, and undo restores what was selected', () => {
+  const editor = new Editor(design(1), () => {});
+  editor.apply((d) => select(d, { member: 0, point: null }), false);
+  expect(editor.canUndo).toBe(false);
+  editor.apply((d) => changeHeight(d, 1, 0));
+  editor.apply((d) => select(d, null), false);
+  editor.undo();
+  expect(editor.design.selection).toEqual({ member: 0, point: null });
+  expect(editor.canUndo).toBe(false);
+});
+
+test('nothing can be selected while drawing, or where there is no member', () => {
+  const drawing = beginMember(design(null), { material: 'steel', curve: 'smooth' });
+  expect(drawing.selection).toBeNull();
+  expect(select(drawing, { member: 0, point: null })).toBe(drawing);
+  const before = design(null);
+  expect(select(before, { member: 7, point: null })).toBe(before);
+});
