@@ -380,6 +380,11 @@ body {
     width: 13rem;
   }
 
+  .goals {
+    padding: 0.5rem;
+    font-size: 0.875rem;
+  }
+
   .toolbar {
     gap: 0.25rem;
     margin: 0;
