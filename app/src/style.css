@@ -33,7 +33,6 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
 }
 
@@ -181,4 +180,25 @@ body {
 .legend .bar i:first-child,
 .legend .bar i:last-child {
   flex: 2;
+}
+
+/* Where there is room, the panel sits beside the header, which leaves more height for the view. */
+@media (min-width: 40rem) {
+  #ui > header {
+    max-width: calc(100% - 15.5rem);
+  }
+
+  .layers {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    margin: 0;
+  }
+}
+
+/* On a small phone the explanation would run under the buttons. */
+@media (max-width: 40rem) and (max-height: 36rem) {
+  .legend p {
+    display: none;
+  }
 }

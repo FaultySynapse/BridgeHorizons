@@ -51,9 +51,10 @@ const ui = element('ui', HTMLDivElement);
 const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
 const header = document.createElement('header');
 ui.append(header);
-const hud = new Hud(header);
 const modes = new Modes(modeChanged);
+// Before the cost, whose width changes, so that the switch never moves.
 const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
+const hud = new Hud(header);
 
 // PLACEHOLDER: made-up results for one beam, at ?sample=stress, until designs are analysed (#5).
 const sample =

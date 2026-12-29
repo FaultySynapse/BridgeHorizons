@@ -64,3 +64,31 @@ test('an unfinished member waits while the player looks at a test', async ({ pag
   await button(page, 'Done').click();
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
 });
+
+test('the switch stays in place when the cost grows', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('./');
+  await expect(cost(page)).toHaveText('Cost $0');
+  const before = await mode(page, 'Test').boundingBox();
+  await page.goto('./?sample=stress');
+  await expect(cost(page)).toHaveText(/^Cost \$\d{3},/);
+  expect(await mode(page, 'Test').boundingBox()).toEqual(before);
+});
+
+for (const [width, height] of [
+  [667, 375],
+  [320, 568],
+] as const) {
+  test(`the layers stay clear of the buttons at ${width}×${height}`, async ({ page }) => {
+    await page.goto('./?sample=stress');
+    await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+    await click(page, 0.5, 0.5);
+    await expect(button(page, 'Delete member')).toBeVisible();
+    await mode(page, 'Check').click();
+    await page.setViewportSize({ width, height });
+    const panel = await layers(page).boundingBox();
+    const hint = await page.locator('.hint').boundingBox();
+    if (!panel || !hint) throw new Error('Not on screen');
+    expect(panel.y + panel.height).toBeLessThanOrEqual(hint.y);
+  });
+}
