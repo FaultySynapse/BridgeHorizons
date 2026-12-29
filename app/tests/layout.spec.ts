@@ -73,12 +73,21 @@ const unreachable = (page: Page) =>
       .map((control) => control.textContent || control.getAttribute('aria-label')),
   );
 
+/** Layer switches whose names do not fit. */
+const cutOff = (page: Page) =>
+  page
+    .locator('.switches button')
+    .evaluateAll((buttons) =>
+      buttons.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent),
+    );
+
 async function expectRoom(page: Page, state: string, goals: boolean): Promise<void> {
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
     const at = `${state}, ${width}×${height}`;
     expect.soft(await clashes(page), at).toEqual([]);
     expect.soft(await unreachable(page), at).toEqual([]);
+    expect.soft(await cutOff(page), at).toEqual([]);
     if (!goals) continue;
     // It scrolls where it does not fit, but at least the goal itself shows.
     const list = await page.locator('.goals').boundingBox();
@@ -121,6 +130,8 @@ test('nothing covers anything else in Check with a member selected, at any phone
   await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
   await press(page, 'Forces');
   await expectRoomWithGoals(page, 'Check with every layer');
+  await press(page, 'Strain');
+  await expectRoom(page, 'Check with strain', false);
   await press(page, 'Add load');
   await page.mouse.click(640, 360);
   await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();

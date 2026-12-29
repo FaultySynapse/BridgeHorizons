@@ -11,6 +11,7 @@ const mesh = {
 };
 const result = {
   stress: new Float32Array([0, 0, 0.5, 0, 0, 0.5, 1, 1]),
+  strain: new Float32Array([0, 0, 0.001, 0.0003, 0, 0.002, 0, 0]),
   displacements: new Float64Array([0, 0, 0.01, 0, 0.01, -0.02, 0, 0]),
   weights: new Float32Array(),
   ground: new Float32Array(),
@@ -49,17 +50,17 @@ test('makes a closed solid of the right size, facing outwards', () => {
 
 test('shows only when there is a result and a layer is on', () => {
   const { view: v, outline } = view();
-  v.setLayers({ stress: true, exaggeration: 0, outline: false, forces: false });
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
   expect(v.object.visible).toBe(false);
   v.setMesh(mesh);
   expect(v.object.visible).toBe(false);
   v.setResult(result);
   expect(v.object.visible).toBe(true);
-  v.setLayers({ stress: false, exaggeration: 0, outline: false, forces: false });
+  v.setLayers({ stress: false, strain: false, exaggeration: 0, outline: false, forces: false });
   expect(v.object.visible).toBe(false);
-  v.setLayers({ stress: false, exaggeration: 10, outline: true, forces: false });
+  v.setLayers({ stress: false, strain: false, exaggeration: 10, outline: true, forces: false });
   expect(v.object.visible).toBe(true);
-  v.setLayers({ stress: false, exaggeration: 1, outline: false, forces: false });
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
   expect(v.object.visible).toBe(true);
   expect(outline.visible).toBe(false);
   v.setMesh(mesh);
@@ -71,13 +72,13 @@ test('moves every copy of a node by the enlarged displacement, and back', () => 
   v.setMesh(mesh);
   v.setResult(result);
   const at = () => surface.geometry.getAttribute('position');
-  v.setLayers({ stress: true, exaggeration: 50, outline: true, forces: false });
+  v.setLayers({ stress: true, strain: false, exaggeration: 50, outline: true, forces: false });
   for (const copy of [0, 1, 2, 3]) {
     expect(at().getX(4 * copy + 2)).toBeCloseTo(2.5);
     expect(at().getY(4 * copy + 2)).toBeCloseTo(0);
   }
   expect(outline.visible).toBe(true);
-  v.setLayers({ stress: true, exaggeration: 0, outline: false, forces: false });
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
   expect(at().getX(2)).toBe(2);
   expect(outline.visible).toBe(false);
 });
@@ -86,7 +87,7 @@ test('colours by the newest result, or plainly when stress is off', () => {
   const { view: v, surface } = view();
   const material = surface.material as StressMaterial;
   v.setMesh(mesh);
-  v.setLayers({ stress: true, exaggeration: 1, outline: true, forces: false });
+  v.setLayers({ stress: true, strain: false, exaggeration: 1, outline: true, forces: false });
   v.setResult(result);
   const shares = surface.geometry.getAttribute('shares') as BufferAttribute;
   const position = surface.geometry.getAttribute('position') as BufferAttribute;
@@ -102,10 +103,10 @@ test('colours by the newest result, or plainly when stress is off', () => {
     expect(stripe).toBeCloseTo(stripeCoordinate(2, 0, z));
   }
   expect(material.coloured).toBe(true);
-  expect(v.showsStress).toBe(true);
-  v.setLayers({ stress: false, exaggeration: 1, outline: true, forces: false });
+  expect(v.coloured).toBe(true);
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: true, forces: false });
   expect(material.coloured).toBe(false);
-  expect(v.showsStress).toBe(false);
+  expect(v.coloured).toBe(false);
 });
 
 test('rejects a result for another mesh', () => {
@@ -113,4 +114,22 @@ test('rejects a result for another mesh', () => {
   expect(() => v.setResult(result)).toThrow('another mesh');
   v.setMesh(mesh);
   expect(() => v.setResult({ ...result, stress: new Float32Array(4) })).toThrow('another mesh');
+});
+
+test('colours by strain as a share of its own scale, and never as overload', () => {
+  const { view: v, surface } = view();
+  v.setMesh(mesh);
+  v.setResult(result);
+  v.setFullStrain(0.002);
+  v.setLayers({ stress: false, strain: true, exaggeration: 0, outline: false, forces: false });
+  expect(v.coloured).toBe(true);
+  const shares = surface.geometry.getAttribute('shares') as BufferAttribute;
+  for (const copy of [0, 1, 2, 3]) {
+    expect(shares.getX(4 * copy + 1)).toBeCloseTo(0.5);
+    expect(shares.getY(4 * copy + 1)).toBeCloseTo(0.15);
+    expect(shares.getY(4 * copy + 2)).toBeCloseTo(1, 2);
+    expect(shares.getY(4 * copy + 2)).toBeLessThan(1);
+  }
+  v.setFullStrain(0.01);
+  expect(shares.getX(1)).toBeCloseTo(0.1);
 });

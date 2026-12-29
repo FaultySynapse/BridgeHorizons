@@ -23,6 +23,7 @@ function analyse({ structure, loads, site, width }: AnalysisRequest): AnalysisRe
     // The core copies each array into its own buffer, which is never shared.
     const result = {
       stress: answer.stress,
+      strain: answer.strain,
       displacements: answer.displacements,
       weights: answer.weights,
       ground: answer.ground,
@@ -65,6 +66,6 @@ serve(analyse, (analysis) => {
   if (!analysis.possible) return [];
   const { mesh, result } = analysis;
   const arrays = mesh ? [mesh.nodes, mesh.triangles] : [];
-  const { stress, displacements, weights, ground } = result;
-  return [...arrays, stress, displacements, weights, ground].map(({ buffer }) => buffer);
+  const { stress, strain, displacements, weights, ground } = result;
+  return [...arrays, stress, strain, displacements, weights, ground].map(({ buffer }) => buffer);
 });

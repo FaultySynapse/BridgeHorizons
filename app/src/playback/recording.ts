@@ -33,6 +33,7 @@ export class Recording {
   private bytes = 0;
   private readonly blended = {
     stress: new Float32Array(0),
+    strain: new Float32Array(0),
     displacements: new Float32Array(0),
     weights: new Float32Array(0),
     ground: new Float32Array(0),
@@ -107,7 +108,7 @@ export class Recording {
 
   private blend(before: TestFrame, after: TestFrame, share: number): AnalysisResult {
     const { blended } = this;
-    for (const key of ['stress', 'displacements', 'weights', 'ground'] as const) {
+    for (const key of ['stress', 'strain', 'displacements', 'weights', 'ground'] as const) {
       const { length } = before[key];
       if (blended[key].length !== length) blended[key] = new Float32Array(length);
       mix(before[key], after[key], share, blended[key]);
@@ -121,8 +122,8 @@ export class Recording {
 
   private check(frame: TestFrame): void {
     const mesh = this.meshes[frame.mesh];
-    const { stress, displacements } = frame;
-    if (stress.length !== mesh?.nodes.length || displacements.length !== mesh.nodes.length) {
+    const perNode = [frame.stress, frame.strain, frame.displacements];
+    if (!mesh || perNode.some(({ length }) => length !== mesh.nodes.length)) {
       throw new Error('A frame does not fit its mesh');
     }
     if (!(frame.time >= this.end)) throw new Error('Frames must be in time order');
@@ -150,8 +151,11 @@ export class Recording {
   }
 }
 
-function size({ stress, displacements, weights, ground }: TestFrame): number {
-  return stress.byteLength + displacements.byteLength + weights.byteLength + ground.byteLength;
+function size({ stress, strain, displacements, weights, ground }: TestFrame): number {
+  return [stress, strain, displacements, weights, ground].reduce(
+    (sum, { byteLength }) => sum + byteLength,
+    0,
+  );
 }
 
 function between(from: VehicleState, to: VehicleState, share: number): VehicleState {

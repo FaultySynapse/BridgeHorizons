@@ -8,11 +8,13 @@ use std::fmt;
 
 use crate::crack::Seams;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation};
-use crate::large_movement::{ENTRIES, Friction, LargeElement, NO_STRESS, Nodal, PerPoint};
+use crate::large_movement::{
+    ENTRIES, Friction, LargeElement, NO_STRESS, Nodal, PerPoint, strain_at,
+};
 use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
 use crate::stability::{bodies_by_element, find_loose_node, unsupported_nodes};
-use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Stress, Vec2, Yielding};
+use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Strain, Stress, Vec2, Yielding};
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
 /// of the size of its elements. That is about the error in strain, and concrete cracks at 1e-4.
@@ -256,27 +258,37 @@ impl Motion {
 
     /// Stress at each node, averaged over the elements that meet there.
     pub fn average_stresses(&self) -> Vec<Stress> {
-        let zero = Stress {
-            xx: 0.0,
-            yy: 0.0,
-            xy: 0.0,
-        };
-        let mut sums = vec![(zero, 0.0); self.model.mesh.nodes.len()];
+        self.averages(|element| self.nodal_stresses(element))
+    }
+
+    /// Strain at each node against the shape as built, averaged over the elements that meet there.
+    /// What stays after giving way is part of it. The axes turn with the material.
+    pub fn average_strains(&self) -> Vec<Strain> {
+        self.averages(|element| {
+            let nodes = self.model.mesh.corners(element);
+            let moved =
+                (self.model.mesh.elements[element].nodes).map(|n| self.now.displacements[n]);
+            let sampled = GAUSS_2X2.map(|at| strain_at(&nodes, &moved, at));
+            LOCAL_NODES.map(|at| weighted(&sampled, extrapolation(at)))
+        })
+    }
+
+    fn averages<T>(&self, of_element: impl Fn(usize) -> [T; 8]) -> Vec<T>
+    where
+        T: Into<[f64; 3]> + From<[f64; 3]>,
+    {
+        let mut sums = vec![([0.0; 3], 0.0); self.model.mesh.nodes.len()];
         for (i, e) in self.model.mesh.elements.iter().enumerate() {
-            for (node, s) in e.nodes.iter().zip(self.nodal_stresses(i)) {
+            for (node, value) in e.nodes.iter().zip(of_element(i)) {
                 let (sum, count) = &mut sums[*node];
-                sum.xx += s.xx;
-                sum.yy += s.yy;
-                sum.xy += s.xy;
+                for (sum, value) in sum.iter_mut().zip(value.into()) {
+                    *sum += value;
+                }
                 *count += 1.0;
             }
         }
-        sums.into_iter()
-            .map(|(sum, count)| Stress {
-                xx: sum.xx / count,
-                yy: sum.yy / count,
-                xy: sum.xy / count,
-            })
+        (sums.into_iter())
+            .map(|(sum, count)| sum.map(|v| v / count).into())
             .collect()
     }
 

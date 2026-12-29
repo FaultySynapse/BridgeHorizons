@@ -7,7 +7,9 @@ use bh_model::{Site, Structure};
 use crate::SimError;
 use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
-use crate::results::{AnalysisMesh, AnalysisResult, Share, TRIANGLES, node_count, share_of_limit};
+use crate::results::{
+    AnalysisMesh, AnalysisResult, Share, Stretch, TRIANGLES, node_count, share_of_limit,
+};
 
 /// Playback blends between frames, so it can look smoother than this.
 pub const FRAMES_PER_SECOND: usize = 30;
@@ -272,6 +274,9 @@ impl TestRun {
     fn result(&self) -> AnalysisResult {
         let mut stress = vec![Share::default(); self.motion.displacements().len()];
         let averages = self.motion.average_stresses();
+        let strain: Vec<Stretch> = (self.motion.average_strains().into_iter())
+            .map(Stretch::from)
+            .collect();
         let elements = &self.motion.model().mesh.elements;
         for part in self.parts.members() {
             for node in elements[part.elements.clone()].iter().flat_map(|e| e.nodes) {
@@ -281,6 +286,7 @@ impl TestRun {
         let displacements = self.of_members(self.motion.displacements());
         AnalysisResult {
             stress: self.of_members(&stress),
+            strain: self.of_members(&strain),
             weights: self.weights(&displacements, self.now()),
             displacements,
             ground: from_ground(
@@ -329,6 +335,7 @@ impl TestRun {
             mesh: self.meshes_done - 1,
             result: AnalysisResult {
                 stress: sources.iter().map(|&n| last.result.stress[n]).collect(),
+                strain: sources.iter().map(|&n| last.result.strain[n]).collect(),
                 weights: self.weights(&displacements, last.time),
                 displacements,
                 ground: last.result.ground.clone(),

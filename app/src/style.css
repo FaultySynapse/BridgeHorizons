@@ -331,9 +331,10 @@ body {
   gap: 0.25rem;
 }
 
+/* Wider names get more room, so that all fit in one row. */
 .switches > * {
-  flex: 1;
-  padding: 0 0.25rem;
+  flex: 1 1 auto;
+  padding: 0 0.125rem;
 }
 
 .force-key {
@@ -361,8 +362,8 @@ body {
 }
 
 /* The outer stripes are twice as wide as a step, so the limits sit just inside them. */
-.legend .bar i:first-child,
-.legend .bar i:last-child {
+.legend .striped i:first-child,
+.legend .striped i:last-child {
   flex: 2;
 }
 
@@ -512,7 +513,7 @@ body {
   }
 
   .switches [aria-pressed="true"] .factor {
-    display: inline;
+    display: block;
   }
 }
 
@@ -527,7 +528,14 @@ body {
 @media (max-width: 22rem) {
   .layers {
     /* Leaves room for the button beside it. */
-    width: 13rem;
+    width: 13.125rem;
+    padding: 0.375rem;
+    font-size: 0.75rem;
+  }
+
+  .switches {
+    gap: 0.125rem;
+    font-size: 0.6875rem;
   }
 
   .goals {

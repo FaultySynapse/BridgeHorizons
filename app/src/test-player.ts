@@ -3,6 +3,7 @@ import { type Direction, Playback, Recording } from './playback';
 import type { Layers } from './render/analysis-view';
 import { chooseExaggeration, largestMovement } from './render/deformation';
 import { fullForce } from './render/forces';
+import { fullStrain, largestStrain } from './render/strain-scale';
 
 /** The parts of the 3D view that a test draws on. */
 interface TestView {
@@ -11,6 +12,7 @@ interface TestView {
   setVehicle(vehicle: VehicleState | null): void;
   setLayers(layers: Layers): void;
   setFullForce(newtons: number): void;
+  setFullStrain(strain: number): void;
 }
 
 /** The controls that the player uses. */
@@ -18,6 +20,13 @@ interface TestControls {
   show(shown: boolean): void;
   setBreaks(breaks: number[]): void;
   update(state: { time: number; end: number; direction: Direction | null }): void;
+}
+
+export interface Scales {
+  /** How many times larger than life the Movement layer is. */
+  exaggeration: number;
+  /** The strain at the ends of the scale. */
+  fullStrain: number;
 }
 
 export interface TestPlayerOptions {
@@ -29,8 +38,8 @@ export interface TestPlayerOptions {
   shownMovement: number;
   /** Weight of what drives across, in newtons. */
   vehicleWeight: number;
-  /** Called with how many times larger than life the Movement layer is, whenever that changes. */
-  onExaggeration: (exaggeration: number) => void;
+  /** Called whenever a layer changes its scale. */
+  onScales: (scales: Scales) => void;
   /** Called with the moment on screen, whenever it is drawn. */
   onTime: (time: number) => void;
 }
@@ -38,6 +47,7 @@ export interface TestPlayerOptions {
 /** What the player has switched on. */
 interface ShownLayers {
   stress: boolean;
+  strain: boolean;
   movement: boolean;
   forces: boolean;
 }
@@ -56,12 +66,16 @@ export class TestPlayer {
   private recording: Recording | null = null;
   private shownMesh: AnalysisMesh | null = null;
   private shownLayers: Layers | null = null;
-  private layers: ShownLayers = { stress: false, movement: false, forces: false };
+  private layers: ShownLayers = { stress: false, strain: false, movement: false, forces: false };
   /** For the Movement layer before anything breaks: how large from each moment on. */
   private enlarged: { from: number; exaggeration: number }[] = [];
   /** The most that anything has moved before a break, in metres. */
   private mostMovement = 0;
   private firstBreak = Infinity;
+  /** The most strain so far, and the end of its scale, from each moment on. */
+  private mostStrain = 0;
+  private strained: { from: number; full: number }[] = [];
+  private fullStrain = 0;
   private exaggeration = 1;
   private request: number | null = null;
   private lastTick: number | null = null;
@@ -85,6 +99,9 @@ export class TestPlayer {
     this.recording = new Recording(this.options.memory);
     this.enlarged = [];
     this.mostMovement = 0;
+    this.mostStrain = 0;
+    this.strained = [];
+    this.fullStrain = 0;
     this.playback.seek(0);
     // The first part shows all of the weight, which can take a moment to come on. Arrows then keep
     // their scale, so that a harder push looks harder.
@@ -93,7 +110,6 @@ export class TestPlayer {
     view.setFullForce(Math.max(0, ...full) + vehicleWeight);
     this.add(first, complete);
     this.options.controls.show(true);
-    this.options.onExaggeration(this.exaggeration);
     this.toggle('forward');
   }
 
@@ -105,6 +121,7 @@ export class TestPlayer {
     this.playback.setEnd(recording.end, complete);
     this.firstBreak = recording.breaks[0] ?? Infinity;
     this.chooseEnlarged(part, recording);
+    this.chooseStrained(part);
     this.options.controls.setBreaks(recording.breaks);
     this.draw();
   }
@@ -162,11 +179,13 @@ export class TestPlayer {
     const { time, end, direction } = this.playback;
     const moment = this.recording?.at(time);
     if (!moment) return;
-    this.updateExaggeration(time);
     if (moment.mesh !== this.shownMesh) {
       this.shownMesh = moment.mesh;
       view.setAnalysisMesh(moment.mesh);
     }
+    // After the mesh, because the view redraws at once, and its last result may have been overwritten
+    // by one for the new mesh.
+    this.updateScales(time);
     view.setAnalysisResult(moment.result);
     view.setVehicle(moment.vehicle);
     controls.update({ time, end, direction });
@@ -175,32 +194,48 @@ export class TestPlayer {
   }
 
   /** The same at each moment whichever way the test runs. */
-  private updateExaggeration(time: number): void {
+  private updateScales(time: number): void {
     const since = Math.min(Math.max(0, time - this.firstBreak) / RETURN_TO_REAL_SIZE, 1);
     const enlarged = this.enlarged.findLast(({ from }) => from <= time)?.exaggeration ?? 1;
     const exaggeration = enlarged + (1 - enlarged) * since;
-    if (exaggeration === this.exaggeration) return;
+    const fullStrain = this.strained.findLast(({ from }) => from <= time)?.full ?? 1;
+    if (exaggeration === this.exaggeration && fullStrain === this.fullStrain) return;
+    if (fullStrain !== this.fullStrain) this.options.view.setFullStrain(fullStrain);
     this.exaggeration = exaggeration;
+    this.fullStrain = fullStrain;
     this.applyLayers();
-    this.options.onExaggeration(exaggeration);
+    this.options.onScales({ exaggeration, fullStrain });
   }
 
   private applyLayers(): void {
-    const { stress, movement, forces } = this.layers;
+    const { stress, strain, movement, forces } = this.layers;
     // Without the Movement layer the test still moves, at its real size.
     const exaggeration = movement ? this.exaggeration : 1;
     const shown = this.shownLayers;
     // Each change rebuilds the whole surface.
     if (
       shown?.stress === stress &&
+      shown.strain === strain &&
       shown.outline === movement &&
       shown.forces === forces &&
       shown.exaggeration === exaggeration
     ) {
       return;
     }
-    this.shownLayers = { stress, exaggeration, outline: movement, forces };
+    this.shownLayers = { stress, strain, exaggeration, outline: movement, forces };
     this.options.view.setLayers(this.shownLayers);
+  }
+
+  /** The scale grows with the strain, and stays when a break lets go of it. */
+  private chooseStrained({ frames }: TestRecording): void {
+    for (const [i, frame] of frames.entries()) {
+      this.mostStrain = Math.max(this.mostStrain, largestStrain(frame));
+      const full = fullStrain(this.mostStrain);
+      if (full !== this.strained.at(-1)?.full) {
+        // On the way to this frame, strain already passes the old end.
+        this.strained.push({ from: frames[i - 1]?.time ?? frame.time, full });
+      }
+    }
   }
 
   /**

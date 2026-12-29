@@ -14,6 +14,8 @@ import { stripeCoordinate } from './stress-scale';
 export interface Layers {
   /** Colour by stress. */
   stress: boolean;
+  /** Colour by strain instead. Only when `stress` is off. */
+  strain: boolean;
   /** How many times to enlarge movement, or 0 to draw the structure where it was built. */
   exaggeration: number;
   /** Outline where the structure was built, to compare with where it moved. */
@@ -22,14 +24,17 @@ export interface Layers {
   forces: boolean;
 }
 
+/** The most that is drawn without stripes, as a share of the limit. */
+const BELOW_LIMIT = 0.999;
+
 /** How bright the faces that run away from the viewer are, next to the front, which is 1. */
 const SIDE_SHADE = 0.6;
 
 /**
- * Draws an analysed structure, coloured by stress and moved by the loads.
+ * Draws an analysed structure, coloured by stress or strain and moved by the loads.
  *
  * It is not lit, so that the front matches the legend exactly. Darker sides show the depth. Where
- * members overlap, the one closer to its limit is in front.
+ * members overlap, the one closer to the end of the scale is in front.
  */
 export class AnalysisView {
   /** Visible only when there is something to show. */
@@ -42,7 +47,14 @@ export class AnalysisView {
   );
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
-  private layers: Layers = { stress: false, exaggeration: 0, outline: false, forces: false };
+  private fullStrain = 1;
+  private layers: Layers = {
+    stress: false,
+    strain: false,
+    exaggeration: 0,
+    outline: false,
+    forces: false,
+  };
 
   /** `width` is the out-of-plane size of the structure in metres. */
   constructor(width: number) {
@@ -53,8 +65,9 @@ export class AnalysisView {
     this.update();
   }
 
-  get showsStress(): boolean {
-    return this.object.visible && this.layers.stress;
+  /** Whether colours stand for values, so that nothing else may tint them. */
+  get coloured(): boolean {
+    return this.object.visible && (this.layers.stress || this.layers.strain);
   }
 
   /** Shows nothing until a result for this mesh follows. */
@@ -80,6 +93,13 @@ export class AnalysisView {
     this.update();
   }
 
+  /** The strain at the ends of the scale. Anything larger looks the same. */
+  setFullStrain(strain: number): void {
+    if (strain === this.fullStrain) return;
+    this.fullStrain = strain;
+    if (this.layers.strain) this.update();
+  }
+
   setLayers(layers: Layers): void {
     this.layers = layers;
     this.update();
@@ -87,13 +107,18 @@ export class AnalysisView {
 
   private update(): void {
     const { mesh, result } = this;
-    const { stress, exaggeration, outline } = this.layers;
-    this.object.visible = mesh !== null && result !== null && (stress || exaggeration > 0);
+    const { stress, strain, exaggeration, outline } = this.layers;
+    this.object.visible =
+      mesh !== null && result !== null && (stress || strain || exaggeration > 0);
     if (!mesh || !result || !this.object.visible) return;
 
     moveSolid(this.surface.geometry, mesh, result, exaggeration);
-    if (stress) colourSolid(this.surface.geometry, result);
-    this.surface.material.coloured = stress;
+    if (stress) colourSolid(this.surface.geometry, result.stress, 1, Infinity);
+    // Strain has no limit to pass, so it never gets the stripes.
+    else if (strain) {
+      colourSolid(this.surface.geometry, result.strain, this.fullStrain, BELOW_LIMIT);
+    }
+    this.surface.material.coloured = stress || strain;
     this.outline.visible = outline;
   }
 }
@@ -158,10 +183,21 @@ function moveSolid(
   positions.needsUpdate = true;
 }
 
-function colourSolid(geometry: BufferGeometry, { stress }: AnalysisResult): void {
-  const shares = geometry.getAttribute('shares');
-  for (let copy = 0; copy < COPIES; copy++) shares.array.set(stress, copy * stress.length);
-  shares.needsUpdate = true;
+/**
+ * `values` has two for each node, like stress. They are drawn as shares of `full`, and none as more
+ * than `most`.
+ */
+function colourSolid(
+  geometry: BufferGeometry,
+  values: Float32Array,
+  full: number,
+  most: number,
+): void {
+  const { array } = geometry.getAttribute('shares');
+  const count = values.length;
+  for (let i = 0; i < count; i++) array[i] = Math.min((values[i] ?? 0) / full, most);
+  for (let copy = 1; copy < COPIES; copy++) array.copyWithin(copy * count, 0, count);
+  geometry.getAttribute('shares').needsUpdate = true;
 }
 
 function frontLines({ nodes }: AnalysisMesh, edges: Uint32Array, width: number): BufferGeometry {

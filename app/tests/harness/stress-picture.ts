@@ -33,11 +33,12 @@ function draw({ width, height, mesh, stress, load, ground }: Picture): string[] 
   view.setMesh({ nodes, triangles: new Uint32Array(mesh.triangles) });
   view.setResult({
     stress: new Float32Array(stress),
+    strain: new Float32Array(stress.length),
     displacements: new Float64Array(nodes.length),
     weights: new Float32Array(),
     ground: new Float32Array(),
   });
-  view.setLayers({ stress: true, exaggeration: 0, outline: false, forces: false });
+  view.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
   const scene = new Scene();
   const camera = ground
     ? new PerspectiveCamera(40, width / height, 4, 400)

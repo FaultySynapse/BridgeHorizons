@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, gauss_3x3, gradients, shape, strain};
 use crate::ldl::{Ldl, UpperColumns};
 use crate::stability::{bodies_by_element, find_loose_node};
-use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Stress, Tie, Vec2};
+use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Strain, Stress, Tie, Vec2};
 
 /// The largest share of a piece's movement that may be rounding error, estimated by solving again
 /// for whatever force the first answer left out of balance. True errors can be a few times larger.
@@ -196,6 +196,12 @@ impl Solver {
         LOCAL_NODES.map(|at| weighted(&sampled, extrapolation(at)))
     }
 
+    /// Strain at an element's eight nodes, from that element alone. Average it like the stress.
+    pub fn nodal_strains(&self, solution: &Solution, element: usize) -> [Strain; 8] {
+        let sampled = self.gauss_strains(solution, element);
+        LOCAL_NODES.map(|at| weighted(&sampled, extrapolation(at)))
+    }
+
     /// The force each support applies to the structure, in the order of [`Model::supports`].
     /// If a support is listed twice, the first gets the force and the second gets zero.
     pub fn reactions(&self, solution: &Solution, loads: &Loads) -> Vec<f64> {
@@ -251,21 +257,30 @@ impl Solver {
     }
 
     fn gauss_stresses(&self, solution: &Solution, element: usize) -> [Stress; 4] {
-        let e = &self.model.mesh.elements[element];
+        let section = self.model.mesh.elements[element].section;
+        let material = self.model.sections[section].material;
+        (self.gauss_strains(solution, element)).map(|strain| material.stress(strain))
+    }
+
+    fn gauss_strains(&self, solution: &Solution, element: usize) -> [Strain; 4] {
         let corners = self.model.mesh.corners(element);
-        let moved = e.nodes.map(|n| solution.displacements[n]);
-        let material = self.model.sections[e.section].material;
-        GAUSS_2X2.map(|at| material.stress(strain(&gradients(&corners, at).0, &moved)))
+        let moved = (self.model.mesh.elements[element].nodes).map(|n| solution.displacements[n]);
+        GAUSS_2X2.map(|at| strain(&gradients(&corners, at).0, &moved))
     }
 }
 
-pub(crate) fn weighted(samples: &[Stress; 4], weights: [f64; 4]) -> Stress {
-    let sum = |f: fn(&Stress) -> f64| samples.iter().zip(weights).map(|(s, w)| w * f(s)).sum();
-    Stress {
-        xx: sum(|s| s.xx),
-        yy: sum(|s| s.yy),
-        xy: sum(|s| s.xy),
+/// For [`Stress`] or [`Strain`].
+pub(crate) fn weighted<T>(samples: &[T; 4], weights: [f64; 4]) -> T
+where
+    T: Copy + Into<[f64; 3]> + From<[f64; 3]>,
+{
+    let mut sum = [0.0; 3];
+    for (&sample, weight) in samples.iter().zip(weights) {
+        for (sum, value) in sum.iter_mut().zip(sample.into()) {
+            *sum += weight * value;
+        }
     }
+    sum.into()
 }
 
 /// Directions in which the nodes of two tied elements can move.
