@@ -6,6 +6,7 @@ The player should feel they are shaping material, not assembling sticks.
 
 - Overlapping members create a joining region that the player can select and configure.
 - A member that crosses itself, or is too thick for its bends, becomes one solid shape. Nothing is counted twice where it meets itself. Some limits are fine.
+- An arched profile on a member with two points may add one in the middle.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 
 ## Current direction
@@ -22,7 +23,7 @@ Curve types so far, one per member:
 - **Straight** runs in straight lines with a clean corner at each point.
 - **Smooth** passes through every point without corners. Three points make a circular arc, unless one stretch covers more than about half the circle.
 
-Height profiles so far: constant, tapered, and arched, which is deep at the ends and slender in the middle. A profile sets the height at the points the player placed, so an arch is only fully slender if a point is near the middle. A member with two points gains a middle one, which v is happy with. Height changes smoothly from point to point and never bulges beyond the heights the player set.
+Height profiles so far: constant, tapered, and arched, which is deep at the ends and slender in the middle. A profile sets the height at the points the player placed, so an arch is only fully slender if a point is near the middle. A member with two points gains a middle one. Height changes smoothly from point to point and never bulges beyond the heights the player set.
 
 One limit remains: a smooth member cannot turn straight back along its own line. The player is told near which point.
 
