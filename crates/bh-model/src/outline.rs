@@ -2,7 +2,9 @@
 
 use crate::ModelError;
 use crate::curve::Piece;
-use crate::geometry::{Point, crosses_itself, polygon_area, union};
+use crate::geometry::{
+    Point, centroid, crosses_itself, distance_to_ring, inside, polygon_area, union, widest_level,
+};
 use crate::height::HeightCurve;
 
 /// Longest turn, in radians, drawn as one straight edge (3°).
@@ -177,6 +179,12 @@ impl Centreline {
         is_bend(before.direction, after.direction)
     }
 
+    pub(crate) fn points(&self) -> Vec<Point> {
+        let mut points: Vec<Point> = (self.pieces.iter().flatten()).map(|s| s.position).collect();
+        points.dedup();
+        points
+    }
+
     /// Steps needed per piece for the outline to follow these heights.
     pub(crate) fn steps_for(heights: &[f64]) -> usize {
         if changes_linearly(heights) {
@@ -223,7 +231,7 @@ fn changes_linearly(heights: &[f64]) -> bool {
     heights.len() == 2 || heights.windows(2).all(|w| w[0] == w[1])
 }
 
-/// A member's solid shape. Where a member runs over itself, the material is there once.
+/// A solid shape, such as a member's. Where a member runs over itself, the material is there once.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Outline {
     /// Closed, and never crosses itself.
@@ -236,6 +244,63 @@ impl Outline {
     pub(crate) fn area(&self) -> f64 {
         let holes: f64 = self.holes.iter().map(|h| polygon_area(h)).sum();
         polygon_area(&self.boundary) - holes
+    }
+
+    /// The boundary comes first.
+    pub(crate) fn from_rings(mut rings: Vec<Vec<Point>>) -> Self {
+        Self {
+            boundary: rings.remove(0),
+            holes: rings,
+        }
+    }
+
+    /// The boundary, then the holes.
+    pub(crate) fn rings(&self) -> impl Iterator<Item = &[Point]> + Clone {
+        std::iter::once(&self.boundary)
+            .chain(&self.holes)
+            .map(Vec::as_slice)
+    }
+
+    pub fn contains(&self, point: Point) -> bool {
+        // Inside a hole is inside two rings.
+        self.rings().filter(|ring| inside(ring, point)).count() % 2 == 1
+    }
+
+    /// How far a point is from the shape, or zero inside it.
+    pub fn distance_to(&self, point: Point) -> f64 {
+        if self.contains(point) {
+            return 0.0;
+        }
+        (self.rings())
+            .map(|ring| distance_to_ring(ring, point))
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// From end to end of the smallest upright box around it.
+    pub(crate) fn length(&self) -> f64 {
+        let size = |along: fn(&Point) -> f64| {
+            let (low, high) = (self.boundary.iter().map(along))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+                    (low.min(v), high.max(v))
+                });
+            high - low
+        };
+        size(|p| p.x).hypot(size(|p| p.y))
+    }
+
+    /// The middle of its area, which can be outside it.
+    pub(crate) fn centroid(&self) -> Point {
+        centroid(self.rings())
+    }
+
+    /// A point inside: the middle of its area, or else of the widest part level with that.
+    pub(crate) fn inner_point(&self) -> Point {
+        let middle = self.centroid();
+        if self.contains(middle) {
+            return middle;
+        }
+        let x = widest_level(self.rings(), middle.y).unwrap_or(middle.x);
+        Point { x, y: middle.y }
     }
 }
 
@@ -254,14 +319,11 @@ pub(crate) fn outline(centreline: &Centreline, heights: &[f64]) -> Result<Outlin
     }
     let triangles: Vec<[Point; 3]> = strips.iter().flat_map(Strip::triangles).collect();
     let thickest = heights.iter().copied().fold(0.0, f64::max);
-    let mut rings = union(&triangles, SMALLEST_HOLE * thickest * thickest);
+    let rings = union(&triangles, SMALLEST_HOLE * thickest * thickest);
     if rings.is_empty() {
         return Err(ModelError::NonFinitePosition);
     }
-    Ok(Outline {
-        boundary: rings.remove(0),
-        holes: rings,
-    })
+    Ok(Outline::from_rings(rings))
 }
 
 /// The same shape cut at its corners. Strips may lie over themselves and each other.

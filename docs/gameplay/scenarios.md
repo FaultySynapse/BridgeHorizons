@@ -16,9 +16,11 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - Some limits are soft, such as allowing building down to a river bed in some scenarios.
 - Other properties could have a cost if tuning needs it.
 
+Each joint has a price for its type, whatever its size. Joints with the ground count too.
+
 ## Open
 
 - [How should overlapping material be priced?](https://github.com/FaultySynapse/BridgeHorizons/issues/16)
 - [What makes a player want to improve a bridge that already works?](https://github.com/FaultySynapse/BridgeHorizons/issues/13)
 
-Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, which is a placeholder. The game starts with two, 20 m apart, set in [`placeholders.ts`](../../app/src/placeholders.ts). Scenarios and joint choices do not exist yet.
+Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, which is a placeholder. The game starts with two, 20 m apart, set in [`placeholders.ts`](../../app/src/placeholders.ts). Scenarios do not exist yet.

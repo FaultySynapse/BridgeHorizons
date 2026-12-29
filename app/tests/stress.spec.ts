@@ -142,7 +142,7 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect(layers(page)).toBeVisible();
   // Clear of the beam, and of the panel on a phone.
   await draw(page, 0.3, 0.7, 0.35);
-  await expect(page.locator('.hint')).toHaveText(/nothing holds member 2/);
+  await expect(page.locator('.hint')).toHaveText(/nothing stops member 2 from falling/);
   await expect(layers(page)).toBeHidden();
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(true);
   expect(await glows(page, 0.52, 0.5)).toBe(false);

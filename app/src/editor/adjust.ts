@@ -1,5 +1,6 @@
 import type { HeightProfile, Member, Point, Station } from '../engine';
 import { type Design, type MemberStyle, samePoint, selectedMember } from './design';
+import { renumberJoints } from './joints';
 
 // Edits for the selected member.
 
@@ -72,7 +73,7 @@ export function replaceMember(design: Design, before: Member, after: Member): De
   if (member === -1 || sameStations(before, after)) return design;
   return {
     ...design,
-    structure: { members: structure.members.with(member, after) },
+    structure: { ...structure, members: structure.members.with(member, after) },
     // The new version may have its points in other places.
     selection: selection?.member === member ? { member, point: null } : selection,
   };
@@ -103,7 +104,11 @@ export function removeMember(design: Design): Design {
   const { selection, structure } = design;
   if (!selection || !selectedMember(design)) return design;
   const members = structure.members.filter((_, index) => index !== selection.member);
-  return { ...design, structure: { members }, selection: null };
+  const joints = renumberJoints(structure.joints, (index) => {
+    if (index === selection.member) return null;
+    return index > selection.member ? index - 1 : index;
+  });
+  return { ...design, structure: { members, joints }, selection: null };
 }
 
 /** Removes the selected point if it can go, or else the member. */
@@ -130,5 +135,5 @@ function change(design: Design, changes: Partial<Member>): Design {
   const member = selectedMember(design);
   if (!selection || !member) return design;
   const members = structure.members.with(selection.member, { ...member, ...changes });
-  return { ...design, structure: { members } };
+  return { ...design, structure: { ...structure, members } };
 }

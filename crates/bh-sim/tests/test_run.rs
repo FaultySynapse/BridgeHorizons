@@ -1,7 +1,10 @@
 //! Tests of designs as a player would draw them, from the first moment to the last piece falling.
 
 use bh_fea::{MaterialPoint, Motion, Vec2};
-use bh_model::{Anchor, CurveType, MaterialId, Member, Point, Site, Station, Structure};
+use bh_model::{
+    Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Point, Site, Station,
+    Structure,
+};
 use bh_sim::{
     Analysis, AnalysisMesh, FRAMES_PER_SECOND, Force, LoadCase, OwnWeightOnly, Recording, SimError,
     TestRun,
@@ -42,7 +45,7 @@ fn beam(material: MaterialId) -> Member {
 }
 
 fn start(members: Vec<Member>, site: Site) -> TestRun {
-    TestRun::new(&Structure { members }, &site, WIDTH).unwrap()
+    TestRun::new(&Structure::from(members), &site, WIDTH).unwrap()
 }
 
 /// Presses down where it was put, harder and harder, until that part falls.
@@ -137,9 +140,7 @@ fn assert_well_formed(recording: &Recording) {
 #[test]
 fn a_strong_bridge_stands_still_just_as_the_analysis_says() {
     let site = banks();
-    let structure = Structure {
-        members: vec![beam(MaterialId::Steel)],
-    };
+    let structure = Structure::from(vec![beam(MaterialId::Steel)]);
     let expected = Analysis::new(&structure, &site, WIDTH)
         .unwrap()
         .under_own_weight();
@@ -329,9 +330,7 @@ fn a_member_that_crosses_itself_can_be_tested() {
     // A second material after it shows that the parts are not mixed up.
     let light = straight(MaterialId::Timber, &[(-13.0, 1.2, 0.5), (-11.0, 1.2, 0.5)]);
     let post = straight(MaterialId::Timber, &[(-12.0, 0.0, 0.5), (-12.0, 1.3, 0.5)]);
-    let structure = Structure {
-        members: vec![looped(MaterialId::Steel), post, light],
-    };
+    let structure = Structure::from(vec![looped(MaterialId::Steel), post, light]);
     let expected = Analysis::new(&structure, &site, WIDTH)
         .unwrap()
         .under_own_weight();
@@ -362,9 +361,7 @@ fn a_member_that_crosses_itself_can_be_tested() {
 #[test]
 fn an_impossible_structure_is_refused() {
     let point = straight(MaterialId::Steel, &[(0.0, 0.0, 1.0)]);
-    let structure = Structure {
-        members: vec![beam(MaterialId::Steel), point],
-    };
+    let structure = Structure::from(vec![beam(MaterialId::Steel), point]);
     let error = TestRun::new(&structure, &banks(), WIDTH).err();
     assert!(matches!(error, Some(SimError::Shape { member: 1, .. })));
     // Nothing built is fine, and nothing happens.
@@ -479,4 +476,70 @@ fn loose_members_joined_together_fall_without_strain() {
                 .all(|u| (u[1] / fall - 1.0).abs() < 0.01)
         );
     }
+}
+
+/// The first member pinned to each of the first anchors, in the middle of each joint.
+fn pinned(member: Member, anchors: usize) -> Structure {
+    let pin = |anchor| JointSetting {
+        between: [PartId::Member(0), PartId::Anchor(anchor)],
+        near: Point { x: 0.0, y: 0.0 },
+        joint: JointType::Pinned { at: None },
+    };
+    Structure {
+        members: vec![member],
+        joints: (0..anchors).map(pin).collect(),
+    }
+}
+
+#[test]
+fn a_pinned_bridge_snaps_in_the_middle_under_half_the_load() {
+    // Pinned 20 m apart.
+    let site = Site {
+        anchors: vec![block(-11.0, -9.0, 0.0, 3.0), block(9.0, 11.0, 0.0, 3.0)],
+    };
+    let beam = straight(MaterialId::Timber, &[(-11.0, 0.0, 1.0), (11.0, 0.0, 1.0)]);
+    let mut run = TestRun::new(&pinned(beam, 2), &site, WIDTH).unwrap();
+    let mut load = Growing::on(&run, [0.0, 0.5], 2.5e6);
+    let recording = run.record(60, &mut load);
+    assert_well_formed(&recording);
+    let first = recording.frames.iter().find(|f| f.mesh == 1).unwrap();
+    // Free to turn at the pins: PL/4 at midspan, over bd²/6.
+    let strength = MaterialId::Timber.properties().tensile_strength;
+    let expected = strength * WIDTH / 6.0 * 4.0 / 20.0 / 2.5e6;
+    let ratio = first.time / expected;
+    assert!((0.8..1.1).contains(&ratio), "{} not {expected}", first.time);
+    // The two halves hang from their pins.
+    let last = recording.frames.last().unwrap();
+    let mesh = &recording.meshes[0];
+    assert!(last.result.displacements[node_at(mesh, 0.0, -0.5)][1] < -1.0);
+    for x in [-10.0, 10.0] {
+        let [dx, dy] = last.result.displacements[node_at(mesh, x, 0.0)];
+        assert!(dx.hypot(dy) < 0.05, "{dx}, {dy}");
+    }
+}
+
+#[test]
+fn a_member_on_one_pin_swings_down_around_it() {
+    let site = Site {
+        anchors: vec![block(-1.0, 1.0, 0.0, 2.0)],
+    };
+    // The pin is in the middle of the first metre, which is in the ground.
+    let bar = straight(MaterialId::Steel, &[(0.0, 0.0, 0.5), (5.0, 0.0, 0.5)]);
+    let mut run = TestRun::new(&pinned(bar, 1), &site, WIDTH).unwrap();
+    let recording = run.record(75, &mut OwnWeightOnly);
+    assert_eq!(recording.meshes.len(), 1);
+    let mesh = &recording.meshes[0];
+    let place = |frame: &bh_sim::Frame, x: f64| {
+        let node = node_at(mesh, x, 0.0);
+        let [dx, dy] = frame.result.displacements[node];
+        [mesh.nodes[node][0] + dx, mesh.nodes[node][1] + dy]
+    };
+    let mut lowest = 0.0f64;
+    for frame in &recording.frames {
+        let ([x, y], tip) = (place(frame, 0.5), place(frame, 5.0));
+        assert!((x - 0.5).hypot(y) < 0.01, "the pin moved to {x}, {y}");
+        assert!(((tip[0] - x).hypot(tip[1] - y) - 4.5).abs() < 0.02);
+        lowest = lowest.min(tip[1]);
+    }
+    assert!(lowest < -4.4, "{lowest}");
 }

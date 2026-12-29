@@ -42,6 +42,13 @@ What works now, as a placeholder:
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to how it was before the change.
 - Two fingers, the mouse wheel or the right button move the view. When not drawing, one finger or the left button does too. Fit brings everything back into view.
 
+Joints in the simulation so far, both placeholders. The player cannot choose them yet ([#79](https://github.com/FaultySynapse/BridgeHorizons/issues/79)).
+
+- Every overlap is joined, between members and with the ground. It starts out **fixed**, as if the parts were cast in one piece.
+- A **pinned** joint holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.
+- Where three members meet there is a joint for each pair.
+- A choice stays with its joint when members move. If they no longer overlap, it waits until they do.
+
 ## Open
 
 - [How precisely should players place points?](https://github.com/FaultySynapse/BridgeHorizons/issues/25)
@@ -50,6 +57,8 @@ What works now, as a placeholder:
 - [How should players set a member's height?](https://github.com/FaultySynapse/BridgeHorizons/issues/32)
 - [What if an arched profile on three or more points has none near the middle?](https://github.com/FaultySynapse/BridgeHorizons/issues/29)
 - [Should members that cross be joined automatically?](https://github.com/FaultySynapse/BridgeHorizons/issues/14)
+- [How do welded, bolted and embedded joints differ for the player?](https://github.com/FaultySynapse/BridgeHorizons/issues/80)
+- [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [Does the player control how wide the structure is?](https://github.com/FaultySynapse/BridgeHorizons/issues/15)
 
-Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles. Players cannot add a point to a finished member yet ([#33](https://github.com/FaultySynapse/BridgeHorizons/issues/33)).
+Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles. Players cannot add a point to a finished member yet ([#33](https://github.com/FaultySynapse/BridgeHorizons/issues/33)).

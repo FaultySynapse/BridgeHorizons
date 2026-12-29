@@ -54,7 +54,7 @@ export function sampleAnalysis(): SampleAnalysis {
 
   const ends = [-span / 2, span / 2].map((x) => ({ position: { x, y: 0 }, height: depth }));
   return {
-    structure: { members: [{ material: 'steel', curve: 'straight', stations: ends }] },
+    structure: { members: [{ material: 'steel', curve: 'straight', stations: ends }], joints: [] },
     mesh: { nodes: new Float64Array(nodes), triangles: new Uint32Array(triangles) },
     result: { stress: new Float32Array(stress), displacements: new Float64Array(displacements) },
   };

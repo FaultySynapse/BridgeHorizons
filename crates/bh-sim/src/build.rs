@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section};
-use bh_model::{Material, Member, ModelError, Site, Structure};
+use bh_model::{Joint, Material, Member, ModelError, PartError, PartId, Site, Structure, joints};
 
 use crate::SimError;
-use crate::join::{Body, close, fuse, weld};
+use crate::join::{Body, close, connect, fuse};
 use crate::sweep::{ACROSS, Swept, sweep};
 
 /// m/s²
@@ -43,19 +43,30 @@ pub(crate) fn build(
     }
     let member_count = structure.members.len();
     let shapes = (structure.members.iter()).chain(site.anchors.iter().map(|a| &a.body));
+    let joints = joints(structure, site).map_err(blame)?;
+    let part_id = |index: usize| match index.checked_sub(member_count) {
+        None => PartId::Member(index),
+        Some(anchor) => PartId::Anchor(anchor),
+    };
     let mut model = Model::default();
     let mut bodies: Vec<Body> = Vec::new();
     let mut parts: Vec<Part> = Vec::new();
     for (index, shape) in shapes.enumerate() {
         let first_section = model.sections.len();
-        let (body, laps) = mesh_body(shape, &mut model, width)
-            .map_err(|reason| blame(index, member_count, reason))?;
+        let (body, laps) = mesh_body(shape, &mut model, width).map_err(|reason| {
+            blame(PartError {
+                part: part_id(index),
+                reason,
+            })
+        })?;
         // An anchor is held along one edge, which must be in one piece.
         if let (true, Some(anchor)) = (laps, index.checked_sub(member_count)) {
             return Err(SimError::Anchor { anchor });
         }
-        for other in &bodies {
-            model.ties.extend(weld(other, &body, width));
+        for (other_index, other) in bodies.iter().enumerate() {
+            let between = [part_id(other_index), part_id(index)];
+            let joints: Vec<&Joint> = joints.iter().filter(|j| j.between == between).collect();
+            model.ties.extend(connect(other, &body, &joints, width));
             if model.ties.len() > MAX_TIES {
                 return Err(SimError::TooMuchOverlap);
             }
@@ -194,13 +205,10 @@ fn hold_right_edge(mesh: &Mesh, part: &Part) -> Vec<(usize, Axis)> {
         .collect()
 }
 
-fn blame(index: usize, member_count: usize, reason: ModelError) -> SimError {
-    match index.checked_sub(member_count) {
-        None => SimError::Shape {
-            member: index,
-            reason,
-        },
-        Some(anchor) => SimError::Anchor { anchor },
+fn blame(PartError { part, reason }: PartError) -> SimError {
+    match part {
+        PartId::Member(member) => SimError::Shape { member, reason },
+        PartId::Anchor(anchor) => SimError::Anchor { anchor },
     }
 }
 

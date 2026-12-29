@@ -26,8 +26,25 @@ export type HeightProfile =
   | { type: 'tapered'; start: number; end: number }
   | { type: 'arched'; ends: number; middle: number };
 
+/** A member or an anchor, by its index. */
+export type PartId = { member: number } | { anchor: number };
+
+export type JointType =
+  | { type: 'fixed' }
+  /** `at` is where the player put the pin, or null for the default place. */
+  | { type: 'pinned'; at: Point | null };
+
+/** The player's choice for the joint of two parts that is nearest to a place. */
+export interface JointSetting {
+  between: [PartId, PartId];
+  near: Point;
+  joint: JointType;
+}
+
 export interface Structure {
   members: Member[];
+  /** Only the player's choices. Joints without one are of the default type. */
+  joints: JointSetting[];
 }
 
 /** A part of the ground that members can be built into. */
@@ -45,6 +62,7 @@ export type Outline = Float64Array<ArrayBuffer>;
 
 export interface EvaluationRequest {
   structure: Structure;
+  site: Site;
   /** Out-of-plane width in metres. */
   width: number;
 }
@@ -65,10 +83,11 @@ export interface MemberShape extends MemberArea {
   material: MaterialId;
 }
 
-/** What the core works out from a structure alone. */
+/** What the core works out without an analysis. */
 export interface Evaluation {
   /** One per member, in the same order. */
   members: MemberShape[];
+  /** Includes a price for each joint. */
   cost: number;
 }
 

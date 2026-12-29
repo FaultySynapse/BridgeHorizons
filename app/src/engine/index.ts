@@ -19,11 +19,14 @@ export type {
   CurveType,
   Evaluation,
   HeightProfile,
+  JointSetting,
+  JointType,
   MaterialId,
   Member,
   MemberArea,
   MemberShape,
   Outline,
+  PartId,
   Point,
   Site,
   Station,
@@ -35,10 +38,10 @@ export type {
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */
 export interface Engine {
   /**
-   * Shape and cost of a structure. Safe to call on every edit: resolves to `null` if a newer call
+   * Shape and cost of a structure on its site. Safe to call on every edit: resolves to `null` if a newer call
    * replaced this one before it started.
    */
-  evaluate(structure: Structure, width: number): Promise<Evaluation | null>;
+  evaluate(structure: Structure, site: Site, width: number): Promise<Evaluation | null>;
 
   /**
    * The member with its heights filled in. An arch gives a member of two points one in the middle.
@@ -67,7 +70,7 @@ export function startEngine(): Engine {
   // Loads only when first needed, because many visits never analyse anything.
   let analyses: LatestClient<AnalysisRequest, Analysis> | undefined;
   return {
-    evaluate: (structure, width) => evaluations.request({ structure, width }),
+    evaluate: (structure, site, width) => evaluations.request({ structure, site, width }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
     analyse(structure, site, width) {
       analyses ??= new LatestClient(

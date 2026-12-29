@@ -6,7 +6,7 @@ use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay::Overlay;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::i_float::int::point::IntPoint;
-use i_overlay::i_shape::int::shape::IntShapes;
+use i_overlay::i_shape::int::shape::{IntShape, IntShapes};
 use serde::{Deserialize, Serialize};
 
 /// Steps from the origin to the furthest point when shapes are merged. A structure a kilometre away
@@ -124,17 +124,13 @@ pub(crate) fn crosses_itself(polygon: &[Point]) -> bool {
 /// connected along their edges, may overlap, and can run either way round. Holes smaller than
 /// `smallest_hole` are filled in. Empty if nothing is covered.
 pub(crate) fn union(triangles: &[[Point; 3]], smallest_hole: f64) -> Vec<Vec<Point>> {
-    let size =
-        (triangles.iter().flatten()).fold(0.0, |size: f64, p| size.max(p.x.abs()).max(p.y.abs()));
-    if !(size > 0.0 && size.is_finite()) {
+    let Some(snap) = Snap::around(triangles.iter().flatten()) else {
         return Vec::new();
-    }
-    let scale = GRID / size;
+    };
     let snapped: IntShapes<i64> = triangles
         .iter()
         .map(|triangle| {
-            let snap = |v: f64| (v * scale).round() as i64;
-            let [a, b, c] = triangle.map(|p| IntPoint::new(snap(p.x), snap(p.y)));
+            let [a, b, c] = triangle.map(|p| snap.point(p));
             // All must run the same way, or opposite ones would cancel out where they overlap.
             let wide = |v: i64| i128::from(v);
             let twice_area = wide(b.x - a.x) * wide(c.y - a.y) - wide(b.y - a.y) * wide(c.x - a.x);
@@ -148,20 +144,165 @@ pub(crate) fn union(triangles: &[[Point; 3]], smallest_hole: f64) -> Vec<Vec<Poi
     let mut largest = Overlay::<i64>::from_subj(&snapped)
         .overlay(OverlayRule::Subject, FillRule::NonZero)
         .into_iter()
-        .map(|shape| -> Vec<Vec<Point>> {
-            let restore = |p: IntPoint<i64>| Point {
-                x: p.x as f64 / scale,
-                y: p.y as f64 / scale,
-            };
-            let ring = |ring: Vec<IntPoint<i64>>| ring.into_iter().map(restore).collect();
-            shape.into_iter().map(ring).collect()
-        })
+        .map(|shape| snap.restore(shape))
         // Rounding can leave specks beside the real shape.
         .max_by(|a, b| polygon_area(&a[0]).total_cmp(&polygon_area(&b[0])))
         .unwrap_or_default();
     let mut is_outer = true;
     largest.retain(|ring| std::mem::take(&mut is_outer) || polygon_area(ring) >= smallest_hole);
     largest
+}
+
+/// What two shapes share, as separate pieces. Each shape and piece is an outer ring and its holes.
+/// Pieces can be as small as rounding.
+pub(crate) fn intersection<'a>(
+    a: impl Iterator<Item = &'a [Point]> + Clone,
+    b: impl Iterator<Item = &'a [Point]> + Clone,
+) -> Vec<Vec<Vec<Point>>> {
+    let Some(snap) = Snap::around(a.clone().chain(b.clone()).flatten()) else {
+        return Vec::new();
+    };
+    let [a, b] = [snap.shape(a), snap.shape(b)];
+    // Counts crossings, so it does not matter which way each ring runs.
+    Overlay::<i64>::from_subj_and_clip(&a, &b)
+        .overlay(OverlayRule::Intersect, FillRule::EvenOdd)
+        .into_iter()
+        .map(|shape| snap.restore(shape))
+        .collect()
+}
+
+/// Rounds positions to whole steps for merging, and back.
+struct Snap {
+    scale: f64,
+}
+
+impl Snap {
+    /// None if there is nothing to merge.
+    fn around<'a>(points: impl Iterator<Item = &'a Point>) -> Option<Self> {
+        let size = points.fold(0.0, |size: f64, p| size.max(p.x.abs()).max(p.y.abs()));
+        (size > 0.0 && size.is_finite()).then(|| Self { scale: GRID / size })
+    }
+
+    fn point(&self, p: Point) -> IntPoint<i64> {
+        let snap = |v: f64| (v * self.scale).round() as i64;
+        IntPoint::new(snap(p.x), snap(p.y))
+    }
+
+    fn shape<'a>(&self, rings: impl Iterator<Item = &'a [Point]>) -> IntShape<i64> {
+        rings
+            .map(|ring| ring.iter().map(|&p| self.point(p)).collect())
+            .collect()
+    }
+
+    fn restore(&self, shape: IntShape<i64>) -> Vec<Vec<Point>> {
+        let restore = |p: IntPoint<i64>| Point {
+            x: p.x as f64 / self.scale,
+            y: p.y as f64 / self.scale,
+        };
+        shape
+            .into_iter()
+            .map(|ring| ring.into_iter().map(restore).collect())
+            .collect()
+    }
+}
+
+/// The edges of a closed ring.
+fn edges(ring: &[Point]) -> impl Iterator<Item = (Point, Point)> {
+    let next = ring.iter().cycle().skip(1);
+    ring.iter().zip(next).map(|(&a, &b)| (a, b))
+}
+
+/// Whether a closed ring surrounds a point.
+pub(crate) fn inside(ring: &[Point], p: Point) -> bool {
+    // Counts the edges to the right of the point. An odd number means that it is inside.
+    let to_the_right = edges(ring).filter(|&(a, b)| {
+        (a.y > p.y) != (b.y > p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y)
+    });
+    to_the_right.count() % 2 == 1
+}
+
+pub(crate) fn distance_to_ring(ring: &[Point], p: Point) -> f64 {
+    edges(ring)
+        .map(|(a, b)| (nearest_on_segment(a, b, p) - p).length())
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The middle of the area of a shape, given as an outer ring and its holes, running either way.
+pub(crate) fn centroid<'a>(rings: impl Iterator<Item = &'a [Point]>) -> Point {
+    let zero = Point { x: 0.0, y: 0.0 };
+    let (mut origin, mut area, mut moment) = (None, 0.0, zero);
+    for ring in rings {
+        let is_outer = origin.is_none();
+        // Near the shape, so that rounding stays small far from the origin.
+        let origin = *origin.get_or_insert(ring[0]);
+        let (mut ring_area, mut ring_moment) = (0.0, zero);
+        for (a, b) in edges(ring) {
+            let (a, b) = (a - origin, b - origin);
+            ring_area += a.cross(b);
+            ring_moment = ring_moment + (a + b) * a.cross(b);
+        }
+        let sign = ring_area.signum() * if is_outer { 1.0 } else { -1.0 };
+        area += sign * ring_area;
+        moment = moment + ring_moment * sign;
+    }
+    origin.unwrap_or(zero) + moment * (1.0 / (3.0 * area))
+}
+
+/// The middle of the widest stretch of a shape at height `y`, or None if it has none there.
+pub(crate) fn widest_level<'a>(rings: impl Iterator<Item = &'a [Point]>, y: f64) -> Option<f64> {
+    let mut crossings: Vec<f64> = rings
+        .flat_map(edges)
+        .filter(|(a, b)| (a.y > y) != (b.y > y))
+        .map(|(a, b)| a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y))
+        .collect();
+    crossings.sort_by(f64::total_cmp);
+    crossings
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])))
+        .map(|widest| (widest[0] + widest[1]) / 2.0)
+}
+
+fn nearest_on_segment(a: Point, b: Point, p: Point) -> Point {
+    let along = b - a;
+    let squared = along.dot(along);
+    let share = if squared > 0.0 {
+        ((p - a).dot(along) / squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    a + along * share
+}
+
+/// Where two segments come within `reach` of each other. Of several such places, the one nearest to
+/// `target`. An end of a segment that is within reach is kept exactly.
+pub(crate) fn segments_nearest(
+    (a, b): (Point, Point),
+    (c, d): (Point, Point),
+    reach: f64,
+    target: Point,
+) -> Option<Point> {
+    let distance = |p: Point| (p - target).length();
+    let ends = [(a, c, d), (b, c, d), (c, a, b), (d, a, b)]
+        .into_iter()
+        .filter(|&(p, from, to)| (nearest_on_segment(from, to, p) - p).length() <= reach)
+        .map(|(p, _, _)| p);
+    let (u, v) = (b - a, d - c);
+    let cross = u.cross(v);
+    if cross.abs() > 1e-9 * u.length() * v.length() {
+        let [s, t] = [(c - a).cross(v) / cross, (c - a).cross(u) / cross];
+        let crossing = ((0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t)).then(|| a + u * s);
+        // An end just past the other line is where the player meant them to meet.
+        return ends
+            .min_by(|&p, &q| distance(p).total_cmp(&distance(q)))
+            .or(crossing);
+    }
+    // They run side by side, so they may be close along a whole stretch.
+    let p = nearest_on_segment(a, b, target);
+    let along = (nearest_on_segment(c, d, p) - p).length() <= reach;
+    ends.chain(along.then_some(p))
+        .min_by(|&p, &q| distance(p).total_cmp(&distance(q)))
 }
 
 fn segments_meet((a, b): (Point, Point), (c, d): (Point, Point)) -> bool {
@@ -208,6 +349,21 @@ mod tests {
         assert!(!crosses_itself(&polygon(&square[..3])));
         assert!(crosses_itself(&polygon(&bow_tie)));
         assert!(crosses_itself(&polygon(&touching)));
+    }
+
+    #[test]
+    fn middle_of_a_shape_leaves_out_its_holes() {
+        let outer = polygon(&[(100.0, 0.0), (106.0, 0.0), (106.0, 4.0), (100.0, 4.0)]);
+        // Runs the other way round.
+        let hole = polygon(&[(104.0, 1.0), (104.0, 3.0), (105.0, 3.0), (105.0, 1.0)]);
+        let middle = centroid([&outer[..], &hole[..]].into_iter());
+        // Area 24 around 103, less 2 around 104.5.
+        assert!((middle.x - (24.0 * 103.0 - 2.0 * 104.5) / 22.0).abs() < 1e-9);
+        assert!((middle.y - 2.0).abs() < 1e-9);
+        // Level with the hole, the left side is wider.
+        let level = widest_level([&outer[..], &hole[..]].into_iter(), 2.0);
+        assert!((level.unwrap() - 102.0).abs() < 1e-9);
+        assert_eq!(widest_level([&outer[..]].into_iter(), 5.0), None);
     }
 
     /// A four-sided polygon as two triangles.

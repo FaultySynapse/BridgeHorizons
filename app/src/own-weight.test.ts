@@ -4,6 +4,7 @@ import { OwnWeight } from './own-weight';
 
 const structure = (): Structure => ({
   members: [{ material: 'steel', curve: 'straight', stations: [] }],
+  joints: [],
 });
 const refusal = (reason: string): Analysis => ({ possible: false, reason, member: 0 });
 
@@ -27,7 +28,7 @@ function setUp() {
 
 test('analyses nothing when nothing is built', () => {
   const { ownWeight, analyse } = setUp();
-  expect(ownWeight.analysisOf({ members: [] })).toBeNull();
+  expect(ownWeight.analysisOf({ members: [], joints: [] })).toBeNull();
   expect(analyse).not.toHaveBeenCalled();
 });
 
