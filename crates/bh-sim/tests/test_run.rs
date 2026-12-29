@@ -295,6 +295,54 @@ fn a_test_recorded_in_parts_is_the_same_test() {
 }
 
 #[test]
+fn a_member_that_crosses_itself_can_be_tested() {
+    // Goes across the gap, and on the way back up and over itself in a loop.
+    let looped = |material| {
+        let points = [
+            (-13.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 5.0),
+            (-3.0, 5.0),
+            (-3.0, -0.3),
+            (13.0, -0.3),
+        ];
+        straight(material, &points.map(|(x, y)| (x, y, 1.0)))
+    };
+    let site = banks();
+    // A second material after it shows that the parts are not mixed up.
+    let light = straight(MaterialId::Timber, &[(-13.0, 1.2, 0.5), (-11.0, 1.2, 0.5)]);
+    let post = straight(MaterialId::Timber, &[(-12.0, 0.0, 0.5), (-12.0, 1.3, 0.5)]);
+    let structure = Structure {
+        members: vec![looped(MaterialId::Steel), post, light],
+    };
+    let expected = Analysis::new(&structure, &site, WIDTH)
+        .unwrap()
+        .under_own_weight();
+    let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+    assert!(run.structure().model().sections.len() > 5);
+    let recording = run.record(10, &mut OwnWeightOnly);
+    let last = &recording.frames.last().unwrap().result;
+    let lowest = |u: &[Vec2]| u.iter().map(|u| u[1]).fold(0.0, f64::min);
+    let ratio = lowest(&last.displacements) / lowest(&expected.displacements);
+    assert!((ratio - 1.0).abs() < 0.01, "{ratio}");
+
+    // Steel gives way first, and timber snaps.
+    for (material, gives_way) in [(MaterialId::Steel, true), (MaterialId::Timber, false)] {
+        let mut run = start(vec![looped(material)], banks());
+        let strength = material.properties().tensile_strength;
+        let mut load = Growing::on(&run, [0.0, 0.0], 0.8 * strength);
+        let recording = run.record(60, &mut load);
+        assert_well_formed(&recording);
+        assert!(!run.is_stuck());
+        assert!(recording.meshes.len() > 1);
+        let most = (recording.frames.iter().take_while(|f| f.mesh == 0))
+            .flat_map(|f| &f.result.stress)
+            .fold(0.0f64, |a, s| a.max(s.abs()));
+        assert_eq!(most > 1.2, gives_way, "{most}");
+    }
+}
+
+#[test]
 fn an_impossible_structure_is_refused() {
     let point = straight(MaterialId::Steel, &[(0.0, 0.0, 1.0)]);
     let structure = Structure {

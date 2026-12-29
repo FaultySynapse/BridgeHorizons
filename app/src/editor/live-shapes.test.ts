@@ -30,13 +30,14 @@ class SlowEngine {
       this.waiting.push(() => {
         const stations = structure.members.flatMap((member) => member.stations);
         if (stations.some(({ position }) => position.x === IMPOSSIBLE.x)) {
-          reject(new Error('it crosses itself'));
+          reject(new Error('it turns back too sharply'));
           return;
         }
         resolve({
           members: structure.members.map(({ material }) => ({
             material,
             outline: new Float64Array(),
+            holes: [],
           })),
           cost: stations.length,
         });
@@ -107,7 +108,7 @@ test('an impossible shape reports why, and still shows the finished members', as
   editor.apply((design) => placePoint(design, at(1), 1));
   aim(IMPOSSIBLE);
   await engine.answerAll();
-  expect(latest()).toMatchObject({ active: null, problem: 'it crosses itself', cost: 2 });
+  expect(latest()).toMatchObject({ active: null, problem: 'it turns back too sharply', cost: 2 });
   expect(latest()?.members).toHaveLength(1);
 });
 
@@ -118,7 +119,7 @@ test('an impossible member cannot be finished', async () => {
   await engine.answerAll();
   expect(editor.design.structure.members).toHaveLength(0);
   expect(editor.design.draft?.stations).toHaveLength(3);
-  expect(latest()?.problem).toBe('it crosses itself');
+  expect(latest()?.problem).toBe('it turns back too sharply');
 });
 
 test('undo during a check takes back the edit, and a late rejection changes nothing', async () => {
@@ -146,7 +147,7 @@ test('redoing an impossible edit that was never checked rolls it back', async ()
   editor.redo();
   await engine.answerAll();
   expect(editor.design.structure.members).toHaveLength(0);
-  expect(latest()?.problem).toBe('it crosses itself');
+  expect(latest()?.problem).toBe('it turns back too sharply');
 });
 
 test('a bad edit does not cost the good ones before it', async () => {
@@ -160,7 +161,7 @@ test('a bad edit does not cost the good ones before it', async () => {
   const [member] = editor.design.structure.members;
   expect(member?.stations.map(({ height }) => height)).toEqual([2, 2]);
   expect(editor.design.selection).toEqual({ member: 0, point: 1 });
-  expect(latest()).toMatchObject({ problem: 'it crosses itself', cost: 2 });
+  expect(latest()).toMatchObject({ problem: 'it turns back too sharply', cost: 2 });
   // The next undo step is the good edit, not an empty one left by the bad edit.
   editor.undo();
   expect(editor.design.structure.members[0]?.stations[0]?.height).toBe(1);
@@ -186,7 +187,7 @@ test('a rejected edit says why until something else happens', async () => {
   }));
   await engine.answerAll();
   expect(editor.design.structure.members[0]?.stations).toHaveLength(2);
-  expect(latest()).toMatchObject({ problem: 'it crosses itself', cost: 2 });
+  expect(latest()).toMatchObject({ problem: 'it turns back too sharply', cost: 2 });
   aim(null);
   await engine.answerAll();
   expect(latest()?.problem).toBeNull();

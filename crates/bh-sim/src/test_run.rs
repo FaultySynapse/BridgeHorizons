@@ -33,8 +33,8 @@ pub trait LoadCase {
     /// [`Motion::velocity_at`] say where its surface is and how fast it moves. A material point
     /// stays valid through every break. Stop pressing on what is falling, or it is thrown down.
     ///
-    /// To find what is under a wheel, look through the elements of `structure.model().mesh`. The
-    /// `section` of an element is the index of its member, and anchors come after the members.
+    /// To find what is under a wheel, look through the elements of `structure.model().mesh`. Elements
+    /// of members come first, in the order of the structure, then those of anchors.
     /// Forces hold for the whole step, so press with a weight rather than with a stiff spring,
     /// which could start to bounce harder and harder.
     fn forces(&mut self, structure: &Motion, time: f64) -> Vec<Force>;
@@ -98,16 +98,17 @@ impl TestRun {
     /// everything starts as built.
     pub fn new(structure: &Structure, site: &Site, width: f64) -> Result<Self, SimError> {
         let (model, parts) = build(structure, site, width)?;
-        let materials = || parts.all().iter().map(|p| p.material);
-        let densities: Vec<f64> = materials().map(|m| m.density).collect();
-        let mut strengths: Vec<Strength> = materials()
+        let materials = parts.section_materials();
+        let of_members = parts.member_sections();
+        let densities: Vec<f64> = materials.iter().map(|m| m.density).collect();
+        let mut strengths: Vec<Strength> = (materials.iter())
             .map(|m| Strength {
                 tension: m.tensile_strength,
                 compression: m.compressive_strength,
             })
             .collect();
         // The ground never breaks.
-        strengths[parts.members().len()..].fill(Strength {
+        strengths[of_members.end..].fill(Strength {
             tension: f64::INFINITY,
             compression: f64::INFINITY,
         });
@@ -118,8 +119,8 @@ impl TestRun {
         };
         let mut motion = Motion::new(model, &densities, FRICTION_TIME).map_err(explain)?;
         // Nor does the ground give way.
-        for (section, part) in parts.members().iter().enumerate() {
-            let material = &part.material;
+        for section in of_members {
+            let material = &materials[section];
             if material.ductility > 0.0 {
                 let yielding = Yielding {
                     stress: material.tensile_strength,
