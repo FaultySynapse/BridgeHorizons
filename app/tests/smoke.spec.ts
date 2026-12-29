@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('loads the engine and draws the structure', async ({ page }) => {
+test('loads the engine and draws the view', async ({ page }) => {
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
@@ -9,7 +9,7 @@ test('loads the engine and draws the structure', async ({ page }) => {
 
   await page.goto('/');
 
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await expect(page.getByText(/^Cost \$\d/)).toBeVisible();
   // The core must stay off the main thread, so that solving never blocks drawing or input.
   expect(page.workers()).toHaveLength(1);
 
@@ -25,9 +25,10 @@ test('loads the engine and draws the structure', async ({ page }) => {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No 2D context');
     context.drawImage(image, 0, 0);
-    // The middle row avoids the HUD in the corner.
-    const row = context.getImageData(0, image.height >> 1, image.width, 1).data;
-    return new Set(new Uint32Array(row.buffer)).size;
+    // A band across the middle avoids the panels at the top and bottom.
+    const { width, height } = image;
+    const band = context.getImageData(0, height >> 2, width, height >> 2).data;
+    return new Set(new Uint32Array(band.buffer)).size;
   }, png);
   expect(colours).toBeGreaterThan(1);
 

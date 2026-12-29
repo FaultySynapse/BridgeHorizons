@@ -7,12 +7,24 @@ import {
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
+  Plane,
+  Raycaster,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { MaterialId, MemberShape } from '../engine';
+import type { MaterialId, MemberShape, Point } from '../engine';
+import { Grid } from './grid';
+import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
+import { panView, type View, zoomView } from './view';
+
+/** A position in CSS pixels from the top left of the canvas. */
+interface Pixel {
+  x: number;
+  y: number;
+}
 
 /** PLACEHOLDER: flat colours until the art direction is chosen. */
 const MATERIAL_COLORS: Record<MaterialId, number> = {
@@ -21,63 +33,161 @@ const MATERIAL_COLORS: Record<MaterialId, number> = {
   timber: 0xb07d4b,
 };
 
-/** Draws the structure in 3D. Redraws only when something changes, to save battery. */
+/** PLACEHOLDER: a fixed view from slightly above, so that depth shows while level lines stay level (#26). */
+const VIEW_DIRECTION = new Vector3(0, 0.25, 1).normalize();
+
+/** The space shown when there is nothing to frame, in metres. */
+const EMPTY_BOUNDS = new Box3(new Vector3(-12, -5, 0), new Vector3(12, 5, 0));
+
+/**
+ * Draws the structure in 3D. Redraws only when something changes, to save battery.
+ *
+ * The drawing plane is the front face of the structure, so that the grid and points line up with
+ * the edges the player sees.
+ */
 export class Viewport {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(40, 1, 0.1, 1000);
+  private readonly raycaster = new Raycaster();
   private readonly members = new Group();
+  private readonly draft = new Group();
+  private readonly grid: Grid;
+  private readonly points = new Markers(14, 0x1f5fa8);
+  private readonly cursor = new Markers(22, 0xe0701a);
+  private readonly width: number;
+  private readonly plane: Plane;
+  private view: View = { target: { x: 0, y: 0 }, distance: 40 };
+  private frameRequested = false;
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `width` is the out-of-plane size of the structure and `gridStep` the grid spacing, in metres. */
+  constructor(canvas: HTMLCanvasElement, width: number, gridStep: number) {
+    this.width = width;
+    this.plane = new Plane(new Vector3(0, 0, 1), -width / 2);
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.scene.background = new Color(0xdfe9f1);
     const sun = new DirectionalLight(0xffffff, 2.5);
     sun.position.set(-4, 10, 8);
-    this.scene.add(new HemisphereLight(0xffffff, 0x8a8f94, 1.5), sun, this.members);
+    this.grid = new Grid(gridStep);
+    // Just behind the front face, so that members cover the grid.
+    this.grid.object.position.z = width / 2 - 0.01;
+    this.points.object.position.z = width / 2;
+    this.cursor.object.position.z = width / 2;
+    this.scene.add(
+      new HemisphereLight(0xffffff, 0x8a8f94, 1.5),
+      sun,
+      this.grid.object,
+      this.members,
+      this.draft,
+      this.points.object,
+      this.cursor.object,
+    );
+    this.resize();
+    this.fitView();
     new ResizeObserver(() => this.resize()).observe(canvas);
   }
 
-  setMembers(members: MemberShape[], width: number): void {
-    for (const child of this.members.children) {
+  setMembers(members: MemberShape[]): void {
+    this.fill(this.members, members, 1);
+  }
+
+  /** The member being drawn, or null until it has a shape. */
+  setDraft(member: MemberShape | null): void {
+    this.fill(this.draft, member ? [member] : [], 0.7);
+  }
+
+  /** The points placed so far, and where the next one would go. */
+  setPoints(points: Point[], cursor: Point | null): void {
+    this.points.set(points);
+    this.cursor.set(cursor ? [cursor] : []);
+    this.requestFrame();
+  }
+
+  /** The point on the drawing plane under a pixel, or null if the plane is not there. */
+  pointAt({ x, y }: Pixel): Point | null {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const position = new Vector2((x / clientWidth) * 2 - 1, 1 - (y / clientHeight) * 2);
+    this.raycaster.setFromCamera(position, this.camera);
+    const hit = this.raycaster.ray.intersectPlane(this.plane, new Vector3());
+    return hit && { x: hit.x, y: hit.y };
+  }
+
+  pan(from: Pixel, to: Pixel): void {
+    const start = this.pointAt(from);
+    const end = this.pointAt(to);
+    if (start && end) this.setView(panView(this.view, start, end));
+  }
+
+  zoom(at: Pixel, scale: number): void {
+    const fixed = this.pointAt(at);
+    if (fixed) this.setView(zoomView(this.view, fixed, scale));
+  }
+
+  /** Shows the whole structure, or a default area when there is none. */
+  fitView(): void {
+    const members = new Box3().setFromObject(this.members);
+    const bounds = members.isEmpty() ? EMPTY_BOUNDS : members;
+    const { x, y } = bounds.getCenter(new Vector3());
+    const radius = bounds.getSize(new Vector3()).length() / 2;
+    const halfVertical = (this.camera.fov * Math.PI) / 360;
+    const halfHorizontal = Math.atan(Math.tan(halfVertical) * this.camera.aspect);
+    const distance = radius / Math.sin(Math.min(halfVertical, halfHorizontal));
+    this.setView(zoomView({ target: { x, y }, distance }, { x, y }, 1));
+  }
+
+  private setView(view: View): void {
+    this.view = view;
+    const target = new Vector3(view.target.x, view.target.y, this.width / 2);
+    this.camera.position.copy(target).addScaledVector(VIEW_DIRECTION, view.distance);
+    this.camera.lookAt(target);
+    // Picking may happen before the next frame is drawn.
+    this.camera.updateMatrixWorld();
+    this.grid.follow(view);
+    this.requestFrame();
+  }
+
+  private fill(group: Group, members: MemberShape[], opacity: number): void {
+    for (const child of group.children) {
       if (child instanceof Mesh) {
         child.geometry.dispose();
         child.material.dispose();
       }
     }
-    this.members.clear();
+    group.clear();
     for (const { outline, material } of members) {
-      const surface = new MeshStandardMaterial({ color: MATERIAL_COLORS[material] });
-      this.members.add(new Mesh(memberGeometry(outline, width), surface));
+      const surface = new MeshStandardMaterial({
+        color: MATERIAL_COLORS[material],
+        transparent: opacity < 1,
+        opacity,
+      });
+      group.add(new Mesh(memberGeometry(outline, this.width), surface));
     }
-    this.draw();
+    this.requestFrame();
   }
 
   private resize(): void {
     const { clientWidth, clientHeight } = this.renderer.domElement;
     if (clientWidth === 0 || clientHeight === 0) return;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const pixelRatio = Math.min(window.devicePixelRatio, 2);
+    this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(clientWidth, clientHeight, false);
+    this.points.setPixelRatio(pixelRatio);
+    this.cursor.setPixelRatio(pixelRatio);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
+    // Resizing clears the canvas, so draw now rather than flash an empty frame.
     this.draw();
   }
 
-  private draw(): void {
-    this.frameMembers();
-    this.renderer.render(this.scene, this.camera);
+  /** Draws once before the next repaint, however many changes are made before it. */
+  private requestFrame(): void {
+    if (this.frameRequested) return;
+    this.frameRequested = true;
+    requestAnimationFrame(() => this.draw());
   }
 
-  /** PLACEHOLDER: fits the whole structure in view until camera controls exist. */
-  private frameMembers(): void {
-    const bounds = new Box3().setFromObject(this.members);
-    if (bounds.isEmpty()) return;
-    const centre = bounds.getCenter(new Vector3());
-    const radius = bounds.getSize(new Vector3()).length() / 2;
-    const halfVertical = (this.camera.fov * Math.PI) / 360;
-    const halfHorizontal = Math.atan(Math.tan(halfVertical) * this.camera.aspect);
-    const distance = radius / Math.sin(Math.min(halfVertical, halfHorizontal));
-    const direction = new Vector3(-0.35, 0.3, 1).normalize();
-    this.camera.position.copy(centre).addScaledVector(direction, distance);
-    this.camera.lookAt(centre);
+  private draw(): void {
+    this.frameRequested = false;
+    this.renderer.render(this.scene, this.camera);
   }
 }

@@ -31,3 +31,60 @@ body {
   border-radius: 0.5rem;
   background: rgb(255 255 255 / 85%);
 }
+
+.dock {
+  position: absolute;
+  inset: auto 0 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hint {
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 85%);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0 0.5rem;
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 85%);
+  pointer-events: auto;
+}
+
+.toolbar button,
+.toolbar select {
+  /* Large enough to hit with a finger. */
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid #b8c4cf;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: inherit;
+  /* Below 16px, iOS zooms the page when a select gets focus. */
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.toolbar .primary {
+  border-color: #1f5fa8;
+  background: #1f5fa8;
+  color: #fff;
+}
+
+.toolbar button:disabled {
+  opacity: 0.4;
+}
+
+.dock [hidden] {
+  display: none;
+}

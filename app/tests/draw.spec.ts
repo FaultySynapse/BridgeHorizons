@@ -1,0 +1,105 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const cost = (page: Page) => page.getByText(/^Cost /);
+const hint = (page: Page) => page.locator('.hint');
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+
+/** Presses the view at a fraction of its width and height, by touch where the device has it. */
+async function tap(page: Page, hasTouch: boolean, x: number, y: number): Promise<void> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  if (hasTouch) await page.touchscreen.tap(x * width, y * height);
+  else await page.mouse.click(x * width, y * height);
+}
+
+/** Average colour of a small patch in the middle of the view. */
+async function centreColour(page: Page): Promise<string> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const clip = { x: width / 2 - 2, y: height / 2 - 2, width: 4, height: 4 };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('No 2D context');
+    context.drawImage(image, 0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data.join();
+  }, png);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(cost(page)).toHaveText('Cost $0');
+});
+
+test('draws a member, then undoes and redoes it', async ({ page, hasTouch }) => {
+  const empty = await centreColour(page);
+  await press(page, 'Draw');
+  await expect(page.getByRole('button', { name: 'Done' })).toBeDisabled();
+  await tap(page, hasTouch, 0.2, 0.5);
+  await expect(hint(page)).toHaveText('Add the next point');
+  await tap(page, hasTouch, 0.8, 0.5);
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  await press(page, 'Done');
+
+  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
+  await expect.poll(() => centreColour(page)).not.toBe(empty);
+  const finished = await cost(page).textContent();
+
+  for (let i = 0; i < 3; i++) await press(page, 'Undo');
+  await expect(cost(page)).toHaveText('Cost $0');
+  for (let i = 0; i < 3; i++) await press(page, 'Redo');
+  await expect(cost(page)).toHaveText(finished ?? '');
+});
+
+test('a point follows the press and lands where it lifts', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Playwright cannot drag by touch. Gesture unit tests cover it.');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Draw');
+  await tap(page, false, 0.3, 0.5);
+  // Pressing on the first point alone would add nothing.
+  await page.mouse.move(width * 0.3, height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.7, height * 0.5, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeEnabled();
+});
+
+test('dragging moves the view when not drawing', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Playwright cannot drag by touch. Gesture unit tests cover it.');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Draw');
+  await tap(page, false, 0.4, 0.5);
+  await tap(page, false, 0.6, 0.5);
+  await press(page, 'Done');
+  const drawn = await centreColour(page);
+  await page.mouse.move(width / 2, height / 2);
+  await page.mouse.down();
+  await page.mouse.move(width / 2, height / 4, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => centreColour(page)).not.toBe(drawn);
+  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
+});
+
+test('pinching while drawing zooms without placing a point', async ({
+  page,
+  browserName,
+  hasTouch,
+}) => {
+  test.skip(!hasTouch || browserName !== 'chromium', 'Multi-touch needs the Chromium protocol.');
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const touch = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', gaps: number[]) =>
+    touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: gaps.map((gap, id) => ({ x: width / 2 + gap, y: height / 2, id })),
+    });
+  await press(page, 'Draw');
+  const before = await page.screenshot();
+  await send('touchStart', [-30]);
+  await send('touchStart', [-30, 30]);
+  await send('touchMove', [-90, 90]);
+  await send('touchEnd', []);
+  await expect(hint(page)).toHaveText('Choose where the member starts');
+  await expect.poll(async () => before.equals(await page.screenshot())).toBe(false);
+});
