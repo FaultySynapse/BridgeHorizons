@@ -280,6 +280,25 @@ const CUTS = [
   [0, 5, 0],
 ] as const;
 
+/** Preset shapes on a beam. */
+const shapes = (material: MaterialId): Member[] => [
+  m(material, 0.6, [
+    [-7, 0],
+    [7, 0],
+  ]),
+  ...(['oval', 'triangle', 'hexagon', 'octagon'] as const).map((curve, i) =>
+    m(
+      material,
+      1.6,
+      [
+        [3.4 * i - 5.1, 0],
+        [3.4 * i - 5.1, 2.4],
+      ],
+      { curve },
+    ),
+  ),
+];
+
 const pins = (): Member[] => [
   m('steel', 0.9, [
     [-11, 0],
@@ -362,6 +381,14 @@ const SCENES: Record<string, () => Structure> = {
   slideFrame: () => all(low('timber', 'steel', 0.8), { type: 'slide', kept: null }),
   glueMixed: () => all(low('concrete', 'steel', 0.8), { type: 'glued', kept: null }),
   pins: () => ({ members: pins(), joints: [] }),
+  ...Object.fromEntries(
+    (['timber', 'steel', 'concrete'] as const).flatMap((material) =>
+      (['merged', 'bolted'] as const).map((type) => [
+        `shapes-${material}-${type}`,
+        () => all(shapes(material), { type }),
+      ]),
+    ),
+  ),
   ...Object.fromEntries(
     (['timber', 'steel', 'concrete'] as const).flatMap((material) =>
       (['merged', 'bolted'] as const).map((type) => [

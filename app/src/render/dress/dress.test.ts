@@ -272,6 +272,23 @@ test.each(['steel', 'timber'] as const)(
   },
 );
 
+test('a steel triangle has no plates in the air beside it', () => {
+  const beam = box('steel', [-5, -0.5, 5, 0.5]);
+  const post = box('steel', [-1, 0, 1, 4]);
+  const triangle = {
+    ...post,
+    areas: [{ outline: new Float64Array([-1, 0, 1, 0, 0, 4]), holes: [] }],
+  };
+  const between: Between = [0, 1, [-1, 0, 1, 0, 0.9, 0.5, -0.9, 0.5]];
+  // Between the plate that rounds off a corner and where the side of the triangle is.
+  const beside = (guest: MemberShape) =>
+    dressed([beam, guest], 'merged', [between]).pieces.filter(({ area }) =>
+      pointsOf(area.outline).some(({ x, y }) => y > 0.6 && y < 1 && Math.abs(x) > 1 - y / 4 + 0.01),
+    ).length;
+  expect(beside(triangle)).toBe(0);
+  expect(beside(post)).toBeGreaterThan(0);
+});
+
 test('steel is not rounded off on the outside of a bend', () => {
   const members = [box('steel', [-5, 2.5, 0.3, 3.5]), box('steel', [-0.3, -3, 0.3, 3.5])];
   const between: Between = [0, 1, [-0.3, 2.5, 0.3, 2.5, 0.3, 3.5, -0.3, 3.5]];

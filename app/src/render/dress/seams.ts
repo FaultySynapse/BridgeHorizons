@@ -101,7 +101,7 @@ export function wayInto({ points, inwards }: Stretch, way: Point): Point {
 /** Plates that round off the corners between two members, on both ends of a seam. */
 export function cornersAt(
   seam: Stretch,
-  { on }: Role,
+  { on, member }: Role,
   host: MemberShape,
   others: readonly MemberShape[],
 ): MemberArea[] {
@@ -118,6 +118,9 @@ export function cornersAt(
       const [p, q] = [add(at, aside, reach), add(at, back, reach)];
       const middle = add(add(at, aside, 0.3 * reach), back, 0.3 * reach);
       if (others.some((other) => isOn(middle, other))) return [];
+      // Nor would it touch a guest that gets narrower there, as a triangle does.
+      const guest = others[member];
+      if (guest && !isOn(add(add(at, back, 0.7 * reach), aside, -0.03), guest)) return [];
       // The host may end there too, and then there is no corner.
       if (!isOn(add(add(at, aside, 0.5 * reach), out, 0.02), host)) return [];
       const curve = Array.from({ length: 9 }, (_, i) => {
