@@ -197,7 +197,16 @@ fn edges(
             let [a, b] = joint.between;
             let cut = if joint.kept == a { b } else { a };
             let (kept, cut) = (touching(joint.kept), touching(cut));
-            (number, touch(&model.mesh, joint, &kept, &cut, width))
+            let gone: Vec<&Outline> = (joints.iter().enumerate())
+                .filter(|(other, joint)| *other != number && joint.joint.cuts_back())
+                .filter(|(_, other)| {
+                    [a, b]
+                        .iter()
+                        .any(|p| other.between.contains(p) && other.kept != *p)
+                })
+                .map(|(_, other)| &other.region)
+                .collect();
+            (number, touch(&model.mesh, joint, &kept, &cut, &gone, width))
         })
         .collect()
 }

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 use bh_fea::{Bond, Contact, MaterialPoint, Mesh, Side, Spot, Stiffness, Tie, Vec2};
-use bh_model::{Joint, Material, Point};
+use bh_model::{Joint, Material, Outline, Point};
 
 use crate::carve::{area, outer_sides, side_nodes};
 use crate::sweep::ACROSS;
@@ -58,12 +58,14 @@ pub(crate) struct Edge {
     pub bond: Option<Bond>,
 }
 
-/// The edge of one joint, given the part that is kept and the one that is cut back.
+/// The edge of one joint, given the part that is kept and the one that is cut back. `gone` is what
+/// either of them gives up in other joints, where there is nothing to glue.
 pub(crate) fn touch(
     mesh: &Mesh,
     joint: &Joint,
     kept: &Touching,
     cut: &Touching,
+    gone: &[&Outline],
     width: f64,
 ) -> Edge {
     if cut.elements.is_empty() || kept.elements.is_empty() {
@@ -90,6 +92,7 @@ pub(crate) fn touch(
         let spacing = length / count;
         let mut points: Vec<Vec<MaterialPoint>> = vec![Vec::new(); kept.outside.len()];
         let mut glued = Vec::new();
+        let mut places = 0;
         for (at, normal) in spread(run, spacing) {
             let outwards = [normal, normal.map(|c| -c)].into_iter().find(|&[x, y]| {
                 let [x, y] = [at[0] + step * x, at[1] + step * y];
@@ -101,6 +104,11 @@ pub(crate) fn touch(
                 points[line].push(point);
             }
             // Both at the very same place, or the two would seem to come apart when they turn.
+            let [x, y] = at;
+            if glue.is_none() || gone.iter().any(|gone| gone.contains(Point { x, y })) {
+                continue;
+            }
+            places += 1;
             if let (Some(a), Some(b)) = (find(mesh, cut, at), find(mesh, kept, at)) {
                 glued.push((a, b, outwards));
             }
@@ -108,8 +116,8 @@ pub(crate) fn touch(
         if let Some(glue) = glue {
             // The mesh can miss a corner of the part that is cut back. The rest holds as much more,
             // so that a small move does not change how much the joint can take.
-            let share = (length / glued.len() as f64).min(MOST_SHARED * spacing);
-            let stiffness = Stiffness::uniform(glue.stiffness * share * width);
+            let share = (f64::from(places) / glued.len() as f64).min(MOST_SHARED);
+            let stiffness = Stiffness::uniform(glue.stiffness * share * spacing * width);
             spots.extend(glued.into_iter().map(|(a, b, facing)| Spot {
                 tie: Tie { a, b, stiffness },
                 facing,

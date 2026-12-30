@@ -1318,34 +1318,54 @@ fn ground_that_is_thinner_than_what_it_holds_carries_all_of_it() {
     assert_within(up, -weighs, 1e-6);
 }
 
+/// How hard the glue of a member could be pulled off the only bank, in newtons.
+fn strength_of_glue(members: Vec<Member>, joints: Vec<JointSetting>, bank: Anchor) -> f64 {
+    let site = Site {
+        anchors: vec![bank],
+    };
+    let run = TestRun::new(&Structure { members, joints }, &site, WIDTH).unwrap();
+    let [bond] = &run.structure().model().bonds[..] else {
+        panic!("one bond");
+    };
+    let stiffness: f64 = bond.spots.iter().map(|s| s.tie.stiffness.xx).sum();
+    stiffness * bond.limit
+}
+
 #[test]
 fn glue_covers_the_whole_edge_of_a_slanted_part() {
     // A strut at 30° that ends in a bank, which keeps the space.
     let (sin, cos) = 30f64.to_radians().sin_cos();
-    let bank = block(-10.0, 10.0, -1.5, 3.0);
+    let kept = PartId::Anchor(0);
     for shift in [0.0, 0.1, 0.25] {
         let at = |along: f64| (shift + along * cos, along * sin, 1.0);
         let strut = straight(MaterialId::Timber, &[at(-1.5), at(8.0)]);
-        let kept = PartId::Anchor(0);
         let glued = join(
             PartId::Member(0),
             kept,
             JointType::Glued { kept: Some(kept) },
         );
-        let design = Structure {
-            members: vec![strut],
-            joints: vec![glued],
-        };
-        let site = Site {
-            anchors: vec![bank.clone()],
-        };
-        let run = TestRun::new(&design, &site, WIDTH).unwrap();
-        let [bond] = &run.structure().model().bonds[..] else {
-            panic!("one bond");
-        };
-        let stiffness: f64 = bond.spots.iter().map(|s| s.tie.stiffness.xx).sum();
+        let bank = block(-10.0, 10.0, -1.5, 3.0);
         // It meets the ground over twice its height.
-        assert_within(stiffness * bond.limit, 10e6 * 2.0 * WIDTH, 0.01);
+        let strength = strength_of_glue(vec![strut], vec![glued], bank);
+        assert_within(strength, 10e6 * 2.0 * WIDTH, 0.01);
+    }
+}
+
+#[test]
+fn glue_that_a_third_part_cuts_away_holds_nothing() {
+    // A beam lies glued on a bank, a little way in, and a post stands through it.
+    let (beam, post, bank) = (PartId::Member(0), PartId::Member(1), PartId::Anchor(0));
+    for (x, width, left) in [(0.0, 2.0, 4.0), (1.0, 4.0, 2.0), (1.5, 3.0, 3.0)] {
+        let lying = straight(MaterialId::Timber, &[(-3.0, 0.4, 1.0), (3.0, 0.4, 1.0)]);
+        let standing = straight(MaterialId::Steel, &[(x, -1.0, width), (x, 3.0, width)]);
+        let joints = vec![
+            join(beam, bank, JointType::Glued { kept: Some(bank) }),
+            slide(beam, post, post),
+            slide(post, bank, bank),
+        ];
+        let strength =
+            strength_of_glue(vec![lying, standing], joints, block(-10.0, 10.0, -1.5, 3.0));
+        assert_within(strength, 10e6 * left * WIDTH, 0.06);
     }
 }
 
