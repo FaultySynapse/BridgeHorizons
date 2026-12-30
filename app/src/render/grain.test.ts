@@ -21,8 +21,7 @@ test('a circle, or an axis with a point twice, has a grain too', () => {
 test('texture coordinates of a solid are in metres on every side', () => {
   const shape: MemberShape = {
     material: 'timber',
-    outline: new Float64Array([0, -0.5, 6, -0.5, 6, 0.5, 0, 0.5]),
-    holes: [],
+    areas: [{ outline: new Float64Array([0, -0.5, 6, -0.5, 6, 0.5, 0, 0.5]), holes: [] }],
     middles: [],
     axis: axis([0, 0], [6, 0]),
   };

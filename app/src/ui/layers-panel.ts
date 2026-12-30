@@ -1,3 +1,4 @@
+import { button } from './elements';
 import { formatStrain } from './format';
 
 export interface LayerChoice {
@@ -30,6 +31,8 @@ export interface AnalysisSummary {
   fullStrain: number;
   /** A remark about where the results come from, if they need one. */
   note?: string;
+  /** Whether the player can put the layers away. */
+  closable?: boolean;
 }
 
 /**
@@ -54,9 +57,16 @@ export class LayersPanel {
     movement: false,
     forces: false,
   };
+  private readonly close: HTMLButtonElement;
   private readonly onChange: (choice: LayerChoice) => void;
 
-  constructor(root: HTMLElement, colours: LegendColours, onChange: (choice: LayerChoice) => void) {
+  /** `onClose` is called when the player puts the layers away. */
+  constructor(
+    root: HTMLElement,
+    colours: LegendColours,
+    onChange: (choice: LayerChoice) => void,
+    onClose: () => void,
+  ) {
     this.onChange = onChange;
     const { stress, forces } = colours;
     this.stressLegend = stressLegend(stress);
@@ -71,11 +81,14 @@ export class LayersPanel {
     this.factor.className = 'factor';
     this.movementNote.className = 'movement-note';
     movement.append(this.factor);
+    this.close = button('✕', onClose, 'Close layers');
+    this.close.classList.add('close');
     switches.append(
       this.layerSwitch('Stress', 'stress'),
       this.layerSwitch('Strain', 'strain'),
       movement,
       this.layerSwitch('Forces', 'forces'),
+      this.close,
     );
     this.panel.append(
       this.note,
@@ -93,6 +106,8 @@ export class LayersPanel {
   show(summary: AnalysisSummary | null): void {
     this.panel.hidden = summary === null;
     if (!summary) return;
+    this.setEmpty(false);
+    this.close.hidden = !summary.closable;
     this.note.textContent = summary.note ?? '';
     this.note.hidden = !summary.note;
     const times = Math.round(summary.exaggeration);
@@ -105,19 +120,28 @@ export class LayersPanel {
     this.update();
   }
 
+  /** Offers only to put the layers away, because there is nothing to show in them. */
+  showNothing(): void {
+    this.panel.hidden = false;
+    this.setEmpty(true);
+    this.note.textContent = 'No stress to show yet';
+    this.note.hidden = false;
+    this.close.hidden = false;
+  }
+
+  private setEmpty(empty: boolean): void {
+    this.panel.classList.toggle('empty', empty);
+  }
+
   private layerSwitch(name: string, layer: keyof LayerChoice): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = name;
-    button.setAttribute('aria-pressed', String(this.choice[layer]));
-    button.addEventListener('click', () => {
+    const element = button(name, () => {
       this.choice[layer] = !this.choice[layer];
       if (layer === 'stress') this.choice.strain = false;
       if (layer === 'strain') this.choice.stress = false;
       this.update();
     });
-    this.buttons.set(layer, button);
-    return button;
+    this.buttons.set(layer, element);
+    return element;
   }
 
   private update(): void {

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { startDrag } from './drawing';
+import { screenshot, startDrag } from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
 const hint = (page: Page) => page.locator('.hint');
@@ -32,7 +32,7 @@ async function seeDot(page: Page, x: number, y: number): Promise<void> {
 async function colourAt(page: Page, x: number, y: number): Promise<string> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const clip = { x: x * width - 2, y: y * height - 2, width: 4, height: 4 };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -235,13 +235,13 @@ test('pinching while drawing zooms without placing a point', async ({
       touchPoints: gaps.map((gap, id) => ({ x: width / 2 + gap, y: height / 2, id })),
     });
   await press(page, 'Build');
-  const before = await page.screenshot();
+  const before = await screenshot(page);
   await send('touchStart', [-30]);
   await send('touchStart', [-30, 30]);
   await send('touchMove', [-90, 90]);
   await send('touchEnd', []);
   await expect(hint(page)).toHaveText('Choose where the member starts');
-  await expect.poll(async () => before.equals(await page.screenshot())).toBe(false);
+  await expect.poll(async () => before.equals(await screenshot(page))).toBe(false);
 });
 
 test('fit keeps the member being drawn in view', async ({ page, hasTouch }) => {

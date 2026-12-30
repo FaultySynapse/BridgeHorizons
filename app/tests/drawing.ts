@@ -1,8 +1,20 @@
-import type { Page, ViewportSize } from '@playwright/test';
+import type { Page, PageScreenshotOptions } from '@playwright/test';
 
 /** Presses the button with exactly this name. */
 export const press = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
+
+/** Waits until the view shows everything that happened so far, which takes it until the next frame. */
+export const drawn = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+
+/** Takes a picture of what is drawn. Without the wait, it could show what was there before. */
+export async function screenshot(page: Page, options?: PageScreenshotOptions) {
+  await drawn(page);
+  return page.screenshot(options);
+}
 
 /** Fills up with what the page reports as errors, such as shaders that do not compile. */
 export function watchForProblems(page: Page): string[] {
@@ -13,18 +25,6 @@ export function watchForProblems(page: Page): string[] {
   });
   return problems;
 }
-
-/**
- * For tests that look at the whole bridge. On the shortest phones the panels cover some of it, which
- * no test checks until #175 is solved.
- */
-export const tallEnough = {
-  viewport: async (
-    { viewport }: { viewport: ViewportSize | null },
-    use: (viewport: ViewportSize | null) => Promise<void>,
-  ) => use(viewport && { ...viewport, height: Math.max(viewport.height, LEAST_HEIGHT) }),
-};
-const LEAST_HEIGHT = 840;
 
 /**
  * Draws a level member between two places, given as fractions of the view, and lets go of it. Without
@@ -50,6 +50,13 @@ export const drawBridge = (page: Page, material?: string) => draw(page, 0.07, 0.
 /** A steel beam across the gap, which carries the truck. */
 export const drawStrongBridge = (page: Page) => drawBridge(page, 'steel');
 
+/** Shows stress under own weight, and any test loads. Nothing is selected afterwards. */
+export async function showStress(page: Page): Promise<void> {
+  await press(page, 'Loads');
+  // It stays when the tool is put down.
+  await press(page, 'Loads');
+}
+
 /** Whether a pixel has the colour of joints that fail. */
 export async function isPurpleAt(page: Page, x: number, y: number): Promise<boolean> {
   const [red, green, blue] = await colourAt(page, x, y);
@@ -74,7 +81,7 @@ export async function coloursDown(
   height: number,
 ): Promise<[number, number, number][]> {
   const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: Math.round(height) };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;

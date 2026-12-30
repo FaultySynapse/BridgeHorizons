@@ -26,7 +26,7 @@ test('starts without a tool, or with the one that an unfinished member needs', (
 
 test('picking the active tool again puts it down', () => {
   const { tools } = setup();
-  for (const id of ['build', 'joint', 'shape'] as const) {
+  for (const id of ['build', 'joint', 'shape', 'trim', 'load'] as const) {
     tools.toggle(id);
     expect(tools.active).toBe(id);
     tools.toggle(id);
@@ -35,13 +35,45 @@ test('picking the active tool again puts it down', () => {
 });
 
 test('a tool lets go of a selection that it cannot change', () => {
-  for (const id of ['build', 'joint', 'shape'] as const) {
+  for (const id of ['build', 'joint', 'shape', 'trim', 'load'] as const) {
     const { editor, tools } = setup(SELECTED);
     tools.toggle(id);
     expect(tools.active).toBe(id);
     expect(editor.design.selection).toBeNull();
     expect(editor.canUndo).toBe(false);
   }
+});
+
+test('tells which tool is active once that changes', () => {
+  const world = setup();
+  const { tools, onSwitch } = world;
+  onSwitch.mockImplementation((id) => expect(tools.active).toBe(id));
+  tools.toggle('joint');
+  tools.toggle('build');
+  press(world, 0, 2);
+  press(world, 4, 2);
+  // Finishes the member, which puts the tool down.
+  press(world, 4, 2);
+  expect(onSwitch.mock.calls).toEqual([['joint'], ['build'], ['modify']]);
+});
+
+test('a press that places nothing is also told to others, on a point too', () => {
+  const world = setup(SELECTED);
+  const { tools, onTap, mode } = world;
+  press(world, 5, 0);
+  expect(onTap).toHaveBeenLastCalledWith(pixel(5, 0));
+  press(world, 0, 0);
+  expect(onTap).toHaveBeenCalledTimes(2);
+  tools.grab(pixel(0, 0));
+  tools.drop(pixel(3, 0), true);
+  tools.toggle('build');
+  press(world, 5, 2);
+  tools.toggle('load');
+  press(world, 5, 2);
+  expect(onTap).toHaveBeenCalledTimes(2);
+  mode.canEdit = false;
+  press(world, 5, 2);
+  expect(onTap).toHaveBeenCalledTimes(3);
 });
 
 test('tools stay as they are where the design cannot change', () => {

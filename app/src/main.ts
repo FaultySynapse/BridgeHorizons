@@ -34,7 +34,6 @@ import {
 import { showsSurroundings } from './graphics';
 import { finishedJoints, givesWay, usedByJoint } from './joint-use';
 import { type Footing, LoadFootings } from './load-footings';
-import { LoadTools } from './load-tools';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
@@ -71,7 +70,7 @@ import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
 import { type Drawn, Toolbox } from './tools';
 import type { JointState } from './ui/controls/joint-controls';
-import type { LoadsState } from './ui/controls/load-controls';
+import { HANGING, type LoadsState } from './ui/controls/load-controls';
 import type { SelectedState } from './ui/controls/member-controls';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
@@ -91,6 +90,7 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 }
 
 const NO_JOINTS: JointShape[] = [];
+const NO_PARTS = { all: [], pointed: [] };
 
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
@@ -137,15 +137,17 @@ showKept();
 const engine = startEngine();
 const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
-  // Only one thing is selected at a time, and nothing while drawing.
-  if (editor.design.draft || editor.design.selection || editor.design.joint) {
-    loads.select(null);
-    loadTools.stopPlacing();
-  }
   profiles.designChanged();
   show();
 });
-let drawn: Drawn = { members: [], shapes: [], joints: [], preview: false };
+let drawn: Drawn = {
+  members: [],
+  trims: undefined,
+  shapes: [],
+  joints: [],
+  parts: null,
+  preview: false,
+};
 let problem: string | null = null;
 /** Whether the game picked the road, because the player marked none. */
 let roadPicked = false;
@@ -154,8 +156,10 @@ let withinReach: AchievementStanding[] = challenge.achievements.map(() => 'possi
 const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, (latest) => {
   drawn = {
     members: latest.subject.members,
+    trims: latest.subject.trims,
     shapes: latest.members,
     joints: latest.joints,
+    parts: latest.parts,
     preview: latest.subject.active !== null,
   };
   problem = latest.problem;
@@ -179,6 +183,11 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   showToolbar();
   tools.membersDrawn();
 });
+const loads = new TestLoads(LOAD_MASSES, () => {
+  showAnalysis();
+  showToolbar();
+});
+const footings = new LoadFootings();
 const tools = new Toolbox({
   editor,
   camera: viewport,
@@ -189,28 +198,23 @@ const tools = new Toolbox({
   style: { material: scenario.materials[0], curve: FIRST_CURVE },
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
-  hasOther: (at) => modes.rules.loads && viewport.loadAt(at, LOAD_REACH) !== null,
   onPreview: show,
-});
-
-const loads = new TestLoads(LOAD_MASSES, () => {
-  if (loads.selected !== null) editor.apply((design) => select(design, null), false);
-  showAnalysis();
-  showToolbar();
-});
-const footings = new LoadFootings();
-const loadTools = new LoadTools({
-  loads,
-  mass: FIRST_LOAD,
-  others: tools,
-  // With a tool, presses are for that.
-  canLoad: () => modes.rules.loads && tools.active === 'modify',
-  pointAt: (at) => viewport.pointAt(at),
-  loadAt: (at) => viewport.loadAt(at, LOAD_REACH),
-  footOf: (load) => footingOf(load).position,
+  loads: {
+    all: loads,
+    mass: FIRST_LOAD,
+    loadAt: (at) => viewport.loadAt(at, LOAD_REACH),
+    footOf: (load) => footingOf(load).position,
+  },
+  onSwitch(tool) {
+    // It stays on screen with the next tool, so that the player sees what a change does.
+    if (tool === 'load') modes.check(true);
+  },
+  onMarks: () => {
+    showParts();
+    showToolbar();
+  },
   // The press also selects the member, where that is allowed.
   onTap: (at) => viewport.readAt(at),
-  onPlacing: showToolbar,
 });
 
 const profiles = new ProfileFiller(
@@ -238,6 +242,11 @@ const layers = new LayersPanel(
         forces,
       });
     }
+  },
+  () => {
+    // The tool is of no use without results.
+    if (tools.active === 'load') tools.leave();
+    modes.check(false);
   },
 );
 const player: TestPlayer = new TestPlayer({
@@ -284,8 +293,6 @@ const commands = {
   finish: () => editor.apply(finishMember),
   cancel: () => {
     if (tools.active !== 'modify') tools.leave();
-    else if (loadTools.placing) loadTools.stopPlacing();
-    else if (loads.selected !== null) loads.select(null);
     else editor.apply((design) => select(design, null), false);
   },
   remove: () => {
@@ -296,7 +303,7 @@ const commands = {
   removeMember: () => editor.apply(removeMember),
   undo: () => {
     if (profiles.cancel()) showToolbar();
-    else editor.undo();
+    else tools.undo();
   },
   redo: () => editor.redo(),
   playPause: () => {
@@ -305,11 +312,7 @@ const commands = {
 };
 const toolbar = new Toolbar(dock, scenario.materials, {
   ...commands,
-  toggleTool(tool) {
-    loadTools.stopPlacing();
-    loads.select(null);
-    tools.toggle(tool);
-  },
+  toggleTool: (tool) => tools.toggle(tool),
   leaveTool: () => tools.leave(),
   restyleNew: (style) => tools.restyle(style),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
@@ -334,20 +337,13 @@ const toolbar = new Toolbar(dock, scenario.materials, {
     const choice = { ...joint.joint, kept: notKept(joint) };
     editor.apply((design) => setJoint(design, joint, choice));
   },
-  addLoad() {
-    tools.pick('modify');
-    editor.apply((design) => select(design, null), false);
-    loads.select(null);
-    if (loadTools.placing) loadTools.stopPlacing();
-    else loadTools.startPlacing();
-  },
   changeLoad: (direction) => loads.resize(direction),
   removeLoad: () => loads.remove(),
 });
 listenToShortcuts((command) => {
   if (modes.rules.edit || command === 'playPause') commands[command]();
 });
-listenToPointer(canvas, loadTools);
+listenToPointer(canvas, tools);
 modeSwitch.show(modes.current);
 void showGround();
 const left = designs.enter(scenario.id);
@@ -362,16 +358,14 @@ async function showGround(): Promise<void> {
   if (ground) viewport.setGround(ground.members);
 }
 
-/** The one place to start or stop what belongs to a mode. */
+/** The one place to start or stop what belongs to a mode, or to the results shown while building. */
 function modeChanged(): void {
   modeSwitch.show(modes.current);
   viewport.setGrid(modes.rules.edit);
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
-  loadTools.cancel();
-  loadTools.stopPlacing();
-  loads.select(null);
   tools.cancel();
+  loads.select(null);
 }
 
 /** Shows results only in modes that have them, and only for the structure they belong to. */
@@ -462,12 +456,14 @@ function showOwnWeight(): void {
   else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
   const checking = modes.rules.results === 'own-weight';
   viewport.setWaiting(checking && !analysis && editor.design.structure.members.length > 0);
+  // The player can still close them, to go on building without results.
+  if (checking && !analysis?.possible) layers.showNothing();
+  else if (!checking && !player.active) layers.show(null);
   if (analysis === shownAnalysis) return;
   const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
   shownAnalysis = analysis;
   if (!analysis?.possible) {
     viewport.setAnalysisMesh(null);
-    layers.show(null);
     return;
   }
   const { mesh, result, sag, standing } = analysis;
@@ -478,12 +474,12 @@ function showOwnWeight(): void {
   exaggeration = exaggerationUnderLoads(mesh, sag, result, shares);
   const strain = fullStrain(largestStrain(result));
   viewport.setFullStrain(strain);
-  layers.show({ exaggeration, fullStrain: strain });
+  layers.show({ exaggeration, fullStrain: strain, closable: true });
 }
 
 function showLoads(): void {
   if (editor.design.structure.members.length === 0) footings.clear(loads.all);
-  const shown = (modes.rules.loads ? loads.all : []).map((load, index) => {
+  const shown = (modes.rules.results === 'own-weight' ? loads.all : []).map((load, index) => {
     const { position, displacement, standing } = footingOf(load);
     const selected = index === loads.selected;
     return { foot: position, displacement, mass: load.mass, selected, standing };
@@ -506,8 +502,10 @@ function currentAnalysis(): Analysis | null {
 
 /** Whether the structure is what is on screen: its shapes are known to be possible. */
 function settled(): boolean {
-  const { members } = editor.design.structure;
-  return tools.subject.members === members && drawn.members === members;
+  const { members, trims } = editor.design.structure;
+  const isSame = (other: Pick<Drawn, 'members'> & { trims?: Drawn['trims'] }) =>
+    other.members === members && other.trims === trims;
+  return isSame(tools.subject) && isSame(drawn);
 }
 
 /** What to say about the test, or an empty string. */
@@ -542,15 +540,22 @@ function show(): void {
   shapes.refresh(tools.subject);
 }
 
-/** What the player can take hold of: points and joints. */
+/** What the player can take hold of: points, joints and parts of members. */
 function showHandles(): void {
   const { points, current, additions } = tools.handles;
   viewport.setPoints(points, current, additions);
   showJoints();
+  showParts();
+}
+
+function showParts(): void {
+  const { all, pointed } = tools.parts ?? NO_PARTS;
+  viewport.setParts(all, pointed);
 }
 
 function showJoints(): void {
-  const joints = modes.rules.edit ? drawn.joints : NO_JOINTS;
+  // The parts of members have the same edges, and would be hard to tell apart from them.
+  const joints = modes.rules.edit && tools.active !== 'trim' ? drawn.joints : NO_JOINTS;
   viewport.setJoints(joints, tools.drawnJoint, failingJoints());
 }
 
@@ -576,8 +581,9 @@ function jointState(): JointState | null {
   };
 }
 
-/** What to say in Design and Check when nothing is selected. */
+/** What to say while building when nothing is selected. */
 function designNote(): string {
+  if (modes.rules.results === 'own-weight' && anyHanging()) return HANGING;
   if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
   return roadNote();
 }
@@ -597,6 +603,10 @@ function showToolbar(): void {
     selected: selectedState(),
     joint: jointState(),
     hasJoints: drawn.joints.length > 0,
+    trim: {
+      hasParts: drawn.parts?.length !== 0,
+      overlapping: tools.parts?.pointed.length ?? 0,
+    },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),
@@ -605,13 +615,15 @@ function showToolbar(): void {
   });
 }
 
-function loadsState(): LoadsState | null {
-  if (!modes.rules.loads) return null;
+function anyHanging(): boolean {
+  return loads.all.some((load) => !footingOf(load).standing);
+}
+
+function loadsState(): LoadsState {
   const load = loads.all[loads.selected ?? -1];
   return {
     canAdd: editor.design.structure.members.length > 0,
-    placing: loadTools.placing,
-    hanging: loads.all.some((load) => !footingOf(load).standing),
+    hanging: anyHanging(),
     selected: load
       ? { mass: load.mass, canGrow: loads.canResize(1), canShrink: loads.canResize(-1) }
       : null,

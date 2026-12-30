@@ -164,13 +164,6 @@ test('pressing a dot without dragging adds nothing, and means what is under it',
   expect(editor.canUndo).toBe(false);
 });
 
-test('a dot gives way to something else that is there, but a point does not', () => {
-  const { tools, mode } = setup(SELECTED);
-  mode.hasOther = true;
-  expect(tools.grab(pixel(5, 5))).toBe(false);
-  expect(tools.grab(pixel(10, 5))).toBe(true);
-});
-
 test('between a point and a dot, the nearer goes first, but a press on the point is safe', () => {
   // 22 pixels are 0.55 m.
   const presses = { '-0.4': null, '-0.26': 0, '-0.2': 0 };
@@ -451,11 +444,8 @@ describe('circles', () => {
     expect(editor.canUndo).toBe(false);
   });
 
-  test('the dot next to it gives way to a load, and a press on it means what is under it', () => {
-    const { editor, tools, mode } = setup(withCircle(circleAt(3, 5), true));
-    mode.hasOther = true;
-    expect(tools.grab(pixel(5.25, 5))).toBe(false);
-    mode.hasOther = false;
+  test('a press on the dot next to it means what is under it', () => {
+    const { editor, tools } = setup(withCircle(circleAt(3, 5), true));
     expect(tools.grab(pixel(5.25, 5))).toBe(true);
     tools.drop(pixel(5.25, 5), false);
     expect(editor.design.selection).toEqual({ member: 2, point: null });
@@ -526,4 +516,21 @@ describe('circles', () => {
       }
     },
   );
+});
+
+test('what is trimmed follows a dragged member too', () => {
+  const trims = [0, 1].map((member) => ({
+    member,
+    inside: [{ member: 1 - member }],
+    beside: [{ anchor: 0 }],
+    nth: 0,
+    of: 1,
+  }));
+  const structure = { ...DESIGN.structure, trims };
+  const { tools } = setup({ ...DESIGN, structure, selection: { member: 0, point: null } });
+  expect(tools.subject.trims).toBe(trims);
+  expect(tools.grab(pixel(10, 0))).toBe(true);
+  tools.move(pixel(12, 0), true);
+  // The dragged member is last now, so the two have changed places.
+  expect(tools.subject.trims).toEqual([trims[1], trims[0]]);
 });

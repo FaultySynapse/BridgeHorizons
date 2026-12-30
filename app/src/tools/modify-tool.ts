@@ -6,6 +6,7 @@ import {
   isCircle,
   movePoint,
   renumberJoints,
+  renumberTrims,
   resizeCircle,
   samePoint,
   select,
@@ -61,17 +62,20 @@ export class ModifyTool extends Tool {
 
   override get subject(): Subject {
     const { design } = this.options.editor;
-    const { members, joints } = design.structure;
+    const { structure } = design;
     const { dragged } = this;
     // A press that has not moved the point has changed nothing yet.
-    if (dragged === design || !design.selection) return { members, joints, active: null };
+    if (dragged === design || !design.selection) return { ...structure, active: null };
     const { member } = design.selection;
+    const { members, joints, trims } = structure;
+    const newIndex = (index: number) => {
+      if (index === member) return members.length - 1;
+      return index > member ? index - 1 : index;
+    };
     return {
       members: members.filter((_, index) => index !== member),
-      joints: renumberJoints(joints, (index) => {
-        if (index === member) return members.length - 1;
-        return index > member ? index - 1 : index;
-      }),
+      joints: renumberJoints(joints, newIndex),
+      trims: trims && renumberTrims(trims, newIndex),
       active: selectedMember(dragged),
     };
   }
@@ -135,14 +139,14 @@ export class ModifyTool extends Tool {
     return true;
   }
 
-  /** The dot next to a circle. It gives way to the centre, and to what else is there. */
+  /** The dot next to a circle. It gives way to the centre. */
   private grabSize(at: ScreenPoint, from: Point): boolean {
     const { editor, extension } = this.options;
     const handle = sizeHandle(editor.design, extension);
     const [station] = selectedMember(editor.design)?.stations ?? [];
     if (!handle || !station) return false;
     const nearest = pointWithin([handle, station.position], from, this.targets.reachAt(at, REACH));
-    if (nearest !== 0 || this.options.hasOther(at)) return false;
+    if (nearest !== 0) return false;
     this.drag = { ...startDrag(from, handle), size: station.height };
     return true;
   }
@@ -150,8 +154,7 @@ export class ModifyTool extends Tool {
   /**
    * PLACEHOLDER: a point is added by dragging one of the small dots on the selected member and past
    * its ends (#93). They give way to its points, so that these stay easy to move where they are
-   * close together, and to what else is there. A press on one that does not move means
-   * something else, in `pressDot`.
+   * close together. A press on one that does not move means something else, in `pressDot`.
    */
   private grabAddition(at: ScreenPoint, from: Point): boolean {
     const { additions } = this;
@@ -159,7 +162,7 @@ export class ModifyTool extends Tool {
     if (pointWithin(points, from, this.targets.reachAt(at, REACH / 2)) !== null) return false;
     const places = [...additions.map(({ station }) => station.position), ...points];
     const addition = additions[pointWithin(places, from, this.targets.reachAt(at, REACH)) ?? -1];
-    if (!addition || this.options.hasOther(at)) return false;
+    if (!addition) return false;
     this.drag = { ...startDrag(from, addition.station.position), addition };
     return true;
   }

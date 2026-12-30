@@ -16,6 +16,7 @@ import type {
   AnalysisMesh,
   AnalysisResult,
   JointShape,
+  MemberPart,
   MemberShape,
   Point,
   VehicleState,
@@ -36,6 +37,7 @@ import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { lookOf } from './materials';
 import { slabGeometry } from './member-geometry';
+import { PartView } from './part-view';
 import { Railings } from './railings';
 import {
   movedRamps,
@@ -127,6 +129,7 @@ export class Viewport {
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
   private readonly joints = new JointView();
+  private readonly parts = new PartView();
   private readonly failedJoints = new FailedJointView();
   private readonly cursor = new Markers(22, 0xe0701a);
   private readonly mark = new Markers(10, 0x1d2733);
@@ -185,6 +188,7 @@ export class Viewport {
     this.points.object.position.z = width / 2;
     this.additions.object.position.z = width / 2;
     this.joints.object.position.z = width / 2;
+    this.parts.object.position.z = width / 2;
     this.failedJoints.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
     this.forces.object.position.z = width / 2;
@@ -200,6 +204,7 @@ export class Viewport {
       this.vehicle.object,
       this.forces.object,
       this.joints.object,
+      this.parts.object,
       this.failedJoints.object,
       this.additions.object,
       this.points.object,
@@ -241,7 +246,7 @@ export class Viewport {
     }
     this.ground.traverse(castShadows);
     this.bridge.setGround(anchors);
-    this.scenery?.set(anchors);
+    this.scenery?.set(anchors.flatMap(({ areas }) => areas));
     this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.requestFrame();
@@ -332,6 +337,12 @@ export class Viewport {
   ): void {
     this.joints.set(joints, selected, failing);
     this.requestFrame();
+  }
+
+  /** The parts of members to mark, and those of them that the player points at. */
+  setParts(parts: readonly MemberPart[], pointed: readonly MemberPart[]): void {
+    this.parts.set(parts, pointed);
+    this.requestFrame(false);
   }
 
   /** Joints to mark on the structure as it moves. Must be a new list whenever it changes. */
@@ -462,10 +473,7 @@ export class Viewport {
     const moved = this.analysis.object.visible && mesh && result;
     const line = moved
       ? movedRoad(mesh, result.displacements, layers.exaggeration)
-      : members.flatMap((index) => {
-          const shape = all[index];
-          return shape ? topsOf(shape) : [];
-        });
+      : members.flatMap((index) => (all[index]?.areas ?? []).flatMap(topsOf));
     const wedges: Ramps = moved
       ? movedRamps(ramps, mesh, result.displacements, layers.exaggeration)
       : standingRamps(ramps);

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press } from './drawing';
+import { drawStrongBridge, press, screenshot, showStress } from './drawing';
 
 /** Below the top of the bridge, and above the buttons, as shares of the view. */
 const BELOW: readonly [number, number] = [0.48, 0.6];
@@ -11,7 +11,7 @@ async function arrows(
 ): Promise<{ ground: number; loads: number }> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const clip = { x: 0, y: from * height, width, height: (to - from) * height };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -37,13 +37,13 @@ async function arrows(
   }, png);
 }
 
-test('the forces layer shows weight and the ground in Check and in Test', async ({ page }) => {
+test('the forces layer shows weight and the ground, also in Test', async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
   await drawStrongBridge(page);
   await page.keyboard.press('Escape');
-  await press(page, 'Check');
-  await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
+  await showStress(page);
+  await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
   expect((await arrows(page)).ground).toBe(0);
   await press(page, 'Forces');
   const shown = async () => {
@@ -67,10 +67,9 @@ test('each load and each wheel presses with an arrow of its own', async ({ page 
   await expect(page.getByText('Cost $0')).toBeVisible();
   await drawStrongBridge(page);
   await page.keyboard.press('Escape');
-  await press(page, 'Check');
+  await press(page, 'Loads');
   await press(page, 'Stress');
   await press(page, 'Forces');
-  await press(page, 'Add load');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await page.mouse.click(0.4 * width, 0.5 * height);
   await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
