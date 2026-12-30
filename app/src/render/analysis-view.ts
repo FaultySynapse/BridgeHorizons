@@ -253,7 +253,7 @@ interface Slabs {
   forward: boolean;
 }
 
-const KINDS: readonly MaterialId[] = ['steel', 'concrete', 'timber'];
+const KINDS: readonly MaterialId[] = ['steel', 'concrete', 'timber', 'cable'];
 /**
  * The surfaces while colours stand for nothing: one for each material, and one for what has none.
  * They are flat, so that they need no normals, which would have to change with every movement.

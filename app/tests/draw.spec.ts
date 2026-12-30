@@ -51,6 +51,25 @@ test.beforeEach(async ({ page }) => {
 
 const done = (page: Page) => page.getByRole('button', { name: 'Done', exact: true });
 
+test('a cable is offered, and is thinner and cheaper than steel', async ({ page }) => {
+  const material = page.getByRole('combobox', { name: 'Material' });
+  await press(page, 'Build');
+  await expect(material.getByRole('option')).toHaveText(['Steel', 'Concrete', 'Timber', 'Cable']);
+  await material.selectOption('steel');
+  await dragMouse(page, [0.1, 0.5], [0.9, 0.5]);
+  const height = page.locator('output.heights:visible');
+  await expect(height).toHaveText('Height 1 m');
+  const paid = async () => Number((await cost(page).textContent())?.replace(/\D/g, ''));
+  await expect.poll(paid).toBeGreaterThan(0);
+  const steel = await paid();
+  await material.selectOption('cable');
+  await expect(height).toHaveText('Height 0.2 m');
+  // A fifth as thick, at 60% of the price. Its joints cost a little too.
+  await expect.poll(async () => (await paid()) / steel).toBeLessThan(0.15);
+  await press(page, 'Lower');
+  await expect(height).toHaveText('Height 0.15 m');
+});
+
 test('draws a member by its two ends, then undoes and redoes it', async ({ page, hasTouch }) => {
   const empty = await centreColour(page);
   await press(page, 'Build');

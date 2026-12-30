@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { JointSetting, Member } from '../engine';
+import type { JointSetting, MaterialId, Member } from '../engine';
 import {
   addPoint,
   canRemovePoint,
@@ -91,10 +91,26 @@ test('heights stop at the lowest, and then leave no undo step', () => {
   expect(changeHeight(lowest, -5, 0.25)).toBe(lowest);
 });
 
+const heightOf = (material: MaterialId) => (material === 'cable' ? 0.2 : 1);
+
 test('restyles the selected member only', () => {
-  const after = restyle(design(null), { material: 'timber', curve: 'smooth' });
+  const after = restyle(design(null), { material: 'timber', curve: 'smooth' }, heightOf);
   expect(after.structure.members.map(({ material }) => material)).toEqual(['steel', 'timber']);
-  expect(restyle(after, { material: 'timber', curve: 'smooth' })).toBe(after);
+  expect(restyle(after, { material: 'timber', curve: 'smooth' }, heightOf)).toBe(after);
+});
+
+test('a member gets as much thinner as is usual for a cable, and back', () => {
+  const cable = restyle(design(null), { material: 'cable' }, heightOf);
+  expect(heights(cable)).toEqual([0.2, 0.4, 0.6]);
+  expect(heights(restyle(cable, { curve: 'smooth' }, heightOf))).toEqual([0.2, 0.4, 0.6]);
+  expect(heights(restyle(cable, { material: 'timber' }, heightOf))).toEqual([1, 2, 3]);
+});
+
+test('small steps in height add up without rounding errors', () => {
+  const cable = restyle(design(null), { material: 'cable' }, heightOf);
+  const thicker = changeHeight(changeHeight(cable, 0.05, 0.05), 0.05, 0.05);
+  expect(heights(thicker)).toEqual([0.3, 0.5, 0.7]);
+  expect(heights(changeHeight(thicker, -0.45, 0.05))).toEqual([0.05, 0.05, 0.25]);
 });
 
 test('removes a point while two are left, and otherwise the member', () => {
@@ -171,9 +187,9 @@ test('marks a member as road and back, and leaves no undo step when nothing chan
 
 test('a circle takes another material but stays a circle', () => {
   const before = design(null, { ...member([3, 0.5]), curve: 'circle' });
-  const after = restyle(before, { material: 'timber', curve: 'straight' });
+  const after = restyle(before, { material: 'timber', curve: 'straight' }, heightOf);
   expect(after.structure.members[1]).toMatchObject({ material: 'timber', curve: 'circle' });
-  expect(restyle(before, { material: 'steel', curve: 'smooth' })).toBe(before);
+  expect(restyle(before, { material: 'steel', curve: 'smooth' }, heightOf)).toBe(before);
 });
 
 test('the size of a circle goes in clean steps and stops at the least', () => {

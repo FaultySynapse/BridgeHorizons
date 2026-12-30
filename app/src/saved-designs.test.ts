@@ -47,6 +47,17 @@ test('each scenario keeps its own latest design', () => {
   expect(new SavedDesigns(() => storage).lastScenario).toBe('hill');
 });
 
+test('a design with a cable comes back', () => {
+  const storage = device();
+  const design = beam(5);
+  const cable = {
+    ...design,
+    members: design.members.map((m) => ({ ...m, material: 'cable' as const })),
+  };
+  new SavedDesigns(() => storage).save('gap', cable);
+  expect(new SavedDesigns(() => storage).enter('gap')).toEqual(cable);
+});
+
 test('a design that was cleared does not come back', () => {
   const storage = device();
   const designs = new SavedDesigns(() => storage);

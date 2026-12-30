@@ -35,7 +35,7 @@ function setup() {
   };
   const editor: Editor = new Editor(DESIGN, () => filler.designChanged());
   const onProblem = vi.fn();
-  const limits = { slenderShare: 0.5, lowest: 0.25 };
+  const limits = { slenderShare: 0.5, lowestOf: () => 0.25 };
   const filler: ProfileFiller = new ProfileFiller(engine, editor, limits, onProblem);
   const next = async (how: 'answer' | 'fail' = 'answer') => {
     waiting.shift()?.[how]();
