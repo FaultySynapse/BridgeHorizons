@@ -6,6 +6,7 @@ import {
   EquirectangularReflectionMapping,
   Group,
   HalfFloatType,
+  HemisphereLight,
   LinearFilter,
   type Object3D,
   RGBAFormat,
@@ -69,6 +70,9 @@ export function skyLight(): DataTexture {
   sky.needsUpdate = true;
   return sky;
 }
+
+/** Stands in for the light of the sky where nothing has to reflect it. Far quicker to set up. */
+export const evenLight = () => new HemisphereLight(0xb8d0ff, 0xa8a498, 3);
 
 const HORIZON = [0.95, 1, 1.05] as const;
 const ZENITH = [0.38, 0.52, 0.8] as const;

@@ -92,9 +92,10 @@ test('dragging moves the view when not drawing', async ({ page, browserName, has
   await press(page, 'Done');
   const drawn = await centreColour(page);
   const finished = await cost(page).textContent();
-  // Away from the member, which has a dot in the middle to add a point.
-  const drag = await startDrag(page, hasTouch, 0.5, 0.7);
-  await drag.to(0.5, 0.45);
+  // Away from the member, which has a dot in the middle to add a point, and from the toolbar, which
+  // is taller where letters are wide.
+  const drag = await startDrag(page, hasTouch, 0.5, 0.6);
+  await drag.to(0.5, 0.35);
   await drag.lift();
   await expect.poll(() => centreColour(page)).not.toBe(drawn);
   await expect(cost(page)).toHaveText(finished ?? '');
@@ -284,7 +285,7 @@ test('a member can cross itself, and leaves a hole where it loops', async ({ pag
   await press(page, 'Done');
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
   // The middle of the loop is open, so pressing there deselects.
-  expect(await centreColour(page)).toBe(ground);
+  await expect.poll(() => centreColour(page)).toBe(ground);
   await tap(page, hasTouch, 0.5, 0.5);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
 });

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawBridge, press } from './drawing';
+import { draw, drawBridge, press, tallEnough } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
@@ -64,30 +64,36 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText('Cost $0')).toBeVisible();
 });
 
-test('a load bends the bridge, more so when heavier, until it is removed', async ({ page }) => {
-  await drawBridge(page);
-  await press(page, 'Check');
-  await layers(page).getByRole('button', { name: 'Movement' }).click();
-  await expect.poll(() => sag(page)).toBeGreaterThan(0.45);
-  const scale = await enlargement(page);
-  const alone = await sag(page);
-  await addLoad(page, 0.5, 0.45);
-  await expect(page.getByText('Load 10 t')).toBeVisible();
-  let last = alone;
-  for (const mass of [20, 50, 100, 200]) {
-    await press(page, 'Heavier');
-    await expect(page.getByText(`Load ${mass} t`)).toBeVisible();
-    if (mass < 50) continue;
-    const before = last;
-    await expect.poll(() => sag(page)).toBeGreaterThan(before);
-    // Drawn to the same scale, or a heavier load could look lighter.
-    expect(await enlargement(page)).toBe(scale);
-    last = await sag(page);
-  }
-  await expect(page.getByRole('button', { name: 'Heavier' })).toBeDisabled();
-  await removeLoad(page).click();
-  await expect(removeLoad(page)).toBeHidden();
-  await expect.poll(() => sag(page)).toBeCloseTo(alone, 3);
+test.describe('with the whole bridge in view', () => {
+  test.use(tallEnough);
+
+  test('a load bends the bridge, more so when heavier, until it is removed', async ({ page }) => {
+    await drawBridge(page);
+    // The controls of a selected member would cover the bridge.
+    await page.keyboard.press('Escape');
+    await press(page, 'Check');
+    await layers(page).getByRole('button', { name: 'Movement' }).click();
+    await expect.poll(() => sag(page)).toBeGreaterThan(0.45);
+    const scale = await enlargement(page);
+    const alone = await sag(page);
+    await addLoad(page, 0.5, 0.45);
+    await expect(page.getByText('Load 10 t')).toBeVisible();
+    let last = alone;
+    for (const mass of [20, 50, 100, 200]) {
+      await press(page, 'Heavier');
+      await expect(page.getByText(`Load ${mass} t`)).toBeVisible();
+      if (mass < 50) continue;
+      const before = last;
+      await expect.poll(() => sag(page)).toBeGreaterThan(before);
+      // Drawn to the same scale, or a heavier load could look lighter.
+      expect(await enlargement(page)).toBe(scale);
+      last = await sag(page);
+    }
+    await expect(page.getByRole('button', { name: 'Heavier' })).toBeDisabled();
+    await removeLoad(page).click();
+    await expect(removeLoad(page)).toBeHidden();
+    await expect.poll(() => sag(page)).toBeCloseTo(alone, 3);
+  });
 });
 
 test('says when a load has nothing under it', async ({ page }) => {
