@@ -48,9 +48,12 @@ pub(crate) struct Swept {
     pub holes: Vec<Circle>,
 }
 
-/// Whether a member only pulls. A circle has no direction to pull in, so it is as solid as any other.
+/// Whether a member only pulls. A circle or another preset shape has no direction to pull in, so it is
+/// as solid as any other.
 pub(crate) fn is_cable(member: &Member) -> bool {
-    member.material.properties().only_pulls && member.as_circle().is_none()
+    member.material.properties().only_pulls
+        && member.as_circle().is_none()
+        && member.as_shape().is_none()
 }
 
 /// `edges` are those that the member will be cut back to. `section` is that of all its elements.
@@ -724,5 +727,9 @@ mod tests {
         long.material = MaterialId::Cable;
         let count = sweep(&long, 0, &[]).unwrap().mesh.elements.len();
         assert_eq!(count, MAX_ALONG_CABLE);
+        // An oval of the same material is solid, also where it is long enough to be swept.
+        let mut oval = member(CurveType::Oval, &[(0.0, 0.0, 1.0), (10.0, 0.0, 1.0)]);
+        oval.material = MaterialId::Cable;
+        assert_eq!(sweep(&oval, 0, &[]).unwrap().across, ACROSS);
     }
 }
