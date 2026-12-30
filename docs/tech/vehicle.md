@@ -12,9 +12,9 @@ Built for [#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6). Code: 
 
 ## What it drives on
 
-Players cannot say yet which members are road, so this is a placeholder ([#67](https://github.com/FaultySynapse/BridgeHorizons/issues/67)). Before the test, `find_road` picks the way that gets furthest along the route, and of those the one that goes up and down least. It can pass through a post or an arch that comes up through the deck, since these can stand beside the road, but each metre of that counts as a metre up. Once the road has broken, wheels take it where it has gone, or anything else within reach.
+Players cannot say yet which members are road, so this is a placeholder ([#67](https://github.com/FaultySynapse/BridgeHorizons/issues/67)). Before the test, `find_road` picks the way that gets furthest along the route, and of those the one that goes up and down least. It can pass through a post or an arch that comes up through the deck, since these can stand beside the road, but each metre of that counts as a metre up. A member set to [no interaction](../gameplay/building.md) with the road there costs nothing to pass and never stops the vehicle. [`overlaps.rs`](../../crates/bh-sim/src/overlaps.rs) decides this, for test loads too. Once the road has broken, wheels take it where it has gone, or anything else within reach.
 
-Wheels roll over gaps in the road of up to 0.6 m, which members that meet at an angle leave between their square ends. At speed, a truck also clears wider holes: often 2 m at 4 m/s, which is too much ([#74](https://github.com/FaultySynapse/BridgeHorizons/issues/74)). The end of a member counts as a step, not as a slope.
+Wheels roll over gaps in the road of up to 0.6 m, which members that meet at an angle leave between their square ends. Over a wider hole a wheel drops, and then gets back only onto an edge up to 0.3 m above it, which is about what a wheel can roll over. So the app's truck clears 1 m at 4 m/s but falls into it at 2 m/s, and falls into 2 m at up to 6 m/s. The end of a member counts as a step, not as a slope.
 
 Fixed, level road lies beyond both ends of the route.
 

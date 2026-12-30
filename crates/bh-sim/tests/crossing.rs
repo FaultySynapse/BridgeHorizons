@@ -1,8 +1,9 @@
 //! Vehicles driving over designs as a player would draw them.
 
 use bh_model::{
-    Achievement, Anchor, Axle, Challenge, CurveType, Judge, MaterialId, Member, Outcome, PassRule,
-    Point, Reason, Route, Site, Standing, Station, Structure, Vehicle, Verdict, structure_cost,
+    Achievement, Anchor, Axle, Challenge, CurveType, JointSetting, JointType, Judge, MaterialId,
+    Member, Outcome, PartId, PassRule, Point, Reason, Route, Site, Standing, Station, Structure,
+    Vehicle, Verdict, structure_cost,
 };
 use bh_sim::{
     AnalysisMesh, Crossing, CrossingRecording, Driving, FRAMES_PER_SECOND, SimError, Support,
@@ -62,6 +63,17 @@ fn truck(tonnes: f64) -> Vehicle {
         ],
         centre_height: 1.4,
         speed: 6.0,
+    }
+}
+
+/// Heavier, slower and longer.
+fn three_axles() -> Vehicle {
+    Vehicle {
+        axles: [(0.0, 6e3), (3.8, 9e3), (5.1, 9e3)]
+            .map(|(position, mass)| Axle { position, mass })
+            .to_vec(),
+        centre_height: 1.4,
+        speed: 4.0,
     }
 }
 
@@ -226,12 +238,10 @@ fn slows_down_enough_for_steep_bends() {
     for rise in [5.0, 6.0] {
         let peak = [(-13.0, 0.0, 1.0), (0.0, rise, 1.0), (13.0, 0.0, 1.0)];
         let peak = member(MaterialId::Steel, CurveType::Straight, &peak);
-        let mass = |position, mass| Axle { position, mass };
         for speed in [2.0, 4.0, 7.0] {
             let loaded = Vehicle {
-                axles: vec![mass(0.0, 6e3), mass(3.8, 9e3), mass(5.1, 9e3)],
-                centre_height: 1.4,
                 speed,
+                ..three_axles()
             };
             let recording = record(vec![peak.clone()], &loaded, 26.0);
             let end = recording.vehicle.last().unwrap();
@@ -272,13 +282,7 @@ fn crosses_every_ordinary_road() {
         ("gap, 3 m high", meet(-8.0, 3.0)),
         ("gap, 2.5 m high", meet(-8.0, 2.5)),
     ];
-    let loaded = Vehicle {
-        axles: [(0.0, 6e3), (3.8, 9e3), (5.1, 9e3)]
-            .map(|(position, mass)| Axle { position, mass })
-            .to_vec(),
-        centre_height: 1.4,
-        speed: 4.0,
-    };
+    let loaded = three_axles();
     let stopped: Vec<_> = (designs.into_iter())
         .filter_map(|(name, members)| {
             let recording = record(members, &loaded, 22.0);
@@ -287,6 +291,73 @@ fn crosses_every_ordinary_road() {
         })
         .collect();
     assert!(stopped.is_empty(), "{stopped:?}");
+}
+
+#[test]
+fn falls_into_a_hole_but_rolls_over_a_crack() {
+    // Two halves, each held by its own bank.
+    let halves = |hole: f64, middle: f64, y: f64| {
+        let (left, right) = (middle - hole / 2.0, middle + hole / 2.0);
+        [(-13.0, left), (right, 13.0)]
+            .map(|(from, to)| {
+                let points = [(from, y, 1.0), (to, y, 1.0)];
+                member(MaterialId::Steel, CurveType::Straight, &points)
+            })
+            .to_vec()
+    };
+    for (hole, speed, arrives) in [(0.5, 2.0, true), (1.0, 2.0, false), (2.0, 4.0, false)] {
+        for (middle, y) in [(0.0, 0.0), (-5.0, -0.5), (6.0, -0.5)] {
+            let vehicle = Vehicle {
+                speed,
+                ..three_axles()
+            };
+            let recording = record(halves(hole, middle, y), &vehicle, 24.0);
+            let end = recording.vehicle.last().unwrap();
+            let case = format!("{hole} m at {middle}, {speed} m/s");
+            assert_eq!(end.driving == Driving::Arrived, arrives, "{case}");
+            assert!(arrives || end.position[1] < -5.0, "{case}: {end:?}");
+        }
+    }
+}
+
+#[test]
+fn a_member_that_ignores_the_deck_is_not_in_the_way() {
+    // Wider than it rises above the deck, so that going over it is less effort than hiding in it.
+    // Its own ground holds it from below.
+    let pillar = member(
+        MaterialId::Steel,
+        CurveType::Straight,
+        &[(0.0, -8.0, 4.0), (0.0, 1.3, 4.0)],
+    );
+    let mut site = banks();
+    site.anchors.push(Anchor {
+        body: member(
+            MaterialId::Steel,
+            CurveType::Straight,
+            &[(-3.0, -8.0, 4.0), (3.0, -8.0, 4.0)],
+        ),
+    });
+    let highest = |joint| {
+        let structure = Structure {
+            members: vec![deck(MaterialId::Steel, 1.0), pillar.clone()],
+            joints: vec![JointSetting {
+                between: [PartId::Member(1), PartId::Member(0)],
+                near: Point { x: 0.0, y: 0.0 },
+                joint,
+            }],
+        };
+        let vehicle = three_axles();
+        let mut crossing = Crossing::new(&structure, &site, WIDTH, &vehicle, &ROUTE).unwrap();
+        let recording = crossing.record(seconds(18.0));
+        assert_eq!(recording.vehicle.last().unwrap().driving, Driving::Arrived);
+        (recording.vehicle.iter())
+            .map(|state| state.position[1])
+            .fold(0.0, f64::max)
+    };
+    let over = highest(JointType::Merged);
+    assert!(over > 2.5, "{over}");
+    let past = highest(JointType::Separate);
+    assert!(past < 2.1, "{past}");
 }
 
 #[test]

@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bh_fea::{MaterialPoint, Mesh, Motion, Vec2};
 use bh_model::Route;
 
+use crate::overlaps::Overlaps;
+
 /// The highest step a vehicle can drive up, in metres. Members are drawn about their middle on a
 /// 1 m grid, so a deck starts half its height above the ground when it is drawn level with it.
 /// PLACEHOLDER: plausible for a truck, not tuned.
@@ -57,9 +59,9 @@ pub(crate) struct Surface {
 
 impl Surface {
     /// Picks the road for a route over the structure as it is now.
-    pub fn new(structure: &Motion, route: &Route) -> Self {
+    pub fn new(structure: &Motion, overlaps: &Overlaps, route: &Route) -> Self {
         let open = open_sides(&structure.model().mesh);
-        let (road, wall, bends) = find_road(structure, &open, route);
+        let (road, wall, bends) = find_road(structure, overlaps, &open, route);
         Self {
             road,
             wall,
@@ -148,7 +150,8 @@ struct Choice {
 
 /// The road is the way that gets furthest along the route, and of those the one with the least
 /// going up and down. It may run through things that come up through it, such as a post or an
-/// arch, since these can stand beside the road. But it counts every metre of that as a metre up.
+/// arch, since these can stand beside the road. But it counts every metre of that as a metre up,
+/// unless the player let the two pass each other.
 ///
 /// Also says where a wall ends it, so that a vehicle stops there instead of driving into the inside
 /// of a deck. Where the road just ends, it does not stop.
@@ -156,6 +159,7 @@ struct Choice {
 /// PLACEHOLDER: players cannot say yet which members are road (#67).
 fn find_road(
     structure: &Motion,
+    overlaps: &Overlaps,
     open: &[Side],
     route: &Route,
 ) -> (BTreeSet<Side>, Option<f64>, Vec<(f64, f64)>) {
@@ -173,7 +177,7 @@ fn find_road(
     let mut choices = vec![fixed(route.from.y)];
     choices.extend((1..=places).map(|i| {
         let x = route.from.x + i as f64 * LOOK;
-        surfaces(structure, open, x)
+        surfaces(structure, overlaps, open, x)
     }));
     choices.push(fixed(route.to.y));
     for i in (0..choices.len() - 1).rev() {
@@ -202,10 +206,13 @@ fn find_road(
     }
     let mut road = BTreeSet::new();
     let mut heights = Vec::new();
+    // What the road ends on, or `None` for fixed road.
+    let mut end = None;
     let (mut place, mut chosen) = (0, Some(0));
     while let Some(choice) = chosen {
         let choice = &choices[place][choice];
         road.extend(choice.side);
+        end = choice.side;
         heights.push(choice.height);
         let Some((steps, next)) = choice.next else {
             break;
@@ -232,7 +239,7 @@ fn find_road(
     let mut wall = None;
     for place in (1..=heights.len()).rev() {
         let height = heights.get(place).copied().unwrap_or(last);
-        if !blocked(structure, open, x(place), height) {
+        if !blocked(structure, overlaps, open, end, [x(place), height]) {
             // The road may end a step short of what blocks it.
             if place < heights.len() {
                 break;
@@ -244,11 +251,21 @@ fn find_road(
     (road, wall, bends)
 }
 
-/// Whether something solid is on the road at `x`, or too close above it.
-fn blocked(structure: &Motion, open: &[Side], x: f64, height: f64) -> bool {
+/// Whether something solid is on the road at a place, or too close above it. What passes the member
+/// that the road is on does not count.
+fn blocked(
+    structure: &Motion,
+    overlaps: &Overlaps,
+    open: &[Side],
+    road: Option<Side>,
+    [x, height]: Vec2,
+) -> bool {
     let above: Vec<Crossing> = (crossings(structure, open, x).into_iter())
+        .filter(|(_, crossing)| crossing.height > height + 1e-6)
+        .filter(|(side, _)| {
+            road.is_none_or(|road| !overlaps.passes(road.element, side.element, [x, height]))
+        })
         .map(|(_, crossing)| crossing)
-        .filter(|crossing| crossing.height > height + 1e-6)
         .collect();
     let (tops, undersides): (Vec<_>, Vec<_>) = above.iter().partition(|c| c.faces_up);
     tops.len() > undersides.len() || undersides.iter().any(|c| c.height < height + HEADROOM)
@@ -266,23 +283,22 @@ fn crossings(structure: &Motion, open: &[Side], x: f64) -> Vec<(Side, Crossing)>
 }
 
 /// Every surface at `x` that faces up, from the top down.
-fn surfaces(structure: &Motion, open: &[Side], x: f64) -> Vec<Choice> {
-    // How many things are around the place reached so far.
-    let mut inside = 0;
+fn surfaces(structure: &Motion, overlaps: &Overlaps, open: &[Side], x: f64) -> Vec<Choice> {
+    let mesh = &structure.model().mesh;
+    let mut descent = overlaps.descend();
     let mut found = Vec::new();
     for (side, crossing) in crossings(structure, open, x) {
         if crossing.faces_up {
             found.push(Choice {
                 height: crossing.height,
                 side: Some(side),
-                hidden: inside > 0,
+                hidden: descent.enter(side.element, mesh.position(side.element, crossing.at.local)),
                 reach: 0,
                 effort: 0.0,
                 next: None,
             });
-            inside += 1;
         } else {
-            inside -= 1;
+            descent.leave(side.element);
         }
     }
     found
@@ -358,7 +374,7 @@ fn cross(structure: &Motion, side: Side, x: f64, ahead: f64) -> Option<Crossing>
 #[cfg(test)]
 mod tests {
     use bh_fea::{IsotropicElastic, Loads, Model, Section, Strength};
-    use bh_model::Point;
+    use bh_model::{Joint, JointType, Outline, PartId, Point};
 
     use super::*;
 
@@ -379,7 +395,7 @@ mod tests {
 
     fn road_over(structure: &Motion, from: Vec2, to: Vec2) -> Surface {
         let [from, to] = [from, to].map(|[x, y]| Point { x, y });
-        Surface::new(structure, &Route { from, to })
+        Surface::new(structure, &Overlaps::default(), &Route { from, to })
     }
 
     fn look(structure: &Motion, x: f64, between: [f64; 2]) -> Option<Ground> {
@@ -487,6 +503,33 @@ mod tests {
         assert_eq!(wall_with(&|s, t| [2.0 + 18.0 * s, t + 5.0]), None);
         assert_eq!(wall_with(&|s, t| [2.5 - t, 8.0 * s - 4.0]), None);
         assert_eq!(wall_with(&|s, t| [2.0 + 18.0 * s, t - 0.5]), None);
+    }
+
+    #[test]
+    fn a_wall_does_not_stand_where_something_passes_the_road() {
+        // The road ends inside a tall pillar.
+        let deck = |s: f64, t: f64| [4.0 * s, t - 1.0];
+        let pillar = |s: f64, t: f64| [6.0 - 3.0 * t, 8.0 * s - 4.0];
+        let structure = motion(&[&deck, &pillar]);
+        let [from, to] = [0.0, 20.0].map(|x| Point { x, y: 0.0 });
+        let wall_if = |joint| {
+            let corners = [(3.0, -1.0), (4.0, -1.0), (4.0, 0.0), (3.0, 0.0)];
+            let joint = Joint {
+                between: [PartId::Member(0), PartId::Member(1)],
+                near: to,
+                joint,
+                pin: to,
+                region: Outline {
+                    boundary: corners.map(|(x, y)| Point { x, y }).to_vec(),
+                    holes: vec![],
+                },
+                choices: vec![joint],
+            };
+            let overlaps = Overlaps::new(vec![0..12, 12..24], &[joint], |_| [0, 1]);
+            Surface::new(&structure, &overlaps, &Route { from, to }).wall()
+        };
+        assert!(wall_if(JointType::Merged).is_some());
+        assert_eq!(wall_if(JointType::Separate), None);
     }
 
     #[test]

@@ -10,6 +10,7 @@ mod error;
 mod forces;
 mod join;
 mod loads;
+mod overlaps;
 mod results;
 mod surface;
 mod sweep;

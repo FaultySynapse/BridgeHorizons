@@ -65,7 +65,7 @@ Joints so far, as a placeholder:
 - Merging with the ground does not make a member cheaper.
 - A **pinned** joint, which stays until the circle replaces it, holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
-- Loads and vehicles still treat members that ignore each other as one solid when they look for the top surface ([#106](https://github.com/FaultySynapse/BridgeHorizons/issues/106)).
+- Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
 - Joints are marked on the front of the structure in Build and Check. Pressing one selects it, and the player picks its type. Pressing the same place again goes on to the next joint there, and then to the member.
 - The player can drag the pin of a selected joint in steps of 0.25 m. It stops at the edge of the joint. A pin left outside by a later change goes back to its usual place, and so does one whose joint was given another type in between.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).

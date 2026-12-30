@@ -11,6 +11,7 @@ use bh_model::{
 
 use crate::SimError;
 use crate::join::{Body, close, connect, fuse};
+use crate::overlaps::Overlaps;
 use crate::sweep::{ACROSS, Swept, sweep};
 
 /// m/s²
@@ -37,6 +38,7 @@ pub(crate) struct Parts {
     /// Members in their order in the structure, then anchors.
     all: Vec<Part>,
     member_count: usize,
+    overlaps: Overlaps,
 }
 
 /// `width` is the out-of-plane size of the structure in metres.
@@ -93,9 +95,16 @@ pub(crate) fn build(
     for anchor in &parts[member_count..] {
         model.supports.extend(hold_right_edge(&model.mesh, anchor));
     }
+    let index = |part: PartId| match part {
+        PartId::Member(member) => member,
+        PartId::Anchor(anchor) => member_count + anchor,
+    };
+    let elements = parts.iter().map(|part| part.elements.clone()).collect();
+    let overlaps = Overlaps::new(elements, &joints, |joint| joint.between.map(index));
     let parts = Parts {
         all: parts,
         member_count,
+        overlaps,
     };
     Ok((model, parts))
 }
@@ -120,6 +129,11 @@ impl Parts {
 
     pub fn members(&self) -> &[Part] {
         &self.all[..self.member_count]
+    }
+
+    /// Which of them pass each other.
+    pub fn overlaps(&self) -> &Overlaps {
+        &self.overlaps
     }
 
     /// The weight of everything. The model must be the one built with these parts,
