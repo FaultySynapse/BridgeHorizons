@@ -13,6 +13,7 @@ app/src/main.ts          wires the parts together
   load-tools.ts          what pressing on the view does to them
   test-player.ts         plays a recorded test in the view
   campaign.ts            which scenario is open, and the tree as the player sees it
+  saved-designs.ts       the latest design of each scenario, saved on the device
   score.ts               what is known of the goal at the moment on screen
   scenarios/             the places to build in, as data
   progress/              what the player has passed and earned, saved on the device
