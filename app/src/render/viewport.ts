@@ -23,7 +23,7 @@ import type {
 import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
 import { GROUND_TINT } from './colours';
-import { castShadows, Daylight, skyLight } from './daylight';
+import { castShadows, Daylight, evenLight, skyLight } from './daylight';
 import { sizeOf } from './deformation';
 import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
@@ -142,7 +142,7 @@ export class Viewport {
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
    * `site` is what to show when there is nothing to frame, and
-   * `surroundings` whether to draw what is around the bridge. `onReading` is told what is read out
+   * `surroundings` whether to draw what is around the bridge, its shadows, and what it reflects. `onReading` is told what is read out
    * whenever a frame is drawn.
    */
   constructor(
@@ -162,10 +162,14 @@ export class Viewport {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.scene.background = AIR;
     this.scenery = surroundings ? new Scenery(room) : null;
-    this.scene.environment = skyLight();
-    this.scene.environmentIntensity = 0.75;
+    if (surroundings) {
+      this.scene.environment = skyLight();
+      this.scene.environmentIntensity = 0.75;
+    } else {
+      this.scene.add(evenLight());
+    }
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = surroundings;
     // Shadows stay while only the view moves.
     this.renderer.shadowMap.autoUpdate = false;
     this.analysis = new AnalysisView(width);

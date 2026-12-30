@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import { drawStrongBridge, press } from './drawing';
 
-// The other tests leave the surroundings out, because they take long to draw without a graphics
-// card.
+// The other tests leave out the surroundings, shadows and reflections, because they take long to draw
+// without a graphics card.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 /** The average colour of a patch at a fraction of the view. */
@@ -29,8 +29,10 @@ const grass = async (page: Page) => {
 };
 
 test('shows the land, which turns pale while stress is shown', async ({ page }) => {
+  test.slow();
   await page.goto('./');
-  await expect.poll(() => grass(page)).toBeGreaterThan(30);
+  // Working out the reflections takes seconds without a graphics card.
+  await expect.poll(() => grass(page), { timeout: 30_000 }).toBeGreaterThan(30);
   await drawStrongBridge(page);
   await press(page, 'Check');
   await expect(page.locator('.layers')).toBeVisible();

@@ -8,9 +8,12 @@ export default defineConfig({
   testDir: 'tests',
   forbidOnly: true,
   workers: 2,
+  // GitHub charges by the minute, and when this many fail, they mostly share a cause.
+  maxFailures: process.env.CI ? 10 : 0,
   use: {
     baseURL: url,
-    // The surroundings take long to draw without a graphics card. One test turns them on.
+    // The surroundings, shadows and reflections take long to draw without a graphics card. One test
+    // turns them on.
     storageState: {
       cookies: [],
       origins: [
