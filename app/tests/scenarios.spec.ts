@@ -127,7 +127,7 @@ for (const [what, material, says] of [
     ] as const);
     await open(page);
     await expect(page.locator('.hint')).toHaveText(says);
-    await press(page, 'Check');
+    await press(page, 'Test');
     await press(page, 'Design');
     await expect(page.locator('.hint')).toHaveText('');
     expect(await stored()).toBe(old);

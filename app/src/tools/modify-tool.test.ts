@@ -164,13 +164,6 @@ test('pressing a dot without dragging adds nothing, and means what is under it',
   expect(editor.canUndo).toBe(false);
 });
 
-test('a dot gives way to something else that is there, but a point does not', () => {
-  const { tools, mode } = setup(SELECTED);
-  mode.hasOther = true;
-  expect(tools.grab(pixel(5, 5))).toBe(false);
-  expect(tools.grab(pixel(10, 5))).toBe(true);
-});
-
 test('between a point and a dot, the nearer goes first, but a press on the point is safe', () => {
   // 22 pixels are 0.55 m.
   const presses = { '-0.4': null, '-0.26': 0, '-0.2': 0 };
@@ -451,11 +444,8 @@ describe('circles', () => {
     expect(editor.canUndo).toBe(false);
   });
 
-  test('the dot next to it gives way to a load, and a press on it means what is under it', () => {
-    const { editor, tools, mode } = setup(withCircle(circleAt(3, 5), true));
-    mode.hasOther = true;
-    expect(tools.grab(pixel(5.25, 5))).toBe(false);
-    mode.hasOther = false;
+  test('a press on the dot next to it means what is under it', () => {
+    const { editor, tools } = setup(withCircle(circleAt(3, 5), true));
     expect(tools.grab(pixel(5.25, 5))).toBe(true);
     tools.drop(pixel(5.25, 5), false);
     expect(editor.design.selection).toEqual({ member: 2, point: null });

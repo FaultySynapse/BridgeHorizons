@@ -1,6 +1,6 @@
 import type { Point, TestLoad } from './engine';
 
-/** The loads the player has put on the structure in Check. They are no part of the design. */
+/** The loads the player has put on the structure. They are no part of the design. */
 export class TestLoads {
   private list: readonly TestLoad[] = [];
   private current: number | null = null;
