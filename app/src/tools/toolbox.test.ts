@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { confirmMember, type Design, EMPTY_DESIGN, setJoint, setRoad } from '../editor';
+import type { ShapeType } from '../engine';
 import { at, DESIGN, jointAt, pixel, setup } from './fixture';
 
 type World = ReturnType<typeof setup>;
@@ -399,6 +400,64 @@ describe('shape tool', () => {
     expect(editor.design.structure).toBe(DESIGN.structure);
     expect(editor.canUndo).toBe(false);
     expect(tools.style.curve).toBe('straight');
+  });
+});
+
+describe('shape tool with two-ended shapes', () => {
+  const pick = (shape: ShapeType) => {
+    const world = setup();
+    world.tools.toggle('shape');
+    world.tools.pickShape(shape);
+    return world;
+  };
+
+  test('a drag draws an even shape from one end to the other, on the fine grid', () => {
+    const { editor, tools } = pick('hexagon');
+    tools.grab(pixel(2, 2));
+    tools.move(pixel(5.1, 6.1), true);
+    const height = 5 * (Math.sqrt(3) / 2);
+    const active = tools.subject.active;
+    expect(active).toMatchObject({ material: 'steel', curve: 'hexagon' });
+    expect(active?.stations.map(({ position }) => position)).toEqual([at(2, 2), at(5, 6)]);
+    for (const station of active?.stations ?? []) expect(station.height).toBeCloseTo(height);
+    expect(tools.span).toEqual({ from: at(2, 2), to: at(5, 6) });
+    expect(tools.handles).toMatchObject({ points: [at(2, 2)], current: at(5, 6) });
+    tools.drop(pixel(5.1, 6.1), true);
+    expect(editor.design.structure.members[2]).toEqual(active);
+    expect(editor.design.selection).toEqual({ member: 2, point: null });
+    expect(tools.active).toBe('modify');
+    editor.undo();
+    expect(editor.canUndo).toBe(false);
+  });
+
+  test.each([
+    ['oval', [at(2, 2), at(4, 2)]],
+    // It points up.
+    ['triangle', [at(3, 1), at(3, 3)]],
+  ] as const)('a press places an %s of a common size around it', (shape, ends) => {
+    const { editor, tools } = pick(shape);
+    tools.hover(pixel(3, 2));
+    const { active } = tools.subject;
+    expect(active?.stations.map(({ position }) => position)).toEqual(ends);
+    tools.grab(pixel(3, 2));
+    // A wobble does not move it, and a drag back to where it began does not size it.
+    tools.move(pixel(3.2, 2), false);
+    expect(tools.subject.active).toEqual(active);
+    tools.drop(pixel(3, 2), true);
+    expect(editor.design.structure.members[2]).toEqual(active);
+  });
+
+  test('going back during a drag leaves nothing', () => {
+    const { editor, tools } = pick('octagon');
+    tools.grab(pixel(2, 2));
+    tools.move(pixel(5, 2), true);
+    expect(tools.dragged).toBe(editor.design);
+    tools.back();
+    expect(tools.subject.active).toBeNull();
+    tools.drop(pixel(5, 2), true);
+    expect(editor.design.structure).toBe(DESIGN.structure);
+    expect(tools.active).toBe('shape');
+    expect(tools.shape).toBe('octagon');
   });
 });
 

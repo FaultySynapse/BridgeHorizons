@@ -22,7 +22,9 @@ export type PathType = 'straight' | 'smooth';
 export type PresetShape = 'oval' | 'triangle' | 'hexagon' | 'octagon';
 
 /** A circle has one point, its centre, and its height is its diameter. */
-export type CurveType = PathType | 'circle' | PresetShape;
+export type ShapeType = 'circle' | PresetShape;
+
+export type CurveType = PathType | ShapeType;
 
 export interface Member {
   material: MaterialId;

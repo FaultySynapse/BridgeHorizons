@@ -575,6 +575,81 @@ describe('circles', () => {
   );
 });
 
+describe('shapes with two ends', () => {
+  const oval: Member = {
+    material: 'steel',
+    curve: 'oval',
+    stations: [2, 6].map((x) => ({ position: at(x, 5), height: 1 })),
+  };
+  const world = () =>
+    setup({
+      ...DESIGN,
+      structure: { members: [...DESIGN.structure.members, oval], joints: [] },
+      selection: { member: 2, point: null },
+    });
+  const drag = (
+    { tools }: ReturnType<typeof world>,
+    from: [number, number],
+    to: [number, number],
+  ) => {
+    expect(tools.grab(pixel(...from))).toBe(true);
+    tools.move(pixel(...to), true);
+    const { active } = tools.subject;
+    tools.drop(pixel(...to), true);
+    return active;
+  };
+  const stationsOf = (editor: Editor) => editor.design.structure.members[2]?.stations;
+
+  test('has its ends, its centre and one dot to take hold of', () => {
+    const { tools } = world();
+    expect(tools.handles.points).toEqual([at(2, 5), at(6, 5)]);
+    expect(tools.handles.additions).toEqual([at(4, 7.5), at(4, 5)]);
+    // It cannot be bent.
+    tools.hover(pixel(3, 5));
+    expect(tools.handles.additions).toHaveLength(2);
+  });
+
+  test.each([
+    ['its centre', [4, 5]],
+    ['any other place on it', [3, 5.3]],
+  ] as const)('dragging %s moves it as a whole', (_, [x, y]) => {
+    const shown = world();
+    const active = drag(shown, [x, y], [x + 1.3, y + 1]);
+    const moved = [3.25, 7.25].map((x) => ({ position: at(x, 6), height: 1 }));
+    expect(stationsOf(shown.editor)).toEqual(moved);
+    expect(active?.stations).toEqual(moved);
+    expect(shown.editor.design.structure.members).toHaveLength(3);
+  });
+
+  test('dragging an end turns and scales it', () => {
+    const { editor, ...rest } = world();
+    drag({ editor, ...rest }, [6, 5], [2, 13]);
+    expect(stationsOf(editor)).toEqual(
+      [at(2, 5), at(2, 13)].map((position) => ({ position, height: 2 })),
+    );
+    // Not onto its other end.
+    drag({ editor, ...rest }, [2, 13], [2, 5]);
+    expect(stationsOf(editor)?.[1]?.position).toEqual(at(2, 13));
+  });
+
+  test('dragging the dot beside it changes only its width', () => {
+    const shown = world();
+    drag(shown, [4, 7.5], [9, 7.8]);
+    expect(stationsOf(shown.editor)).toEqual(
+      [2, 6].map((x) => ({ position: at(x, 5), height: 1.6 })),
+    );
+  });
+
+  test('a press on it that does not drag goes on to what is under it', () => {
+    const { editor, tools } = world();
+    tools.grab(pixel(4, 5));
+    tools.drop(pixel(4, 5), false);
+    expect(editor.canUndo).toBe(false);
+    expect(editor.design.selection?.point).toBeNull();
+    expect(stationsOf(editor)).toEqual(oval.stations);
+  });
+});
+
 test('what is trimmed follows a dragged member too', () => {
   const trims = [0, 1].map((member) => ({
     member,

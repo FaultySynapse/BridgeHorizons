@@ -1,6 +1,6 @@
 import type { MaterialId } from '../../engine';
 import { button, row } from '../elements';
-import { curvePicker, materialPicker, type Style } from './style-pickers';
+import { curvePicker, isPath, materialPicker, type Style, shapePicker } from './style-pickers';
 
 export interface StyleState {
   /** Of the member that is shaped, or else of the next new one. */
@@ -24,18 +24,21 @@ export interface StyleActions {
 export class StyleControls {
   private readonly row = row();
   private readonly curve: HTMLSelectElement;
+  /** In the place of the curve, for a shape. */
+  private readonly shape: HTMLSelectElement;
   private readonly material: HTMLSelectElement;
   private readonly finish: HTMLButtonElement;
   private readonly cancel: HTMLButtonElement;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: StyleActions) {
     this.curve = curvePicker((curve) => actions.restyle({ curve }));
+    this.shape = shapePicker('two-ended', (curve) => actions.restyle({ curve }));
     this.material = materialPicker(materials, (material) => actions.restyle({ material }));
     this.finish = button('Done', actions.finish);
     this.finish.classList.add('primary');
     this.cancel = button('✕', actions.cancel, 'Cancel');
     this.row.classList.add('fitted');
-    this.row.append(this.curve, this.material, this.finish, this.cancel);
+    this.row.append(this.curve, this.shape, this.material, this.finish, this.cancel);
     root.append(this.row);
   }
 
@@ -43,8 +46,9 @@ export class StyleControls {
     this.row.hidden = !state;
     if (!state) return;
     const { style, canFinish, building } = state;
-    this.curve.hidden = style.curve === 'circle';
-    if (style.curve !== 'circle') this.curve.value = style.curve;
+    const picker = isPath(style.curve) ? this.curve : style.curve === 'circle' ? null : this.shape;
+    for (const element of [this.curve, this.shape]) element.hidden = element !== picker;
+    if (picker) picker.value = style.curve;
     this.material.value = style.material;
     this.finish.hidden = !canFinish;
     this.cancel.hidden = !building;

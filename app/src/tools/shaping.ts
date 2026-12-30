@@ -3,31 +3,40 @@ import {
   addPoint,
   type Design,
   isCircle,
+  isPreset,
+  isShape,
   movePoint,
+  moveShape,
   nearestOnPath,
   type PlaceOnPath,
   renumberJoints,
   renumberTrims,
-  resizeCircle,
+  resizeShape,
   samePoint,
+  scaleShape,
   select,
   selectedMember,
+  shapeCentre,
   sizeHandle,
   snapBetween,
   snapToGrid,
 } from '../editor';
-import { pointWithin } from '../editor/hit';
+import { isInside, pointWithin } from '../editor/hit';
 import type { Subject } from '../editor/live-shapes';
 import type { Member, Point, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import { CROWDED_REACH, REACH, type Targets } from './targets';
 import { type Handles, NO_HANDLES, type Span, type ToolOptions } from './tool';
 
-/** What was pressed: a point, a place on the path between points, or the dot next to a circle. */
+/**
+ * What was pressed: a point, a place on the path between points, the dot next to a shape, or a shape
+ * with two ends as a whole.
+ */
 export type Grip =
   | { readonly on: 'point' /** Whether it was selected before. */; readonly again: boolean }
   | { readonly on: 'path'; readonly addition: Addition }
-  | { readonly on: 'size'; readonly diameter: number };
+  | { readonly on: 'size'; readonly width: number; readonly outward: Point }
+  | { readonly on: 'whole' };
 
 interface Drag {
   readonly grip: Grip;
@@ -90,8 +99,10 @@ export class Shaping {
     if (!stations) return NO_HANDLES;
     const points = stations.map(({ position }) => position);
     const current = points[dragged.selection?.point ?? -1] ?? null;
-    const size = sizeHandle(dragged, this.options.sizeHandle);
-    const additions = size ? [size] : [];
+    const size = sizeHandle(dragged, this.options.shapes.handle);
+    const additions = size ? [size.at] : [];
+    const centre = isPreset(selectedMember(dragged)) && shapeCentre(dragged);
+    if (centre) additions.push(centre);
     // While one is dragged, the others would only be in the way.
     if (this.drag) return { points, current, additions };
     additions.push(...this.middles.map(({ station }) => station.position));
@@ -104,7 +115,8 @@ export class Shaping {
     const { drag, dragged } = this;
     const point = dragged.selection?.point;
     const stations = selectedMember(dragged)?.stations ?? [];
-    if (!drag?.moved || drag.grip.on === 'size' || stations.length < 2) return null;
+    if (!drag?.moved || stations.length < 2) return null;
+    if (drag.grip.on === 'size' || drag.grip.on === 'whole') return null;
     const [from, to] = [stations.at(point === 0 ? -1 : 0), stations[point ?? -1]];
     return from && to ? { from: from.position, to: to.position } : null;
   }
@@ -127,7 +139,7 @@ export class Shaping {
     this.setHovered(null);
     const from = this.options.camera.pointAt(at);
     if (!from || !this.member) return false;
-    if (this.grabSize(at, from)) return true;
+    if (this.grabSize(at, from) || this.grabCentre(at, from)) return true;
     const { member } = this;
     const middle = this.middleAt(at, from);
     if (middle) return this.hold({ on: 'path', addition: middle }, from, middle.station.position);
@@ -141,6 +153,8 @@ export class Shaping {
       editor.apply((design) => select(design, { member: selection.member, point }), false);
       return this.hold({ on: 'point', again }, from, start);
     }
+    const centre = isPreset(member) && this.isOnShape(from) && shapeCentre(editor.design);
+    if (centre) return this.hold({ on: 'whole' }, from, centre);
     const place = this.pathAt(at, from);
     return (
       place !== null && this.hold({ on: 'path', addition: place }, from, place.station.position)
@@ -194,26 +208,50 @@ export class Shaping {
     this.options.onMarks();
   }
 
-  /** Moves or adds the point that was dragged, or changes the size of the circle. */
+  /** Moves or adds the point that was dragged, or moves the shape or changes its size. */
   private endDrag(design: Design, { grip, start, to, moved }: Drag): Design {
-    if (grip.on === 'point') return movePoint(design, to);
+    const { shapes } = this.options;
+    if (grip.on === 'point') {
+      const isScaled = isPreset(selectedMember(design));
+      return isScaled ? scaleShape(design, to, shapes.least) : movePoint(design, to);
+    }
     if (!moved) return design;
+    const by = { x: to.x - start.x, y: to.y - start.y };
+    if (grip.on === 'whole') return moveShape(design, by);
     if (grip.on === 'size') {
-      return resizeCircle(design, grip.diameter + 2 * (to.x - start.x), this.options.circle);
+      const wider = by.x * grip.outward.x + by.y * grip.outward.y;
+      return resizeShape(design, grip.width + 2 * wider, shapes);
     }
     const { index, station } = grip.addition;
     return addPoint(design, { index, station: { ...station, position: to } });
   }
 
-  /** The dot next to a circle. It gives way to the centre. */
+  /** The dot next to a shape. It gives way to the centre and the ends. */
   private grabSize(at: ScreenPoint, from: Point): boolean {
-    const { editor } = this.options;
-    const handle = sizeHandle(editor.design, this.options.sizeHandle);
-    const [station] = this.member?.stations ?? [];
-    if (!handle || !station) return false;
-    const nearest = pointWithin([handle, station.position], from, this.targets.reachAt(at, REACH));
-    if (nearest !== 0) return false;
-    return this.hold({ on: 'size', diameter: station.height }, from, handle);
+    const { editor, shapes } = this.options;
+    const handle = sizeHandle(editor.design, shapes.handle);
+    const centre = shapeCentre(editor.design);
+    const { stations = [] } = this.member ?? {};
+    const width = stations[0]?.height;
+    if (!handle || !centre || width === undefined) return false;
+    const places = [handle.at, centre, ...stations.map(({ position }) => position)];
+    if (pointWithin(places, from, this.targets.reachAt(at, REACH)) !== 0) return false;
+    return this.hold({ on: 'size', width, outward: handle.outward }, from, handle.at);
+  }
+
+  /** The middle of a shape with two ends. It is what is left to press where these are close. */
+  private grabCentre(at: ScreenPoint, from: Point): boolean {
+    const { member } = this;
+    const centre = shapeCentre(this.options.editor.design);
+    if (!member || !centre || !isPreset(member)) return false;
+    const places = [centre, ...member.stations.map(({ position }) => position)];
+    if (pointWithin(places, from, this.targets.reachAt(at, REACH)) !== 0) return false;
+    return this.hold({ on: 'whole' }, from, centre);
+  }
+
+  /** Whether a place is on the selected shape as drawn. */
+  private isOnShape(place: Point): boolean {
+    return this.drawnShape?.areas.some((area) => isInside(area, place)) ?? false;
   }
 
   /** The middle that is nearer to a pixel than any point is, unless the press is well on a point. */
@@ -240,7 +278,7 @@ export class Shaping {
   /** The place on the path under a pixel, or near the sides of the member. */
   private pathAt(at: ScreenPoint, place: Point): PlaceOnPath | null {
     const { member } = this;
-    if (!member || isCircle(member)) return null;
+    if (!member || isShape(member)) return null;
     // Until it is drawn, straight lines are near enough to tell which part of it was pressed.
     const path: Station[] = this.drawnShape?.axis ?? member.stations;
     const nearest = nearestOnPath(member.stations, path, place);
@@ -255,7 +293,13 @@ export class Shaping {
     const place = { x: start.x + now.x - from.x, y: start.y + now.y - from.y };
     if (grip.on === 'size') return place;
     const { member } = this;
-    if (isCircle(member)) return snapToGrid(place, this.options.circle.gridStep);
+    const fine = this.options.shapes.gridStep;
+    if (grip.on === 'whole') {
+      // In steps from where it was, so that it can stay off the grid.
+      const by = snapToGrid({ x: place.x - start.x, y: place.y - start.y }, fine);
+      return { x: start.x + by.x, y: start.y + by.y };
+    }
+    if (isShape(member)) return snapToGrid(place, fine);
     const point = this.options.editor.design.selection?.point ?? 0;
     const [before, after] =
       grip.on === 'path' ? [grip.addition.index - 1, grip.addition.index] : [point - 1, point + 1];
