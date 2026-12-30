@@ -4,16 +4,19 @@
 
 Draw one curved member between two anchors, check it under its own weight, then watch stress change as a vehicle crosses.
 
-Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/milestone/1). Designs show stress under their own weight, and in Test a truck crosses them and they can collapse. Next is [putting the slice together](https://github.com/FaultySynapse/BridgeHorizons/issues/10).
+Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/milestone/1). All of it can be played, on one built-in site. Still to do are [turning that site into a scenario](https://github.com/FaultySynapse/BridgeHorizons/issues/10) and [packaging the app for phones](https://github.com/FaultySynapse/BridgeHorizons/issues/8).
+
+## Done
+
+- [A test that can fail](https://github.com/FaultySynapse/BridgeHorizons/milestone/2): overloaded structures break and collapse, the player can replay it, and is told whether it passed.
+- Optional [achievements](gameplay/scenarios.md). The five so far are samples.
+- Members that [join where they overlap](gameplay/building.md): merged, bolted, glued, sliding or not at all.
 
 ## Next
 
-- [A test that can fail](https://github.com/FaultySynapse/BridgeHorizons/milestone/2): overloaded structures break and collapse, and the player can replay it. Still missing in the app is whether the scenario is passed.
-- [Optional achievements](https://github.com/FaultySynapse/BridgeHorizons/issues/13) that each scenario lists, such as a tighter cost target.
-- Several members that join where they overlap, with configurable joints.
 - Material-specific settings such as preload.
 - Cost that players can predict.
-- A few scenarios with different anchors, loads and space limits.
+- A few scenarios, each with its own goal and achievements, and with different anchors, loads and space limits.
 
 ## Long term
 
