@@ -148,10 +148,7 @@ export class Toolbar {
     curve: CurveType,
     actions: ToolbarActions,
   ) {
-    const offered = Object.entries(MATERIAL_NAMES).filter(([id]) =>
-      materials.includes(id as MaterialId),
-    );
-    this.material = picker('Material', Object.fromEntries(offered));
+    this.material = picker('Material', offeredMaterials(materials));
     this.showStyle({ material: materials[0], curve });
     for (const element of [this.curve, this.material]) {
       element.addEventListener('change', () => actions.restyle(this.style));
@@ -288,6 +285,12 @@ export class Toolbar {
     if (curve !== 'circle') this.curve.value = curve;
     this.material.value = material;
   }
+}
+
+/** The names of these materials by id, always in the same order. */
+export function offeredMaterials(materials: readonly MaterialId[]): Record<string, string> {
+  const names = Object.entries(MATERIAL_NAMES);
+  return Object.fromEntries(names.filter(([id]) => materials.includes(id as MaterialId)));
 }
 
 /** How near a joint is to giving way. */

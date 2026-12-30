@@ -2,7 +2,7 @@
 
 A bridge-building game about shaping composite structures and seeing how they carry load.
 
-It is at an early stage: you can draw a bridge, check it and drive a truck across it, on one built-in site. See the [goals](docs/goals.md).
+It is at an early stage: you can draw a bridge, check it and drive a truck across it, in one scenario. See the [goals](docs/goals.md).
 
 ## Try the latest build
 

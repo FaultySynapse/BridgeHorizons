@@ -13,7 +13,7 @@ export interface Scenario {
   readonly task: Omit<Challenge, 'achievements'>;
   /**
    * What is optional, in the order that the player sees. The keys name them in saved progress, so
-   * they must never change, though the numbers may.
+   * they must be words that never change, though the amounts may.
    */
   readonly achievements: Readonly<Record<string, Achievement>>;
 }
