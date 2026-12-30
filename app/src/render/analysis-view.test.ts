@@ -177,3 +177,68 @@ test('reads the member that is seen where two overlap', () => {
   v.setLayers({ ...layers, stress: false, strain: true });
   expect(v.spotUnder(rayAt(1, 0.25))?.triangle).toBe(0);
 });
+
+/** Two rectangles in one place. The first lies behind the second. */
+const pair = {
+  nodes: new Float64Array([...mesh.nodes, ...mesh.nodes]),
+  triangles: new Uint32Array([...mesh.triangles, ...[...mesh.triangles].map((n) => n + 4)]),
+  members: new Uint32Array([2, 4]),
+};
+const still = {
+  ...result,
+  stress: new Float32Array(16),
+  strain: new Float32Array(16),
+  displacements: new Float32Array(16),
+};
+const form = {
+  places: [
+    { back: 1, front: 1.5 },
+    { back: 1.5, front: 2 },
+  ],
+  colours: [0xff0000, 0x00ff00],
+  ties: [],
+};
+
+/** The depths of the faces that a ray from the front goes in at, nearest first. */
+function depths(surface: Mesh): number[] {
+  surface.geometry.boundingSphere = null;
+  const hits = rayAt(1, 0.25).intersectObject(surface);
+  return hits.map(({ point }) => Math.round(point.z * 1e6) / 1e6);
+}
+
+test('has two sides with layers, which come to the front while colours stand for values', () => {
+  const { view: v, surface } = view();
+  v.setForm(form);
+  v.setMesh(pair);
+  v.setResult(still);
+  const layers = { stress: false, strain: false, exaggeration: 1, outline: false, forces: false };
+  v.setLayers(layers);
+  expect(volume(surface)).toBeCloseTo(2 * 2 * (0.5 + 0.5));
+  expect(depths(surface)).toEqual([2, 1.5, -1, -1.5]);
+  v.setLayers({ ...layers, stress: true });
+  expect(depths(surface)).toEqual([2, 2, -1, -1.5]);
+  expect(volume(surface)).toBeCloseTo(2 * 2 * (1 + 0.5));
+  const at = surface.geometry.getAttribute('position');
+  const stripe = surface.geometry.getAttribute('stripe');
+  for (let i = 0; i < at.count; i++) {
+    expect(stripe.getX(i)).toBeCloseTo(stripeCoordinate(at.getX(i), at.getY(i), at.getZ(i)));
+  }
+  v.setLayers(layers);
+  expect(depths(surface)).toEqual([2, 1.5, -1, -1.5]);
+});
+
+test('gives every copy of a node the colour of its material and its stress', () => {
+  const { view: v, surface } = view();
+  v.setForm(form);
+  v.setMesh(pair);
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
+  v.setResult({ ...still, stress: new Float32Array(16).fill(0.25, 0, 8).fill(0.75, 8) });
+  const tint = surface.geometry.getAttribute('tint');
+  const shares = surface.geometry.getAttribute('shares');
+  expect(tint.count).toBe(8 * 8);
+  for (let i = 0; i < tint.count; i++) {
+    const isFirst = i % 8 < 4;
+    expect([tint.getX(i), tint.getY(i)]).toEqual(isFirst ? [1, 0] : [0, 1]);
+    expect(shares.getX(i)).toBe(isFirst ? 0.25 : 0.75);
+  }
+});

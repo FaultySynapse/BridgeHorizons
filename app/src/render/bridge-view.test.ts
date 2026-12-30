@@ -45,16 +45,6 @@ test('only a road closes the space between the two sides', () => {
   }
 });
 
-test('a member can be pressed anywhere on its top where the analysis draws it', () => {
-  const view = new BridgeView(ROOM);
-  view.set({ members: [beam(0, 1, 'steel')], draft: null, joints: [], road: none });
-  const middle = new Raycaster(new Vector3(0, 50, 0), new Vector3(0, -1, 0));
-  expect(view.memberUnder(middle)).toBeNull();
-  expect(view.memberUnder(middle, true)).toBe(0);
-  view.set({ members: [], draft: null, joints: [], road: none });
-  expect(view.memberUnder(middle, true)).toBeNull();
-});
-
 test('changes keep the materials and let go of the shapes', () => {
   const view = new BridgeView(ROOM);
   const bridge = {

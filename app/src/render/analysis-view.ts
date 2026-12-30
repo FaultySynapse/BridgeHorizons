@@ -1,6 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   Group,
   LineBasicMaterial,
   LineSegments,
@@ -9,6 +10,9 @@ import {
 } from 'three';
 import type { AnalysisMesh, AnalysisResult } from '../engine';
 import { boundaryEdges } from './boundary';
+import type { Form } from './bridge-view';
+import type { Place } from './layout';
+import { MovingBracing } from './moving-bracing';
 import { type Spot, type SpotValues, spotAt, valuesAt } from './spot';
 import { StressMaterial } from './stress-material';
 import { stripeCoordinate } from './stress-scale';
@@ -34,12 +38,15 @@ const BELOW_LIMIT = 0.999;
 
 /** How bright the faces that run away from the viewer are, next to the front, which is 1. */
 const SIDE_SHADE = 0.6;
+/** The same for the far side of the bridge, which would otherwise blend in with the near one. */
+const FAR_SHADE = 0.88;
 
 /**
  * Draws an analysed structure, coloured by stress or strain and moved by the loads.
  *
- * It is not lit, so that the front matches the legend exactly. Darker sides show the depth. Where
- * members overlap, the one closer to the end of the scale is in front.
+ * It is not lit, so that the front matches the legend exactly. Darker sides show the depth. It has
+ * the two sides that the bridge has. While colours stand for values, all members come forward to the
+ * front, so that where they overlap, the one closer to the end of the scale is seen.
  */
 export class AnalysisView {
   /** Visible only when there is something to show. */
@@ -50,8 +57,18 @@ export class AnalysisView {
     new BufferGeometry(),
     new LineBasicMaterial({ color: 0x1d2733, transparent: true, opacity: 0.6, depthTest: false }),
   );
+  private readonly bracing = new MovingBracing();
+  private form: Form | null = null;
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
+  private slabs: Slabs = {
+    count: 0,
+    places: [],
+    tints: [],
+    front: 0,
+    mirrored: false,
+    forward: false,
+  };
   private fullStrain = 1;
   private layers: Layers = {
     stress: false,
@@ -66,7 +83,7 @@ export class AnalysisView {
     this.width = width;
     // Movement changes the bounds on every update, and the structure is rarely out of view.
     this.surface.frustumCulled = false;
-    this.object.add(this.surface, this.outline);
+    this.object.add(this.surface, this.outline, this.bracing.object);
     this.update();
   }
 
@@ -120,6 +137,11 @@ export class AnalysisView {
     return valuesAt(spot, mesh, result, this.layers.exaggeration);
   }
 
+  /** How to spread out the members of the meshes that follow. Without it, all are one block. */
+  setForm(form: Form): void {
+    this.form = form;
+  }
+
   /** Shows nothing until a result for this mesh follows. */
   setMesh(mesh: AnalysisMesh | null): void {
     this.mesh = mesh;
@@ -128,9 +150,11 @@ export class AnalysisView {
     this.outline.geometry.dispose();
     if (mesh) {
       const edges = boundaryEdges(mesh.triangles);
-      this.surface.geometry = solid(mesh, edges, this.width);
+      this.slabs = slabsOf(mesh, this.form, this.width);
+      this.surface.geometry = solid(mesh, edges, this.slabs);
       this.outline.geometry = frontLines(mesh, edges, this.width);
     }
+    this.bracing.set(mesh, this.form?.ties ?? []);
     this.update();
   }
 
@@ -163,6 +187,12 @@ export class AnalysisView {
     if (!mesh || !result || !this.object.visible) return;
 
     moveSolid(this.surface.geometry, mesh, result, exaggeration);
+    this.bracing.move(result, exaggeration);
+    const forward = stress || strain;
+    if (forward !== this.slabs.forward) {
+      this.slabs.forward = forward;
+      spreadSolid(this.surface.geometry, this.slabs, mesh.nodes);
+    }
     if (stress) colourSolid(this.surface.geometry, result.stress, 1, Infinity);
     // Strain has no limit to pass, so it never gets the stripes.
     else if (strain) {
@@ -173,45 +203,114 @@ export class AnalysisView {
   }
 }
 
-// The solid holds four copies of the nodes: front and back faces, then the front and back rims of
-// the sides, which are shaded differently.
+/** How the solid is spread out across. Places and tints are those of each node. */
+interface Slabs {
+  readonly count: number;
+  readonly places: readonly Place[];
+  readonly tints: readonly Color[];
+  /** The front of everything. */
+  readonly front: number;
+  /** Whether there is a second slab on the far side. */
+  readonly mirrored: boolean;
+  /** Whether all members reach to the front, so that they compete to be seen. */
+  forward: boolean;
+}
+
+/** PLACEHOLDER: the colour of what has no material, as in tests (#17). */
+const PLAIN = new Color(0xa9b4bf);
+
+function slabsOf({ nodes, triangles, members }: AnalysisMesh, form: Form | null, width: number) {
+  const count = nodes.length / 2;
+  const front = width / 2;
+  const mirrored = form !== null && members !== undefined;
+  const places = new Array<Place>(count).fill({ back: -front, front });
+  const tints = new Array<Color>(count).fill(PLAIN);
+  if (form && members) {
+    let triangle = 0;
+    members.forEach((end, member) => {
+      const place = form.places[member] ?? { back: 0, front };
+      const tint = new Color(form.colours[member] ?? PLAIN);
+      for (; triangle < end; triangle++) {
+        for (const node of triangles.subarray(3 * triangle, 3 * triangle + 3)) {
+          places[node] = place;
+          tints[node] = tint;
+        }
+      }
+    });
+  }
+  const slabs: Slabs = { count, places, tints, front, mirrored, forward: false };
+  return slabs;
+}
+
+// A slab holds four copies of the nodes: front and back faces, then the front and back rims of the
+// sides, which are shaded differently.
 const COPIES = 4;
 
-function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, width: number) {
-  const count = nodes.length / 2;
-  const positions = new Float32Array(COPIES * count * 3);
-  const shades = new Float32Array(COPIES * count);
-  const stripes = new Float32Array(COPIES * count);
-  for (let vertex = 0; vertex < COPIES * count; vertex++) {
-    const copy = Math.floor(vertex / count);
+/** How far each copy of a node is from the middle. The far slab is the near one, turned over. */
+function depthOf({ count, places, front, forward }: Slabs, vertex: number): number {
+  const copy = Math.floor(vertex / count);
+  const place = places[vertex % count];
+  const outer = forward ? front : (place?.front ?? front);
+  const inner = place?.back ?? -front;
+  const isFar = copy >= COPIES;
+  const isFrontOfSlab = copy % 2 === 0;
+  if (isFar) return isFrontOfSlab ? -inner : -outer;
+  return isFrontOfSlab ? outer : inner;
+}
+
+function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, slabs: Slabs) {
+  const { count, mirrored } = slabs;
+  const vertices = (mirrored ? 2 : 1) * COPIES * count;
+  const positions = new Float32Array(vertices * 3);
+  const shades = new Float32Array(vertices);
+  const tints = new Float32Array(vertices * 3);
+  for (let vertex = 0; vertex < vertices; vertex++) {
     const node = vertex % count;
-    const x = nodes[2 * node] ?? 0;
-    const y = nodes[2 * node + 1] ?? 0;
-    const z = copy % 2 === 0 ? width / 2 : -width / 2;
-    positions.set([x, y, z], 3 * vertex);
-    shades[vertex] = copy < 2 ? 1 : SIDE_SHADE;
-    // Stripes follow the material, not the space it moves through.
-    stripes[vertex] = stripeCoordinate(x, y, z);
+    positions[3 * vertex] = nodes[2 * node] ?? 0;
+    positions[3 * vertex + 1] = nodes[2 * node + 1] ?? 0;
+    const copy = Math.floor(vertex / count);
+    shades[vertex] = (copy % COPIES < 2 ? 1 : SIDE_SHADE) * (copy < COPIES ? 1 : FAR_SHADE);
+    slabs.tints[node]?.toArray(tints, 3 * vertex);
   }
 
   const index: number[] = [];
-  for (let i = 0; i < triangles.length; i += 3) {
-    const [a = 0, b = 0, c = 0] = triangles.subarray(i, i + 3);
-    index.push(a, b, c, count + a, count + c, count + b);
-  }
-  for (let i = 0; i < edges.length; i += 2) {
-    const [a = 0, b = 0] = edges.subarray(i, i + 2);
-    const [front, back] = [2 * count, 3 * count];
-    index.push(front + a, back + a, back + b, front + a, back + b, front + b);
+  for (let first = 0; first < vertices; first += COPIES * count) {
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a = 0, b = 0, c = 0] = triangles.subarray(i, i + 3);
+      const [front, back] = [first, first + count];
+      index.push(front + a, front + b, front + c, back + a, back + c, back + b);
+    }
+    for (let i = 0; i < edges.length; i += 2) {
+      const [a = 0, b = 0] = edges.subarray(i, i + 2);
+      const [front, back] = [first + 2 * count, first + 3 * count];
+      index.push(front + a, back + a, back + b, front + a, back + b, front + b);
+    }
   }
 
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   geometry.setAttribute('shade', new BufferAttribute(shades, 1));
-  geometry.setAttribute('stripe', new BufferAttribute(stripes, 1));
-  geometry.setAttribute('shares', new BufferAttribute(new Float32Array(COPIES * count * 2), 2));
+  geometry.setAttribute('tint', new BufferAttribute(tints, 3));
+  geometry.setAttribute('stripe', new BufferAttribute(new Float32Array(vertices), 1));
+  geometry.setAttribute('shares', new BufferAttribute(new Float32Array(vertices * 2), 2));
   geometry.setIndex(index);
+  spreadSolid(geometry, slabs, nodes);
   return geometry;
+}
+
+/** Puts every copy of the nodes at its depth. */
+function spreadSolid(geometry: BufferGeometry, slabs: Slabs, nodes: ArrayLike<number>): void {
+  const positions = geometry.getAttribute('position');
+  const stripes = geometry.getAttribute('stripe');
+  for (let vertex = 0; vertex < positions.count; vertex++) {
+    const node = vertex % slabs.count;
+    const z = depthOf(slabs, vertex);
+    positions.setZ(vertex, z);
+    // Stripes follow the material, not the space it moves through.
+    stripes.setX(vertex, stripeCoordinate(nodes[2 * node] ?? 0, nodes[2 * node + 1] ?? 0, z));
+  }
+  positions.needsUpdate = true;
+  stripes.needsUpdate = true;
 }
 
 function moveSolid(
@@ -222,7 +321,7 @@ function moveSolid(
 ): void {
   const positions = geometry.getAttribute('position');
   const count = nodes.length / 2;
-  for (let vertex = 0; vertex < COPIES * count; vertex++) {
+  for (let vertex = 0; vertex < positions.count; vertex++) {
     const i = 2 * (vertex % count);
     positions.setXY(
       vertex,
@@ -246,7 +345,7 @@ function colourSolid(
   const { array } = geometry.getAttribute('shares');
   const count = values.length;
   for (let i = 0; i < count; i++) array[i] = Math.min((values[i] ?? 0) / full, most);
-  for (let copy = 1; copy < COPIES; copy++) array.copyWithin(copy * count, 0, count);
+  for (let to = count; to < array.length; to += count) array.copyWithin(to, 0, count);
   geometry.getAttribute('shares').needsUpdate = true;
 }
 
