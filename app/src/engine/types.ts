@@ -167,6 +167,8 @@ export interface EvaluationRequest {
   achievements: Achievement[];
   /** Where vehicles go, or left out if there is no need to know the road. */
   route?: Route | undefined;
+  /** Whether to find the parts of members too, which takes longer. */
+  parts?: boolean | undefined;
 }
 
 export interface ProfileRequest {
@@ -196,12 +198,23 @@ export interface JointShape {
   choices: JointType[];
 }
 
-export interface MemberShape extends MemberArea {
+export interface MemberShape {
+  /** One, unless trimming has left several pieces or none. */
+  areas: MemberArea[];
   material: MaterialId;
   /** Halfway between each two neighbouring points, on the member, with its height there. */
   middles: Station[];
   /** Points along its middle, close enough to join with straight lines. A circle has only one. */
   axis: Station[];
+}
+
+/** A part of a member, between two others that cross it or where one does. */
+export interface MemberPart {
+  member: number;
+  area: MemberArea;
+  isTrimmed: boolean;
+  /** All trims of the member after this part is cut away, or brought back if it is trimmed. */
+  toggled: Trim[];
 }
 
 /** What the core works out without an analysis. */
@@ -216,6 +229,8 @@ export interface Evaluation {
   achievements: AchievementStanding[];
   /** Null if no route was given. */
   road: Road | null;
+  /** Every part that something else splits members into, also those that are trimmed. Null unless asked for. */
+  parts: MemberPart[] | null;
 }
 
 /** What vehicles drive on, besides the ground. */

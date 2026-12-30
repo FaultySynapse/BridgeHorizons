@@ -26,6 +26,7 @@ const TOOL_NAMES: Record<Exclude<ToolId, 'modify'>, string> = {
   build: 'Build',
   joint: 'Joint',
   shape: 'Shape',
+  trim: 'Trim',
 };
 
 /** The row that is always there: the tools, and what works with any of them. */

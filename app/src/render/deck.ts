@@ -1,4 +1,5 @@
 import type { MemberArea, MemberShape } from '../engine';
+import { runsWithin } from './axis-runs';
 import { type Bar, stepsAlong } from './bracing';
 import type { Place } from './layout';
 import { topsOf } from './road-line';
@@ -18,7 +19,7 @@ export function deckBetween(
   shape: MemberShape,
   { back }: Place,
 ): { plates: MemberArea[]; beams: Bar[] } {
-  const tops = topsOf(shape);
+  const tops = shape.areas.flatMap(topsOf);
   const thickness = Math.min(PLATE, ...shape.axis.map(({ height }) => height / 2));
   const plates: MemberArea[] = [];
   for (let i = 0; i < tops.length; i += 4) {
@@ -26,7 +27,10 @@ export function deckBetween(
     const outline = [x0, y0, x0, y0 - thickness, x1, y1 - thickness, x1, y1];
     plates.push({ outline: new Float64Array(outline), holes: [] });
   }
-  const beams = stepsAlong(shape.axis, BEAM_SPACING, BEAM_INSET).map(({ position, height }) => ({
+  const steps = runsWithin(shape.axis, shape.areas).flatMap((run) =>
+    stepsAlong(run, BEAM_SPACING, BEAM_INSET),
+  );
+  const beams = steps.map(({ position, height }) => ({
     from: { ...position, z: -back },
     to: { ...position, z: back },
     size: BEAM_SHARE * height,
