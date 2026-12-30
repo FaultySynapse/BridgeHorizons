@@ -1,4 +1,12 @@
-import { combine, type Progress, parseProgress, type Result, withPass } from './progress';
+import {
+  combine,
+  NO_PROGRESS,
+  type Progress,
+  parseProgress,
+  type Result,
+  withPass,
+} from './progress';
+import { accessTo, type Gate } from './unlock';
 
 /** The 1 is the version of what is saved. */
 const KEY = 'bridge-horizons.progress.1';
@@ -36,15 +44,32 @@ export class ProgressStore {
 
   /** What the player has done in a scenario, or null if they have not passed it. */
   of(scenario: string): Result | null {
-    return this.progress[scenario] ?? null;
+    return this.progress.passed[scenario] ?? null;
   }
 
   /** Keeps a passed test. Returns whether it brought anything new. Cheap to repeat. */
   addPass(scenario: string, earned: readonly string[]): boolean {
     const next = withPass(this.progress, scenario, earned);
     if (next === this.progress) return false;
+    this.progress = next;
+    this.save();
+    return true;
+  }
+
+  /** Pays for a scenario. Returns whether that was possible. */
+  buy(scenario: string, gate: Gate): boolean {
+    this.refresh();
+    const access = accessTo(scenario, gate, this.progress);
+    if (access.state !== 'forSale' || !access.affordable) return false;
+    const bought = { ...this.progress.bought, [scenario]: gate.price };
+    this.progress = { ...this.progress, bought };
+    this.save();
+    return true;
+  }
+
+  private save(): void {
     // Another tab may have saved something since.
-    this.progress = combine(next, this.load());
+    this.refresh();
     try {
       this.storage().setItem(KEY, JSON.stringify(this.progress));
       this.lasting = true;
@@ -52,7 +77,6 @@ export class ProgressStore {
       // Full or blocked. It still counts until the page closes.
       this.lasting = false;
     }
-    return true;
   }
 
   private load(): Progress {
@@ -60,7 +84,7 @@ export class ProgressStore {
       return parseProgress(this.storage().getItem(KEY));
     } catch {
       this.lasting = false;
-      return {};
+      return NO_PROGRESS;
     }
   }
 }

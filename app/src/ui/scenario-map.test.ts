@@ -6,7 +6,7 @@ const entry: MapEntry = {
   name: 'Hill',
   access: { state: 'open' },
   afterName: 'Gap',
-  points: 2,
+  price: 2,
   earned: 1,
   total: 5,
   current: false,
@@ -21,10 +21,11 @@ test('says how the player did, or that they have not passed it yet', () => {
   );
 });
 
-test('says what a locked one still takes, and only that', () => {
-  const locked = (after: string | null, needsPoints: boolean, points = 2) =>
-    describeAccess({ ...entry, points, access: { state: 'locked', after, needsPoints } });
-  expect(locked('gap', true)).toBe('Locked. Pass Gap. Earn 2 achievement points');
-  expect(locked('gap', false)).toBe('Locked. Pass Gap');
-  expect(locked(null, true, 1)).toBe('Locked. Earn 1 achievement point');
+test('says what a locked one still takes', () => {
+  const say = (access: MapEntry['access'], price = 2) =>
+    describeAccess({ ...entry, access, price });
+  expect(say({ state: 'locked' }, 0)).toBe('Locked. Pass Gap');
+  expect(say({ state: 'locked' })).toBe('Locked. Pass Gap, then pay 2 achievement points');
+  expect(say({ state: 'forSale', affordable: false }, 1)).toBe('Locked. Costs 1 achievement point');
+  expect(say({ state: 'forSale', affordable: true })).toBe('Ready to open');
 });

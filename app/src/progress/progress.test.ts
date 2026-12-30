@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { parseProgress, withPass } from './progress';
+import { NO_PROGRESS, parseProgress, withPass } from './progress';
 import { ProgressStore } from './store';
 
 /** Like `localStorage`, for one or more stores. */
@@ -13,14 +13,16 @@ function storage() {
 }
 
 test('achievements add up over several designs, and none is lost', () => {
-  const first = withPass({}, 'gap', ['sturdy']);
+  const first = withPass(NO_PROGRESS, 'gap', ['sturdy']);
   const second = withPass(first, 'gap', ['timber', 'sturdy']);
-  expect(second).toEqual({ gap: { achievements: ['sturdy', 'timber'] } });
+  expect(second.passed).toEqual({ gap: { achievements: ['sturdy', 'timber'] } });
   expect(withPass(second, 'gap', [])).toBe(second);
 });
 
 test('a pass without achievements counts too', () => {
-  expect(withPass({}, 'gap', [])).toEqual({ gap: { achievements: [] } });
+  expect(withPass(NO_PROGRESS, 'gap', []).passed).toEqual({
+    gap: { achievements: [] },
+  });
 });
 
 test('progress is there again on the next visit', () => {
@@ -38,7 +40,7 @@ test('two open tabs do not undo what the other saved', () => {
   one.addPass('gap', ['sturdy']);
   two.addPass('gap', ['timber']);
   two.addPass('river', []);
-  expect(new ProgressStore(() => device).all).toEqual({
+  expect(new ProgressStore(() => device).all.passed).toEqual({
     gap: { achievements: ['timber', 'sturdy'] },
     river: { achievements: [] },
   });
@@ -77,8 +79,28 @@ test('takes in what another tab has saved', () => {
   expect(two.of('gap')).toEqual({ achievements: ['sturdy'] });
 });
 
+test('paying for a scenario uses up points, also in another tab', () => {
+  const device = storage();
+  const [one, two] = [new ProgressStore(() => device), new ProgressStore(() => device)];
+  const gate = { after: 'gap', price: 2 };
+  one.addPass('gap', ['sturdy', 'timber', 'thrifty']);
+  expect(two.buy('hill', gate)).toBe(true);
+  expect(two.buy('hill', gate)).toBe(false);
+  expect(one.buy('sea', gate)).toBe(false);
+  expect(new ProgressStore(() => device).all.bought).toEqual({ hill: 2 });
+  // A later pass does not lose it.
+  one.addPass('gap', ['boltless']);
+  expect(new ProgressStore(() => device).all.bought).toEqual({ hill: 2 });
+});
+
 test('damaged saves are skipped, and the rest is kept', () => {
-  for (const text of [null, '', 'no', '3', 'null', '[]']) expect(parseProgress(text)).toEqual({});
-  const mixed = { gap: { achievements: ['sturdy', 4] }, river: 1, hill: {}, sea: null };
-  expect(parseProgress(JSON.stringify(mixed))).toEqual({ gap: { achievements: ['sturdy'] } });
+  for (const text of [null, '', 'no', '3', 'null', '[]', '{"passed":1}']) {
+    expect(parseProgress(text)).toEqual(NO_PROGRESS);
+  }
+  const passed = { gap: { achievements: ['sturdy', 4] }, river: 1, hill: {}, sea: null };
+  const bought = { hill: 2, sea: -1, moon: 'free' };
+  expect(parseProgress(JSON.stringify({ passed, bought }))).toEqual({
+    passed: { gap: { achievements: ['sturdy'] } },
+    bought: { hill: 2 },
+  });
 });

@@ -72,13 +72,23 @@ test('each scenario comes after one that is listed before it, and has an id of i
   }
 });
 
-test('nobody gets stuck: the points for a scenario can be earned on the way to it', () => {
-  const place = (id: string | null) => TREE.find(({ scenario }) => scenario.id === id);
-  for (const stage of TREE) {
+test('nobody gets stuck: whatever was bought first, the rest can still be earned', () => {
+  const priced = TREE.filter(({ price }) => price > 0);
+  for (let choice = 0; choice < 2 ** priced.length; choice++) {
+    const bought = priced.filter((_, i) => choice & (1 << i));
+    const reached = new Set<string | null>([null]);
     let points = 0;
-    for (let at = place(stage.after); at; at = place(at.after)) {
-      points += Object.keys(at.scenario.achievements).length;
+    for (const stage of TREE) {
+      if (!reached.has(stage.after) || (stage.price > 0 && !bought.includes(stage))) continue;
+      reached.add(stage.scenario.id);
+      points += Object.keys(stage.scenario.achievements).length - stage.price;
     }
-    expect(points).toBeGreaterThanOrEqual(stage.points);
+    // Nobody can have bought what they could not reach.
+    if (bought.some(({ scenario }) => !reached.has(scenario.id))) continue;
+    for (const { scenario, after, price } of priced) {
+      if (reached.has(after) && !reached.has(scenario.id)) {
+        expect(points).toBeGreaterThanOrEqual(price);
+      }
+    }
   }
 });

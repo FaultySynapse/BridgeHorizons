@@ -1,30 +1,27 @@
-import type { Progress } from './progress';
+import { type Progress, pointsLeft } from './progress';
 
 /** What it takes to open a scenario. */
 export interface Gate {
   /** The id of the scenario to pass first, or null if there is none. */
   readonly after: string | null;
-  /** The achievement points that the player needs as well. */
-  readonly points: number;
+  /** The achievement points that it costs. */
+  readonly price: number;
 }
 
 export type Access =
   | { state: 'passed' }
   | { state: 'open' }
-  /** What is still missing: a scenario to pass, and whether there are too few points. */
-  | { state: 'locked'; after: string | null; needsPoints: boolean };
+  /** Another scenario has to be passed first. */
+  | { state: 'locked' }
+  /** Only the price is missing. */
+  | { state: 'forSale'; affordable: boolean };
 
-/** PLACEHOLDER: every achievement is worth one point, and points are not used up (#131). */
-export function pointsOf(progress: Progress): number {
-  return Object.values(progress).reduce((sum, { achievements }) => sum + achievements.length, 0);
-}
-
-/** Whether the player can play a scenario. One that they have passed never closes again. */
-export function accessTo(scenario: string, gate: Gate, progress: Progress): Access {
-  if (progress[scenario]) return { state: 'passed' };
-  const after = gate.after !== null && !progress[gate.after] ? gate.after : null;
-  const needsPoints = pointsOf(progress) < gate.points;
-  return after !== null || needsPoints
-    ? { state: 'locked', after, needsPoints }
-    : { state: 'open' };
+/** Whether the player can play a scenario. One that they have passed or bought never closes again. */
+export function accessTo(scenario: string, { after, price }: Gate, progress: Progress): Access {
+  const { passed, bought } = progress;
+  if (passed[scenario]) return { state: 'passed' };
+  if (bought[scenario] !== undefined) return { state: 'open' };
+  if (after !== null && !passed[after]) return { state: 'locked' };
+  if (price === 0) return { state: 'open' };
+  return { state: 'forSale', affordable: pointsLeft(progress) >= price };
 }

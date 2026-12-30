@@ -17,7 +17,7 @@ async function startWith(page: Page, progress: Record<string, string[]>): Promis
     (text) => {
       window.localStorage.setItem('bridge-horizons.progress.1', text);
     },
-    JSON.stringify(Object.fromEntries(saved)),
+    JSON.stringify({ passed: Object.fromEntries(saved), bought: {} }),
   );
 }
 
@@ -31,7 +31,9 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await openMap(page);
   await expect(map(page)).toContainText('You have 0 achievement points');
   await expect(map(page).getByRole('link')).toHaveCount(0);
-  await expect(map(page)).toContainText('Locked. Pass First crossing. Earn 2 achievement points');
+  await expect(map(page)).toContainText(
+    'Locked. Pass First crossing, then pay 2 achievement points',
+  );
   await page.keyboard.press('Escape');
   await expect(map(page)).toBeHidden();
   await press(page, 'Goals');
@@ -57,10 +59,15 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await expect(page.getByRole('region', { name: 'Goals' })).toContainText('Use only concrete');
 });
 
-test('points open a branch, which has its own ground and materials', async ({ page }) => {
+test('points pay for a branch, which has its own ground and materials', async ({ page }) => {
   await startWith(page, { 'first-crossing': ['thrifty', 'timber'] });
   await open(page);
   await openMap(page);
+  await expect(map(page)).toContainText('You have 2 achievement points to spend');
+  await expect(map(page).getByRole('link', { name: 'Step up' })).toHaveCount(0);
+  await press(page, 'Open for 2 achievement points');
+  await expect(map(page)).toContainText('You have 0 achievement points to spend');
+  await expect(map(page).getByRole('link', { name: 'Step up' })).toBeFocused();
   await map(page).getByRole('link', { name: 'Step up' }).click();
   await expect(page).toHaveURL(/scenario=step-up$/);
   await expect(page.getByText('Cost $0')).toBeVisible();
@@ -76,7 +83,7 @@ test('the address of a locked scenario leads to the first', async ({ page }) => 
 });
 
 test('all of the ground is in view before anything is built', async ({ page }) => {
-  await startWith(page, { 'first-crossing': ['a', 'b', 'c', 'd'], 'heavy-load': [] });
+  await startWith(page, { 'middle-pier': [] });
   await open(page, 'middle-pier');
   // Both banks and the pier, which reaches up to 3 m below the road.
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };

@@ -9,19 +9,19 @@ export interface Stage {
   readonly scenario: Scenario;
   /** The id of the one to pass first, or null at the start of the tree. */
   readonly after: string | null;
-  /** The achievement points that the player needs as well. */
-  readonly points: number;
+  /** The achievement points that it costs to open. */
+  readonly price: number;
 }
 
 /**
  * Every scenario, each after the one that leads to it. The first is where the game starts.
  *
  * PLACEHOLDER: the main line goes over a checkpoint at the middle pier, and the step up is a side
- * branch. The order and the points are only for trying it out (#132).
+ * branch. The order and the prices are only for trying it out (#132).
  */
 export const TREE: readonly [Stage, ...Stage[]] = [
-  { scenario: FIRST_CROSSING, after: null, points: 0 },
-  { scenario: HEAVY_LOAD, after: FIRST_CROSSING.id, points: 0 },
-  { scenario: MIDDLE_PIER, after: HEAVY_LOAD.id, points: 4 },
-  { scenario: STEP_UP, after: FIRST_CROSSING.id, points: 2 },
+  { scenario: FIRST_CROSSING, after: null, price: 0 },
+  { scenario: HEAVY_LOAD, after: FIRST_CROSSING.id, price: 0 },
+  { scenario: MIDDLE_PIER, after: HEAVY_LOAD.id, price: 4 },
+  { scenario: STEP_UP, after: FIRST_CROSSING.id, price: 2 },
 ];

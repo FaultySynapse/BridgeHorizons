@@ -7,8 +7,8 @@ export interface MapEntry {
   access: Access;
   /** The name of the scenario to pass first, if there is one. */
   afterName: string | null;
-  /** The achievement points that it takes. */
-  points: number;
+  /** The achievement points that it costs. */
+  price: number;
   /** How many of its achievements the player has, and how many there are. */
   earned: number;
   total: number;
@@ -26,7 +26,11 @@ export class ScenarioMap {
   private readonly points = document.createElement('p');
   private readonly tree = document.createElement('div');
 
-  constructor(root: HTMLElement) {
+  private readonly onBuy: (id: string) => void;
+
+  /** `onBuy` is called when the player pays to open a scenario. Show the outcome with `update`. */
+  constructor(root: HTMLElement, onBuy: (id: string) => void) {
+    this.onBuy = onBuy;
     this.dialog.className = 'map';
     this.dialog.setAttribute('aria-label', 'Scenarios');
     const heading = document.createElement('h2');
@@ -41,50 +45,74 @@ export class ScenarioMap {
     root.append(this.dialog);
   }
 
-  /** `lasts` is whether progress is still there after moving to another scenario. */
-  open(points: number, first: MapEntry, lasts: boolean): void {
-    const warning = lasts ? '' : '. This browser does not let the game save them';
-    this.points.textContent = `You have ${describePoints(points)}${warning}`;
-    this.tree.replaceChildren(list([first]));
+  open(): void {
     this.dialog.showModal();
+  }
+
+  /**
+   * `points` are those left to spend. `lasts` is whether progress is still there after moving to
+   * another scenario.
+   */
+  update(points: number, first: MapEntry, lasts: boolean): void {
+    const warning = lasts ? '' : '. This browser does not let the game save them';
+    this.points.textContent = `You have ${describePoints(points)} to spend${warning}`;
+    this.tree.replaceChildren(this.list([first]));
+  }
+
+  private list(entries: MapEntry[]): HTMLUListElement {
+    const element = document.createElement('ul');
+    element.append(...entries.map((entry) => this.item(entry)));
+    return element;
+  }
+
+  private item(entry: MapEntry): HTMLLIElement {
+    const { id, name, access, price, current, href, next } = entry;
+    const element = document.createElement('li');
+    const isLink = (access.state === 'open' || access.state === 'passed') && !current;
+    const box = document.createElement(isLink ? 'a' : 'div');
+    if (box instanceof HTMLAnchorElement) box.href = href;
+    if (current) box.setAttribute('aria-current', 'true');
+    box.className = 'stage';
+    box.setAttribute('data-state', access.state);
+    const title = document.createElement('strong');
+    title.textContent = name;
+    const note = document.createElement('span');
+    note.textContent = `${current ? 'You are here. ' : ''}${describeAccess(entry)}`;
+    box.append(title, note);
+    if (access.state === 'forSale' && access.affordable) {
+      const buy = document.createElement('button');
+      buy.type = 'button';
+      buy.textContent = `Open for ${describePoints(price)}`;
+      buy.addEventListener('click', () => {
+        this.onBuy(id);
+        // The button is gone. Keys go on from what it opened.
+        this.tree.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`)?.focus();
+      });
+      box.append(buy);
+    }
+    element.append(box);
+    if (next.length > 0) element.append(this.list(next));
+    return element;
   }
 }
 
 /** Whether a scenario is open, and if not, what it takes. */
-export function describeAccess({ access, afterName, points, earned, total }: MapEntry): string {
-  if (access.state === 'open') return 'Not passed yet';
-  if (access.state === 'passed') return `Passed, with ${earned} of ${total} achievements`;
-  const needs = [
-    ...(access.after !== null ? [`Pass ${afterName}`] : []),
-    ...(access.needsPoints ? [`Earn ${describePoints(points)}`] : []),
-  ];
-  return `Locked. ${needs.join('. ')}`;
+export function describeAccess(entry: MapEntry): string {
+  const { access, afterName, price, earned, total } = entry;
+  switch (access.state) {
+    case 'passed':
+      return `Passed, with ${earned} of ${total} achievements`;
+    case 'open':
+      return 'Not passed yet';
+    case 'forSale':
+      return access.affordable ? 'Ready to open' : `Locked. Costs ${describePoints(price)}`;
+    case 'locked': {
+      const costs = price > 0 ? `, then pay ${describePoints(price)}` : '';
+      return `Locked. Pass ${afterName}${costs}`;
+    }
+  }
 }
 
-function describePoints(points: number): string {
+export function describePoints(points: number): string {
   return `${points} achievement ${points === 1 ? 'point' : 'points'}`;
-}
-
-function list(entries: MapEntry[]): HTMLUListElement {
-  const element = document.createElement('ul');
-  element.append(...entries.map(item));
-  return element;
-}
-
-function item(entry: MapEntry): HTMLLIElement {
-  const element = document.createElement('li');
-  const isLink = entry.access.state !== 'locked' && !entry.current;
-  const box = document.createElement(isLink ? 'a' : 'div');
-  if (box instanceof HTMLAnchorElement) box.href = entry.href;
-  if (entry.current) box.setAttribute('aria-current', 'true');
-  box.className = 'stage';
-  box.setAttribute('data-state', entry.access.state);
-  const name = document.createElement('strong');
-  name.textContent = entry.name;
-  const note = document.createElement('span');
-  note.textContent = `${entry.current ? 'You are here. ' : ''}${describeAccess(entry)}`;
-  box.append(name, note);
-  element.append(box);
-  if (entry.next.length > 0) element.append(list(entry.next));
-  return element;
 }

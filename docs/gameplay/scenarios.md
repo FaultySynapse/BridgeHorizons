@@ -14,7 +14,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
   - Most scenarios start with a tighter cost target, and with nothing getting within about 10% of failure.
   - The others are sillier and fit the scenario, such as "use only wood", "no bolted joins" or a ludicrously low budget. (v wrote "boiled joins". We read this as bolted.)
 - **Cost** is a price per volume for each material and a price for each joint. Cost should be predictable and should not penalise strange shapes. A road surface is free.
-- **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points.
+- **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points, which are used up. The player chooses what to open first.
 
 ## Current direction
 
@@ -34,16 +34,16 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 
 What works now, as a placeholder. The scenarios, their order and their numbers only serve to try out the tree:
 
-| Scenario | What is special | Opens after | Points |
+| Scenario | What is special | Opens after | Costs |
 | --- | --- | --- | --- |
 | First crossing | A truck of 24 tonnes over 20 m | | |
 | Heavy load | A truck of 60 tonnes over the same gap | First crossing | |
 | Middle pier, a checkpoint | 36 m, with a block to stand on halfway | Heavy load | 4 |
 | Step up, a branch | The far bank is 2 m higher, and there is no steel | First crossing | 2 |
 
-- Every achievement is worth one point, wherever it was earned. A scenario that takes points opens once the player has that many in all, and they are not used up.
-- **Scenarios**, in the list of goals, shows the tree: what is passed, what is open, and what a locked one still takes. A scenario that was passed stays open.
-- When a test opens a scenario, a line says so as soon as playback shows the pass.
+- Every achievement is worth one point, wherever it was earned. A scenario that costs points can be opened once the one before it is passed, and stays open. The prices are low enough that no choice leaves the player stuck.
+- **Scenarios**, in the list of goals, shows the tree: what is passed, what is open, what a locked one still takes, and how many points are left to spend. Points are spent there, with one press on a button that names the price.
+- When a test opens a scenario, or earns enough points for one, a line says so as soon as playback shows the pass.
 - Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further. The map says so.
 - The game starts in the first scenario. Moving to another one leaves the design behind, and it is lost ([#133](https://github.com/FaultySynapse/BridgeHorizons/issues/133)).
 - Each scenario has five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned, but the lowest cost target and only timber rule each other out in the designs we tried.
@@ -53,7 +53,6 @@ Each joint has a price for its type, whatever its size. Joints with the ground c
 ## Open
 
 - [Which scenarios should there be, and how do they branch?](https://github.com/FaultySynapse/BridgeHorizons/issues/132)
-- [Are achievement points used up when they open something?](https://github.com/FaultySynapse/BridgeHorizons/issues/131)
 
 Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, which is a placeholder. Vehicles and their routes are in [`vehicle.rs`](../../crates/bh-model/src/vehicle.rs). What a scenario asks for, and the judge of it, are in [`rules.rs`](../../crates/bh-model/src/rules.rs). Tests have no stationary loads yet ([#70](https://github.com/FaultySynapse/BridgeHorizons/issues/70)). Achievements are in [`achievements.rs`](../../crates/bh-model/src/achievements.rs), and [`score.rs`](../../crates/bh-model/src/score.rs) brings both together for one test. [`goal-panel.ts`](../../app/src/ui/goal-panel.ts) shows them, in the words of [`goal-text.ts`](../../app/src/ui/goal-text.ts). What the player has passed and earned is kept by [`app/src/progress/`](../../app/src/progress/index.ts). Every target, distance and time comes from the scenario and is a placeholder until tuned.
 

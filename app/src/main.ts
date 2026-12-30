@@ -57,7 +57,7 @@ import {
   TEST_MEMORY,
   TEST_SPEEDS,
 } from './placeholders';
-import { ProgressStore, pointsOf } from './progress';
+import { ProgressStore, pointsLeft } from './progress';
 import { exaggerationUnderLoads } from './render/deformation';
 import { FORCE_COLOURS } from './render/force-view';
 import { fullForce, weightOf } from './render/forces';
@@ -116,7 +116,7 @@ const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const map = new ScenarioMap(document.body);
+const map = new ScenarioMap(document.body, buyScenario);
 const goals = new GoalPanel(
   ui,
   header,
@@ -402,7 +402,18 @@ function keep(standings: AchievementStanding[]): void {
 function showMap(): void {
   progress.refresh();
   showKept();
-  map.open(pointsOf(progress.all), mapOf(TREE, progress.all, scenario), progress.lasts);
+  updateMap();
+  map.open();
+}
+
+function buyScenario(id: string): void {
+  const stage = TREE.find(({ scenario }) => scenario.id === id);
+  if (stage) progress.buy(id, stage);
+  updateMap();
+}
+
+function updateMap(): void {
+  map.update(pointsLeft(progress.all), mapOf(TREE, progress.all, scenario), progress.lasts);
 }
 
 function showKept(): void {

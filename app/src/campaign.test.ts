@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest';
 import { mapOf, newlyOpen, scenarioAt } from './campaign';
+import type { Progress } from './progress';
 import type { Stage } from './scenarios';
 import { TREE } from './scenarios';
 
-const stage = (id: string, after: string | null, points: number): Stage => ({
+const stage = (id: string, after: string | null, price: number): Stage => ({
   scenario: { ...TREE[0].scenario, id, name: id.toUpperCase() },
   after,
-  points,
+  price,
 });
 const tree = [
   stage('gap', null, 0),
@@ -14,31 +15,41 @@ const tree = [
   stage('sea', 'river', 0),
   stage('hill', 'gap', 2),
 ] as const;
-const passed = (...achievements: string[]) => ({ achievements });
+const none = { passed: {}, bought: {} };
+/** The first scenario passed with these achievements. */
+const gapWith = (...achievements: string[]) => ({ passed: { gap: { achievements } }, bought: {} });
 
 test('the address picks the scenario, unless it is locked or unknown', () => {
-  const at = (search: string, progress = {}) => scenarioAt(search, tree, progress).id;
+  const at = (search: string, progress: Progress = none) => scenarioAt(search, tree, progress).id;
   expect(at('')).toBe('gap');
   expect(at('?scenario=moon')).toBe('gap');
   expect(at('?scenario=river')).toBe('gap');
-  expect(at('?scenario=river', { gap: passed() })).toBe('river');
-  expect(at('?scenario=sea', { sea: passed() })).toBe('sea');
+  expect(at('?scenario=river', gapWith())).toBe('river');
+  const sea = { achievements: [] };
+  expect(at('?scenario=sea', { passed: { sea }, bought: {} })).toBe('sea');
+  // It can be bought, but has not been.
+  expect(at('?scenario=hill', gapWith('thrifty', 'sturdy'))).toBe('gap');
+  expect(at('?scenario=hill', { ...gapWith('thrifty', 'sturdy'), bought: { hill: 2 } })).toBe(
+    'hill',
+  );
 });
 
-test('tells which scenarios a pass opened', () => {
-  const plain = { gap: passed() };
-  expect(newlyOpen(tree, {}, plain)).toEqual(['RIVER']);
-  expect(newlyOpen(tree, {}, { gap: passed('thrifty', 'sturdy') })).toEqual(['RIVER', 'HILL']);
-  expect(newlyOpen(tree, plain, { gap: passed('sturdy') })).toEqual([]);
+test('tells what a pass lets the player open', () => {
+  expect(newlyOpen(tree, none, gapWith())).toEqual(['RIVER']);
+  const rich = gapWith('thrifty', 'sturdy');
+  const branch = 'HILL, for 2 achievement points';
+  expect(newlyOpen(tree, none, rich)).toEqual(['RIVER', branch]);
+  expect(newlyOpen(tree, gapWith('sturdy'), rich)).toEqual([branch]);
+  expect(newlyOpen(tree, gapWith(), gapWith('sturdy'))).toEqual([]);
 });
 
 test('the map follows the tree', () => {
   // One that is no longer in the game still counts as a point, but not as one of this scenario.
-  const map = mapOf(tree, { gap: passed('sturdy', 'gone') }, tree[1].scenario);
+  const map = mapOf(tree, gapWith('sturdy', 'gone'), tree[1].scenario);
   expect(map).toMatchObject({ id: 'gap', earned: 1, total: 5, current: false });
   expect(map.next.map(({ id }) => id)).toEqual(['river', 'hill']);
   const [river, hill] = map.next;
   expect(river).toMatchObject({ current: true, afterName: 'GAP', href: '?scenario=river' });
   expect(river?.next.map(({ id, access }) => [id, access.state])).toEqual([['sea', 'locked']]);
-  expect(hill?.access).toEqual({ state: 'open' });
+  expect(hill?.access).toEqual({ state: 'forSale', affordable: true });
 });
