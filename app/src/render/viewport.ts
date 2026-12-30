@@ -36,8 +36,9 @@ import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { lookOf } from './materials';
 import { slabGeometry } from './member-geometry';
+import { Railings } from './railings';
 import { movedRamps, movedRoad, type Ramps, standingRamps, topsOf } from './road-line';
-import { RoadView } from './road-view';
+import { PICKED_OPACITY, RoadView } from './road-view';
 import { Scenery } from './scenery';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
@@ -84,6 +85,7 @@ export class Viewport {
   private readonly ground = new Group();
   private readonly analysis: AnalysisView;
   private readonly road: RoadView;
+  private readonly railings: Railings;
   private shown: Bridge = {
     members: [],
     draft: null,
@@ -159,6 +161,7 @@ export class Viewport {
     this.renderer.shadowMap.autoUpdate = false;
     this.analysis = new AnalysisView(width);
     this.road = new RoadView(2 * room.inner);
+    this.railings = new Railings(room.inner);
     this.loads = new LoadView(width);
     this.grid = new Grid(gridStep);
     this.grid.setPale(!this.scenery);
@@ -179,6 +182,7 @@ export class Viewport {
       this.bridge.object,
       this.analysis.object,
       this.road.object,
+      this.railings.object,
       this.loads.object,
       this.vehicle.object,
       this.forces.object,
@@ -452,6 +456,8 @@ export class Viewport {
       ? movedRamps(ramps, mesh, result.displacements, layers.exaggeration)
       : standingRamps(ramps);
     this.road.set(line, wedges, picked);
+    const built = moved ? movedRoad(mesh, result.displacements, 0) : line;
+    this.railings.set(line, built, picked ? PICKED_OPACITY : 1);
     this.requestFrame();
   }
 

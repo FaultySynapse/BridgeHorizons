@@ -206,6 +206,7 @@ const form = {
   materials: ['steel', 'timber'] as const,
   grains: [],
   ties: [],
+  bolts: [],
 };
 
 /** The depths of the faces that a ray from the front goes in at, nearest first. */

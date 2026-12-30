@@ -9,7 +9,7 @@ const INSET = 0.01;
 /** Where the picture of the road is plain asphalt, in metres from its edge. */
 const PLAIN = [0.01, 0.12] as const;
 /** How solid a road looks that the game picked, and the player did not mark. */
-const PICKED_OPACITY = 0.55;
+export const PICKED_OPACITY = 0.55;
 
 /** The surface on top of road. It lies on the structure, so that it hides no stress. */
 export class RoadView {

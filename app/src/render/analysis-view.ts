@@ -16,6 +16,7 @@ import { castShadows } from './daylight';
 import { type Grain, grainOf } from './grain';
 import type { Place } from './layout';
 import { lookOf } from './materials';
+import { MovingBolts } from './moving-bolts';
 import { MovingBracing } from './moving-bracing';
 import { type Spot, type SpotValues, spotAt, valuesAt } from './spot';
 import { StressMaterial } from './stress-material';
@@ -71,6 +72,7 @@ export class AnalysisView {
     }),
   );
   private readonly bracing = new MovingBracing();
+  private readonly bolts = new MovingBolts();
   private form: Form | null = null;
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
@@ -98,7 +100,7 @@ export class AnalysisView {
     // Movement changes the bounds on every update, and the structure is rarely out of view.
     this.surface.frustumCulled = false;
     castShadows(this.surface);
-    this.object.add(this.surface, this.outline, this.bracing.object);
+    this.object.add(this.surface, this.outline, this.bracing.object, this.bolts.object);
     this.update();
   }
 
@@ -184,6 +186,7 @@ export class AnalysisView {
       this.outline.geometry = frontLines(mesh, edges, this.width);
     }
     this.bracing.set(mesh, form?.ties ?? []);
+    this.bolts.set(mesh, form?.bolts ?? []);
   }
 
   setResult(result: AnalysisResult): void {
@@ -217,6 +220,9 @@ export class AnalysisView {
     moveSolid(this.surface.geometry, mesh, result, exaggeration);
     this.bracing.move(result, exaggeration);
     const forward = stress || strain;
+    // They would cover the colours where these matter most.
+    this.bolts.object.visible = !forward;
+    if (!forward) this.bolts.move(result, exaggeration);
     if (forward !== this.slabs.forward) {
       this.slabs.forward = forward;
       spreadSolid(this.surface.geometry, this.slabs, mesh.nodes);
