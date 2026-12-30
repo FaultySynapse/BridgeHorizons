@@ -116,14 +116,15 @@ pub(crate) fn from_ground(
     };
     for tie in &model.ties {
         let [a, b] = [tie.a, tie.b].map(|at| model.mesh.value_at(displacements, at));
-        // The later part is always `b`, and anchors come last. Stiffer ties stand for more of the
-        // joint.
+        // Stiffer ties stand for more of the joint.
         let share = tie.stiffness.xx + tie.stiffness.yy;
-        add([tie.a, tie.b], share, false, tie.pull(a, b));
+        let force = tie.pull(a, b);
+        // Either can be the member.
+        add([tie.a, tie.b], share, false, force);
+        add([tie.b, tie.a], share, false, force.map(|f| -f));
     }
     for &Push { at: [a, b], force } in pushes {
         let share = force[0].hypot(force[1]);
-        // Either can be the member.
         add([a, b], share, true, force);
         add([b, a], share, true, force.map(|f| -f));
     }

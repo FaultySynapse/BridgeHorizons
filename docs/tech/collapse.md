@@ -28,7 +28,7 @@ Steps use the second-order backward difference formula. It takes almost nothing 
 3. `step` with the loads for each moment. Loads act at points of the material, so they follow it. **Use 120 steps per second.** A step much longer than the last is taken in parts.
 4. Read movement, speed and stress at any time. Movement is true to scale.
 
-Parts that rest on others with [contacts](analysis.md#contacts) slide and lift off as they move.
+Parts that rest on others with [contacts](analysis.md#contacts) slide and lift off as they move. Which points press is first taken from the last step, and the stiffness includes how a push turns as the parts do. A part that swings on a small circle still needs a few factorisations for every step.
 
 It knows nothing about vehicles, pass criteria or playback.
 

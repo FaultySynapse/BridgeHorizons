@@ -1,3 +1,4 @@
+use crate::element::gradients;
 use crate::{Contact, FeaError, IsotropicElastic, Mesh, Vec2};
 
 /// What an element is made of and how deep it is, out of the plane.
@@ -84,6 +85,10 @@ pub struct Model {
     pub supports: Vec<(usize, Axis)>,
     pub ties: Vec<Tie>,
     pub contacts: Vec<Contact>,
+    /// An element of each part that may be free to turn on the spot, such as a round pin that
+    /// everything slides around. A structure at rest needs an answer for how far it turned, so
+    /// there it is held against turning by a soft spring. That takes no load, as nothing turns it.
+    pub rollers: Vec<usize>,
 }
 
 impl Model {
@@ -126,7 +131,29 @@ impl Model {
                 return Err(FeaError::InvalidNumber);
             }
         }
+        if self
+            .rollers
+            .iter()
+            .any(|&element| element >= elements.len())
+        {
+            return Err(FeaError::MissingReference);
+        }
         self.contacts.iter().try_for_each(|c| c.validate(self))
+    }
+
+    /// How much an element turns for each movement of its nodes, x and y in turn, and the newton
+    /// metres that hold it back for each radian if it is a roller.
+    pub(crate) fn turning(&self, element: usize) -> ([f64; 16], f64) {
+        /// Far too little to matter, and enough not to be lost to rounding.
+        const SOFT: f64 = 1e-3;
+        let section = self.sections[self.mesh.elements[element].section];
+        let (gradients, quarter) = gradients(&self.mesh.corners(element), [0.0, 0.0]);
+        let volume = 4.0 * quarter * section.thickness;
+        let turn = std::array::from_fn(|i| {
+            let [x, y] = gradients[i / 2];
+            if i % 2 == 0 { -y / 2.0 } else { x / 2.0 }
+        });
+        (turn, SOFT * section.material.youngs_modulus() * volume)
     }
 
     pub(crate) fn check_point(&self, point: MaterialPoint) -> Result<(), FeaError> {

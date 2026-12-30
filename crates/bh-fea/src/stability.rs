@@ -54,6 +54,9 @@ pub(crate) fn find_loose_node(model: &Model, ties: &[Tie], body_of: &[usize]) ->
             restraint.hold(&ends, direction);
         }
     }
+    for &element in &model.rollers {
+        restraint.hold_turn(body_of[element]);
+    }
     restraint.first_free().map(|body| nodes[body][0])
 }
 
@@ -194,6 +197,11 @@ impl Restraint {
                 self.matrix[i][j] += a * b;
             }
         }
+    }
+
+    /// Resists turning on the spot.
+    fn hold_turn(&mut self, body: usize) {
+        self.matrix[3 * body + 2][3 * body + 2] += 1.0;
     }
 
     /// Eliminates the best-held movement first, until none is left or the rest are free.

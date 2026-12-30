@@ -62,6 +62,7 @@ impl Slope {
             supports,
             ties: vec![],
             contacts: vec![contact],
+            rollers: vec![],
         };
         Self {
             model,
@@ -121,6 +122,21 @@ fn a_block_slides_down_a_slope_and_falls_off_its_end() {
     let [along, off] = slope.moved(&motion);
     assert!(along > 11.0 && off < -0.5, "{along}, {off}");
     assert!(motion.pushes().is_empty());
+}
+
+#[test]
+fn a_block_that_lies_still_costs_little_to_follow() {
+    let slope = Slope::new(0.0);
+    let mut motion = slope.motion();
+    let mut follow = |steps: usize| {
+        for _ in 0..steps {
+            motion.step(&slope.weight(), STEP).unwrap();
+        }
+        motion.work().factorisations
+    };
+    // It sinks in a little first.
+    let before = follow(60);
+    assert!(follow(120) - before <= 5);
 }
 
 #[test]
@@ -204,6 +220,7 @@ fn overhanging(across: usize) -> (Model, usize) {
         supports,
         ties: vec![],
         contacts: vec![contact],
+        rollers: vec![],
     };
     (model, beam)
 }
@@ -299,6 +316,7 @@ fn hung(count: usize) -> Model {
         supports,
         ties: vec![],
         contacts: vec![contact],
+        rollers: vec![],
     }
 }
 
@@ -385,6 +403,7 @@ fn a_block_flies_past_a_sharp_corner_untouched() {
             supports,
             ties: vec![],
             contacts: vec![contact],
+            rollers: vec![],
         };
         let mut motion = Motion::new(model.clone(), &[DENSITY], 0.002).unwrap();
         let middle = within(block, [1, 1], [0.5, 0.5]);
@@ -428,6 +447,7 @@ fn resting(length: f64, depth: f64) -> (Model, usize) {
         supports,
         ties: vec![],
         contacts: vec![contact],
+        rollers: vec![],
     };
     (model, bar)
 }
@@ -507,4 +527,109 @@ fn a_speed_that_nothing_could_reach_is_refused() {
     loads.body(motion.model(), |_| [0.0, 1e18]).unwrap();
     assert_eq!(motion.step(&loads, STEP), Err(MotionError::Stuck));
     assert_eq!(slope.moved(&motion), [0.0, 0.0]);
+}
+
+/// A peg that lies loose in a groove, with a load on it.
+#[test]
+fn a_loose_peg_in_a_groove_rests_once_it_is_a_roller() {
+    const RADIUS: f64 = 0.3;
+    // A disc of one square element with bulging sides, on two slopes at right angles.
+    let peg = |s: f64, t: f64| {
+        let [x, y] = [2.0 * s - 1.0, 2.0 * t - 1.0];
+        let scale = RADIUS / x.hypot(y).max(1e-9);
+        [x * scale, y * scale]
+    };
+    let mut mesh = Mesh::mapped(1, 1, 0, peg);
+    let slope = |side: f64| {
+        move |s: f64, t: f64| {
+            // Along the slope and out of it, turned by 45 degrees.
+            let [along, out] = [(s - 0.5) * 0.4, t - 1.0 - RADIUS];
+            let half = 0.5f64.sqrt();
+            [(along - side * out) * half, (side * along + out) * half]
+        }
+    };
+    let mut supports = Vec::new();
+    let mut contacts = Vec::new();
+    for side in [1.0, -1.0] {
+        let (nodes, element) = mesh.append(&Mesh::mapped(1, 1, 0, slope(side)));
+        supports.extend((nodes..mesh.nodes.len()).flat_map(|n| [(n, Axis::X), (n, Axis::Y)]));
+        contacts.push(Contact {
+            points: vec![MaterialPoint {
+                element: 0,
+                // The bottom, the right, the top and the left are each a quarter of the way round.
+                local: if side > 0.0 {
+                    [1.0, -1.0]
+                } else {
+                    [-1.0, -1.0]
+                },
+            }],
+            line: vec![(element, Side::Top)],
+            is_closed: false,
+            stiffness: E,
+        });
+    }
+    let mut model = Model {
+        mesh,
+        sections: vec![steel(1.0)],
+        supports,
+        ties: vec![],
+        contacts,
+        rollers: vec![],
+    };
+    let loose = Solver::new(model.clone()).err();
+    assert!(
+        matches!(loose, Some(FeaError::Unstable { .. })),
+        "{loose:?}"
+    );
+    model.rollers = vec![0];
+    let mut weight = Loads::new(&model);
+    weight
+        .body(&model, |e| [0.0, if e == 0 { -WEIGHT } else { 0.0 }])
+        .unwrap();
+    let solver = Solver::new(model.clone()).unwrap();
+    let solution = solver.solve(&weight).unwrap();
+    let mut motion = Motion::new(model.clone(), &[DENSITY], 0.0).unwrap();
+    motion.rest(&weight).unwrap();
+    // Four bulges on a square. Each slope carries the weight over the square root of two.
+    let half = 0.5f64.sqrt();
+    let area = RADIUS * RADIUS * (2.0 + 16.0 / 3.0 * half * (1.0 - half));
+    for pushes in [solver.pushes(&solution), motion.pushes()] {
+        assert_eq!(pushes.len(), 2);
+        for push in pushes {
+            let share = push.force[0].hypot(push.force[1]) / (WEIGHT * area * half);
+            assert!((share - 1.0).abs() < 1e-3, "{share}");
+        }
+    }
+    model.rollers = vec![9];
+    assert_eq!(Solver::new(model).err(), Some(FeaError::MissingReference));
+}
+
+#[test]
+fn a_roller_spins_as_anything_else_once_it_moves() {
+    let block = |rollers: Vec<usize>| {
+        let model = Model {
+            mesh: bar(1.0, 1.0, 1, 1),
+            sections: vec![steel(1.0)],
+            supports: vec![],
+            ties: vec![],
+            contacts: vec![],
+            rollers,
+        };
+        let mut off_centre = Loads::new(&model);
+        (off_centre.point(
+            &model,
+            MaterialPoint {
+                element: 0,
+                local: [1.0, 0.0],
+            },
+            [0.0, WEIGHT],
+        ))
+        .unwrap();
+        let mut motion = Motion::new(model, &[DENSITY], 0.0).unwrap();
+        for _ in 0..60 {
+            motion.step(&off_centre, 1.0 / 120.0).unwrap();
+        }
+        motion.displacements().to_vec()
+    };
+    assert_eq!(block(vec![0]), block(vec![]));
 }

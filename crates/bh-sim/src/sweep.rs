@@ -1,7 +1,11 @@
 //! Meshes one member along its length.
 
+use std::collections::BTreeSet;
+
 use bh_fea::{Mesh, Vec2};
 use bh_model::{EdgePoint, Member, ModelError, Strip};
+
+use crate::round::Circle;
 
 /// Elements through a member's depth. Two give stress within a few percent.
 pub(crate) const ACROSS: usize = 2;
@@ -26,6 +30,10 @@ pub(crate) struct Swept {
     /// Whether the end of the last grid lies along the start of the first without sharing its
     /// nodes, as in a ring that is thicker at one end than at the other.
     pub ends_touch: bool,
+    /// The nodes along the right edge.
+    pub right: Vec<usize>,
+    /// The circles that it already has holes for.
+    pub holes: Vec<Circle>,
 }
 
 pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError> {
@@ -66,10 +74,16 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
         mesh.append(&between(ribs, section));
     }
     let ends_touch = is_ring && !close_ring(&mut mesh);
+    let right: BTreeSet<usize> = (mesh.elements.iter().step_by(ACROSS))
+        // The bottom side's corners and the node between them.
+        .flat_map(|e| [e.nodes[0], e.nodes[1], e.nodes[4]])
+        .collect();
     Ok(Swept {
         mesh,
         laps: Strip::any_lap(&strips),
         ends_touch,
+        right: right.into_iter().collect(),
+        holes: Vec::new(),
     })
 }
 

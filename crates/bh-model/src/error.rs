@@ -3,6 +3,8 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModelError {
     TooFewStations,
+    /// A circle has a centre and nothing else.
+    NotOneCentre,
     NonFinitePosition,
     CoincidentStations,
     InvalidHeight,
@@ -21,6 +23,7 @@ impl fmt::Display for ModelError {
                 return write!(f, "the curve turns back too sharply near point {point}");
             }
             Self::TooFewStations => "a member needs at least two points",
+            Self::NotOneCentre => "a circle needs exactly one point",
             Self::NonFinitePosition => "a member point has an invalid position",
             Self::CoincidentStations => "neighbouring member points must not coincide",
             Self::InvalidHeight => "member height must be positive and finite",

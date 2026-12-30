@@ -55,6 +55,63 @@ pub(crate) struct Touch {
     pub normal: Vec2,
     /// Metres. Negative if the point has sunk in.
     pub gap: f64,
+    /// `None` at a corner.
+    turning: Option<Turning>,
+}
+
+/// How the direction of a push turns when the point slides or the line moves.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Turning {
+    side: Side,
+    along: f64,
+    /// How the place on the line moves along it for each unit of `along`, and how much that bends
+    /// towards the normal.
+    tangent: Vec2,
+    bend: f64,
+}
+
+/// What a push adds to the stiffness between the 16 nodes of [`tie_weights`], x and y in turn, by
+/// turning as they move: the push times `slides * turns + turns * slides + bend * slides * slides`.
+///
+/// See Wriggers, "Computational Contact Mechanics", on the second variation of the gap.
+pub(crate) struct TurningPush {
+    pub slides: [f64; 32],
+    pub turns: [f64; 32],
+    pub bend: f64,
+}
+
+impl Touch {
+    /// A pull if they are apart.
+    pub fn push(&self, stiffness: f64) -> Push {
+        Push {
+            at: [self.point, self.on],
+            force: self.normal.map(|n| -self.gap * stiffness * n),
+        }
+    }
+
+    /// `weights` are those of [`tie_weights`] from the point to the line.
+    pub fn turning_push(&self, weights: &[(usize, f64); 16]) -> Option<TurningPush> {
+        let Turning {
+            side,
+            along,
+            tangent,
+            bend,
+        } = self.turning?;
+        let square = tangent[0] * tangent[0] + tangent[1] * tangent[1];
+        let slides = std::array::from_fn(|i| weights[i / 2].1 * tangent[i % 2] / square);
+        let mut turns = [0.0; 32];
+        let slopes = [along - 0.5, -2.0 * along, along + 0.5];
+        for (node, slope) in curved_side(side).into_iter().zip(slopes) {
+            for c in 0..2 {
+                turns[2 * (8 + node) + c] = slope * self.normal[c];
+            }
+        }
+        Some(TurningPush {
+            slides,
+            turns,
+            bend,
+        })
+    }
 }
 
 /// How a point rests on its line while the parts hardly move.
@@ -192,6 +249,12 @@ impl Contact {
                 },
                 normal: seen.normal,
                 gap: seen.gap,
+                turning: seen.turning.map(|(tangent, bend)| Turning {
+                    side: s,
+                    along,
+                    tangent,
+                    bend,
+                }),
             })
         };
         Some((touch((side, seen))?, other.and_then(touch)))
@@ -214,6 +277,8 @@ struct Seen {
     /// Along the normal. Negative inside.
     gap: f64,
     length: f64,
+    /// As in [`Turning`].
+    turning: Option<(Vec2, f64)>,
 }
 
 impl Seen {
@@ -224,6 +289,8 @@ impl Seen {
         let half = tangent[0].hypot(tangent[1]);
         let normal = [tangent[1] / half, -tangent[0] / half];
         let apart = [target[0] - at[0], target[1] - at[1]];
+        let [a, m, b] = nodes;
+        let bend = (0..2).map(|c| (a[c] + b[c] - 2.0 * m[c]) * normal[c]).sum();
         Self {
             along,
             past: if far.abs() <= 1.0 + ROUNDING {
@@ -235,6 +302,7 @@ impl Seen {
             normal,
             gap: apart[0] * normal[0] + apart[1] * normal[1],
             length: 2.0 * half,
+            turning: Some((tangent, bend)),
         }
     }
 
@@ -245,6 +313,7 @@ impl Seen {
             self.normal = self.apart.map(|c| c / distance);
         }
         self.gap = distance;
+        self.turning = None;
     }
 }
 
@@ -340,10 +409,7 @@ impl Follower {
         let stiffness = self.stiffness(model);
         (self.touches(model, displacements))
             .filter(|touch| touch.gap < 0.0)
-            .map(move |touch| Push {
-                at: [touch.point, touch.on],
-                force: touch.normal.map(|n| -touch.gap * stiffness * n),
-            })
+            .map(move |touch| touch.push(stiffness))
     }
 
     /// `None` past an end of the line.

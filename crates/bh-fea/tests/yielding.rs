@@ -42,6 +42,7 @@ fn motion(mesh: Mesh, supports: Vec<(usize, Axis)>, yielding: Yielding) -> Motio
         supports,
         ties: vec![],
         contacts: vec![],
+        rollers: vec![],
     };
     let mut motion = Motion::new(model, &[DENSITY], 0.002).unwrap();
     motion.set_yielding(0, yielding).unwrap();

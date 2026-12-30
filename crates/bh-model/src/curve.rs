@@ -13,6 +13,9 @@ pub enum CurveType {
     /// Passes through every point without corners. Points on a circle give a circular arc,
     /// unless a piece spans more than about half of it.
     Smooth,
+    /// A disc around its only point, which is as wide as the height there. What it goes through
+    /// slides around it.
+    Circle,
 }
 
 /// A cubic Bézier curve from one station to the next.
@@ -20,13 +23,15 @@ pub enum CurveType {
 pub(crate) struct Piece([Point; 4]);
 
 impl CurveType {
-    /// One piece per pair of neighbouring points. Needs two or more points, neighbours distinct.
+    /// One piece per pair of neighbouring points. Needs two or more points, neighbours distinct. A
+    /// circle has none.
     pub(crate) fn pieces(self, points: &[Point]) -> Vec<Piece> {
         let chords: Vec<Point> = points.windows(2).map(|w| w[1] - w[0]).collect();
         match self {
             Self::Straight => (points.windows(2).zip(&chords))
                 .map(|(w, &chord)| Piece::new(w[0], w[1], chord, chord))
                 .collect(),
+            Self::Circle => Vec::new(),
             Self::Smooth => {
                 let tangents = smooth_tangents(&chords);
                 (points.windows(2).zip(tangents.windows(2)))

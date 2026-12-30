@@ -264,6 +264,24 @@ pub struct Outline {
 }
 
 impl Outline {
+    /// A circle as a polygon with many corners. Its area falls short by 0.2%.
+    pub(crate) fn circle(centre: Point, radius: f64) -> Result<Self, ModelError> {
+        const CORNERS: usize = 64;
+        let corner = |i: usize| {
+            // Clockwise, like the outline of a member.
+            let (sin, cos) = (-(i as f64) * std::f64::consts::TAU / CORNERS as f64).sin_cos();
+            centre + Point { x: cos, y: sin } * radius
+        };
+        let boundary: Vec<Point> = (0..CORNERS).map(corner).collect();
+        if !boundary.iter().all(|p| p.is_finite()) {
+            return Err(ModelError::NonFinitePosition);
+        }
+        Ok(Self {
+            boundary,
+            holes: Vec::new(),
+        })
+    }
+
     pub(crate) fn area(&self) -> f64 {
         let holes: f64 = self.holes.iter().map(|h| polygon_area(h)).sum();
         polygon_area(&self.boundary) - holes

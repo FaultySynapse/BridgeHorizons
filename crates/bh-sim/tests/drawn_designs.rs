@@ -799,6 +799,22 @@ fn a_road_surface_adds_its_weight_along_the_top() {
 }
 
 #[test]
+fn no_road_surface_lies_in_the_hole_for_a_circle() {
+    let blocks = || vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)];
+    let weight = |radius: f64, road| {
+        let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+        let circles = [-12.0, 0.0, 12.0].map(|x| circle(x, 0.0, radius));
+        let members = [vec![Member { road, ..beam }], circles.to_vec()].concat();
+        let analysis = analyse(members, blocks()).unwrap();
+        -analysis.under_own_weight().weights[0].newtons[1] / GRAVITY
+    };
+    for radius in [0.1, 0.3] {
+        let surface = weight(radius, true) - weight(radius, false);
+        assert_within(surface, ROAD_MASS * 26.0 * WIDTH, 1e-6);
+    }
+}
+
+#[test]
 fn a_road_surface_is_not_counted_twice() {
     let ends = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
     let weight = |members: Vec<Member>| {
@@ -1192,4 +1208,122 @@ fn of_two_that_are_the_same_the_chosen_one_is_kept() {
         assert!(!analysis.mesh().members[kept].is_empty());
         assert!(analysis.mesh().members[1 - kept].is_empty());
     }
+}
+
+fn circle(x: f64, y: f64, radius: f64) -> Member {
+    member(
+        MaterialId::Steel,
+        CurveType::Circle,
+        &[(x, y, 2.0 * radius)],
+    )
+}
+
+#[test]
+fn beam_on_two_circles_turns_freely_at_its_ends() {
+    let blocks = || vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)];
+    let timber = MaterialId::Timber.properties();
+    for radius in [0.1, 0.2, 0.35] {
+        let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+        let members = vec![beam, circle(-12.0, 0.0, radius), circle(12.0, 0.0, radius)];
+        let analysis = analyse(members, blocks()).unwrap();
+        let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+        // As if hung from the middle of each circle.
+        let weight = timber.density * GRAVITY;
+        let moment = weight * (24.0f64.powi(2) / 8.0 - 0.5);
+        let bottom = node_at(&mesh, 0, 0.0, -0.5);
+        let stress = result.stress[bottom].signed() * timber.tensile_strength;
+        assert_within(stress, moment * 6.0, 0.02);
+        let ([_, weighs], [aside, up]) = (total(&result.weights), total(&result.ground));
+        assert_within(up, -weighs, 1e-4);
+        assert!(aside.abs() < 1e-4 * up);
+    }
+}
+
+#[test]
+fn a_smaller_circle_presses_harder() {
+    // A bar hangs from a circle in the ground.
+    let timber = MaterialId::Timber.properties();
+    for radius in [0.1, 0.2, 0.3] {
+        let bar = straight(MaterialId::Timber, &[(0.0, 1.0, 1.4), (0.0, -9.0, 1.4)]);
+        let hung = 14.0 * WIDTH * timber.density * GRAVITY;
+        let ground = vec![block(-3.0, 3.0, 0.5, 3.0)];
+        let analysis = analyse(vec![bar, circle(0.0, 0.0, radius)], ground).unwrap();
+        let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+        // The bar rests on the top of the circle. In a hole that fits, without friction, the push
+        // goes with the cosine of the angle from there.
+        let top = node_at(&mesh, 0, 0.0, radius);
+        let pressed = -result.stress[top].signed() * timber.compressive_strength;
+        // Steel presses a little less than that in the middle, as it does not give way with the wood.
+        let expected = 4.0 * hung / (std::f64::consts::PI * 2.0 * radius * WIDTH);
+        assert_within(pressed, 0.85 * expected, 0.05);
+        // Next to the circle the bar is pulled well above its mean there.
+        let side = result.stress[node_at(&mesh, 0, radius, 0.0)].signed();
+        let mean = hung / ((1.4 - 2.0 * radius) * WIDTH);
+        assert!(side * timber.tensile_strength > 2.0 * mean);
+    }
+}
+
+#[test]
+fn a_loose_circle_rests_behind_a_member_that_was_cut() {
+    // The first beam makes room for the ground, so the elements after it have other numbers.
+    let beam = |y: f64, height: f64| {
+        straight(MaterialId::Timber, &[(-13.0, y, height), (13.0, y, height)])
+    };
+    let members = vec![
+        beam(3.8, 0.2),
+        beam(0.0, 1.0),
+        circle(-12.0, 0.0, 0.2),
+        circle(12.0, 0.0, 0.2),
+    ];
+    let slide = |x: f64, anchor| JointSetting {
+        between: [PartId::Member(0), PartId::Anchor(anchor)],
+        near: Point { x, y: 3.75 },
+        joint: JointType::Slide {
+            kept: Some(PartId::Anchor(anchor)),
+        },
+    };
+    let joints = vec![slide(-12.0, 0), slide(12.0, 1)];
+    let ground = vec![block(-14.0, -11.0, 1.8, 4.0), block(11.0, 14.0, 1.8, 4.0)];
+    let analysis = analyse_joined(members, joints, ground).unwrap();
+    let result = analysis.under_own_weight();
+    let ([_, weighs], [_, up]) = (total(&result.weights), total(&result.ground));
+    assert_within(up, -weighs, 1e-4);
+}
+
+#[test]
+fn members_that_share_a_circle_turn_about_it() {
+    // Two bars that lean on each other at a circle, with another circle in each foot.
+    let bar = |side: f64| {
+        straight(
+            MaterialId::Timber,
+            &[(side * 6.6, -0.6, 0.6), (-side * 0.6, 6.6, 0.6)],
+        )
+    };
+    let members = vec![
+        bar(-1.0),
+        bar(1.0),
+        circle(-6.0, 0.0, 0.15),
+        circle(6.0, 0.0, 0.15),
+        circle(0.0, 6.0, 0.15),
+    ];
+    let feet = vec![block(-8.0, -5.0, 0.8, 3.0), block(5.0, 8.0, 0.8, 3.0)];
+    let analysis = analyse(members, feet).unwrap();
+    let result = analysis.under_own_weight();
+    // Each bar leans on the other with half its weight, and carries half of the circle at the top.
+    let weights: Vec<f64> = result.weights.iter().map(|w| -w.newtons[1]).collect();
+    let push = (weights[0] + weights[4]) / 2.0;
+    let up = (weights.iter().sum::<f64>()) / 2.0;
+    for (foot, side) in result.ground.iter().zip([1.0, -1.0]) {
+        assert_within(side * foot.newtons[0], push, 1e-3);
+        assert_within(foot.newtons[1], up, 5e-3);
+    }
+}
+
+#[test]
+fn ground_that_is_thinner_than_what_it_holds_carries_all_of_it() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 4.0), (13.0, 0.0, 4.0)]);
+    let ledges = vec![block(-14.0, -10.0, -1.0, 1.0), block(10.0, 14.0, -1.0, 1.0)];
+    let (_, result) = own_weight(vec![beam], ledges);
+    let ([_, weighs], [_, up]) = (total(&result.weights), total(&result.ground));
+    assert_within(up, -weighs, 1e-6);
 }

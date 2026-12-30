@@ -8,10 +8,11 @@ use bh_model::{
     Member, ModelError, Outline, PartId, Point, ROAD_MASS, Route, Site, Structure, joints,
 };
 
-use crate::carve::{Cut, carve};
+use crate::carve::carve;
 use crate::overlaps::Overlaps;
+use crate::round::{Circle, mesh_shape};
 use crate::surface::{Side, Way, drivable_sides, find_road, open_sides, steepness};
-use crate::sweep::sweep;
+use crate::sweep::Swept;
 
 /// Rise per metre from which a surface is the end of a member and not a slope to drive on.
 pub(crate) const FACE: f64 = 1.9;
@@ -45,14 +46,14 @@ pub fn with_road(
     let mut order: Vec<usize> = (0..count).collect();
     order.sort_by(|&a, &b| by_shape(&structure.members[a], &structure.members[b]));
     let joints = joints(&structure, site).map_err(|error| error.reason)?;
-    let members = (order.iter()).map(|&m| (PartId::Member(m), &structure.members[m]));
-    let anchors = (site.anchors.iter().enumerate()).map(|(a, b)| (PartId::Anchor(a), &b.body));
+    let members = order.iter().map(|&member| PartId::Member(member));
+    let anchors = (0..site.anchors.len()).map(PartId::Anchor);
     let mut mesh = Mesh::default();
     let mut elements = Vec::new();
-    for (part, shape) in members.chain(anchors) {
+    for part in members.chain(anchors) {
         let first = mesh.elements.len();
-        let mut body = sweep(shape, 0)?.mesh;
-        let mut kept = carve(&mut body, &Cut::new(&joints, part)).into_iter();
+        let (Swept { mesh: mut body, .. }, cut) = mesh_shape(&structure, site, &joints, part)?;
+        let mut kept = carve(&mut body, &cut).into_iter();
         (body.elements).retain(|_| kept.next().expect("one each"));
         mesh.append(&body);
         elements.push(first..mesh.elements.len());
@@ -132,8 +133,8 @@ fn pick(
 }
 
 /// The sides of a part as built that a road surface lies on. Where the part lies over itself, that is
-/// only the outermost, and none lies in the places that it leaves to others.
-pub(crate) fn paved(mesh: &Mesh, left_to_others: &[Outline]) -> Vec<Side> {
+/// only the outermost, and none lies in the places that it leaves to others or in its holes.
+pub(crate) fn paved(mesh: &Mesh, left_to_others: &[Outline], holes: &[Circle]) -> Vec<Side> {
     let boxes: Vec<[Vec2; 2]> = (mesh.elements.iter())
         .map(|element| {
             let at = |c: usize| element.nodes.map(|node| mesh.nodes[node][c]);
@@ -156,9 +157,13 @@ pub(crate) fn paved(mesh: &Mesh, left_to_others: &[Outline]) -> Vec<Side> {
         boxes.iter().enumerate().any(is_in)
             || (left_to_others.iter()).any(|region| region.contains(below))
     };
+    let is_in_hole = |side: Side| {
+        let middle = mesh.nodes[side.nodes(mesh)[1]];
+        holes.iter().any(|hole| hole.has_on_edge(middle))
+    };
     (open_sides(mesh).into_iter())
         .filter(|&side| steepness(mesh, side).is_some_and(|slope| slope <= FACE))
-        .filter(|&side| !is_covered(side))
+        .filter(|&side| !is_covered(side) && !is_in_hole(side))
         .collect()
 }
 
