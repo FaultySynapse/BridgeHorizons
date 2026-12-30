@@ -6,7 +6,7 @@ export class Hud {
 
   constructor(root: HTMLElement) {
     this.cost = document.createElement('output');
-    this.cost.className = 'hud';
+    this.cost.className = 'hud panel';
     root.append(this.cost);
   }
 

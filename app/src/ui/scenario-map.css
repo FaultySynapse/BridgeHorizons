@@ -346,28 +346,6 @@
   text-align: center;
 }
 
-/* An empty place, until the medal is in it. */
-.map .token i {
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 2px dashed #7d8a92;
-  border-radius: 50%;
-  color: #5f6b73;
-  font-size: 1.125rem;
-}
-
-.map .token[data-earned="true"] i {
-  border: 2px solid var(--brass-dark);
-  background: radial-gradient(circle at 35% 28%, #ffe9a8, var(--brass) 70%);
-  box-shadow:
-    inset 0 0 0 2px #ffe9a8,
-    0 1px 3px rgb(29 39 51 / 45%);
-  color: #4d3305;
-}
-
 /* Beside its picture where a box is wide and the screen is not. */
 @media (min-width: 40rem) and (max-width: 59.99rem) {
   .map .stage {

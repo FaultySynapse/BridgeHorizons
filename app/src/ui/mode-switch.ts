@@ -6,13 +6,13 @@ import type { Mode } from '../modes';
  */
 const MODE_NAMES: Record<Mode, string> = { build: 'Design', check: 'Check', test: 'Test' };
 
-/** PLACEHOLDER: plain buttons to move between the modes, until the interface is designed. */
+/** Buttons to move between the modes, on one sign. */
 export class ModeSwitch {
   private readonly buttons = new Map<Mode, HTMLButtonElement>();
 
   constructor(root: HTMLElement, onSwitch: (mode: Mode) => void) {
     const group = document.createElement('div');
-    group.className = 'modes';
+    group.className = 'modes sign';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Mode');
     for (const [mode, name] of Object.entries(MODE_NAMES) as [Mode, string][]) {

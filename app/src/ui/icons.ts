@@ -5,6 +5,10 @@ const ICONS = {
   lock: '<path d="M8 11V8a4 4 0 0 1 8 0v3"/><rect x="5.5" y="11" width="13" height="8.5" rx="1.5" fill="currentColor"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   pin: '<path d="M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11z" fill="currentColor"/><circle cx="12" cy="10" r="1.5" stroke="#fff"/>',
+  play: '<path d="M8 5.5v13l10-6.500z" fill="currentColor"/>',
+  reverse: '<path d="M16 5.5v13L6 12z" fill="currentColor"/>',
+  pause: '<path d="M9 6.5v11M15 6.5v11" stroke-width="3.5"/>',
+  map: '<path d="m4 6.5 5-2 6 2 5-2v13l-5 2-6-2-5 2zM9 4.500v13M15 6.500v13"/>',
   star: '<path d="m12 4 2.4 5.2 5.6.7-4.2 3.9 1.1 5.6-4.9-2.8-4.9 2.8 1.1-5.6L4 9.9l5.6-.7z" fill="currentColor"/>',
   cost: '<path d="M16 8.5C15.5 7 14 6.2 12 6.2c-2.3 0-4 1.1-4 2.9 0 4 8.2 1.8 8.2 5.8 0 1.8-1.8 2.9-4.2 2.9-2.2 0-3.8-.9-4.3-2.5M12 3.5v17"/>',
   /** A gauge that stays out of its last part. */

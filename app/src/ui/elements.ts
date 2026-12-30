@@ -3,7 +3,7 @@
 /** A row of controls. */
 export function row(): HTMLDivElement {
   const element = document.createElement('div');
-  element.className = 'toolbar';
+  element.className = 'toolbar panel';
   return element;
 }
 

@@ -2,8 +2,9 @@
 @import "./ui/scenario-map.css";
 
 :root {
-  font-family: system-ui, sans-serif;
-  color: #1d2733;
+  font-family: var(--sign-font);
+  font-weight: 500;
+  color: var(--ink);
 }
 
 html,
@@ -45,8 +46,8 @@ body {
 
 .hud {
   padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  background: rgb(255 255 255 / 85%);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Just above the place it is about, wherever that is on the view. */
@@ -58,7 +59,7 @@ body {
   transform: translate(-50%, calc(-100% - 0.75rem));
   padding: 0.125rem 0.5rem;
   border-radius: 0.375rem;
-  background: #1d2733;
+  background: var(--ink);
   color: #fff;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
@@ -75,7 +76,9 @@ body {
 
 .dock {
   grid-row: -2;
-  margin: 0 -1rem;
+  margin: -4px -1rem;
+  /* For the edges of the plates in it. */
+  padding: 4px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -91,8 +94,9 @@ body {
 .hint {
   margin: 0;
   padding: 0.25rem 0.75rem;
-  border-radius: 0.5rem;
-  background: rgb(255 255 255 / 85%);
+  border-radius: 1rem;
+  background: var(--ink);
+  color: #fff;
 }
 
 /* It comes and goes while a test plays. Above the controls, it does not move them. */
@@ -110,8 +114,6 @@ body {
   gap: 0.5rem;
   margin: 0 0.5rem;
   padding: 0.5rem;
-  border-radius: 0.75rem;
-  background: rgb(255 255 255 / 85%);
   pointer-events: auto;
 }
 
@@ -119,7 +121,6 @@ body {
 .toolbar select,
 .modes button,
 .goals-button,
-.goals button,
 .playback button,
 .playback select,
 .switches > * {
@@ -127,12 +128,13 @@ body {
   min-width: 44px;
   min-height: 44px;
   padding: 0 0.75rem;
-  border: 1px solid #b8c4cf;
+  border: 1.5px solid var(--edge);
   border-radius: 0.5rem;
   background: #fff;
   color: inherit;
   /* Below 16px, iOS zooms the page when a select gets focus. */
   font: inherit;
+  font-weight: 600;
   touch-action: manipulation;
 }
 
@@ -161,6 +163,13 @@ body {
   width: 6rem;
 }
 
+.playback button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .playback output {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
@@ -182,7 +191,7 @@ body {
   width: 100%;
   height: 44px;
   margin: 0;
-  background: linear-gradient(#b8c4cf, #b8c4cf) center / 100% 4px no-repeat;
+  background: linear-gradient(var(--edge), var(--edge)) center / 100% 4px no-repeat;
   touch-action: none;
 }
 
@@ -192,7 +201,7 @@ body {
   height: var(--thumb);
   border: 0;
   border-radius: 50%;
-  background: #1f5fa8;
+  background: var(--sign-green);
 }
 
 .track input::-moz-range-thumb {
@@ -200,7 +209,7 @@ body {
   height: var(--thumb);
   border: 0;
   border-radius: 50%;
-  background: #1f5fa8;
+  background: var(--sign-green);
 }
 
 /* The marks lie over the timeline, and must not catch presses meant for it. */
@@ -225,6 +234,7 @@ body {
 }
 
 .goals-button {
+  border-color: var(--ink);
   pointer-events: auto;
 }
 
@@ -236,7 +246,6 @@ body {
   box-sizing: border-box;
   width: min(17rem, 100vw - 2rem);
   padding: 0.75rem;
-  border-radius: 0.75rem;
   background: #fff;
   pointer-events: auto;
 }
@@ -247,7 +256,8 @@ body {
 
 .goals h2 {
   margin: 0 0 0.25rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  font-weight: 800;
 }
 
 /* The name of the scenario, and the way to the others. */
@@ -256,8 +266,15 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.5rem;
-  font-weight: 600;
+  margin-bottom: 0.625rem;
+  padding: 0.125rem 0.125rem 0.125rem 0.5rem;
+  font-weight: 800;
+}
+
+.goals .sign-button {
+  gap: 0.25rem;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
 }
 
 .goals ul {
@@ -271,15 +288,29 @@ body {
 }
 
 .goals li {
+  --medal: 1.75rem;
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   padding: 0.125rem 0;
 }
 
-.goals i {
+.goals .medal {
+  font-size: 0.875rem;
+}
+
+.goals .mark {
+  flex: none;
   width: 1em;
   font-style: normal;
+  font-weight: 800;
   text-align: center;
+}
+
+/* After the words, where a medal goes before them. */
+.goals .medal ~ .mark {
+  order: 1;
+  margin-left: auto;
 }
 
 /* What the player already has. */
@@ -288,34 +319,40 @@ body {
   margin-left: auto;
   padding: 0 0.375rem;
   border-radius: 0.25rem;
-  background: #1c7a3d;
+  background: var(--sign-green);
   color: #fff;
   font-size: 0.75rem;
+}
+
+/* The medal shows it, so the word is only spoken. */
+.goals .medal ~ b {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .goals b:empty {
   display: none;
 }
 
-.goals [data-mark="done"] i {
-  color: #1c7a3d;
+.goals [data-mark="done"] .mark {
+  color: var(--sign-green);
 }
 
-.goals [data-mark="missed"] i {
-  color: #c8362e;
+.goals [data-mark="missed"] .mark {
+  color: var(--sign-red);
 }
 
 .verdict {
+  --sign: var(--sign-red);
   margin: 0;
   padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
-  background: #c8362e;
-  color: #fff;
-  font-weight: 600;
 }
 
 .verdict[data-verdict="passed"] {
-  background: #1c7a3d;
+  --sign: var(--sign-green);
 }
 
 .verdict:empty {
@@ -327,31 +364,35 @@ body {
   pointer-events: auto;
 }
 
-/* One joined control. */
+/* Together they are one sign, and the current one stands out in white. */
 .modes button {
-  border-radius: 0;
+  min-height: calc(44px - 4px);
+  border: 0;
+  border-radius: 0.25rem;
+  background: none;
+  font-weight: 700;
 }
 
-.modes button + button {
-  border-left: 0;
-}
-
-.modes button:first-child {
-  border-radius: 0.5rem 0 0 0.5rem;
-}
-
-.modes button:last-child {
-  border-radius: 0 0.5rem 0.5rem 0;
+.modes button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--sign-green);
 }
 
 .toolbar .primary,
 .toolbar [aria-pressed="true"],
-.modes [aria-pressed="true"],
 .switches [aria-pressed="true"],
 .goals-button[aria-expanded="true"] {
-  border-color: #1f5fa8;
-  background: #1f5fa8;
+  border-color: var(--sign-green);
+  background: var(--sign-green);
+  box-shadow:
+    inset 0 0 0 1.5px var(--sign-green),
+    inset 0 0 0 3px #fff;
   color: #fff;
+}
+
+/* No room for a line inside. */
+.switches [aria-pressed="true"] {
+  box-shadow: none;
 }
 
 .toolbar button:disabled {
@@ -368,8 +409,6 @@ body {
   box-sizing: border-box;
   width: 15rem;
   padding: 0.5rem;
-  border-radius: 0.75rem;
-  background: rgb(255 255 255 / 85%);
   font-size: 0.8125rem;
   pointer-events: auto;
 }
@@ -522,6 +561,10 @@ body {
     padding: 0;
   }
 
+  .playback .icon {
+    display: none;
+  }
+
   .track {
     flex: 1;
     width: auto;
@@ -632,18 +675,33 @@ body {
   }
 }
 
+/* Keeps the tools in one line. */
+@media (max-width: 26rem) {
+  .toolbar {
+    gap: 0.25rem;
+  }
+
+  .toolbar button {
+    padding: 0 0.4rem;
+  }
+}
+
 /* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
 @media (max-width: 22rem) {
   .layers {
     /* Leaves room for the button beside it. */
     width: 13.125rem;
-    padding: 0.375rem;
+    padding: 0.25rem;
     font-size: 0.75rem;
   }
 
   .switches {
     gap: 0.125rem;
     font-size: 0.6875rem;
+  }
+
+  .switches > * {
+    padding: 0;
   }
 
   .goals {
@@ -656,9 +714,9 @@ body {
     margin: 0;
   }
 
-  .toolbar button,
-  .toolbar select {
-    padding: 0 0.4rem;
+  .toolbar .primary,
+  .toolbar [aria-pressed="true"] {
+    box-shadow: none;
   }
 
   /* Keeps the controls to one line. */
@@ -671,7 +729,16 @@ body {
     padding: 0;
   }
 
+  .playback .icon {
+    display: none;
+  }
+
   .playback select {
     padding: 0 0.25rem;
+  }
+
+  .toolbar.fitted select {
+    padding: 0 0 0 0.25rem;
+    font-weight: 500;
   }
 }

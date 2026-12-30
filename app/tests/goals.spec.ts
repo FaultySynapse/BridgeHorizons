@@ -67,6 +67,8 @@ test('what a test earned is kept for other designs and the next visit', async ({
   await expect(line(/across/)).toContainText('Passed');
   await expect(line(/stress/)).toContainText('Earned');
   await expect(line(/timber/)).not.toContainText('Earned');
+  await expect(line(/stress/).locator('.medal[data-earned]')).toBeVisible();
+  await expect(goals(page).locator('.medal[data-earned]')).toHaveCount(1);
 
   await page.reload();
   // The design is still there. Take it away.

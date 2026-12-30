@@ -1,4 +1,5 @@
 import { formatSpeed, formatTime } from './format';
+import { icon } from './icons';
 
 type Direction = 'forward' | 'backward';
 
@@ -17,7 +18,8 @@ export interface PlaybackState {
   direction: Direction | null;
 }
 
-/** PLACEHOLDER: plain controls until the interface is designed. */
+const NAMES = { pause: 'Pause', play: 'Play', reverse: 'Reverse' } as const;
+
 export class PlaybackPanel {
   private readonly panel = document.createElement('section');
   private readonly timeline = document.createElement('input');
@@ -31,7 +33,7 @@ export class PlaybackPanel {
 
   /** `speeds` are in test seconds per real second. The first is chosen at the start. */
   constructor(root: HTMLElement, speeds: readonly number[], actions: PlaybackActions) {
-    this.panel.className = 'playback';
+    this.panel.className = 'playback panel';
     this.panel.setAttribute('aria-label', 'Playback');
     this.panel.hidden = true;
 
@@ -77,8 +79,8 @@ export class PlaybackPanel {
     const text = formatTime(time);
     this.timeline.setAttribute('aria-valuetext', text);
     this.time.textContent = text;
-    this.backward.textContent = direction === 'backward' ? 'Pause' : 'Reverse';
-    this.forward.textContent = direction === 'forward' ? 'Pause' : 'Play';
+    label(this.backward, direction === 'backward' ? 'pause' : 'reverse');
+    label(this.forward, direction === 'forward' ? 'pause' : 'play');
   }
 
   show(shown: boolean): void {
@@ -97,6 +99,12 @@ export class PlaybackPanel {
       ...this.failures.map(place('joint')),
     );
   }
+}
+
+/** Called for every frame, so it leaves a button alone that already says so. */
+function label(button: HTMLButtonElement, sign: keyof typeof NAMES): void {
+  const name = NAMES[sign];
+  if (button.textContent !== name) button.replaceChildren(icon(sign), name);
 }
 
 function button(onClick: () => void): HTMLButtonElement {
