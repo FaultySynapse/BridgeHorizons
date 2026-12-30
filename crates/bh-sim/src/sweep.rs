@@ -376,6 +376,7 @@ mod tests {
 
     fn member(curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
         Member {
+            road: false,
             material: MaterialId::Steel,
             curve,
             stations: points

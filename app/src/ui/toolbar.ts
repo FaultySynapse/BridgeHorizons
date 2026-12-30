@@ -41,6 +41,8 @@ export interface LoadsState {
 export interface SelectedState extends Style {
   /** Lowest and highest height in metres, of the selected point or of the whole member. */
   heights: [number, number];
+  /** Whether it is marked as road. */
+  road: boolean;
   /** Whether a single point is selected. */
   point: boolean;
   /** The profile that the heights came from, or null once the member has changed. */
@@ -55,6 +57,7 @@ export interface ToolbarActions {
   restyle(style: Style): void;
   /** `direction` is 1 for higher and -1 for lower. */
   changeHeight(direction: 1 | -1): void;
+  toggleRoad(): void;
   fillHeights(profile: HeightProfile['type']): void;
   removePoint(): void;
   removeMember(): void;
@@ -110,6 +113,7 @@ export class Toolbar {
   private readonly addLoad: HTMLButtonElement;
   private readonly lighter: HTMLButtonElement;
   private readonly heavier: HTMLButtonElement;
+  private readonly road: HTMLButtonElement;
   private readonly removePoint: HTMLButtonElement;
   private readonly profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
   private readonly curve = picker('Curve', CURVE_NAMES);
@@ -135,6 +139,7 @@ export class Toolbar {
     this.cancel = button('Cancel', actions.cancel);
     this.undo = button('Undo', actions.undo);
     this.redo = button('Redo', actions.redo);
+    this.road = button('Road', actions.toggleRoad);
     this.removePoint = button('Delete point', actions.removePoint);
 
     this.addLoad = button('Add load', actions.addLoad);
@@ -172,6 +177,7 @@ export class Toolbar {
       button('+', () => actions.changeHeight(1), 'Higher'),
       // Two buttons that stay in place, so that a double press cannot go on to the member.
       this.removePoint,
+      this.road,
       this.profile,
       button('Delete member', actions.removeMember),
     );
@@ -210,6 +216,7 @@ export class Toolbar {
       this.showStyle(selected);
       this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
       this.profile.value = selected.profile ?? '';
+      this.road.setAttribute('aria-pressed', String(selected.road));
       this.removePoint.disabled = !selected.canRemovePoint;
     }
 

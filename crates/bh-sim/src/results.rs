@@ -18,6 +18,9 @@ pub struct AnalysisMesh {
     /// The nodes of each member, in the order of the structure. Copies made when something
     /// breaks are not among them: they come after all of these.
     pub members: Vec<Range<usize>>,
+    /// The nodes along every road surface, in pairs that lie next to each other. Each piece of a broken
+    /// road keeps its own.
+    pub road: Vec<[usize; 2]>,
 }
 
 /// Stress, strain and movement have one value per node of the [`AnalysisMesh`].
@@ -97,7 +100,8 @@ pub(crate) const TRIANGLES: [[usize; 3]; 6] = [
 
 // Members come first in the solver's model, so their nodes and elements keep their numbers.
 
-pub(crate) fn read_mesh(mesh: &Mesh, members: &[Part]) -> AnalysisMesh {
+pub(crate) fn read_mesh(mesh: &Mesh, parts: &Parts) -> AnalysisMesh {
+    let members = parts.members();
     let elements = members.last().map_or(0, |m| m.elements.end);
     AnalysisMesh {
         nodes: mesh.nodes[..node_count(members)].to_vec(),
@@ -106,6 +110,7 @@ pub(crate) fn read_mesh(mesh: &Mesh, members: &[Part]) -> AnalysisMesh {
             .flat_map(|e| TRIANGLES.map(|t| t.map(|i| e.nodes[i])))
             .collect(),
         members: members.iter().map(|m| m.nodes.clone()).collect(),
+        road: parts.along_road(mesh),
     }
 }
 

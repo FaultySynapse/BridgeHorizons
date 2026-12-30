@@ -46,7 +46,7 @@ impl Analysis {
         Ok(Self {
             self_weight,
             at_rest,
-            pieces: Pieces::of(&read_mesh(&solver.model().mesh, parts.members())),
+            pieces: Pieces::of(&read_mesh(&solver.model().mesh, &parts)),
             solver,
             parts,
         })
@@ -54,7 +54,7 @@ impl Analysis {
 
     /// The members as triangles, for drawing. Anchors are left out.
     pub fn mesh(&self) -> AnalysisMesh {
-        read_mesh(&self.solver.model().mesh, self.parts.members())
+        read_mesh(&self.solver.model().mesh, &self.parts)
     }
 
     /// What the structure does under nothing but its own weight.

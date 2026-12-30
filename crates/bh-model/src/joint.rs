@@ -417,6 +417,7 @@ mod tests {
             height,
         };
         Member {
+            road: false,
             material: MaterialId::Steel,
             curve,
             stations: points.iter().map(station).collect(),

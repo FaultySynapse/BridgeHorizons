@@ -18,6 +18,8 @@ export interface Member {
   material: MaterialId;
   curve: CurveType;
   stations: Station[];
+  /** Whether vehicles drive on top of it, which adds the weight of a road surface. */
+  road?: boolean;
 }
 
 /** Fills in the height at every point of a member. Heights are in metres. */
@@ -148,6 +150,8 @@ export interface EvaluationRequest {
   /** Out-of-plane width in metres. */
   width: number;
   achievements: Achievement[];
+  /** Where vehicles go, or left out if there is no need to know the road. */
+  route?: Route | undefined;
 }
 
 export interface ProfileRequest {
@@ -195,6 +199,16 @@ export interface Evaluation {
   cost: number;
   /** One for each achievement asked about. Before a test, none is earned. */
   achievements: AchievementStanding[];
+  /** Null if no route was given. */
+  road: Road | null;
+}
+
+/** What vehicles drive on, besides the ground. */
+export interface Road {
+  /** Indices of members. */
+  members: number[];
+  /** Whether the game picked them, because none is marked as road. */
+  picked: boolean;
 }
 
 /**
@@ -207,6 +221,8 @@ export interface AnalysisMesh {
   nodes: Float64Array<ArrayBuffer>;
   /** Three node indices each, anticlockwise. */
   triangles: Uint32Array<ArrayBuffer>;
+  /** The nodes along every road surface, in pairs that lie next to each other. */
+  road?: Uint32Array<ArrayBuffer>;
 }
 
 /** What the analysis found for one position of the loads. */
@@ -333,6 +349,8 @@ export interface AnalysisRequest {
   site: Site;
   /** Out-of-plane width in metres. */
   width: number;
+  /** Decides what is road, and so what it weighs, if no member is marked. */
+  route: Route;
 }
 
 /** Results, or why there are none. */

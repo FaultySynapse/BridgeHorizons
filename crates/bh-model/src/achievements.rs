@@ -175,6 +175,7 @@ mod tests {
     #[test]
     fn a_joint_of_the_type_is_enough_to_miss_even_with_the_ground_or_by_default() {
         let level = |material, from: f64, to: f64| Member {
+            road: false,
             material,
             curve: CurveType::Straight,
             stations: [from, to]

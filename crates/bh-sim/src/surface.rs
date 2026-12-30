@@ -1,6 +1,7 @@
 //! Finds the surface that a wheel stands on, on a structure that moves and breaks.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use bh_fea::{MaterialPoint, Mesh, Motion, Vec2};
 use bh_model::Route;
@@ -23,6 +24,35 @@ const METRE: usize = 20;
 const GAP: f64 = 0.6;
 const GAP_PLACES: usize = 12;
 
+/// Where the nodes of a mesh are: as built, or moved.
+pub(crate) trait Pose {
+    fn mesh(&self) -> &Mesh;
+    /// Where a node will be `ahead` seconds from now.
+    fn node(&self, node: usize, ahead: f64) -> Vec2;
+}
+
+impl Pose for Mesh {
+    fn mesh(&self) -> &Mesh {
+        self
+    }
+
+    fn node(&self, node: usize, _: f64) -> Vec2 {
+        self.nodes[node]
+    }
+}
+
+impl Pose for Motion {
+    fn mesh(&self) -> &Mesh {
+        &self.model().mesh
+    }
+
+    fn node(&self, node: usize, ahead: f64) -> Vec2 {
+        let (built, moved) = (self.mesh().nodes[node], self.displacements()[node]);
+        let velocity = self.velocities()[node];
+        [0, 1].map(|c| built[c] + moved[c] + ahead * velocity[c])
+    }
+}
+
 /// The surface under one wheel.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Ground {
@@ -39,13 +69,24 @@ pub(crate) struct Ground {
 
 /// A side of an element, by its number: 0 is the bottom, then anticlockwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Side {
-    element: usize,
-    number: usize,
+pub(crate) struct Side {
+    pub element: usize,
+    pub number: usize,
 }
 
-/// The sides of elements that face the open, which change when something breaks.
+impl Side {
+    /// One end, the middle and the other end.
+    pub fn nodes(self, mesh: &Mesh) -> [usize; 3] {
+        let nodes = mesh.elements[self.element].nodes;
+        [self.number, self.number + 4, (self.number + 1) % 4].map(|i| nodes[i])
+    }
+}
+
+/// The sides of elements that face the open, which change when something breaks. Only those that
+/// vehicles may drive on.
 pub(crate) struct Surface {
+    /// Elements that vehicles take no notice of.
+    ignored: Vec<Range<usize>>,
     open: Vec<Side>,
     /// The sides that make up the road. They stay road wherever they end up.
     road: BTreeSet<Side>,
@@ -58,15 +99,18 @@ pub(crate) struct Surface {
 }
 
 impl Surface {
-    /// Picks the road for a route over the structure as it is now.
-    pub fn new(structure: &Motion, overlaps: &Overlaps, route: &Route) -> Self {
-        let open = open_sides(&structure.model().mesh);
-        let (road, wall, bends) = find_road(structure, overlaps, &open, route);
+    /// Picks the way for a route over the structure as it is now.
+    pub fn new(structure: &Motion, ways: &Ways, route: &Route) -> Self {
+        let open = drivable_sides(structure.mesh(), &ways.ignored);
+        let Way {
+            road, wall, bends, ..
+        } = find_road(structure, &ways.overlaps, &open, route);
         Self {
             road,
             wall,
             bends,
             open,
+            ignored: ways.ignored.clone(),
             nodes: structure.model().mesh.nodes.len(),
         }
     }
@@ -85,7 +129,7 @@ impl Surface {
         let mesh = &structure.model().mesh;
         if mesh.nodes.len() != self.nodes {
             self.nodes = mesh.nodes.len();
-            self.open = open_sides(mesh);
+            self.open = drivable_sides(mesh, &self.ignored);
         }
     }
 
@@ -134,6 +178,40 @@ impl Surface {
     }
 }
 
+/// Which parts of a structure a vehicle can drive on, and which of them pass each other. By default
+/// it can drive on everything.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Ways {
+    pub overlaps: Overlaps,
+    /// Elements that vehicles take no notice of.
+    pub ignored: Vec<Range<usize>>,
+}
+
+pub(crate) fn drivable_sides(mesh: &Mesh, ignored: &[Range<usize>]) -> Vec<Side> {
+    let mut open = open_sides(mesh);
+    open.retain(|side| !ignored.iter().any(|part| part.contains(&side.element)));
+    open
+}
+
+/// The way that a vehicle takes.
+pub(crate) struct Way {
+    pub road: BTreeSet<Side>,
+    /// How far along the route it gets.
+    pub end: f64,
+    /// Metres that it goes up and down, with what else counts as that.
+    pub effort: f64,
+    /// Where something too high to drive up stands in the way, if the road ends at one.
+    pub wall: Option<f64>,
+    /// An element of what stands there.
+    pub blocker: Option<usize>,
+    /// Places where the road bends, and by how much.
+    pub bends: Vec<(f64, f64)>,
+}
+
+/// What a metre inside something else counts for, in metres up or down. Enough to keep to the top of
+/// a deck instead of a beam buried in it, and little enough to pass an arch instead of driving over it.
+const HIDDEN: f64 = 0.25;
+
 /// A surface at one place along the route, as a choice for the driver.
 struct Choice {
     height: f64,
@@ -142,7 +220,7 @@ struct Choice {
     hidden: bool,
     /// How many places further on the road from here can lead.
     reach: usize,
-    /// Metres up and down on the way there, and metres hidden.
+    /// Metres up and down on the way there, with [`HIDDEN`] and gaps counted in.
     effort: f64,
     /// How many places further on the next choice is, and which one there.
     next: Option<(usize, usize)>,
@@ -150,19 +228,17 @@ struct Choice {
 
 /// The road is the way that gets furthest along the route, and of those the one with the least
 /// going up and down. It may run through things that come up through it, such as a post or an
-/// arch, since these can stand beside the road. But it counts every metre of that as a metre up,
-/// unless the player let the two pass each other.
+/// arch, since these can stand beside the road. But that counts as going up a little, unless the
+/// player let the two pass each other.
 ///
 /// Also says where a wall ends it, so that a vehicle stops there instead of driving into the inside
 /// of a deck. Where the road just ends, it does not stop.
-///
-/// PLACEHOLDER: players cannot say yet which members are road (#67).
-fn find_road(
-    structure: &Motion,
+pub(crate) fn find_road(
+    structure: &impl Pose,
     overlaps: &Overlaps,
     open: &[Side],
     route: &Route,
-) -> (BTreeSet<Side>, Option<f64>, Vec<(f64, f64)>) {
+) -> Way {
     let places = ((route.to.x - route.from.x) / LOOK) as usize;
     let fixed = |height| {
         vec![Choice {
@@ -194,7 +270,7 @@ fn find_road(
                     continue;
                 }
                 let reach = next.reach + 1 + skipped;
-                let hidden = if next.hidden { LOOK } else { 0.0 };
+                let hidden = if next.hidden { HIDDEN * LOOK } else { 0.0 };
                 // Skipping is only worth it where going down and up again is further.
                 let effort = next.effort + change + hidden + 2.0 * skipped as f64 * LOOK;
                 if reach > choice.reach || (reach == choice.reach && effort < choice.effort) {
@@ -233,46 +309,65 @@ fn find_road(
         })
         .collect();
     if heights.len() == choices.len() {
-        return (road, None, bends);
+        return Way {
+            road,
+            end: route.to.x,
+            effort: choices[0][0].effort,
+            wall: None,
+            blocker: None,
+            bends,
+        };
     }
     // The way ahead is blocked from the last place at which it was still free.
-    let mut wall = None;
+    let (mut wall, mut blocker) = (None, None);
     for place in (1..=heights.len()).rev() {
         let height = heights.get(place).copied().unwrap_or(last);
-        if !blocked(structure, overlaps, open, end, [x(place), height]) {
+        let Some(by) = blocked(structure, overlaps, open, end, [x(place), height]) else {
             // The road may end a step short of what blocks it.
             if place < heights.len() {
                 break;
             }
             continue;
-        }
-        wall = Some(x(place));
+        };
+        (wall, blocker) = (Some(x(place)), Some(by));
     }
-    (road, wall, bends)
+    Way {
+        road,
+        end: x(heights.len() - 1),
+        effort: choices[0][0].effort,
+        wall,
+        blocker,
+        bends,
+    }
 }
 
-/// Whether something solid is on the road at a place, or too close above it. What passes the member
+/// An element of something solid on the road at a place, or too close above it. What passes the member
 /// that the road is on does not count.
 fn blocked(
-    structure: &Motion,
+    structure: &impl Pose,
     overlaps: &Overlaps,
     open: &[Side],
     road: Option<Side>,
     [x, height]: Vec2,
-) -> bool {
-    let above: Vec<Crossing> = (crossings(structure, open, x).into_iter())
+) -> Option<usize> {
+    let above: Vec<(Side, Crossing)> = (crossings(structure, open, x).into_iter())
         .filter(|(_, crossing)| crossing.height > height + 1e-6)
         .filter(|(side, _)| {
             road.is_none_or(|road| !overlaps.passes(road.element, side.element, [x, height]))
         })
-        .map(|(_, crossing)| crossing)
         .collect();
-    let (tops, undersides): (Vec<_>, Vec<_>) = above.iter().partition(|c| c.faces_up);
-    tops.len() > undersides.len() || undersides.iter().any(|c| c.height < height + HEADROOM)
+    let tops = above.iter().filter(|(_, c)| c.faces_up).count();
+    let mut undersides = above.iter().filter(|(_, c)| !c.faces_up);
+    let stands = tops > above.len() - tops;
+    let hangs = undersides.any(|(_, c)| c.height < height + HEADROOM);
+    // They are from the top down.
+    (above.last())
+        .filter(|_| stands || hangs)
+        .map(|(side, _)| side.element)
 }
 
 /// Everywhere the vertical line at `x` goes into or out of something, from the top down.
-fn crossings(structure: &Motion, open: &[Side], x: f64) -> Vec<(Side, Crossing)> {
+fn crossings(structure: &impl Pose, open: &[Side], x: f64) -> Vec<(Side, Crossing)> {
     let mut found: Vec<(Side, Crossing)> = (open.iter())
         .filter_map(|&side| Some((side, cross(structure, side, x, 0.0)?)))
         // Where two sides meet, only one of them counts.
@@ -283,8 +378,8 @@ fn crossings(structure: &Motion, open: &[Side], x: f64) -> Vec<(Side, Crossing)>
 }
 
 /// Every surface at `x` that faces up, from the top down.
-fn surfaces(structure: &Motion, overlaps: &Overlaps, open: &[Side], x: f64) -> Vec<Choice> {
-    let mesh = &structure.model().mesh;
+fn surfaces(structure: &impl Pose, overlaps: &Overlaps, open: &[Side], x: f64) -> Vec<Choice> {
+    let mesh = structure.mesh();
     let mut descent = overlaps.descend();
     let mut found = Vec::new();
     for (side, crossing) in crossings(structure, open, x) {
@@ -304,7 +399,14 @@ fn surfaces(structure: &Motion, overlaps: &Overlaps, open: &[Side], x: f64) -> V
     found
 }
 
-fn open_sides(mesh: &Mesh) -> Vec<Side> {
+/// How steep a side is from end to end, as rise for each metre, or `None` if it faces down.
+pub(crate) fn steepness(mesh: &Mesh, side: Side) -> Option<f64> {
+    let [a, _, b] = side.nodes(mesh).map(|node| mesh.nodes[node]);
+    // Going round an element anticlockwise, the material is on the left.
+    (b[0] < a[0]).then(|| ((b[1] - a[1]) / (b[0] - a[0])).abs())
+}
+
+pub(crate) fn open_sides(mesh: &Mesh) -> Vec<Side> {
     // A side is told apart by the node in its middle, which no other side has.
     let mut open = BTreeMap::new();
     for (element, e) in mesh.elements.iter().enumerate() {
@@ -329,16 +431,9 @@ struct Crossing {
 }
 
 /// Where a side is crossed by the vertical line at `x`, `ahead` seconds from now.
-fn cross(structure: &Motion, side: Side, x: f64, ahead: f64) -> Option<Crossing> {
+fn cross(structure: &impl Pose, side: Side, x: f64, ahead: f64) -> Option<Crossing> {
     let Side { element, number } = side;
-    let mesh = &structure.model().mesh;
-    let nodes = mesh.elements[element].nodes;
-    let ends = [nodes[number], nodes[number + 4], nodes[(number + 1) % 4]];
-    let [a, m, b] = ends.map(|node| {
-        let (built, moved) = (mesh.nodes[node], structure.displacements()[node]);
-        let velocity = structure.velocities()[node];
-        [0, 1].map(|c| built[c] + moved[c] + ahead * velocity[c])
-    });
+    let [a, m, b] = (side.nodes(structure.mesh())).map(|node| structure.node(node, ahead));
     let left = a[0].min(b[0]);
     if !(left..=a[0].max(b[0])).contains(&x) {
         return None;
@@ -395,7 +490,7 @@ mod tests {
 
     fn road_over(structure: &Motion, from: Vec2, to: Vec2) -> Surface {
         let [from, to] = [from, to].map(|[x, y]| Point { x, y });
-        Surface::new(structure, &Overlaps::default(), &Route { from, to })
+        Surface::new(structure, &Ways::default(), &Route { from, to })
     }
 
     fn look(structure: &Motion, x: f64, between: [f64; 2]) -> Option<Ground> {
@@ -528,7 +623,11 @@ mod tests {
                 choices: vec![joint],
             };
             let overlaps = Overlaps::new(vec![0..12, 12..24], &[joint], |_| [0, 1]);
-            Surface::new(&structure, &overlaps, &Route { from, to }).wall()
+            let ways = Ways {
+                overlaps,
+                ..Ways::default()
+            };
+            Surface::new(&structure, &ways, &Route { from, to }).wall()
         };
         assert!(wall_if(JointType::Merged).is_some());
         assert_eq!(wall_if(JointType::Separate), None);
@@ -536,12 +635,23 @@ mod tests {
 
     #[test]
     fn a_break_opens_new_sides() {
-        let mut structure = motion(&[&|s, t| [6.0 * s, t]]);
-        let mut surface = road_over(&structure, [0.0, 0.0], [6.0, 0.0]);
+        // The second one is not for vehicles, before and after.
+        let mut structure = motion(&[&|s, t| [6.0 * s, t], &|s, t| [6.0 * s, t - 3.0]]);
+        let each = structure.mesh().elements.len() / 2;
+        let ways = Ways {
+            ignored: std::iter::once(each..2 * each).collect(),
+            ..Ways::default()
+        };
+        let [from, to] = [0.0, 6.0].map(|x| Point { x, y: 0.0 });
+        let mut surface = Surface::new(&structure, &ways, &Route { from, to });
         let before = surface.open.len();
         let mut pull = Loads::new(structure.model());
-        pull.body(structure.model(), |e| [if e < 6 { -1e6 } else { 1e6 }, 0.0])
-            .unwrap();
+        pull.body(structure.model(), |e| match e {
+            _ if e >= each => [0.0; 2],
+            _ if e < each / 2 => [-1e6, 0.0],
+            _ => [1e6, 0.0],
+        })
+        .unwrap();
         structure.step(&pull, 0.01).unwrap();
         let weak = Strength {
             tension: 1.0,

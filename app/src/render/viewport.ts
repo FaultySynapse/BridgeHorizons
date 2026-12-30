@@ -21,6 +21,7 @@ import type {
   MaterialId,
   MemberShape,
   Point,
+  Road,
   VehicleState,
 } from '../engine';
 import { AnalysisView, type Layers } from './analysis-view';
@@ -32,6 +33,8 @@ import { JointView } from './joint-view';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
+import { movedRoad, topsOf } from './road-line';
+import { RoadView } from './road-view';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
 import { fitBounds, panView, type View, zoomView } from './view';
@@ -85,6 +88,14 @@ export class Viewport {
   private readonly ground = new Group();
   private faulty: number | null = null;
   private readonly analysis: AnalysisView;
+  private readonly road: RoadView;
+  /** Finished members, and then the one being drawn. */
+  private shapes: { members: MemberShape[]; draft: MemberShape | null } = {
+    members: [],
+    draft: null,
+  };
+  private roadMembers: Road = { members: [], picked: false };
+  private mesh: AnalysisMesh | null = null;
   private readonly loads: LoadView;
   private readonly vehicle = new VehicleView();
   private readonly forces = new ForceView();
@@ -135,6 +146,7 @@ export class Viewport {
     const sun = new DirectionalLight(0xffffff, 2.5);
     sun.position.set(-4, 10, 8);
     this.analysis = new AnalysisView(width);
+    this.road = new RoadView(width);
     this.loads = new LoadView(width);
     this.grid = new Grid(gridStep);
     // Just behind the front face, so that members cover the grid.
@@ -155,6 +167,7 @@ export class Viewport {
       this.members,
       this.draft,
       this.analysis.object,
+      this.road.object,
       this.loads.object,
       this.vehicle.object,
       this.forces.object,
@@ -171,6 +184,7 @@ export class Viewport {
   }
 
   setMembers(members: MemberShape[]): void {
+    this.shapes.members = members;
     this.fill(this.members, members, 1);
     this.colourFaulty();
   }
@@ -190,7 +204,14 @@ export class Viewport {
 
   /** The member being drawn, or null until it has a shape. */
   setDraft(member: MemberShape | null): void {
+    this.shapes.draft = member;
     this.fill(this.draft, member ? [member] : [], 0.7);
+  }
+
+  /** Which of the members last set are road. The draft counts as the one after the last. */
+  setRoad(road: Road): void {
+    this.roadMembers = road;
+    this.showRoad();
   }
 
   /** The points placed so far, where the next one would go, and where others could be added. */
@@ -211,6 +232,7 @@ export class Viewport {
     const triangles = mesh?.triangles.length ?? 0;
     if (triangles !== this.triangles) this.spot = null;
     this.triangles = triangles;
+    this.mesh = mesh;
     this.result = null;
     if (mesh) this.forceScale.length = FORCE_LENGTH * sizeOf(mesh);
     this.showForces();
@@ -392,6 +414,22 @@ export class Viewport {
   private showAnalysis(): void {
     this.members.visible = !this.analysis.object.visible;
     this.joints.setFilled(!this.analysis.coloured);
+    this.showRoad();
+  }
+
+  /** Lies on whatever is shown of the structure. */
+  private showRoad(): void {
+    const { mesh, result, shapes, layers } = this;
+    const { members, picked } = this.roadMembers;
+    const all = shapes.draft ? [...shapes.members, shapes.draft] : shapes.members;
+    const line =
+      this.analysis.object.visible && mesh && result
+        ? movedRoad(mesh, result.displacements, layers.exaggeration)
+        : members.flatMap((index) => {
+            const shape = all[index];
+            return shape ? topsOf(shape) : [];
+          });
+    this.road.set(line, picked);
     this.requestFrame();
   }
 

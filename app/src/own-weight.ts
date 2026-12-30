@@ -1,4 +1,4 @@
-import type { Analysis, Engine, Site, Structure, TestLoad } from './engine';
+import type { Analysis, Engine, Route, Site, Structure, TestLoad } from './engine';
 
 interface Question {
   readonly structure: Structure;
@@ -10,17 +10,25 @@ export class OwnWeight {
   private readonly engine: Pick<Engine, 'analyse'>;
   private readonly site: Site;
   private readonly width: number;
+  private readonly route: Route;
   private readonly onChange: () => void;
   /** What the player looks at now. */
   private wanted: Question | null = null;
   private asked: Question | null = null;
   private answer: { question: Question; analysis: Analysis } | null = null;
 
-  /** `onChange` is called when an answer arrives. */
-  constructor(engine: Pick<Engine, 'analyse'>, site: Site, width: number, onChange: () => void) {
+  /** `route` is where vehicles go. `onChange` is called when an answer arrives. */
+  constructor(
+    engine: Pick<Engine, 'analyse'>,
+    site: Site,
+    width: number,
+    route: Route,
+    onChange: () => void,
+  ) {
     this.engine = engine;
     this.site = site;
     this.width = width;
+    this.route = route;
     this.onChange = onChange;
   }
 
@@ -42,7 +50,7 @@ export class OwnWeight {
     const { structure, loads } = question;
     let analysis: Analysis | null;
     try {
-      analysis = await this.engine.analyse(structure, loads, this.site, this.width);
+      analysis = await this.engine.analyse(structure, loads, this.site, this.width, this.route);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       analysis = { possible: false, reason, member: null };

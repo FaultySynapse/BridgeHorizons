@@ -7,7 +7,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bh_fea::{Mesh, Side, Vec2};
-use bh_model::{Outline, Point};
+use bh_model::{Joint, Outline, PartId, Point, cut_back};
 
 /// A node moves onto the edge from up to this share of the shortest side at it, and a little more
 /// for rounding. From further away, a neighbour is nearer.
@@ -32,6 +32,19 @@ const SIDES: [(Side, [usize; 3]); 4] = [
 pub(crate) struct Cut {
     pub regions: Vec<Outline>,
     pub edge: Vec<[Point; 2]>,
+}
+
+impl Cut {
+    /// What a part leaves to those that keep the space they share with it.
+    pub fn new(joints: &[Joint], part: PartId) -> Self {
+        Self {
+            regions: cut_back(joints, part),
+            edge: (joints.iter())
+                .filter(|joint| joint.between.contains(&part) && joint.kept != part)
+                .flat_map(|joint| joint.edge.iter().copied())
+                .collect(),
+        }
+    }
 }
 
 /// Fits the mesh to the cut, and tells which elements stay.
