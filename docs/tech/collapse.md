@@ -24,7 +24,7 @@ Steps use the second-order backward difference formula. It takes almost nothing 
 ## Use
 
 1. `Motion::new` with a model, densities and an internal friction time.
-2. `rest` moves straight to where it hangs still under its own weight. It fails if a part is loose, free to turn on one pin, buckles, or is too slender to follow. `rest_except_loose` leaves parts that are joined to no support where they are instead. `step` works regardless.
+2. `rest` moves straight to where it hangs still under its own weight. It fails if a part is loose, free to turn on one circle, buckles, or is too slender to follow. `rest_except_loose` leaves parts that are joined to no support where they are instead. `step` works regardless.
 3. `step` with the loads for each moment. Loads act at points of the material, so they follow it. **Use 120 steps per second.** A step much longer than the last is taken in parts.
 4. Read movement, speed and stress at any time. Movement is true to scale.
 
@@ -114,5 +114,5 @@ So a test can play while it is still being computed until it breaks up, when a l
 - Pieces that spin very fast slow down. At two turns a second they lose about 5% in ten seconds, and the loss climbs steeply above that.
 - Pushed far beyond any real strength, an element can turn inside out and stay so. Breaking has to come first.
 - Bent back and forth, steel gives way at the same stress both ways. Real steel gives way sooner on the way back.
-- Ties that hold in one direction only do not turn with the parts they join. Pins and welds are fine, sliding joints are not ([#89](https://github.com/FaultySynapse/BridgeHorizons/issues/89)).
+- Ties that hold in one direction only do not turn with the parts they join. No joint uses them, because parts that slide have contacts.
 - Friction time damps fast vibrations more than slow ones. 0.002 s suits a bridge and has not been tuned.

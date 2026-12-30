@@ -7,7 +7,6 @@ const joint = (x: number): JointShape => ({
   between: [{ member: 0 }, { member: 1 }],
   near: { x, y: 0 },
   joint: { type: 'bolted' },
-  pin: { x, y: 0 },
   kept: { member: 0 },
   edge: [x, 0, x + 1, 0],
   choices: [{ type: 'bolted' }],

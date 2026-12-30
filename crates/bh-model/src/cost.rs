@@ -79,13 +79,12 @@ mod tests {
         assert!((cost(&one, &ground) - steel - bolted).abs() < 1e-9);
         // The second lies in the first, so all of its material is there already.
         assert!((cost(&two, &ground) - steel - merged - 2.0 * bolted).abs() < 1e-6);
-        let pin = JointType::Pinned { at: None };
         two.joints = vec![JointSetting {
             between: [PartId::Member(0), PartId::Member(1)],
             near: Point { x: 5.0, y: 0.0 },
-            joint: pin,
+            joint: JointType::Bolted,
         }];
-        assert!((cost(&two, &open) - 2.0 * steel - pin.cost()).abs() < 1e-9);
+        assert!((cost(&two, &open) - 2.0 * steel - bolted).abs() < 1e-9);
         two.joints[0].joint = JointType::Separate;
         assert!((cost(&two, &open) - 2.0 * steel).abs() < 1e-9);
     }

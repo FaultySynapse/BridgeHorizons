@@ -44,7 +44,7 @@ How we read v's five joints, to be tried out:
 - In a glued or sliding joint the other member is cut back to the edge of the one that is kept, so nobody pays twice. It starts with the stiffer material kept.
 - A sliding part follows the whole edge of the one that is kept. Where that has a corner, such as a beam that ends inside a bank, it is stopped one way. A part that slides past an end runs off and can fall. There is no friction yet. For now it falls through anything that it has no joint with.
 - Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
-- The circle that replaces a pin is a real member with its own material and price. The members it goes through slide around it and ignore each other.
+- A circle is a real member with its own material and price. The members it goes through slide around it and ignore each other.
 
 What works now, as a placeholder:
 
@@ -70,11 +70,9 @@ Joints so far, as a placeholder:
 - What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
 - Two members that ignore each other show in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
-- A **pinned** joint, which stays until the circle replaces it, holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
 - Joints are marked on the front of the structure in Build and Check. Pressing one selects it, and the player picks its type. Pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
-- The player can drag the pin of a selected joint in steps of 0.25 m. It stops at the edge of the joint. A pin left outside by a later change goes back to its usual place, and so does one whose joint was given another type in between.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
 ## Open

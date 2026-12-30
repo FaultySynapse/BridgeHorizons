@@ -43,9 +43,7 @@ export type JointType =
    */
   | { type: 'slide'; kept: PartId | null }
   /** They pass each other without any effect. */
-  | { type: 'separate' }
-  /** `at` is where the player put the pin, or null for the default place. */
-  | { type: 'pinned'; at: Point | null };
+  | { type: 'separate' };
 
 /** The player's choice for the joint of two parts that is nearest to a place. */
 export interface JointSetting {
@@ -105,7 +103,7 @@ export type Achievement =
   /** Nothing gets within this share of its limit before the main goal is decided. */
   | { type: 'keepsClearOfFailure'; margin: number }
   | { type: 'madeOnlyOf'; materials: MaterialId[] }
-  /** Joints with the ground count too. It does not matter where a pin is. */
+  /** Joints with the ground count too. It does not matter which part a sliding one keeps. */
   | { type: 'withoutJoints'; joint: JointType };
 
 /** What a scenario puts a structure through, and what it asks of it. */
@@ -173,8 +171,6 @@ export interface JointShape {
   /** Names this joint in a `JointSetting`. */
   near: Point;
   joint: JointType;
-  /** Where the pin is, or where it would go in a joint of another type. */
-  pin: Point;
   region: MemberArea;
   /** The one that keeps the shared space in a sliding joint, or that would. */
   kept: PartId;

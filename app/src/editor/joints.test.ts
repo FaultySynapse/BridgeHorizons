@@ -22,10 +22,10 @@ const member = (y: number): Member => ({
   curve: 'straight',
   stations: [0, 10].map((x) => ({ position: at(x, y), height: 1 })),
 });
-const pin = (a: PartId, b: PartId): JointSetting => ({
+const apart = (a: PartId, b: PartId): JointSetting => ({
   between: [a, b],
   near: at(0),
-  joint: { type: 'pinned', at: null },
+  joint: { type: 'separate' },
 });
 const [first, second, third] = [{ member: 0 }, { member: 1 }, { member: 2 }];
 const ground = { anchor: 1 };
@@ -34,7 +34,7 @@ const DESIGN: Design = {
   ...EMPTY_DESIGN,
   structure: {
     members: [member(0), member(1), member(2)],
-    joints: [pin(first, second), pin(first, third), pin(third, ground)],
+    joints: [apart(first, second), apart(first, third), apart(third, ground)],
   },
   selection: { member: 1, point: 0 },
 };
@@ -55,7 +55,7 @@ test('changing or adding a member keeps the choices for joints', () => {
 
 test('removing a member drops its choices and the others follow their members', () => {
   const { joints } = removeMember(DESIGN).structure;
-  expect(joints).toEqual([pin(first, second), pin(second, ground)]);
+  expect(joints).toEqual([apart(first, second), apart(second, ground)]);
 });
 
 test('choosing a type again replaces the first choice', () => {
@@ -64,8 +64,8 @@ test('choosing a type again replaces the first choice', () => {
   expect(bolted.structure.joints).toHaveLength(3);
   expect(bolted.structure.joints[0]?.joint).toEqual({ type: 'bolted' });
   expect(setJoint(bolted, place, { type: 'bolted' })).toBe(bolted);
-  expect(setJoint(DESIGN, place, { type: 'pinned', at: null })).toBe(DESIGN);
-  expect(setJoint(DESIGN, place, { type: 'pinned', at: at(1) })).not.toBe(DESIGN);
+  expect(setJoint(DESIGN, place, { type: 'separate' })).toBe(DESIGN);
+  expect(setJoint(DESIGN, place, { type: 'bolted' })).not.toBe(DESIGN);
   // Another place where the same two meet.
   const other = setJoint(DESIGN, { ...place, near: at(9) }, { type: 'bolted' });
   expect(other.structure.joints).toHaveLength(4);

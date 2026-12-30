@@ -22,7 +22,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - A main goal can have several parts. All have to be met, and the player learns which were not and why.
 - Achievements only count in a test that meets the main goal. The player sees while building which ones the design already rules out, such as a cost target that it is over.
 - We read "within 10% of failure" as going past 90% of the stress that a material can take, which is the number the player sees. For steel that is where it starts to stretch for good, which comes well before it snaps. It counts up to the moment the goal is met. A bridge that has broken misses this one, even if it passes.
-- "No bolted joins" counts every joint, also those with the ground, because the player sees those as bolted too. Different materials are bolted until the player chooses otherwise, so timber or steel on concrete banks needs pins there. The player reads it as "use no bolted joints".
+- "No bolted joins" counts every joint, also those with the ground, because the player sees those as bolted too. Different materials are bolted until the player chooses otherwise, so timber or steel on concrete banks needs circles or sliding joints there. The player reads it as "use no bolted joints".
 - If the simulation has to give up, the test is neither passed nor failed.
 - Loads that are not transport, such as a port crane or an observation deck, add variety.
 - Space limits come from things that pass above or below: rivers, boats, trains, roads, buildings, planes.

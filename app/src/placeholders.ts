@@ -27,9 +27,6 @@ export const CIRCLE: CircleSizes = { size: 0.5, sizeStep: 0.1, least: 0.1, gridS
  * that changes the size of a circle is as far from its side. */
 export const EXTENSION = 2;
 
-/** PLACEHOLDER: pins snap to a grid of this many metres, which is finer because joints are small. */
-export const PIN_STEP = 0.25;
-
 /** PLACEHOLDER: the slender part of a tapered or arched profile, as a share of the deep part. */
 export const SLENDER_SHARE = 0.5;
 

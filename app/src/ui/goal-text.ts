@@ -15,7 +15,6 @@ const WITHOUT_JOINTS: Record<JointType['type'], string> = {
   bolted: 'Use no bolted joints',
   separate: 'Join everything that overlaps',
   slide: 'Use no sliding joints',
-  pinned: 'Use no pinned joints',
 };
 
 export function describeGoal(part: GoalPart): string {

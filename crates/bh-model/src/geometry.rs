@@ -13,9 +13,6 @@ use serde::{Deserialize, Serialize};
 /// is still placed to a billionth of a metre, and areas fit easily in the 128 bits used for them.
 const GRID: f64 = (1u64 << 40) as f64;
 
-/// Lines at a smaller angle than this, in radians, run side by side rather than cross.
-const SIDE_BY_SIDE: f64 = 0.02;
-
 /// A position in the design plane in metres, or a vector between two of them.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Point {
@@ -286,22 +283,6 @@ pub(crate) fn centroid<'a>(rings: impl Iterator<Item = &'a [Point]>) -> Point {
     origin.unwrap_or(zero) + moment * (1.0 / (3.0 * area))
 }
 
-/// The middle of the widest stretch of a shape at height `y`, or None if it has none there.
-pub(crate) fn widest_level<'a>(rings: impl Iterator<Item = &'a [Point]>, y: f64) -> Option<f64> {
-    let mut crossings: Vec<f64> = rings
-        .flat_map(edges)
-        .filter(|(a, b)| (a.y > y) != (b.y > y))
-        .map(|(a, b)| a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y))
-        .collect();
-    crossings.sort_by(f64::total_cmp);
-    crossings
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])))
-        .map(|widest| (widest[0] + widest[1]) / 2.0)
-}
-
 fn nearest_on_segment(a: Point, b: Point, p: Point) -> Point {
     let along = b - a;
     let squared = along.dot(along);
@@ -311,36 +292,6 @@ fn nearest_on_segment(a: Point, b: Point, p: Point) -> Point {
         0.0
     };
     a + along * share
-}
-
-/// Where two segments come within `reach` of each other. Of several such places, the one nearest to
-/// `target`. An end of a segment that is within reach is kept exactly.
-pub(crate) fn segments_nearest(
-    (a, b): (Point, Point),
-    (c, d): (Point, Point),
-    reach: f64,
-    target: Point,
-) -> Option<Point> {
-    let distance = |p: Point| (p - target).length();
-    let ends = [(a, c, d), (b, c, d), (c, a, b), (d, a, b)]
-        .into_iter()
-        .filter(|&(p, from, to)| (nearest_on_segment(from, to, p) - p).length() <= reach)
-        .map(|(p, _, _)| p);
-    let (u, v) = (b - a, d - c);
-    let cross = u.cross(v);
-    if cross.abs() > SIDE_BY_SIDE * u.length() * v.length() {
-        let [s, t] = [(c - a).cross(v) / cross, (c - a).cross(u) / cross];
-        let crossing = ((0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t)).then(|| a + u * s);
-        // An end just past the other line is where the player meant them to meet.
-        return ends
-            .min_by(|&p, &q| distance(p).total_cmp(&distance(q)))
-            .or(crossing);
-    }
-    // They run side by side, or nearly, so they may be close along a whole stretch.
-    let p = nearest_on_segment(a, b, target);
-    let along = (nearest_on_segment(c, d, p) - p).length() <= reach;
-    ends.chain(along.then_some(p))
-        .min_by(|&p, &q| distance(p).total_cmp(&distance(q)))
 }
 
 fn segments_meet((a, b): (Point, Point), (c, d): (Point, Point)) -> bool {
@@ -398,10 +349,6 @@ mod tests {
         // Area 24 around 103, less 2 around 104.5.
         assert!((middle.x - (24.0 * 103.0 - 2.0 * 104.5) / 22.0).abs() < 1e-9);
         assert!((middle.y - 2.0).abs() < 1e-9);
-        // Level with the hole, the left side is wider.
-        let level = widest_level([&outer[..], &hole[..]].into_iter(), 2.0);
-        assert!((level.unwrap() - 102.0).abs() < 1e-9);
-        assert_eq!(widest_level([&outer[..]].into_iter(), 5.0), None);
     }
 
     /// A four-sided polygon as two triangles.
