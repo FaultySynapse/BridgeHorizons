@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, isPurpleAt, press } from './drawing';
+import { drawBridge, drawStrongBridge, isPurpleAt, press, tallEnough } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
@@ -132,27 +132,31 @@ test('Check says how near a joint is to giving way, and when it does', async ({
   await expect(hint(page)).toHaveText(new RegExp(` ${alone}%`));
 });
 
-test('a joint that is pulled too hard is marked in Check', async ({ page, hasTouch }) => {
-  await pressLeftJoint(page, hasTouch);
-  await type(page).selectOption('glued');
-  await press(page, 'Check');
-  await expect(hint(page)).toHaveText(/pulled hardest/);
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  const heavier = page.getByRole('button', { name: 'Heavier' });
-  for (const x of [0.3, 0.4, 0.5, 0.6]) {
-    await press(page, 'Add load');
-    await page.mouse.click(x * width, 0.4 * height);
-    while (await heavier.isEnabled()) await heavier.click();
-  }
-  await pressLeftJoint(page, hasTouch);
-  await expect(hint(page)).toHaveText(/It gives way here: \d{3,}%/);
-  await expect.poll(() => isPurple(page)).toBe(true);
-  await page.mouse.click(0.45 * width, 0.3 * height);
-  await expect(hint(page)).toHaveText('A joint marked purple is pulled harder than it can take');
-  expect(await isPurple(page)).toBe(true);
-  // A member that is being drawn has joints too, and does not take the mark away.
-  await press(page, 'Build');
-  for (const y of [0.4, 0.6]) await page.mouse.click(0.45 * width, y * height);
-  await expect(hint(page)).toHaveText(/Add more points/);
-  await expect.poll(() => isPurple(page)).toBe(true);
+test.describe('with the whole bridge in view', () => {
+  test.use(tallEnough);
+
+  test('a joint that is pulled too hard is marked in Check', async ({ page, hasTouch }) => {
+    await pressLeftJoint(page, hasTouch);
+    await type(page).selectOption('glued');
+    await press(page, 'Check');
+    await expect(hint(page)).toHaveText(/pulled hardest/);
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    const heavier = page.getByRole('button', { name: 'Heavier' });
+    for (const x of [0.3, 0.4, 0.5, 0.6]) {
+      await press(page, 'Add load');
+      await page.mouse.click(x * width, 0.4 * height);
+      while (await heavier.isEnabled()) await heavier.click();
+    }
+    await pressLeftJoint(page, hasTouch);
+    await expect(hint(page)).toHaveText(/It gives way here: \d{3,}%/);
+    await expect.poll(() => isPurple(page)).toBe(true);
+    await page.mouse.click(0.45 * width, 0.3 * height);
+    await expect(hint(page)).toHaveText('A joint marked purple is pulled harder than it can take');
+    expect(await isPurple(page)).toBe(true);
+    // A member that is being drawn has joints too, and does not take the mark away.
+    await press(page, 'Build');
+    for (const y of [0.4, 0.6]) await page.mouse.click(0.45 * width, y * height);
+    await expect(hint(page)).toHaveText(/Add more points/);
+    await expect.poll(() => isPurple(page)).toBe(true);
+  });
 });
