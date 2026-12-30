@@ -1,8 +1,9 @@
 //! Vehicles driving over designs as a player would draw them.
 
 use bh_model::{
-    Achievement, Anchor, Axle, Challenge, CurveType, Judge, MaterialId, Member, Outcome, PassRule,
-    Point, Reason, Route, Site, Standing, Station, Structure, Vehicle, Verdict, structure_cost,
+    Achievement, Anchor, Axle, Challenge, CurveType, Design, JointType, Judge, MaterialId, Member,
+    Outcome, PassRule, Point, Reason, Route, Site, Standing, Station, Structure, Vehicle, Verdict,
+    structure_cost,
 };
 use bh_sim::{
     AnalysisMesh, Crossing, CrossingRecording, Driving, FRAMES_PER_SECOND, SimError, Support,
@@ -367,7 +368,7 @@ fn a_sturdy_deck_keeps_clear_of_failure_and_a_slender_one_only_carries_the_truck
         let members = vec![deck(MaterialId::Timber, height)];
         let judge = judge(members.clone(), &truck(40.0));
         assert_eq!(judge.verdict(), Verdict::Passed, "{height}");
-        clear.standing(&Structure::from(members), 0.0, Some(&judge.so_far()))
+        clear.standing(&Design::default(), Some(&judge.so_far()))
     };
     assert_eq!(standing(0.5), Standing::Earned);
     // It breaks at 0.3 m.
@@ -503,6 +504,13 @@ fn a_trial_scores_the_design_by_what_it_costs_and_how_it_holds() {
         Achievement::MadeOnlyOf {
             materials: vec![MaterialId::Timber],
         },
+        // Timber on concrete banks is bolted to them.
+        Achievement::WithoutJoints {
+            joint: JointType::Bolted,
+        },
+        Achievement::WithoutJoints {
+            joint: JointType::Merged,
+        },
     ];
     let mut trial = trial(members, truck(40.0), achievements);
     while !trial.is_over() {
@@ -511,7 +519,7 @@ fn a_trial_scores_the_design_by_what_it_costs_and_how_it_holds() {
     let report = trial.report();
     let standings: Vec<_> = report.achievements.iter().map(|a| a.standing).collect();
     use Standing::{Earned, Missed};
-    assert_eq!(standings, [Earned, Missed, Missed, Earned]);
+    assert_eq!(standings, [Earned, Missed, Missed, Earned, Missed, Earned]);
     // Stress peaks under the truck, before it arrives.
     let too_close = report.achievements[2].since;
     assert!(too_close > 0.0 && too_close < report.decided_at.unwrap());

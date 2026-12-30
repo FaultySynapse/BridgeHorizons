@@ -24,7 +24,7 @@ serve(
         return { ...joint, region: { outline: outline as Outline, holes } };
       }),
       cost,
-      achievements: achievementsWithinReach(achievements, structure, cost),
+      achievements: achievementsWithinReach(achievements, structure, site, cost),
     };
   },
   ({ members, joints }) =>

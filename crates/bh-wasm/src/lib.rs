@@ -3,8 +3,8 @@
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
 use bh_model::{
-    Achievement, Challenge, HeightProfile, JointType, Member, PartId, Point, Site, Structure,
-    TestLoad,
+    Achievement, Challenge, Design, HeightProfile, JointType, Member, PartId, Point, Site,
+    Structure, TestLoad,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, OutsideForce, Share, Stretch, Trial,
@@ -97,11 +97,12 @@ pub fn structure_cost(structure: JsValue, site: JsValue, width: f64) -> Result<f
 pub fn achievements_within_reach(
     achievements: JsValue,
     structure: JsValue,
+    site: JsValue,
     cost: f64,
 ) -> Result<JsValue, JsError> {
-    let structure: Structure = read(structure)?;
+    let design = Design::new(&read::<Structure>(structure)?, &read::<Site>(site)?, cost)?;
     let standings: Vec<_> = (read::<Vec<Achievement>>(achievements)?.iter())
-        .map(|achievement| achievement.standing(&structure, cost, None))
+        .map(|achievement| achievement.standing(&design, None))
         .collect();
     Ok(serde_wasm_bindgen::to_value(&standings)?)
 }
