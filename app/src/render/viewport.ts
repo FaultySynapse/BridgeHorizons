@@ -1,7 +1,6 @@
 import {
   ACESFilmicToneMapping,
   Box3,
-  Color,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -30,6 +29,7 @@ import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
 import { forceArrows } from './forces';
 import { Grid } from './grid';
+import { AIR } from './haze';
 import { JointView } from './joint-view';
 import type { Room } from './layout';
 import { type DrawnLoad, LoadView } from './load-view';
@@ -38,6 +38,7 @@ import { lookOf } from './materials';
 import { slabGeometry } from './member-geometry';
 import { movedRoad, topsOf } from './road-line';
 import { RoadView } from './road-view';
+import { Scenery } from './scenery';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
 import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
@@ -61,6 +62,9 @@ const VIEW_DIRECTION = new Vector3(0, 0.25, 1).normalize();
 
 /** PLACEHOLDER: length of the arrow for full force, as a share of the structure's size. */
 const FORCE_LENGTH = 0.13;
+
+/** How far away scenery is still drawn, in metres. */
+const SCENERY_REACH = 1500;
 
 /** How far around the structure and the ground shadows are drawn, in metres. */
 const SHADOW_ROOM = 3;
@@ -104,6 +108,8 @@ export class Viewport {
   /** The force drawn at full length, in newtons, and that length in metres. */
   private forceScale = { full: Infinity, length: 1 };
   private readonly site: Bounds;
+  /** Null if the bridge stands alone, on a pale background. */
+  private readonly scenery: Scenery | null;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
@@ -122,7 +128,8 @@ export class Viewport {
 
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
-   * `site` is what to show when there is nothing to frame. `onReading` is told what is read out
+   * `site` is what to show when there is nothing to frame, and
+   * `surroundings` whether to draw what is around the bridge. `onReading` is told what is read out
    * whenever a frame is drawn.
    */
   constructor(
@@ -130,6 +137,7 @@ export class Viewport {
     room: Room,
     gridStep: number,
     site: Bounds,
+    surroundings: boolean,
     onReading: (reading: SpotReading | null) => void,
   ) {
     this.onReading = onReading;
@@ -139,7 +147,8 @@ export class Viewport {
     this.bridge = new BridgeView(room);
     this.plane = new Plane(new Vector3(0, 0, 1), -width / 2);
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
-    this.scene.background = new Color(0xdfe9f1);
+    this.scene.background = AIR;
+    this.scenery = surroundings ? new Scenery(room) : null;
     this.scene.environment = skyLight();
     this.scene.environmentIntensity = 0.75;
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -150,6 +159,7 @@ export class Viewport {
     this.road = new RoadView(2 * room.inner);
     this.loads = new LoadView(width);
     this.grid = new Grid(gridStep);
+    this.grid.setPale(!this.scenery);
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
     // A little narrower, so that members show where they reach into the ground.
@@ -177,6 +187,7 @@ export class Viewport {
       this.cursor.object,
       this.mark.object,
     );
+    if (this.scenery) this.scene.add(this.scenery.object);
     this.resize();
     this.fitView();
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -189,6 +200,12 @@ export class Viewport {
     this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.showRoad();
+  }
+
+  /** Whether to show the grid that points snap to. */
+  setGrid(shown: boolean): void {
+    this.grid.object.visible = shown;
+    this.requestFrame(false);
   }
 
   /** The parts of the site that members can be built into. */
@@ -205,6 +222,7 @@ export class Viewport {
     }
     this.ground.traverse(castShadows);
     this.bridge.setGround(anchors);
+    this.scenery?.set(anchors);
     this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.requestFrame();
@@ -385,7 +403,8 @@ export class Viewport {
     this.camera.lookAt(target);
     // Depth limits that follow the distance keep the grid just behind the front face at any zoom.
     this.camera.near = view.distance / 10;
-    this.camera.far = view.distance * 10;
+    this.camera.far = Math.max(view.distance * 10, SCENERY_REACH);
+    this.scenery?.follow(this.camera.position);
     this.camera.updateProjectionMatrix();
     // Picking may happen before the next frame is drawn.
     this.camera.updateMatrixWorld();
@@ -397,6 +416,8 @@ export class Viewport {
   private showAnalysis(): void {
     this.bridge.object.visible = !this.analysis.object.visible;
     this.joints.setFilled(!this.analysis.coloured);
+    this.scenery?.setFaded(this.analysis.coloured);
+    this.grid.setPale(!this.scenery || this.analysis.coloured);
     this.showRoad();
   }
 

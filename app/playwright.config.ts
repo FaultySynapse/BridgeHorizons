@@ -8,7 +8,19 @@ export default defineConfig({
   testDir: 'tests',
   forbidOnly: true,
   workers: 2,
-  use: { baseURL: url },
+  use: {
+    baseURL: url,
+    // The surroundings take long to draw without a graphics card. One test turns them on.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(url).origin,
+          localStorage: [{ name: 'bridge-horizons.surroundings', value: 'plain' }],
+        },
+      ],
+    },
+  },
   webServer: { command: `npx vite preview --port 4173 --strictPort --base ${base}`, url },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },

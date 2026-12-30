@@ -34,6 +34,7 @@ import {
   startEngine,
   type TestLoad,
 } from './engine';
+import { showsSurroundings } from './graphics';
 import { finishedJoints, givesWay, usedByJoint } from './joint-use';
 import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
@@ -108,6 +109,7 @@ const viewport = new Viewport(
   DRAWN_ROOM,
   GRID_STEP,
   spaceAround(challenge.route, SPACE_AROUND_ROAD),
+  showsSurroundings(() => window.localStorage),
   (reading) => label.show(reading),
 );
 const header = document.createElement('header');
@@ -352,6 +354,7 @@ async function showGround(): Promise<void> {
 /** The one place to start or stop what belongs to a mode. */
 function modeChanged(): void {
   modeSwitch.show(modes.current);
+  viewport.setGrid(modes.rules.edit);
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
   loadTools.cancel();
