@@ -36,8 +36,16 @@ import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { lookOf } from './materials';
 import { slabGeometry } from './member-geometry';
-import { movedRamps, movedRoad, type Ramps, standingRamps, topsOf } from './road-line';
-import { RoadView } from './road-view';
+import { Railings } from './railings';
+import {
+  movedRamps,
+  movedRoad,
+  type Ramps,
+  type RoadLine,
+  standingRamps,
+  topsOf,
+} from './road-line';
+import { PICKED_OPACITY, RoadView } from './road-view';
 import { Scenery } from './scenery';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
@@ -84,6 +92,7 @@ export class Viewport {
   private readonly ground = new Group();
   private readonly analysis: AnalysisView;
   private readonly road: RoadView;
+  private readonly railings: Railings;
   private shown: Bridge = {
     members: [],
     draft: null,
@@ -91,6 +100,8 @@ export class Viewport {
     road: { members: [], picked: false, ramps: new Float64Array() },
   };
   private mesh: AnalysisMesh | null = null;
+  /** The road of that mesh before it moves, once needed. */
+  private builtRoad: RoadLine | null = null;
   private readonly loads: LoadView;
   private readonly vehicle = new VehicleView();
   private readonly forces = new ForceView();
@@ -159,6 +170,7 @@ export class Viewport {
     this.renderer.shadowMap.autoUpdate = false;
     this.analysis = new AnalysisView(width);
     this.road = new RoadView(2 * room.inner);
+    this.railings = new Railings(room.inner);
     this.loads = new LoadView(width);
     this.grid = new Grid(gridStep);
     this.grid.setPale(!this.scenery);
@@ -179,6 +191,7 @@ export class Viewport {
       this.bridge.object,
       this.analysis.object,
       this.road.object,
+      this.railings.object,
       this.loads.object,
       this.vehicle.object,
       this.forces.object,
@@ -255,6 +268,7 @@ export class Viewport {
     if (triangles !== this.triangles) this.spot = null;
     this.triangles = triangles;
     this.mesh = mesh;
+    this.builtRoad = null;
     this.result = null;
     if (mesh) this.forceScale.length = FORCE_LENGTH * sizeOf(mesh);
     this.showForces();
@@ -452,6 +466,8 @@ export class Viewport {
       ? movedRamps(ramps, mesh, result.displacements, layers.exaggeration)
       : standingRamps(ramps);
     this.road.set(line, wedges, picked);
+    if (moved) this.builtRoad ??= movedRoad(mesh, result.displacements, 0);
+    this.railings.set(line, (moved && this.builtRoad) || line, picked ? PICKED_OPACITY : 1);
     this.requestFrame();
   }
 

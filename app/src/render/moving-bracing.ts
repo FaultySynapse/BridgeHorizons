@@ -1,15 +1,10 @@
 import { Group, type InstancedMesh, Matrix4, MeshStandardMaterial } from 'three';
-import type { AnalysisMesh, AnalysisResult, Point } from '../engine';
+import type { AnalysisMesh, AnalysisResult } from '../engine';
 import { barMesh, placeOf } from './bar-mesh';
 import type { Tie } from './bracing';
 import { BRACING_COLOR } from './colours';
 import { castShadows } from './daylight';
-
-/** A place on the mesh: a triangle, and how much each of its corners counts. */
-interface Held {
-  readonly triangle: number;
-  readonly weights: readonly [number, number, number];
-}
+import { type Held, hold, shiftOf } from './held';
 
 interface HeldTie {
   readonly tie: Tie;
@@ -45,8 +40,8 @@ export class MovingBracing {
     this.held = [];
     if (!mesh) return;
     this.held = ties.flatMap((tie) => {
-      const from = find(tie.from, tie.member, mesh);
-      const to = find(tie.to, tie.member, mesh);
+      const from = hold(tie.from, tie.member, mesh);
+      const to = hold(tie.to, tie.member, mesh);
       return from && to ? [{ tie, from, to }] : [];
     });
     if (this.held.length === 0) return;
@@ -60,13 +55,9 @@ export class MovingBracing {
   move({ displacements }: AnalysisResult, exaggeration: number): void {
     const { bars, mesh } = this;
     if (!bars || !mesh) return;
-    const shift = ({ triangle, weights }: Held, axis: 0 | 1) =>
-      weights.reduce((sum, weight, corner) => {
-        const node = mesh.triangles[3 * triangle + corner] ?? 0;
-        return sum + weight * (displacements[2 * node + axis] ?? 0);
-      }, 0);
     this.held.forEach(({ tie, from, to }, i) => {
-      const [u0, v0, u1, v1] = [shift(from, 0), shift(from, 1), shift(to, 0), shift(to, 1)];
+      const { x: u0, y: v0 } = shiftOf(from, mesh, displacements);
+      const { x: u1, y: v1 } = shiftOf(to, mesh, displacements);
       const [a, b] = [tie.from, tie.to];
       const built = Math.hypot(a.x - b.x, a.y - b.y);
       // At its real size, so that enlarging movement takes no bar away.
@@ -81,23 +72,3 @@ export class MovingBracing {
     bars.instanceMatrix.needsUpdate = true;
   }
 }
-
-/** Where a point is in the material of a member, or null. */
-function find(at: Point, member: number, { nodes, triangles, members }: AnalysisMesh): Held | null {
-  const end = members?.[member] ?? 0;
-  for (let triangle = members?.[member - 1] ?? 0; triangle < end; triangle++) {
-    const [a, b, c] = [0, 1, 2].map((corner) => {
-      const node = triangles[3 * triangle + corner] ?? 0;
-      return { x: (nodes[2 * node] ?? 0) - at.x, y: (nodes[2 * node + 1] ?? 0) - at.y };
-    }) as [Point, Point, Point];
-    const parts = [cross(b, c), cross(c, a), cross(a, b)] as const;
-    const whole = parts[0] + parts[1] + parts[2];
-    if (whole <= 0 || Math.min(...parts) < -ROUNDING * whole) continue;
-    return { triangle, weights: [parts[0] / whole, parts[1] / whole, parts[2] / whole] };
-  }
-  return null;
-}
-
-/** Of a triangle's area, so that a point on the line between two is in one of them. */
-const ROUNDING = 1e-6;
-const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x;

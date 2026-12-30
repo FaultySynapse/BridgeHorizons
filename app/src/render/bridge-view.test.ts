@@ -19,15 +19,21 @@ function beam(y: number, height: number, material: MemberShape['material']): Mem
 
 const none = { members: [], picked: false, ramps: new Float64Array() };
 const bolted = (a: number, b: number) =>
-  ({ between: [{ member: a }, { member: b }], joint: { type: 'bolted' } }) as unknown as JointShape;
+  ({
+    between: [{ member: a }, { member: b }],
+    joint: { type: 'bolted' },
+    region: { outline: [-1, -0.25, 1, -0.25, 1, 0.25, -1, 0.25], holes: [] },
+  }) as unknown as JointShape;
 const lookAt = (x: number, y: number) =>
   new Raycaster(new Vector3(x, y, 50), new Vector3(0, 0, -1));
 
-test('a press finds the member in front, and never the draft or the bracing', () => {
+test('a press finds the member in front, and never the draft, the bracing or bolts', () => {
   const view = new BridgeView(ROOM);
   const members = [beam(0, 2, 'steel'), beam(0, 0.5, 'timber')];
   view.set({ members, draft: beam(5, 1, 'steel'), joints: [bolted(0, 1)], road: none });
   expect(view.memberUnder(lookAt(0, 0))).toBe(1);
+  const [bolt] = view.form.bolts;
+  expect(view.memberUnder(lookAt(bolt?.at.x ?? 99, bolt?.at.y ?? 99))).toBe(1);
   expect(view.memberUnder(lookAt(0, 0.8))).toBe(0);
   expect(view.memberUnder(lookAt(0, 5))).toBeNull();
   expect(view.memberUnder(lookAt(0, 20))).toBeNull();
