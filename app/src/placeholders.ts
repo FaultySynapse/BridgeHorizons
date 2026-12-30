@@ -1,6 +1,6 @@
-import type { CircleSizes } from './build-tools';
 import type { CurveType } from './engine';
 import type { Room } from './render/layout';
+import type { CircleSizes } from './tools';
 
 // Values that stand in for design decisions v has not made yet.
 

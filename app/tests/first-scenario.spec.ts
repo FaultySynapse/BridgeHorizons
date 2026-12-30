@@ -20,9 +20,9 @@ test('a curved bridge can be drawn, checked and tested', async ({ page, hasTouch
       ? page.touchscreen.tap(x * width, y * height)
       : page.mouse.click(x * width, y * height);
 
+  await press(page, 'Build');
   await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
-  await press(page, 'Draw');
   // One metre up in the middle, which is about this much of the width of the view.
   const rise = (0.86 * width) / 24 / height;
   await pressView(0.07, 0.5);

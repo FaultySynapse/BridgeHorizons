@@ -119,33 +119,52 @@ test('nothing covers anything else in Build with a member selected, at any phone
   await expectRoomWithGoals(page, 'Build');
 });
 
+test('nothing covers anything else with a tool, at any phone size', async ({ page }) => {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Joint');
+  await page.mouse.click(0.15 * width, 0.505 * height);
+  await page.getByRole('combobox', { name: 'Joint type' }).selectOption('slide');
+  await expect(page.getByRole('button', { name: 'Keep the other' })).toBeVisible();
+  await expectRoomWithGoals(page, 'Joint with one selected');
+  for (const tool of ['Shape', 'Build']) {
+    await press(page, tool);
+    await expectRoom(page, tool, false);
+  }
+});
+
 test('the controls for a level bridge leave its points in view on upright phones', async ({
   page,
 }) => {
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
-  for (const [width, height] of [
-    [320, 568],
-    [360, 560],
-    [375, 553],
-    [393, 692],
-    [412, 799],
-    [412, 801],
-  ] as const) {
-    await page.setViewportSize({ width, height });
-    const hint = await page.locator('.hint').boundingBox();
-    // The points are halfway up the view, and a fingertip reaches 22 px.
-    expect.soft(hint?.y, `${width}×${height}`).toBeGreaterThan(height / 2 + 22);
-  }
+  const expectInView = async (state: string) => {
+    for (const [width, height] of [
+      [320, 568],
+      [360, 560],
+      [375, 553],
+      [393, 692],
+      [412, 799],
+      [412, 801],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const hint = await page.locator('.hint').boundingBox();
+      // The points are halfway up the view, and a fingertip reaches 22 px.
+      const at = `${state}, ${width}×${height}`;
+      expect.soft(hint?.y, at).toBeGreaterThan(height / 2 + 22);
+    }
+  };
+  await expectInView('selected');
+  await press(page, 'Build');
+  await expectInView('building');
 });
 
 test('the row of controls that scrolls shows the one in focus, and starts at the front', async ({
   page,
 }) => {
-  const row = page.locator('.adjust');
+  const row = page.locator('.member');
   for (const width of [320, 375, 412]) {
     await page.setViewportSize({ width, height: 667 });
     await row.getByRole('button', { name: 'Lower' }).focus();
-    for (const name of ['Higher', 'Road', 'Height profile', 'Delete member']) {
+    for (const name of ['Higher', 'Road', 'Height profile', 'Curve', 'Material', 'Delete member']) {
       await page.keyboard.press('Tab');
       const control = row.getByLabel(name).or(row.getByRole('button', { name, exact: true }));
       await expect(control).toBeFocused();

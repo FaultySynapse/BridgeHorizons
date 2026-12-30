@@ -117,7 +117,7 @@ test('shows stress under own weight in Check until it is switched off', async ({
   await expect(layers(page)).not.toContainText('Compression', { useInnerText: true });
   await expect.poll(() => seen(page)).toEqual({ red: false, stripes: false });
 
-  await press(page, 'Build');
+  await press(page, 'Design');
   await expect(layers(page)).toBeHidden();
 });
 
@@ -159,8 +159,8 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect(layers(page)).toBeHidden();
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(true);
   await expect.poll(() => glows(page, 0.52, 0.5)).toBe(false);
-  // Build shows no results, so nothing is wrong there.
-  await press(page, 'Build');
+  // Design shows no results, so nothing is wrong there.
+  await press(page, 'Design');
   await expect(page.locator('.hint')).not.toHaveText(/nothing stops/);
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(false);
   await press(page, 'Check');
@@ -172,7 +172,7 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
 test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'The path needs a wide view.');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await press(page, 'Draw');
+  await press(page, 'Build');
   for (const [x, y] of [
     [0.07, 0.5],
     [0.93, 0.5],
@@ -194,8 +194,8 @@ test('keeps saying why an edit was undone while results arrive', async ({
 }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Build');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
-  await press(page, 'Draw');
   for (const [x, y] of [
     [0.07, 0.5],
     [0.93, 0.5],
