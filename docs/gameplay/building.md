@@ -74,6 +74,13 @@ What works now, as a placeholder:
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to how it was before the change.
 - Two fingers, the mouse wheel or the right button move the view. When not drawing, one finger or the left button does too. Fit brings everything back into view.
 
+Cables, as a placeholder. They work in Check and Test, but cannot be picked yet ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157)):
+
+- A cable is a member of steel rope, with any curve, and as thick as the player likes. It can be far thinner than other members, because it holds four times as much as steel and costs 60% as much for its volume.
+- One that is pushed goes slack. It does no harm, holds nothing, and pulls again when it is stretched. One that is pulled too hard snaps at once.
+- What only stands on cables falls. Check says that it is not held.
+- It cannot be tightened beforehand.
+
 Joints so far, as a placeholder:
 
 - Every overlap is joined, between members and with the ground. It starts out **merged** if both are of the same material, and **bolted** if not. Only the same material counts as similar.
@@ -105,4 +112,4 @@ Joints so far, as a placeholder:
 - [How should cables behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/166)
 - [Should a repeated pattern stay linked after it is made?](https://github.com/FaultySynapse/BridgeHorizons/issues/168)
 
-Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
+Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`material.rs`](../../crates/bh-model/src/material.rs) for what they are made of, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.

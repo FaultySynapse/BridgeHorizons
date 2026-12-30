@@ -13,6 +13,8 @@ use crate::results::{AnalysisMesh, AnalysisResult, read_mesh, read_result};
 pub struct Analysis {
     solver: Solver,
     self_weight: Loads,
+    /// The same, with that of cables where they are held.
+    carried: Loads,
     /// Under its own weight.
     at_rest: Solution,
     parts: Parts,
@@ -40,11 +42,13 @@ impl Analysis {
     /// `width` is the out-of-plane size of the structure in metres.
     pub fn new(structure: &Structure, site: &Site, width: f64) -> Result<Self, SimError> {
         let (model, parts) = build(structure, site, width)?;
-        let solver = Solver::new(model).map_err(|error| parts.explain(error))?;
-        let self_weight = parts.weight(solver.model());
-        let at_rest = (solver.solve(&self_weight)).map_err(|error| parts.explain(error))?;
+        let self_weight = parts.weight(&model);
+        let carried = parts.weight_as_held(&model);
+        let solver = Solver::under(model, &carried).map_err(|error| parts.explain(error))?;
+        let at_rest = (solver.solve(&carried)).map_err(|error| parts.explain(error))?;
         Ok(Self {
             self_weight,
+            carried,
             at_rest,
             pieces: Pieces::of(&read_mesh(&solver.model().mesh, &parts)),
             solver,
@@ -84,7 +88,7 @@ impl Analysis {
         let model = self.solver.model();
         let surface = Surface::of(&model.mesh, self.parts.overlaps());
         let footings: Vec<_> = loads.iter().map(|load| surface.under(load)).collect();
-        let mut total = self.self_weight.clone();
+        let mut total = self.carried.clone();
         for (load, footing) in loads.iter().zip(&footings) {
             let Some(footing) = footing else { continue };
             let share = load.mass * GRAVITY / footing.spread.len() as f64;

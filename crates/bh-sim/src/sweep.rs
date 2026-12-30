@@ -11,6 +11,10 @@ use crate::round::Circle;
 pub(crate) const ACROSS: usize = 2;
 /// Elements along a member are made longer rather than exceed this by much.
 const MAX_ALONG: usize = 400;
+/// The same for a cable, which is often far more slender. Enough for it to hang in a smooth curve.
+const MAX_ALONG_CABLE: usize = 80;
+/// How many times longer than deep the elements of a cable are.
+const CABLE_ELEMENT: f64 = 4.0;
 /// Points at which the size of elements is chosen, per stretch.
 const SIZING_STEPS: usize = 64;
 
@@ -25,6 +29,10 @@ pub(crate) struct Swept {
     /// One grid, or several that lie over each other where the member has no room to bend.
     /// Elements of each are ordered as in [`Mesh::mapped`], with the right edge at the bottom.
     pub mesh: Mesh,
+    /// Elements through its depth.
+    pub across: usize,
+    /// How many of its nodes the grid has. More come after them where a circle gets finer elements.
+    pub grid_nodes: usize,
     /// Whether the member lies over itself anywhere.
     pub laps: bool,
     /// Whether the end of the last grid lies along the start of the first without sharing its
@@ -36,19 +44,31 @@ pub(crate) struct Swept {
     pub holes: Vec<Circle>,
 }
 
+/// Whether a member only pulls. A circle has no direction to pull in, so it is as solid as any other.
+pub(crate) fn is_cable(member: &Member) -> bool {
+    member.material.properties().only_pulls && member.as_circle().is_none()
+}
+
 pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError> {
     let strips = member.strips()?;
     let sides: Vec<Sides> = strips.iter().map(Sides::new).collect();
+    let is_cable = is_cable(member);
+    // One that only pulls hardly resists being bent, which more elements through its depth would.
+    let (across, along_each_depth, max_along) = if is_cable {
+        (1, 1.0 / CABLE_ELEMENT, MAX_ALONG_CABLE)
+    } else {
+        (ACROSS, ACROSS as f64, MAX_ALONG)
+    };
     let sizings: Vec<Vec<Sizing>> = sides
         .iter()
         .map(|s| {
             s.stretches()
-                .map(|(from, to)| Sizing::new(s, from, to))
+                .map(|(from, to)| Sizing::new(s, from, to, along_each_depth))
                 .collect()
         })
         .collect();
     let wanted: f64 = sizings.iter().flatten().map(Sizing::elements).sum();
-    let share = (MAX_ALONG as f64 / wanted).min(1.0);
+    let share = (max_along as f64 / wanted).min(1.0);
 
     let mut grids: Vec<Vec<Rib>> = Vec::new();
     for (i, (sides, sizings)) in sides.iter().zip(&sizings).enumerate() {
@@ -71,15 +91,17 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
     let mut mesh = Mesh::default();
     for ribs in &mut grids {
         unfold(ribs);
-        mesh.append(&between(ribs, section));
+        mesh.append(&between(ribs, across, section));
     }
-    let ends_touch = is_ring && !close_ring(&mut mesh);
-    let right: BTreeSet<usize> = (mesh.elements.iter().step_by(ACROSS))
+    let ends_touch = is_ring && !close_ring(&mut mesh, across);
+    let right: BTreeSet<usize> = (mesh.elements.iter().step_by(across))
         // The bottom side's corners and the node between them.
         .flat_map(|e| [e.nodes[0], e.nodes[1], e.nodes[4]])
         .collect();
     Ok(Swept {
+        grid_nodes: mesh.nodes.len(),
         mesh,
+        across,
         laps: Strip::any_lap(&strips),
         ends_touch,
         right: right.into_iter().collect(),
@@ -135,9 +157,9 @@ fn crossing(rib: Rib, other: Rib) -> Option<f64> {
 }
 
 /// A grid of elements from the first line across to the last.
-fn between(ribs: &[Rib], section: usize) -> Mesh {
+fn between(ribs: &[Rib], across: usize, section: usize) -> Mesh {
     let last = (ribs.len() - 1) as f64;
-    Mesh::mapped(ribs.len() / 2, ACROSS, section, |along, across| {
+    Mesh::mapped(ribs.len() / 2, across, section, |along, across| {
         let [right, left] = ribs[(along * last).round() as usize];
         [0, 1].map(|c| right[c] * (1.0 - across) + left[c] * across)
     })
@@ -174,12 +196,12 @@ fn align_ends(grids: &mut [Vec<Rib>]) -> bool {
 }
 
 /// Makes the end of a member share the nodes of its start, if they match. Tells whether they do.
-fn close_ring(mesh: &mut Mesh) -> bool {
-    const LINE: usize = 2 * ACROSS + 1;
-    let kept = mesh.nodes.len() - LINE;
+fn close_ring(mesh: &mut Mesh, across: usize) -> bool {
+    let line = 2 * across + 1;
+    let kept = mesh.nodes.len() - line;
     let gap = |i: usize| distance(mesh.nodes[i], mesh.nodes[kept + i]);
-    let height = distance(mesh.nodes[0], mesh.nodes[LINE - 1]);
-    if (0..LINE).any(|i| gap(i) > 1e-6 * height) {
+    let height = distance(mesh.nodes[0], mesh.nodes[line - 1]);
+    if (0..line).any(|i| gap(i) > 1e-6 * height) {
         return false;
     }
     mesh.nodes.truncate(kept);
@@ -327,14 +349,15 @@ fn point_at(edge: &[EdgePoint], along: f64) -> Vec2 {
     [a.x + (b.x - a.x) * share, a.y + (b.y - a.y) * share]
 }
 
-/// How many square elements fit along a stretch, counted from its start.
+/// How many elements fit along a stretch, counted from its start.
 struct Sizing {
     /// Distance, and elements up to there.
     counts: Vec<[f64; 2]>,
 }
 
 impl Sizing {
-    fn new(sides: &Sides, from: f64, to: f64) -> Self {
+    /// `along_each_depth` is how many there are in a length as long as the member is deep.
+    fn new(sides: &Sides, from: f64, to: f64, along_each_depth: f64) -> Self {
         let mut counts = vec![[from, 0.0]];
         let mut total = 0.0;
         let mut before = sides.rib(from);
@@ -343,7 +366,7 @@ impl Sizing {
             let after = sides.rib(along);
             let length = (distance(before[0], after[0]) + distance(before[1], after[1])) / 2.0;
             let depth = area([before[0], after[0], after[1], before[1]]) / length;
-            total += length * ACROSS as f64 / depth;
+            total += length * along_each_depth / depth;
             counts.push([along, total]);
             before = after;
         }
@@ -518,5 +541,17 @@ mod tests {
         assert!(touch(5.0, 1.2));
         assert!(touch(5.2, 1.2));
         assert!(!touch(6.5, 1.2));
+    }
+
+    #[test]
+    fn a_cable_has_one_row_of_long_elements() {
+        let mut rope = member(CurveType::Straight, &[(0.0, 0.0, 0.05), (10.0, 0.0, 0.05)]);
+        rope.material = MaterialId::Cable;
+        let swept = sweep(&rope, 0).unwrap();
+        assert_eq!((swept.across, swept.mesh.elements.len()), (1, 50));
+        let mut long = member(CurveType::Straight, &[(0.0, 0.0, 0.05), (100.0, 0.0, 0.05)]);
+        long.material = MaterialId::Cable;
+        let count = sweep(&long, 0).unwrap().mesh.elements.len();
+        assert_eq!(count, MAX_ALONG_CABLE);
     }
 }

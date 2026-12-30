@@ -64,7 +64,9 @@ pub(crate) fn mesh_shape(
         shape.outline()?;
         let mesh = disc(Circle::new(circle));
         let swept = Swept {
+            grid_nodes: mesh.nodes.len(),
             mesh,
+            across: ACROSS,
             laps: false,
             ends_touch: false,
             right: Vec::new(),
@@ -90,7 +92,7 @@ pub(crate) fn mesh_shape(
     {
         return Ok((swept, Cut::new(joints, part)));
     }
-    swept.holes = surround(&mut swept.mesh, &circles);
+    swept.holes = surround(&mut swept.mesh, swept.across, &circles);
     let left: Vec<Joint> = (joints.iter())
         .filter(|joint| joint.between.contains(&part))
         .filter(|joint| around(joint).is_none_or(|circle| !swept.holes.contains(&circle)))
@@ -149,15 +151,15 @@ pub(crate) fn disc(circle: Circle) -> Mesh {
     mesh
 }
 
-/// Makes a hole in a mesh that [`crate::sweep`] made in one grid, with fine elements around it, for
-/// each circle that has room for them. Returns those. The nodes that were there stay, though some
+/// Makes a hole in a mesh that [`crate::sweep`] made in one grid of `across` rows, with fine elements around it,
+/// for each circle that has room for them. Returns those. The nodes that were there stay, though some
 /// have no element any more, and so does the order of the elements that are left.
-pub(crate) fn surround(mesh: &mut Mesh, circles: &[Circle]) -> Vec<Circle> {
-    let columns = mesh.elements.len() / ACROSS;
+pub(crate) fn surround(mesh: &mut Mesh, across: usize, circles: &[Circle]) -> Vec<Circle> {
+    let columns = mesh.elements.len() / across;
     let mut taken = vec![false; columns];
     let mut done = Vec::new();
     for &circle in circles {
-        let Some(patch) = Patch::around(mesh, circle, columns) else {
+        let Some(patch) = Patch::around(mesh, across, circle, columns) else {
             continue;
         };
         if patch.columns.clone().any(|column| taken[column]) {
@@ -175,7 +177,7 @@ pub(crate) fn surround(mesh: &mut Mesh, circles: &[Circle]) -> Vec<Circle> {
     }
     let mut index = 0..mesh.elements.len();
     mesh.elements.retain(|_| {
-        let column = index.next().expect("one each") / ACROSS;
+        let column = index.next().expect("one each") / across;
         column >= columns || !taken[column]
     });
     done
@@ -191,15 +193,15 @@ struct Patch {
 }
 
 impl Patch {
-    fn around(mesh: &Mesh, circle: Circle, columns: usize) -> Option<Self> {
+    fn around(mesh: &Mesh, across: usize, circle: Circle, columns: usize) -> Option<Self> {
         /// Thinnest that the material may be next to the circle, as a share of its radius.
         const THINNEST: f64 = 0.1;
         /// How far away the patch ends, in radii, unless the member does first.
         const FAR: f64 = 1.8;
-        let element = |column: usize, row: usize| mesh.elements[column * ACROSS + row].nodes;
+        let element = |column: usize, row: usize| mesh.elements[column * across + row].nodes;
         // Lines across the member, the first before each column and the second after it.
         let nearest_on = |column: usize, which: usize| {
-            (0..ACROSS)
+            (0..across)
                 .flat_map(|row| side(element(column, row), which))
                 .map(|n| circle.distance_to(mesh.nodes[n]))
                 .fold(f64::INFINITY, f64::min)
@@ -209,7 +211,7 @@ impl Patch {
             away(a).total_cmp(&away(b))
         })?;
         // As long as the member is deep, so that it is about square.
-        let line = [element(middle, 0)[0], element(middle, ACROSS - 1)[3]].map(|n| mesh.nodes[n]);
+        let line = [element(middle, 0)[0], element(middle, across - 1)[3]].map(|n| mesh.nodes[n]);
         let depth = (line[1][0] - line[0][0]).hypot(line[1][1] - line[0][1]);
         let far = (FAR * circle.radius).max(0.45 * depth);
         // The circle can lie on either side of the lines next to it.
@@ -222,11 +224,11 @@ impl Patch {
             to += 1;
         }
         let bottom = (from..=to).map(|column| side(element(column, 0), 0));
-        let right = (0..ACROSS).map(|row| side(element(to, row), 1));
+        let right = (0..across).map(|row| side(element(to, row), 1));
         let top = (from..=to)
             .rev()
-            .map(|column| side(element(column, ACROSS - 1), 2));
-        let left = (0..ACROSS).rev().map(|row| side(element(from, row), 3));
+            .map(|column| side(element(column, across - 1), 2));
+        let left = (0..across).rev().map(|row| side(element(from, row), 3));
         let sides: Vec<[usize; 3]> = bottom.chain(right).chain(top).chain(left).collect();
         let mut turned = 0.0;
         for &[a, middle, b] in &sides {
@@ -257,7 +259,7 @@ impl Patch {
             circle,
             columns: from..to + 1,
             sides,
-            section: mesh.elements[from * ACROSS].section,
+            section: mesh.elements[from * across].section,
         })
     }
 
@@ -457,7 +459,11 @@ mod tests {
                 let circle = Circle { centre, radius };
                 let mut mesh = sweep(member, 0).unwrap().mesh;
                 let whole = total(&mesh);
-                assert_eq!(surround(&mut mesh, &[circle]), [circle], "{circle:?}");
+                assert_eq!(
+                    surround(&mut mesh, ACROSS, &[circle]),
+                    [circle],
+                    "{circle:?}"
+                );
                 assert_sound(&mesh, whole - PI * radius * radius);
                 let next_to_it = (mesh.elements.iter())
                     .filter(|e| {
@@ -478,7 +484,8 @@ mod tests {
             centre: [x, y],
             radius,
         };
-        let holes = |circles: &[Circle]| surround(&mut sweep(&beam, 0).unwrap().mesh, circles);
+        let holes =
+            |circles: &[Circle]| surround(&mut sweep(&beam, 0).unwrap().mesh, ACROSS, circles);
         for off in [
             circle(0.0, 0.0, 0.2),
             circle(5.0, 0.4, 0.2),

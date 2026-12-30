@@ -53,6 +53,14 @@ Code: [`yielding.rs`](../../crates/bh-fea/src/yielding.rs). `Motion::set_yieldin
 - **Shown stress goes past 100%** where it has given way, up to 140% at its limit of stretch.
 - Springing back is 100 times stiffer than giving way. A solver step that takes one for the other goes much too far, and is shortened.
 
+## Going slack
+
+Code: [`fibres.rs`](../../crates/bh-fea/src/fibres.rs). The elements of a [cable](analysis.md#cables) do it by themselves.
+
+- **A cable that is pushed bows out and hangs**, and pulls again as soon as it is stretched. It can break, and then swings.
+- **It resists the first 0.005% of being shortened**, up to 8 MPa for steel rope, and hardly anything after that. With no resistance at all, elements flip between tight and slack for ever and most steps have to be cut short. A straight cable under a heavy part can therefore stand for a second or two before it bends aside.
+- **Shortened by 5%, an element resists again**, so that a cable does not fold up into nothing at one place.
+
 ## Breaking
 
 Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each step.
@@ -116,6 +124,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 ## Limits
 
+- A cable that snaps under a high pull whips back, which takes about ten times as long to compute as the rest ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)).
 - Merged joints never break. Members break beside them.
 - Glue and bolts snap, and do not stretch first ([#122](https://github.com/FaultySynapse/BridgeHorizons/issues/122)). Parts fall through each other where bolts have failed.
 - Stress at the sharp corner of a joint grows as the mesh is refined, so the load at which a member breaks there depends on the mesh.

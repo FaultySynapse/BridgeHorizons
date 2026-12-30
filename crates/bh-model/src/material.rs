@@ -6,6 +6,8 @@ pub enum MaterialId {
     Steel,
     Concrete,
     Timber,
+    /// Steel rope.
+    Cable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -18,6 +20,9 @@ pub struct Material {
     /// The most stress it can take in tension and in compression, both positive. Pa
     pub tensile_strength: f64,
     pub compressive_strength: f64,
+    /// Whether it goes slack instead of taking a push along it. What bolts press on is still judged by
+    /// its strength in compression.
+    pub only_pulls: bool,
     /// How much it stretches for good at its strength before it breaks, such as 0.1 for 10%.
     /// Zero if it snaps at once.
     pub ductility: f64,
@@ -36,6 +41,7 @@ impl MaterialId {
                 poisson_ratio: 0.3,
                 tensile_strength: 250e6,
                 compressive_strength: 250e6,
+                only_pulls: false,
                 ductility: 0.05,
                 cost_per_volume: 1000.0,
             },
@@ -45,6 +51,7 @@ impl MaterialId {
                 poisson_ratio: 0.2,
                 tensile_strength: 3e6,
                 compressive_strength: 30e6,
+                only_pulls: false,
                 ductility: 0.0,
                 cost_per_volume: 100.0,
             },
@@ -54,9 +61,35 @@ impl MaterialId {
                 poisson_ratio: 0.35,
                 tensile_strength: 20e6,
                 compressive_strength: 20e6,
+                only_pulls: false,
                 ductility: 0.0,
                 cost_per_volume: 200.0,
             },
+            // PLACEHOLDER: like wire rope, which stretches more than solid steel. v only said that it is
+            // cheaper than steel and is not pushed. See issue #166.
+            Self::Cable => Material {
+                density: 7850.0,
+                youngs_modulus: 160e9,
+                poisson_ratio: 0.3,
+                tensile_strength: 1000e6,
+                compressive_strength: 1000e6,
+                only_pulls: true,
+                ductility: 0.0,
+                cost_per_volume: 600.0,
+            },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cable_costs_less_than_steel_and_holds_no_less() {
+        let [cable, steel] = [MaterialId::Cable, MaterialId::Steel].map(MaterialId::properties);
+        assert!(cable.cost_per_volume < steel.cost_per_volume);
+        assert!(cable.tensile_strength >= steel.tensile_strength);
+        assert!(cable.only_pulls && !steel.only_pulls);
     }
 }

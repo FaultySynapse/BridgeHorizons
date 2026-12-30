@@ -10,6 +10,7 @@ use bh_model::{
 };
 
 use crate::SimError;
+use crate::cables::{cable, hang, split_at_joints};
 use crate::carve::{Cut, area, carve, share_inside};
 use crate::contact::{Edge, Touching, touch};
 use crate::join::{Body, bolt, close, fuse, merge};
@@ -18,7 +19,7 @@ use crate::results::BondState;
 use crate::road::{paved, surfacing};
 use crate::round::mesh_shape;
 use crate::surface::{Side, Ways};
-use crate::sweep::{ACROSS, Swept};
+use crate::sweep::{ACROSS, Swept, is_cable};
 
 /// m/s²
 pub(crate) const GRAVITY: f64 = 9.81;
@@ -53,6 +54,8 @@ pub(crate) struct Parts {
     paved: Vec<Side>,
     /// For each of the model's bonds, its joint, counted as [`joints`] does, and its spots as built.
     bonded: Vec<(usize, usize)>,
+    /// How many of the model's cables hang free between joints. They come first.
+    free_cables: usize,
 }
 
 /// `width` is the out-of-plane size of the structure in metres.
@@ -149,6 +152,7 @@ pub(crate) fn build(
     let mut has_spots = model.bonds.iter().map(|bond| !bond.spots.is_empty());
     bonded.retain(|_| has_spots.next().expect("one for each bond"));
     model.bonds.retain(|bond| !bond.spots.is_empty());
+    let free_cables = split_at_joints(&mut model);
     let index = |part: PartId| match part {
         PartId::Member(member) => member,
         PartId::Anchor(anchor) => member_count + anchor,
@@ -160,6 +164,7 @@ pub(crate) fn build(
         member_count,
         overlaps,
         paved,
+        free_cables,
         bonded: (bonded.into_iter())
             .zip(model.bonds.iter().map(|bond| bond.spots.len()))
             .collect(),
@@ -250,7 +255,7 @@ fn drop_offcuts(
 }
 
 /// Elements in groups that share sides.
-fn pieces(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Vec<Vec<usize>> {
+pub(crate) fn pieces(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Vec<Vec<usize>> {
     let mut left: BTreeSet<usize> = elements.collect();
     let mut at_node: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let sides = |e: usize| -> [usize; 4] {
@@ -350,6 +355,12 @@ fn remove_elements(model: &mut Model, parts: &mut [Part], paved: &mut Vec<Side>,
             *element = new_element[*element];
         }
     }
+    for cable in &mut model.cables {
+        cable.elements.retain(|&(element, _)| kept[element]);
+        for (element, _) in &mut cable.elements {
+            *element = new_element[*element];
+        }
+    }
     for part in parts {
         part.nodes = new_node[part.nodes.start]..new_node[part.nodes.end];
         part.elements = new_element[part.elements.start]..new_element[part.elements.end];
@@ -439,6 +450,27 @@ impl Parts {
         weight
     }
 
+    /// The same, but for the weight of cables, which is where they are held. For when large movement
+    /// does not count.
+    pub fn weight_as_held(&self, model: &Model) -> Loads {
+        let densities = self.section_densities();
+        let density = |e: usize| densities[model.mesh.elements[e].section];
+        let cables = model.cables[..self.free_cables].iter();
+        let hanging: BTreeSet<usize> = cables.flat_map(|c| &c.elements).map(|&(e, _)| e).collect();
+        let mut weight = Loads::new(model);
+        let own = |e| {
+            if hanging.contains(&e) {
+                0.0
+            } else {
+                density(e)
+            }
+        };
+        (weight.body(model, |e| [0.0, -own(e) * GRAVITY]))
+            .expect("densities are finite and the loads belong to this model");
+        hang(model, self.free_cables, density, &mut weight);
+        weight
+    }
+
     /// Says which member the solver's complaint is about.
     pub fn explain(&self, error: FeaError) -> SimError {
         let (index, on_member): (_, fn(usize) -> SimError) = match error {
@@ -496,6 +528,8 @@ fn mesh_body(
     let material = shape.material.properties();
     let Swept {
         mut mesh,
+        across,
+        grid_nodes,
         laps,
         ends_touch,
         right,
@@ -513,6 +547,7 @@ fn mesh_body(
     let mut body = Body {
         shares: vec![1.0; mesh.elements.len()],
         mesh,
+        across,
         first_element,
         material,
     };
@@ -552,6 +587,12 @@ fn mesh_body(
             thickness: width * share,
         }));
     model.mesh.append(&body.mesh);
+    if is_cable(shape) {
+        // Finer elements around a circle stay solid, like the fitting at the eye of a real cable.
+        let is_in_grid = |e: &usize| body.mesh.elements[*e].nodes.iter().all(|&n| n < grid_nodes);
+        let elements = (0..body.mesh.elements.len()).filter(is_in_grid);
+        (model.cables).push(cable(&model.mesh, elements.map(|e| first_element + e)));
+    }
     Ok(Meshed {
         body,
         laps,
