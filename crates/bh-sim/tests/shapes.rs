@@ -165,7 +165,7 @@ fn a_beam_can_rest_on_ovals_that_slide_in_it() {
             near: joint.near,
             joint: match joint.between {
                 [PartId::Member(0), PartId::Anchor(_)] => JointType::Separate,
-                [a, PartId::Member(b)] if a == PartId::Member(0) => JointType::Slide {
+                [PartId::Member(0), PartId::Member(b)] => JointType::Slide {
                     kept: Some(PartId::Member(b)),
                 },
                 [a, _] => JointType::Slide { kept: Some(a) },

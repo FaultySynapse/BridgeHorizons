@@ -110,11 +110,11 @@ export function selectedHeights(design: Design): [number, number] | null {
 }
 
 /** A circle stays one, whatever the curve. */
-export function restyle(design: Design, style: MemberStyle): Design {
+export function restyle(design: Design, style: Partial<MemberStyle>): Design {
   const member = selectedMember(design);
   if (!member) return design;
-  const { material } = style;
-  const curve = isCircle(member) ? member.curve : style.curve;
+  const { material = member.material } = style;
+  const curve = isCircle(member) ? member.curve : (style.curve ?? member.curve);
   if (member.material === material && member.curve === curve) return design;
   return change(design, { material, curve });
 }
