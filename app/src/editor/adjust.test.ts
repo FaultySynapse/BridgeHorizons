@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
-import type { Member } from '../engine';
+import type { JointSetting, Member } from '../engine';
 import {
+  additionsTo,
+  addPoint,
   beginMember,
   canRemovePoint,
   changeHeight,
@@ -11,9 +13,11 @@ import {
   profileFor,
   removeSelected,
   replaceMember,
+  resizeCircle,
   restyle,
   select,
   selectedHeights,
+  setRoad,
 } from '.';
 
 const at = (x: number, y = 0) => ({ x, y });
@@ -29,7 +33,7 @@ function member(...points: [x: number, height: number][]): Member {
 /** Two members, with a point of the second selected. */
 function design(point: number | null, second = member([0, 1], [5, 2], [10, 3])): Design {
   const members = [member([0, 1], [1, 1]), second];
-  return { ...EMPTY_DESIGN, structure: { members }, selection: { member: 1, point } };
+  return { ...EMPTY_DESIGN, structure: { members, joints: [] }, selection: { member: 1, point } };
 }
 
 const stations = ({ structure }: Design, index = 1) => structure.members[index]?.stations;
@@ -50,6 +54,44 @@ test('a point cannot move onto its neighbour, or without being selected', () => 
   }
   const whole = design(null);
   expect(movePoint(whole, at(7))).toBe(whole);
+});
+
+test('a member can gain a point between two others and past either end', () => {
+  const bent = member([0, 1], [4, 2]);
+  bent.stations.push({ position: at(4, 6), height: 3 });
+  const middles = [
+    { position: at(2), height: 1.5 },
+    { position: at(4, 3), height: 2.5 },
+  ];
+  expect(additionsTo(bent, middles, 2)).toEqual([
+    { index: 0, station: { position: at(-2), height: 1 } },
+    { index: 1, station: middles[0] },
+    { index: 2, station: middles[1] },
+    { index: 3, station: { position: at(4, 8), height: 3 } },
+  ]);
+});
+
+test('adding a point selects it and leaves the choices for joints alone', () => {
+  const setting: JointSetting = {
+    between: [{ member: 0 }, { member: 1 }],
+    near: at(0),
+    joint: { type: 'separate' },
+  };
+  const before = design(null);
+  before.structure.joints.push(setting);
+  const after = addPoint(before, { index: 1, station: { position: at(3, 1), height: 1.5 } });
+  expect(heights(after)).toEqual([1, 1.5, 2, 3]);
+  expect(after.selection).toEqual({ member: 1, point: 1 });
+  expect(after.structure.joints).toEqual([setting]);
+});
+
+test('a point cannot be added onto a neighbour, or without a member', () => {
+  const before = design(null);
+  for (const place of [at(0), at(5)]) {
+    expect(addPoint(before, { index: 1, station: { position: place, height: 1 } })).toBe(before);
+  }
+  const none = select(before, null);
+  expect(addPoint(none, { index: 1, station: { position: at(3), height: 1 } })).toBe(none);
 });
 
 test('changes the height of one point or of the whole member', () => {
@@ -129,4 +171,38 @@ test('a new version replaces only the member it was made from', () => {
   expect(replaceMember(edited, second, arched)).toBe(edited);
   // The same heights leave no undo step.
   expect(replaceMember(before, second, structuredClone(second))).toBe(before);
+});
+
+test('marks a member as road and back, and leaves no undo step when nothing changes', () => {
+  const plain = design(1);
+  expect(setRoad(plain, false)).toBe(plain);
+  const road = setRoad(plain, true);
+  expect(road.structure.members.map((member) => member.road ?? false)).toEqual([false, true]);
+  expect(setRoad(road, true)).toBe(road);
+  expect(setRoad(road, false).structure.members[1]?.road).toBe(false);
+  // It stays road when something else about it changes.
+  expect(changeHeight(road, 1, 0.25).structure.members[1]?.road).toBe(true);
+  expect(setRoad(EMPTY_DESIGN, true)).toBe(EMPTY_DESIGN);
+});
+
+test('a circle takes another material but stays a circle', () => {
+  const before = design(null, { ...member([3, 0.5]), curve: 'circle' });
+  const after = restyle(before, { material: 'timber', curve: 'straight' });
+  expect(after.structure.members[1]).toMatchObject({ material: 'timber', curve: 'circle' });
+  expect(restyle(before, { material: 'steel', curve: 'smooth' })).toBe(before);
+});
+
+test('the size of a circle goes in clean steps and stops at the least', () => {
+  let circle = design(null, { ...member([3, 0.6]), curve: 'circle' });
+  const steps = { sizeStep: 0.1, least: 0.1 };
+  const sizes = [];
+  for (let i = 0; i < 5; i++) {
+    circle = resizeCircle(circle, (heights(circle)?.[0] ?? 0) - 0.1, steps);
+    sizes.push(heights(circle)?.[0]);
+  }
+  expect(sizes).toEqual([0.5, 0.4, 0.3, 0.2, 0.1]);
+  expect(resizeCircle(circle, 0, steps)).toBe(circle);
+  expect(resizeCircle(circle, 0.12, steps)).toBe(circle);
+  const straight = design(null);
+  expect(resizeCircle(straight, 2, steps)).toBe(straight);
 });

@@ -3,15 +3,16 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModelError {
     TooFewStations,
+    /// A circle has a centre and nothing else.
+    NotOneCentre,
     NonFinitePosition,
     CoincidentStations,
     InvalidHeight,
     InvalidWidth,
-    /// The inside of a bend has no room for the member's height. `station` is the nearest index.
+    /// The centreline turns back on itself too abruptly to follow. `station` is the nearest index.
     BendTooTight {
         station: usize,
     },
-    CrossesItself,
 }
 
 impl fmt::Display for ModelError {
@@ -19,13 +20,10 @@ impl fmt::Display for ModelError {
         f.write_str(match self {
             Self::BendTooTight { station } => {
                 let point = station + 1;
-                return write!(
-                    f,
-                    "the bend near point {point} is too tight for the member's height"
-                );
+                return write!(f, "the curve turns back too sharply near point {point}");
             }
-            Self::CrossesItself => "a member must not cross or touch itself",
             Self::TooFewStations => "a member needs at least two points",
+            Self::NotOneCentre => "a circle needs exactly one point",
             Self::NonFinitePosition => "a member point has an invalid position",
             Self::CoincidentStations => "neighbouring member points must not coincide",
             Self::InvalidHeight => "member height must be positive and finite",

@@ -1,10 +1,19 @@
-import type { AnalysisMesh, AnalysisResult, TestFrame, TestRecording } from '../engine';
+import type {
+  AnalysisMesh,
+  AnalysisResult,
+  Point,
+  TestFrame,
+  TestRecording,
+  VehicleState,
+} from '../engine';
+import { meshArrays } from '../engine/mesh-arrays';
 
 /** What to draw at one moment of a test. */
 export interface Moment {
   mesh: AnalysisMesh;
   /** Overwritten by the next call to `at`. */
   result: AnalysisResult;
+  vehicle: VehicleState | null;
 }
 
 /** Allows for rounding when comparing times, in seconds. */
@@ -22,8 +31,15 @@ export class Recording {
   private frames: TestFrame[] = [];
   /** The closest that frames may be, in seconds, apart from those at a break. */
   private spacing = 0;
+  private readonly loosened = new Map<number, number>();
   private bytes = 0;
-  private blended = { stress: new Float32Array(0), displacements: new Float32Array(0) };
+  private readonly blended = {
+    stress: new Float32Array(0),
+    strain: new Float32Array(0),
+    displacements: new Float32Array(0),
+    weights: new Float32Array(0),
+    ground: new Float32Array(0),
+  };
 
   /** `budget` is in bytes. Only the frames at breaks and the meshes can take it over. */
   constructor(budget: number) {
@@ -34,10 +50,13 @@ export class Recording {
   add({ meshes, frames }: TestRecording): void {
     for (const mesh of meshes) {
       this.meshes.push(mesh);
-      this.bytes += mesh.nodes.byteLength + mesh.triangles.byteLength;
+      for (const { byteLength } of meshArrays(mesh)) this.bytes += byteLength;
     }
     for (const frame of frames) {
       this.check(frame);
+      for (const joint of frame.loose) {
+        if (!this.loosened.has(joint)) this.loosened.set(joint, frame.time);
+      }
       this.keep(frame);
       while (this.bytes > this.budget && this.spacing < this.end) this.thin();
     }
@@ -55,6 +74,11 @@ export class Recording {
   /** When the structure broke, in seconds, in order. */
   get breaks(): number[] {
     return this.frames.filter((frame, i) => this.beginsMesh(frame, i)).map(({ time }) => time);
+  }
+
+  /** When each joint first let go somewhere, in seconds, by its index. In order of time. */
+  get failures(): ReadonlyMap<number, number> {
+    return this.loosened;
   }
 
   /** The frames before anything broke. */
@@ -81,22 +105,25 @@ export class Recording {
     if (!before || !mesh) return null;
     const after = this.frames[low];
     if (!after || after.mesh !== before.mesh || time <= before.time) {
-      return { mesh, result: before };
+      return { mesh, result: before, vehicle: before.vehicle ?? null };
     }
-    return { mesh, result: this.blend(before, after, time) };
+    const share = (time - before.time) / (after.time - before.time);
+    return {
+      mesh,
+      result: this.blend(before, after, share),
+      vehicle:
+        before.vehicle && after.vehicle ? between(before.vehicle, after.vehicle, share) : null,
+    };
   }
 
-  private blend(before: TestFrame, after: TestFrame, time: number): AnalysisResult {
-    const share = (time - before.time) / (after.time - before.time);
-    if (this.blended.stress.length !== before.stress.length) {
-      this.blended = {
-        stress: new Float32Array(before.stress.length),
-        displacements: new Float32Array(before.displacements.length),
-      };
+  private blend(before: TestFrame, after: TestFrame, share: number): AnalysisResult {
+    const { blended } = this;
+    for (const key of ['stress', 'strain', 'displacements', 'weights', 'ground'] as const) {
+      const { length } = before[key];
+      if (blended[key].length !== length) blended[key] = new Float32Array(length);
+      mix(before[key], after[key], share, blended[key]);
     }
-    mix(before.stress, after.stress, share, this.blended.stress);
-    mix(before.displacements, after.displacements, share, this.blended.displacements);
-    return this.blended;
+    return blended;
   }
 
   private beginsMesh(frame: TestFrame, i: number): boolean {
@@ -105,8 +132,8 @@ export class Recording {
 
   private check(frame: TestFrame): void {
     const mesh = this.meshes[frame.mesh];
-    const { stress, displacements } = frame;
-    if (stress.length * 2 !== mesh?.nodes.length || displacements.length !== mesh.nodes.length) {
+    const perNode = [frame.stress, frame.strain, frame.displacements];
+    if (!mesh || perNode.some(({ length }) => length !== mesh.nodes.length)) {
       throw new Error('A frame does not fit its mesh');
     }
     if (!(frame.time >= this.end)) throw new Error('Frames must be in time order');
@@ -134,8 +161,28 @@ export class Recording {
   }
 }
 
-function size({ stress, displacements }: TestFrame): number {
-  return stress.byteLength + displacements.byteLength;
+function size({ stress, strain, displacements, weights, ground, loose }: TestFrame): number {
+  return [stress, strain, displacements, weights, ground, loose].reduce(
+    (sum, { byteLength }) => sum + byteLength,
+    0,
+  );
+}
+
+function between(from: VehicleState, to: VehicleState, share: number): VehicleState {
+  const number = (a: number, b: number) => a + (b - a) * share;
+  const point = (a: Point, b: Point) => ({ x: number(a.x, b.x), y: number(a.y, b.y) });
+  return {
+    position: point(from.position, to.position),
+    angle: number(from.angle, to.angle),
+    wheels: from.wheels.map((wheel, i) => {
+      const next = to.wheels[i] ?? wheel;
+      return {
+        bottom: point(wheel.bottom, next.bottom),
+        shift: point(wheel.shift, next.shift),
+        onStructure: point(wheel.onStructure, next.onStructure),
+      };
+    }),
+  };
 }
 
 function mix(

@@ -9,6 +9,9 @@
 //! For structures that move a long way, or in time, step a [`Motion`] instead. See
 //! `docs/tech/collapse.md`.
 
+mod bond;
+mod contact;
+mod crack;
 mod elasticity;
 mod element;
 mod error;
@@ -18,9 +21,14 @@ mod loads;
 mod mesh;
 mod model;
 mod motion;
+mod release;
 mod solver;
 mod stability;
+mod yielding;
 
+pub use bond::{Bond, Spot};
+pub use contact::{Contact, Push};
+pub use crack::Strength;
 pub use elasticity::{ElasticityError, IsotropicElastic, Strain, Stress};
 pub use element::Side;
 pub use error::FeaError;
@@ -29,6 +37,7 @@ pub use mesh::{Element, Mesh};
 pub use model::{Axis, MaterialPoint, Model, Section, Stiffness, Tie};
 pub use motion::{Motion, MotionError, Work};
 pub use solver::{Solution, Solver};
+pub use yielding::Yielding;
 
 /// A position, displacement, force or traction in the plane: x right, y up.
 pub type Vec2 = [f64; 2];

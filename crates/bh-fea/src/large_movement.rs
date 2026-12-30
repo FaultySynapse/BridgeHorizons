@@ -3,7 +3,8 @@
 //! Strain is measured against the shape before loading (Green's strain), so turning causes none.
 //! Stress is in axes that turn with the material (the second Piola-Kirchhoff stress).
 
-use crate::element::{gauss_3x3, gradients, shape};
+use crate::element::{GAUSS_3, gauss_3x3, gradients, shape};
+use crate::yielding::{Lasting, Response, UNYIELDED, Yielding, elastic_tangent};
 use crate::{IsotropicElastic, Section, Strain, Stress, Vec2};
 
 /// Entries in the upper triangle of a 16 × 16 matrix.
@@ -23,29 +24,34 @@ struct Point {
 pub(crate) struct LargeElement {
     points: [Point; 9],
     material: IsotropicElastic,
+    /// How the material gives way, unless it is elastic up to where it breaks.
+    pub yielding: Option<Yielding>,
+    /// What yielding has left so far. Trying out a shape does not change it.
+    pub lasting: PerPoint<Lasting>,
     /// Consistent mass between each pair of nodes, the same along both axes.
     pub mass: [[f64; 8]; 8],
     /// The square root of its area.
     pub size: f64,
 }
 
-/// Strain at each integration point.
-pub(crate) type Strains = [Strain; 9];
+/// One value for each integration point.
+pub(crate) type PerPoint<T> = [T; 9];
 
-pub(crate) const NO_STRAINS: Strains = [Strain {
+pub(crate) const NO_STRESS: Stress = Stress {
     xx: 0.0,
     yy: 0.0,
-    gamma_xy: 0.0,
-}; 9];
+    xy: 0.0,
+};
 
-/// Internal friction: stress in proportion to how fast the material is being strained.
+/// Internal friction: stress in proportion to how fast the elastic stress changes. Yielding
+/// barely changes it, so friction does not hold back a part that gives way.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Friction<'a> {
-    /// Friction stress is the elastic stress for this many seconds' worth of strain rate.
+    /// Friction is the change in stress over this many seconds, at its present rate.
     pub time: f64,
-    /// The strain rate is `rate` times the strain now, plus `past`.
+    /// The rate of change is `rate` times the stress now, plus `past`.
     pub rate: f64,
-    pub past: &'a Strains,
+    pub past: &'a PerPoint<Stress>,
 }
 
 impl LargeElement {
@@ -68,22 +74,68 @@ impl LargeElement {
         Self {
             points,
             material: section.material,
+            yielding: None,
+            lasting: [UNYIELDED; 9],
             mass,
             size: area.sqrt(),
         }
     }
 
-    pub fn strains(&self, moved: &Nodal) -> Strains {
-        self.points
-            .map(|p| green_strain(deformation(&p.gradients, moved)))
+    /// The stress in a shape, without friction, and what yielding it leaves.
+    pub fn settle(&self, moved: &Nodal) -> (PerPoint<Stress>, PerPoint<Lasting>) {
+        let mut stresses = [NO_STRESS; 9];
+        let mut lasting = self.lasting;
+        for (i, p) in self.points.iter().enumerate() {
+            let response = self.respond(i, green_strain(deformation(&p.gradients, moved)));
+            stresses[i] = response.stress;
+            lasting[i] = response.lasting;
+        }
+        (stresses, lasting)
+    }
+
+    fn respond(&self, point: usize, strain: Strain) -> Response {
+        let before = &self.lasting[point];
+        match &self.yielding {
+            Some(yielding) => yielding.respond(&self.material, strain, before),
+            None => Response {
+                stress: self.material.stress(strain),
+                tangent: elastic_tangent(&self.material),
+                lasting: *before,
+            },
+        }
+    }
+
+    /// The most lasting stretch near each corner.
+    pub fn stretch_at_corners(&self) -> [f64; 4] {
+        // Points run through y first, then x, both from -1 to 1.
+        [0, 6, 8, 2].map(|point| self.lasting[point].amount)
+    }
+
+    /// The most von Mises stress it can carry where it has stretched the most.
+    pub fn most_stress(&self) -> f64 {
+        let stretch = self.lasting.iter().map(|l| l.amount).fold(0.0, f64::max);
+        (self.yielding).map_or(f64::INFINITY, |y| y.stress + y.hardening * stretch)
+    }
+
+    /// Stress at a local position. Lasting strain is blended between integration points.
+    pub fn stress_at(&self, nodes: &Nodal, moved: &Nodal, at: Vec2) -> Stress {
+        let mut elastic = strain_at(nodes, moved, at);
+        if self.yielding.is_some() {
+            for (weight, lasting) in blend(at).iter().zip(&self.lasting) {
+                elastic.xx -= weight * lasting.strain.xx;
+                elastic.yy -= weight * lasting.strain.yy;
+                elastic.gamma_xy -= weight * lasting.strain.gamma_xy;
+            }
+        }
+        self.material.stress(elastic)
     }
 
     /// The force each node needs to hold the element in this shape.
     pub fn force(&self, moved: &Nodal, friction: Friction) -> Nodal {
         let mut force = [[0.0; 2]; 8];
-        for (p, past) in self.points.iter().zip(friction.past) {
+        for (i, p) in self.points.iter().enumerate() {
             let f = deformation(&p.gradients, moved);
-            let s = self.stress(green_strain(f), friction, past);
+            let s = with_friction(self.respond(i, green_strain(f)).stress, friction, i);
             for (force, g) in force.iter_mut().zip(&p.gradients) {
                 let pull = [
                     (s.xx * g[0] + s.xy * g[1]) * p.volume,
@@ -109,9 +161,12 @@ impl LargeElement {
     ) -> [f64; ENTRIES] {
         let mut k = [0.0; ENTRIES];
         let gain = 1.0 + friction.time * friction.rate;
-        for (p, past) in self.points.iter().zip(friction.past) {
+        for (i, p) in self.points.iter().enumerate() {
             let f = deformation(&p.gradients, moved);
-            let mut s = self.stress(green_strain(f), friction, past);
+            let Response {
+                stress, tangent, ..
+            } = self.respond(i, green_strain(f));
+            let mut s = with_friction(stress, friction, i);
             if only_stiffening {
                 s = tensile_part(s);
             }
@@ -131,7 +186,14 @@ impl LargeElement {
                     (s.xx * gx + s.xy * gy) * p.volume,
                     (s.xy * gx + s.yy * gy) * p.volume,
                 ];
-                let stress = strain[b].map(|e| self.material.stress(e));
+                let stress = strain[b].map(|e| {
+                    let of = |[a, b, c]: [f64; 3]| a * e.xx + b * e.yy + c * e.gamma_xy;
+                    Stress {
+                        xx: of(tangent[0]),
+                        yy: of(tangent[1]),
+                        xy: of(tangent[2]),
+                    }
+                });
                 for (axis_b, stress) in stress.iter().enumerate() {
                     for a in 0..=b {
                         let [gx, gy] = p.gradients[a];
@@ -152,15 +214,32 @@ impl LargeElement {
         }
         k
     }
+}
 
-    fn stress(&self, now: Strain, friction: Friction, past: &Strain) -> Stress {
-        let gain = 1.0 + friction.time * friction.rate;
-        self.material.stress(Strain {
-            xx: gain * now.xx + friction.time * past.xx,
-            yy: gain * now.yy + friction.time * past.yy,
-            gamma_xy: gain * now.gamma_xy + friction.time * past.gamma_xy,
-        })
+fn with_friction(now: Stress, friction: Friction, point: usize) -> Stress {
+    let gain = 1.0 + friction.time * friction.rate;
+    let past = &friction.past[point];
+    Stress {
+        xx: gain * now.xx + friction.time * past.xx,
+        yy: gain * now.yy + friction.time * past.yy,
+        xy: gain * now.xy + friction.time * past.xy,
     }
+}
+
+/// Weights that carry values from the integration points to a local position.
+fn blend(at: Vec2) -> PerPoint<f64> {
+    let along = |x: f64| {
+        let end = GAUSS_3[2].0;
+        let t = x / end;
+        [t * (t - 1.0) / 2.0, 1.0 - t * t, t * (t + 1.0) / 2.0]
+    };
+    let (x, y) = (along(at[0]), along(at[1]));
+    std::array::from_fn(|i| x[i / 3] * y[i % 3])
+}
+
+/// Strain at a local position in an element, with what has become lasting.
+pub(crate) fn strain_at(nodes: &Nodal, moved: &Nodal, at: Vec2) -> Strain {
+    green_strain(deformation(&gradients(nodes, at).0, moved))
 }
 
 /// How the material around a point is stretched and turned: new position by old position.
@@ -183,11 +262,6 @@ fn green_strain(f: [Vec2; 2]) -> Strain {
         yy: d + 0.5 * (b * b + d * d),
         gamma_xy: b + c + a * b + c * d,
     }
-}
-
-/// Strain at a local position, from nodes that may have moved a long way.
-pub(crate) fn strain_at(nodes: &Nodal, moved: &Nodal, at: Vec2) -> Strain {
-    green_strain(deformation(&gradients(nodes, at).0, moved))
 }
 
 /// The stress with any push taken out, keeping the pull.
@@ -239,7 +313,7 @@ mod tests {
     const STILL: Friction = Friction {
         time: 0.0,
         rate: 0.0,
-        past: &NO_STRAINS,
+        past: &[NO_STRESS; 9],
     };
 
     /// Turned by 2 radians, moved away, and bent a little.
@@ -264,11 +338,25 @@ mod tests {
 
     #[test]
     fn stiffness_is_the_slope_of_force() {
-        let element = element();
-        let past = element.strains(&moved(0.02)).map(|e| Strain {
-            xx: -3.0 * e.xx,
-            yy: -3.0 * e.yy,
-            gamma_xy: -3.0 * e.gamma_xy,
+        let yielding = Yielding {
+            stress: 10.0,
+            hardening: 50.0,
+            stretch: 1.0,
+        };
+        for yielding in [None, Some(yielding)] {
+            let element = LargeElement {
+                yielding,
+                ..element()
+            };
+            check_stiffness(&element);
+        }
+    }
+
+    fn check_stiffness(element: &LargeElement) {
+        let past = element.settle(&moved(0.02)).0.map(|s| Stress {
+            xx: -3.0 * s.xx,
+            yy: -3.0 * s.yy,
+            xy: -3.0 * s.xy,
         });
         let friction = Friction {
             time: 0.1,
@@ -293,6 +381,18 @@ mod tests {
             }
         }
         assert_eq!(entry, ENTRIES);
+    }
+
+    #[test]
+    fn each_corner_reads_the_nearest_point() {
+        let mut element = element();
+        for (lasting, (at, _)) in element.lasting.iter_mut().zip(gauss_3x3()) {
+            lasting.amount = at[0] + 10.0 * at[1];
+        }
+        let end = GAUSS_3[2].0;
+        let corners = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+        let expected = corners.map(|[x, y]: Vec2| end * x + 10.0 * end * y);
+        assert_eq!(element.stretch_at_corners(), expected);
     }
 
     #[test]

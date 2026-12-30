@@ -2,8 +2,16 @@
 //!
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
-use bh_model::{HeightProfile, Member, Point, Structure};
-use js_sys::Float64Array;
+use bh_model::{
+    Achievement, Challenge, Design, HeightProfile, JointType, Member, PartId, Point, Route, Site,
+    Structure, TestLoad,
+};
+use bh_sim::{
+    Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, Share, Stretch,
+    Trial, VehicleState, ramps, with_road,
+};
+use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
@@ -16,11 +24,29 @@ fn flatten(points: &[Point]) -> Vec<f64> {
     points.iter().flat_map(|p| [p.x, p.y]).collect()
 }
 
-/// Copied out of WebAssembly memory, so a worker can transfer it.
+/// The member's boundary, then each of its holes. Copied out of WebAssembly memory, so a worker can
+/// transfer them.
 #[wasm_bindgen(js_name = memberOutline)]
-pub fn member_outline(member: JsValue) -> Result<Float64Array, JsError> {
+pub fn member_outline(member: JsValue) -> Result<Vec<Float64Array>, JsError> {
     let outline = read::<Member>(member)?.outline()?;
-    Ok(Float64Array::from(flatten(&outline).as_slice()))
+    Ok(std::iter::once(&outline.boundary)
+        .chain(&outline.holes)
+        .map(|ring| Float64Array::from(flatten(ring).as_slice()))
+        .collect())
+}
+
+/// A station halfway between each two of a member's.
+#[wasm_bindgen(js_name = memberMiddles)]
+pub fn member_middles(member: JsValue) -> Result<JsValue, JsError> {
+    let middles = read::<Member>(member)?.middles()?;
+    Ok(serde_wasm_bindgen::to_value(&middles)?)
+}
+
+/// Points along the middle of a member, with the height at each.
+#[wasm_bindgen(js_name = memberAxis)]
+pub fn member_axis(member: JsValue) -> Result<JsValue, JsError> {
+    let axis = read::<Member>(member)?.axis()?;
+    Ok(serde_wasm_bindgen::to_value(&axis)?)
 }
 
 #[wasm_bindgen(js_name = withHeightProfile)]
@@ -30,12 +56,401 @@ pub fn with_height_profile(member: JsValue, profile: JsValue) -> Result<JsValue,
     Ok(serde_wasm_bindgen::to_value(&shaped)?)
 }
 
+/// `JointShape` in `app/src/engine/types.ts`, but with the rings of its region as plain numbers.
+#[derive(Serialize)]
+struct JointShape {
+    between: [PartId; 2],
+    near: Point,
+    joint: JointType,
+    kept: PartId,
+    /// Both ends of each piece, one after the other.
+    edge: Vec<f64>,
+    choices: Vec<JointType>,
+    rings: Vec<Vec<f64>>,
+}
+
+/// Every joint of a structure, with itself and with the ground.
+#[wasm_bindgen(js_name = structureJoints)]
+pub fn structure_joints(structure: JsValue, site: JsValue) -> Result<JsValue, JsError> {
+    let joints = bh_model::joints(&read(structure)?, &read(site)?)
+        .map_err(|error| JsError::from(error.reason))?;
+    let shapes: Vec<JointShape> = (joints.into_iter())
+        .map(|joint| JointShape {
+            between: joint.between,
+            near: joint.near,
+            joint: joint.joint,
+            kept: joint.kept,
+            edge: joint.edge.iter().flat_map(|piece| flatten(piece)).collect(),
+            choices: joint.choices,
+            rings: std::iter::once(&joint.region.boundary)
+                .chain(&joint.region.holes)
+                .map(|ring| flatten(ring))
+                .collect(),
+        })
+        .collect();
+    // The app writes null for what the player has not chosen.
+    let as_null = serde_wasm_bindgen::Serializer::new().serialize_missing_as_null(true);
+    Ok(shapes.serialize(&as_null)?)
+}
+
 #[wasm_bindgen(js_name = structureCost)]
-pub fn structure_cost(structure: JsValue, width: f64) -> Result<f64, JsError> {
+pub fn structure_cost(structure: JsValue, site: JsValue, width: f64) -> Result<f64, JsError> {
     Ok(bh_model::structure_cost(
         &read::<Structure>(structure)?,
+        &read::<Site>(site)?,
         width,
     )?)
+}
+
+/// The indices of the members that vehicles on a route would drive on. If none is marked as road, the
+/// game picks.
+#[wasm_bindgen(js_name = structureRoad)]
+pub fn structure_road(
+    structure: JsValue,
+    site: JsValue,
+    route: JsValue,
+) -> Result<Vec<usize>, JsError> {
+    let structure = with_road(&read(structure)?, &read(site)?, &read(route)?)?;
+    Ok((structure.members.iter().enumerate())
+        .filter(|(_, member)| member.road)
+        .map(|(index, _)| index)
+        .collect())
+}
+
+/// The ramps on small steps along the road that vehicles would take, in pieces of six numbers: x and y
+/// of both ends of what it lies on, and how high it is at each.
+#[wasm_bindgen(js_name = structureRamps)]
+pub fn structure_ramps(
+    structure: JsValue,
+    site: JsValue,
+    route: JsValue,
+) -> Result<Vec<f64>, JsError> {
+    let pieces = ramps(&read(structure)?, &read(site)?, &read(route)?)?;
+    Ok((pieces.iter())
+        .flat_map(|piece| [piece.foot[0], piece.foot[1], piece.rise])
+        .flatten()
+        .collect())
+}
+
+/// How each achievement stands before any test, as `Standing` in `app/src/engine/types.ts`.
+#[wasm_bindgen(js_name = achievementsWithinReach)]
+pub fn achievements_within_reach(
+    achievements: JsValue,
+    structure: JsValue,
+    site: JsValue,
+    cost: f64,
+) -> Result<JsValue, JsError> {
+    let design = Design::new(&read::<Structure>(structure)?, &read::<Site>(site)?, cost)?;
+    let standings: Vec<_> = (read::<Vec<Achievement>>(achievements)?.iter())
+        .map(|achievement| achievement.standing(&design, None))
+        .collect();
+    Ok(serde_wasm_bindgen::to_value(&standings)?)
+}
+
+/// Why a structure cannot be analysed, thrown in place of an `Error`.
+#[wasm_bindgen]
+pub struct AnalysisProblem(bh_sim::SimError);
+
+#[wasm_bindgen]
+impl AnalysisProblem {
+    #[wasm_bindgen(getter)]
+    pub fn reason(&self) -> String {
+        self.0.to_string()
+    }
+
+    /// The index of the member at fault, if it is one member.
+    #[wasm_bindgen(getter)]
+    pub fn member(&self) -> Option<usize> {
+        self.0.member()
+    }
+}
+
+/// A structure ready to be loaded, which takes most of the time. Getters copy.
+/// `mesh` is `AnalysisMesh` in `app/src/engine/types.ts`.
+#[wasm_bindgen]
+pub struct LoadableStructure {
+    analysis: Analysis,
+    mesh: AnalysisMesh,
+    sag: f64,
+}
+
+#[wasm_bindgen]
+impl LoadableStructure {
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        structure: JsValue,
+        site: JsValue,
+        width: f64,
+        route: JsValue,
+    ) -> Result<LoadableStructure, JsValue> {
+        let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
+        // Without a possible shape there is no road, and the analysis says which member is at fault.
+        let structure = with_road(&structure, &site, &read::<Route>(route)?).unwrap_or(structure);
+        let analysis = Analysis::new(&structure, &site, width).map_err(AnalysisProblem)?;
+        let mesh = analysis.mesh();
+        let sag = analysis.sag();
+        Ok(Self {
+            analysis,
+            mesh,
+            sag,
+        })
+    }
+
+    /// What it does under its own weight and these loads.
+    pub fn under(&self, loads: JsValue) -> Result<LoadedStructure, JsValue> {
+        let loads: Vec<TestLoad> = read(loads)?;
+        let loaded = self.analysis.under(&loads).map_err(AnalysisProblem)?;
+        Ok(LoadedStructure(loaded))
+    }
+
+    /// The furthest that any point moves under nothing but its own weight, in metres.
+    #[wasm_bindgen(getter)]
+    pub fn sag(&self) -> f64 {
+        self.sag
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn nodes(&self) -> Float64Array {
+        Float64Array::from(self.mesh.nodes.as_flattened())
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn triangles(&self) -> Uint32Array {
+        triangles(&self.mesh)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn road(&self) -> Uint32Array {
+        road(&self.mesh)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn members(&self) -> Uint32Array {
+        members(&self.mesh)
+    }
+}
+
+/// `AnalysisResult` in `app/src/engine/types.ts`, and where the loads stand. Getters copy.
+#[wasm_bindgen]
+pub struct LoadedStructure(Loaded);
+
+#[wasm_bindgen]
+impl LoadedStructure {
+    #[wasm_bindgen(getter)]
+    pub fn stress(&self) -> Float32Array {
+        shares(&self.0.result.stress)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn strain(&self) -> Float32Array {
+        stretches(&self.0.result.strain)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn displacements(&self) -> Float64Array {
+        Float64Array::from(self.0.result.displacements.as_flattened())
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn weights(&self) -> Float32Array {
+        outside_forces(&self.0.result.weights)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn ground(&self) -> Float32Array {
+        outside_forces(&self.0.result.ground)
+    }
+
+    /// For each joint that can give way, its index among all joints, and how much of what it can take
+    /// is used, where 1 is the limit.
+    #[wasm_bindgen(getter)]
+    pub fn bonds(&self) -> Vec<f64> {
+        (self.0.result.bonds.iter())
+            .flat_map(|bond| [bond.joint as f64, bond.used])
+            .collect()
+    }
+
+    /// For each load `x, y` and how far the surface moves in each, or four NaN if nothing is
+    /// under it.
+    #[wasm_bindgen(getter)]
+    pub fn standing(&self) -> Vec<f64> {
+        (self.0.standing.iter())
+            .flat_map(|standing| match standing {
+                Some(s) => [
+                    s.position[0],
+                    s.position[1],
+                    s.displacement[0],
+                    s.displacement[1],
+                ],
+                None => [f64::NAN; 4],
+            })
+            .collect()
+    }
+}
+
+/// A test of a structure, which records itself in parts.
+#[wasm_bindgen]
+pub struct RecordedTest(Trial);
+
+#[wasm_bindgen]
+impl RecordedTest {
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        structure: JsValue,
+        site: JsValue,
+        width: f64,
+        challenge: JsValue,
+    ) -> Result<RecordedTest, JsValue> {
+        let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
+        let challenge: Challenge = read(challenge)?;
+        let trial = Trial::new(&structure, &site, width, &challenge);
+        Ok(Self(trial.map_err(AnalysisProblem)?))
+    }
+
+    /// The next frames, as `TestRecording` in `app/src/engine/types.ts`. Each array has a buffer of
+    /// its own, so a worker can transfer them.
+    pub fn record(&mut self, frames: usize) -> JsValue {
+        let part = self.0.record(frames);
+        let meshes = part.structure.meshes.iter().map(|mesh| {
+            object([
+                (
+                    "nodes",
+                    Float64Array::from(mesh.nodes.as_flattened()).into(),
+                ),
+                ("triangles", triangles(mesh).into()),
+                ("road", road(mesh).into()),
+                ("members", members(mesh).into()),
+            ])
+        });
+        let frames = (part.structure.frames.iter().zip(&part.vehicle))
+            .map(|(frame, vehicle)| test_frame(frame, vehicle));
+        object([
+            ("meshes", meshes.collect::<Array>().into()),
+            ("frames", frames.collect::<Array>().into()),
+        ])
+    }
+
+    /// The score up to the last frame, as `TestReport` in `app/src/engine/types.ts`.
+    pub fn report(&self) -> Result<JsValue, JsError> {
+        Ok(serde_wasm_bindgen::to_value(&self.0.report())?)
+    }
+
+    #[wasm_bindgen(js_name = isOver)]
+    pub fn is_over(&self) -> bool {
+        self.0.is_over()
+    }
+
+    /// Whether it ended because the simulation had to give up.
+    #[wasm_bindgen(js_name = isStuck)]
+    pub fn is_stuck(&self) -> bool {
+        self.0.is_stuck()
+    }
+}
+
+fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
+    let wheels = (vehicle.wheels.iter()).map(|w| {
+        object([
+            ("bottom", point(w.bottom)),
+            ("shift", point(w.shift)),
+            ("onStructure", point(w.on_structure)),
+        ])
+    });
+    let vehicle = object([
+        ("position", point(vehicle.position)),
+        ("angle", vehicle.angle.into()),
+        ("wheels", wheels.collect::<Array>().into()),
+    ]);
+    let AnalysisResult {
+        stress,
+        strain,
+        displacements,
+        weights,
+        ground,
+        bonds,
+    } = &frame.result;
+    object([
+        ("time", frame.time.into()),
+        ("mesh", (frame.mesh as u32).into()),
+        ("stress", shares(stress).into()),
+        ("strain", stretches(strain).into()),
+        (
+            "displacements",
+            rounded(displacements.as_flattened()).into(),
+        ),
+        ("weights", outside_forces(weights).into()),
+        ("ground", outside_forces(ground).into()),
+        ("loose", loose(bonds).into()),
+        ("vehicle", vehicle),
+    ])
+}
+
+fn object<const N: usize>(entries: [(&str, JsValue); N]) -> JsValue {
+    let object = Object::new();
+    for (key, value) in entries {
+        Reflect::set(&object, &key.into(), &value).expect("a new object takes any value");
+    }
+    object.into()
+}
+
+fn point([x, y]: [f64; 2]) -> JsValue {
+    object([("x", x.into()), ("y", y.into())])
+}
+
+/// The share in tension, then in compression, of each node.
+fn shares(stress: &[Share]) -> Float32Array {
+    let values: Vec<f64> = stress
+        .iter()
+        .flat_map(|s| [s.tension, s.compression])
+        .collect();
+    rounded(&values)
+}
+
+/// How much longer, then how much shorter, each node's surroundings are.
+fn stretches(strain: &[Stretch]) -> Float32Array {
+    let values: Vec<f64> = strain.iter().flat_map(|s| [s.longer, s.shorter]).collect();
+    rounded(&values)
+}
+
+/// For each force `x, y` as built, how far that place has moved in each, and newtons in each.
+fn outside_forces(forces: &[OutsideForce]) -> Float32Array {
+    let values: Vec<f64> = (forces.iter())
+        .flat_map(|f| [f.at, f.shift, f.newtons].concat())
+        .collect();
+    rounded(&values)
+}
+
+/// Half the memory, and fine enough to draw.
+fn rounded(values: &[f64]) -> Float32Array {
+    let values: Vec<f32> = values.iter().map(|&v| v as f32).collect();
+    Float32Array::from(values.as_slice())
+}
+
+fn triangles(mesh: &AnalysisMesh) -> Uint32Array {
+    indices(mesh.triangles.as_flattened())
+}
+
+fn road(mesh: &AnalysisMesh) -> Uint32Array {
+    indices(mesh.road.as_flattened())
+}
+
+/// Where the triangles of each member end.
+fn members(mesh: &AnalysisMesh) -> Uint32Array {
+    let ends: Vec<usize> = mesh.member_triangles.iter().map(|t| t.end).collect();
+    indices(&ends)
+}
+
+/// The joints that have let go somewhere, by their index among all joints.
+fn loose(bonds: &[BondState]) -> Uint32Array {
+    let joints: Vec<usize> = (bonds.iter())
+        .filter(|bond| bond.has_let_go())
+        .map(|bond| bond.joint)
+        .collect();
+    indices(&joints)
+}
+
+fn indices(nodes: &[usize]) -> Uint32Array {
+    let nodes: Vec<u32> = nodes.iter().map(|&node| node as u32).collect();
+    Uint32Array::from(nodes.as_slice())
 }
 
 #[cfg(test)]

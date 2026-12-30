@@ -81,6 +81,9 @@ fn patch_test_reproduces_constant_stress_on_a_distorted_mesh() {
         sections: vec![steel(0.5)],
         supports: vec![(origin, Axis::X), (origin, Axis::Y), (right, Axis::Y)],
         ties: vec![],
+        contacts: vec![],
+        rollers: vec![],
+        bonds: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -98,7 +101,7 @@ fn patch_test_reproduces_constant_stress_on_a_distorted_mesh() {
                 .unwrap();
         }
     }
-    let solution = solver.solve(&loads);
+    let solution = solver.solve(&loads).unwrap();
     for element in 0..9 {
         for s in solver.nodal_stresses(&solution, element) {
             for (actual, expected) in [(s.xx, applied.xx), (s.yy, applied.yy), (s.xy, applied.xy)] {
@@ -123,11 +126,14 @@ fn bar_in_tension_stretches_by_pl_over_ae() {
         sections: vec![steel(thickness)],
         supports,
         ties: vec![],
+        contacts: vec![],
+        rollers: vec![],
+        bonds: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
     pull_end(&solver, &mut loads, 4, 2, [stress, 0.0]);
-    let solution = solver.solve(&loads);
+    let solution = solver.solve(&loads).unwrap();
     assert_within(solution.displacements[tip][0], stress * length / E, 1e-9);
     let pulled: f64 = solver.reactions(&solution, &loads).iter().sum();
     assert_within(pulled, -stress * height * thickness, 1e-9);
@@ -146,11 +152,14 @@ fn clamped_cantilever(length: f64, along: usize, across: usize) -> f64 {
         sections: vec![steel(1.0)],
         supports,
         ties: vec![],
+        contacts: vec![],
+        rollers: vec![],
+        bonds: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
     pull_end(&solver, &mut loads, along, across, [0.0, 1e6]);
-    solver.solve(&loads).displacements[tip][1]
+    solver.solve(&loads).unwrap().displacements[tip][1]
 }
 
 #[test]
@@ -180,6 +189,9 @@ fn warping_cantilever_error(length: f64, along: usize, across: usize) -> f64 {
         sections: vec![steel(1.0)],
         supports,
         ties: vec![],
+        contacts: vec![],
+        rollers: vec![],
+        bonds: vec![],
     })
     .unwrap();
     let load = 1e6;
@@ -196,7 +208,7 @@ fn warping_cantilever_error(length: f64, along: usize, across: usize) -> f64 {
             })
             .unwrap();
     }
-    let deflection = solver.solve(&loads).displacements[tip][1];
+    let deflection = solver.solve(&loads).unwrap().displacements[tip][1];
     let exact = 4.0 * load * length.powi(3) / E + (4.0 + 5.0 * NU) * load * length / (2.0 * E);
     (deflection / exact - 1.0).abs()
 }
@@ -221,7 +233,7 @@ fn simple_span_under_self_weight() {
     let solver = simple_span(length, height, along, across);
     let mut loads = Loads::new(solver.model());
     loads.body(solver.model(), |_| [0.0, -weight]).unwrap();
-    let solution = solver.solve(&loads);
+    let solution = solver.solve(&loads).unwrap();
 
     let inertia = height.powi(3) / 12.0;
     let shear_modulus = E / (2.0 * (1.0 + NU));
@@ -280,7 +292,7 @@ fn moving_load_follows_the_influence_line() {
                 [0.0, -load],
             )
             .unwrap();
-        let solution = solver.solve(&loads);
+        let solution = solver.solve(&loads).unwrap();
         let expected = load * x.min(length - x) / 2.0;
         let moment = midspan_moment(&solver, &solution, along, across);
         // Close even with the load on the cut itself.
@@ -321,6 +333,9 @@ fn curved_beam_error(along: usize, across: usize) -> f64 {
         sections: vec![steel(1.0)],
         supports,
         ties: vec![],
+        contacts: vec![],
+        rollers: vec![],
+        bonds: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -329,7 +344,7 @@ fn curved_beam_error(along: usize, across: usize) -> f64 {
             .traction(solver.model(), j, Side::Left, |p| [0.0, -hoop(p[0])])
             .unwrap();
     }
-    let solution = solver.solve(&loads);
+    let solution = solver.solve(&loads).unwrap();
     let mut worst = 0.0f64;
     // Away from the ends.
     for i in along / 4..3 * along / 4 {
@@ -394,6 +409,9 @@ fn hole_stress_factor(cells: usize) -> f64 {
         sections: vec![steel(1.0)],
         supports,
         ties: vec![],
+        contacts: vec![],
+        rollers: vec![],
+        bonds: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -405,7 +423,7 @@ fn hole_stress_factor(cells: usize) -> f64 {
             })
             .unwrap();
     }
-    let solution = solver.solve(&loads);
+    let solution = solver.solve(&loads).unwrap();
     let top = MaterialPoint {
         element: 2 * cells * cells - 1,
         local: [1.0, 1.0],
@@ -453,6 +471,9 @@ fn hung_post(cells: usize) -> f64 {
         sections: vec![steel(1.0)],
         supports,
         ties,
+        contacts: vec![],
+        rollers: vec![],
+        bonds: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -466,7 +487,7 @@ fn hung_post(cells: usize) -> f64 {
             )
             .unwrap();
     }
-    let solution = solver.solve(&loads);
+    let solution = solver.solve(&loads).unwrap();
     let foot = node_at(&solver.model().mesh, 4.3, -3.5);
     solution.displacements[foot][0] - solution.displacements[foot][1]
 }
@@ -518,6 +539,9 @@ fn solid_hung_post(cells: usize) -> f64 {
         sections: vec![steel(1.0), steel(2.0)],
         supports,
         ties: vec![],
+        contacts: vec![],
+        rollers: vec![],
+        bonds: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -526,7 +550,7 @@ fn solid_hung_post(cells: usize) -> f64 {
             .traction(solver.model(), last + j, Side::Right, |_| [1e6, -1e6])
             .unwrap();
     }
-    let solution = solver.solve(&loads);
+    let solution = solver.solve(&loads).unwrap();
     let foot = node_at(&solver.model().mesh, 4.3, -3.5);
     solution.displacements[foot][0] - solution.displacements[foot][1]
 }

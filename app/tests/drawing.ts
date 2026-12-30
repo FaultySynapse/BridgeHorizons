@@ -1,0 +1,167 @@
+import type { Page, ViewportSize } from '@playwright/test';
+
+/** Presses the button with exactly this name. */
+export const press = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true }).click();
+
+/** Fills up with what the page reports as errors, such as shaders that do not compile. */
+export function watchForProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(message.text());
+  });
+  return problems;
+}
+
+/**
+ * For tests that look at the whole bridge. On the shortest phones the panels cover some of it, which
+ * no test checks until #175 is solved.
+ */
+export const tallEnough = {
+  viewport: async (
+    { viewport }: { viewport: ViewportSize | null },
+    use: (viewport: ViewportSize | null) => Promise<void>,
+  ) => use(viewport && { ...viewport, height: Math.max(viewport.height, LEAST_HEIGHT) }),
+};
+const LEAST_HEIGHT = 840;
+
+/** Draws a level member between two places, given as fractions of the view, and lets go of it. */
+export async function draw(page: Page, from: number, to: number, y: number): Promise<void> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Draw');
+  for (const x of [from, to]) await page.mouse.click(x * width, y * height);
+  await press(page, 'Done');
+}
+
+/** A concrete beam across the gap, which its own weight bends more than concrete can take. */
+export const drawBridge = (page: Page) => draw(page, 0.07, 0.93, 0.5);
+
+/** A steel beam across the gap, which carries the truck. */
+export async function drawStrongBridge(page: Page): Promise<void> {
+  await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
+  await drawBridge(page);
+}
+
+/** Whether a pixel has the colour of joints that fail. */
+export async function isPurpleAt(page: Page, x: number, y: number): Promise<boolean> {
+  const [red, green, blue] = await colourAt(page, x, y);
+  return red > green + 40 && blue > green + 40;
+}
+
+/** Red, green and blue of a pixel, up to 255. */
+export async function colourAt(
+  page: Page,
+  x: number,
+  y: number,
+): Promise<[number, number, number]> {
+  const [colour = [0, 0, 0]] = await coloursDown(page, x, y, 1);
+  return colour;
+}
+
+/** The same for every pixel in a line down from a place. */
+export async function coloursDown(
+  page: Page,
+  x: number,
+  y: number,
+  height: number,
+): Promise<[number, number, number][]> {
+  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: Math.round(height) };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('No 2D context');
+    context.drawImage(image, 0, 0);
+    const { data: pixels } = context.getImageData(0, 0, 1, image.height);
+    return Array.from({ length: image.height }, (_, i): [number, number, number] => [
+      pixels[4 * i] ?? 0,
+      pixels[4 * i + 1] ?? 0,
+      pixels[4 * i + 2] ?? 0,
+    ]);
+  }, png);
+}
+
+/** One press being dragged. Places are fractions of the view. */
+export interface Drag {
+  to(x: number, y: number): Promise<void>;
+  lift(): Promise<void>;
+}
+
+/**
+ * Presses the view to start a drag, with a finger where the device has a touch screen.
+ *
+ * Playwright can only tap a touch screen, so this sends touches through Chromium's own protocol. Other
+ * browsers get a mouse.
+ */
+export async function startDrag(
+  page: Page,
+  hasTouch: boolean,
+  x: number,
+  y: number,
+): Promise<Drag> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const start = { x: x * width, y: y * height };
+  const finger = hasTouch && page.context().browser()?.browserType().name() === 'chromium';
+  const pointer = await (finger ? pressFinger(page, start) : pressMouse(page, start));
+  let from = start;
+  return {
+    async to(toX, toY) {
+      const to = { x: toX * width, y: toY * height };
+      const steps = 4;
+      for (let i = 1; i <= steps; i++) {
+        await pointer.move({
+          x: from.x + ((to.x - from.x) * i) / steps,
+          y: from.y + ((to.y - from.y) * i) / steps,
+        });
+      }
+      from = to;
+    },
+    lift: pointer.lift,
+  };
+}
+
+interface Place {
+  x: number;
+  y: number;
+}
+
+async function pressMouse(page: Page, at: Place) {
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  return { move: (to: Place) => page.mouse.move(to.x, to.y), lift: () => page.mouse.up() };
+}
+
+async function pressFinger(page: Page, at: Place) {
+  const browser = await page.context().newCDPSession(page);
+  const send = async (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Place[]) => {
+    await browser.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  await send('touchStart', [at]);
+  return { move: (to: Place) => send('touchMove', [to]), lift: () => send('touchEnd', []) };
+}
+
+/** Lets a test keep messages to the engine waiting. Call it before the page loads. */
+export async function holdEngine(page: Page) {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    let hold = false;
+    Worker.prototype.postMessage = function (this: Worker, ...message: [unknown]) {
+      if (hold) waiting.push(() => send.apply(this, message));
+      else send.apply(this, message);
+    };
+    window.addEventListener('hold', () => {
+      hold = true;
+    });
+    window.addEventListener('release', () => {
+      hold = false;
+      for (const run of waiting.splice(0)) run();
+    });
+  });
+  const tell = (event: string) =>
+    page.evaluate((name) => void window.dispatchEvent(new Event(name)), event);
+  return { hold: () => tell('hold'), release: () => tell('release') };
+}

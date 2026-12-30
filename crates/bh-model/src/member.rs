@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::curve::Piece;
-use crate::geometry::polygon_area;
-use crate::outline::{Centreline, Strip, outline, strips};
-use crate::{CurveType, HeightProfile, MaterialId, ModelError, Point};
+use crate::outline::{Centreline, HEIGHT_STEPS, Outline, Strip, outline, strips};
+use crate::{CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Point};
 
 /// A point the player placed, with the member's height there.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -19,11 +18,31 @@ pub struct Member {
     pub material: MaterialId,
     pub curve: CurveType,
     pub stations: Vec<Station>,
+    /// Whether vehicles drive on top of it. The surface for that weighs [`ROAD_MASS`].
+    #[serde(default)]
+    pub road: bool,
 }
+
+/// What a road surface weighs, in kilograms for each square metre.
+///
+/// PLACEHOLDER: about 10 cm of asphalt. It has no price, as v decided (#112).
+pub const ROAD_MASS: f64 = 250.0;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Structure {
     pub members: Vec<Member>,
+    /// The player's choices, for some of the joints. [`crate::joints`] finds them all.
+    pub joints: Vec<JointSetting>,
+}
+
+/// Every joint is of the default type.
+impl From<Vec<Member>> for Structure {
+    fn from(members: Vec<Member>) -> Self {
+        Self {
+            members,
+            joints: Vec::new(),
+        }
+    }
 }
 
 impl Member {
@@ -36,8 +55,20 @@ impl Member {
         Ok(())
     }
 
+    /// The centre and radius, if this is a circle.
+    pub fn as_circle(&self) -> Option<(Point, f64)> {
+        match (self.curve, &self.stations[..]) {
+            (CurveType::Circle, [centre]) => Some((centre.position, centre.height / 2.0)),
+            _ => None,
+        }
+    }
+
     fn validate_positions(&self) -> Result<(), ModelError> {
-        if self.stations.len() < 2 {
+        if self.curve == CurveType::Circle {
+            if self.stations.len() != 1 {
+                return Err(ModelError::NotOneCentre);
+            }
+        } else if self.stations.len() < 2 {
             return Err(ModelError::TooFewStations);
         }
         if self.stations.iter().any(|s| !s.position.is_finite()) {
@@ -53,22 +84,29 @@ impl Member {
         Ok(())
     }
 
-    /// Closed outline in the design plane: left edge first, then the right edge back.
-    /// It never crosses itself.
+    /// The member's solid shape in the design plane. Where it crosses itself or bends tightly, the
+    /// parts merge into one.
     ///
     /// This is the single source of a member's shape for cost, analysis and rendering.
-    pub fn outline(&self) -> Result<Vec<Point>, ModelError> {
+    pub fn outline(&self) -> Result<Outline, ModelError> {
         self.validate()?;
+        if let Some((centre, radius)) = self.as_circle() {
+            return Outline::circle(centre, radius);
+        }
         let heights = self.heights();
         let steps = Centreline::steps_for(&heights);
         outline(&Centreline::new(&self.pieces(), |_| steps), &heights)
     }
 
     /// The shape of [`Member::outline`] cut at its corners, with its curves followed more
-    /// closely, for building a mesh. Fails whenever the outline does, and rarely when only
-    /// the closer look finds that a bend is too tight.
+    /// closely, for building a mesh. Strips may lie over each other or themselves, which
+    /// [`Strip::any_lap`] tells. Fails whenever the outline does, and rarely when only the closer
+    /// look finds that a curve turns back too sharply. A circle has none.
     pub fn strips(&self) -> Result<Vec<Strip>, ModelError> {
         self.outline()?;
+        if self.as_circle().is_some() {
+            return Ok(Vec::new());
+        }
         let (heights, pieces) = (self.heights(), self.pieces());
         let steps = |i| Centreline::fine_steps_for(&pieces, &heights, i);
         strips(&Centreline::new(&pieces, steps), &heights)
@@ -76,16 +114,20 @@ impl Member {
 
     /// Area in the design plane, in m².
     pub fn area(&self) -> Result<f64, ModelError> {
-        Ok(polygon_area(&self.outline()?))
+        Ok(self.outline()?.area())
     }
 
     /// The same member with its heights filled in from a profile.
     ///
     /// An arch needs a height in the middle, so a member with only two points gains one there.
     /// Otherwise only existing points get heights, so an arch reaches its middle height only if
-    /// one of them is halfway along.
+    /// one of them is halfway along. A circle has no profile, so it stays as it is.
     pub fn with_height_profile(&self, profile: HeightProfile) -> Result<Self, ModelError> {
         self.validate_positions()?;
+        if self.as_circle().is_some() {
+            self.validate()?;
+            return Ok(self.clone());
+        }
         let mut member = self.clone();
         if let ([a, b], HeightProfile::Arched { .. }) = (&self.stations[..], profile) {
             let middle = Station {
@@ -101,6 +143,42 @@ impl Member {
         }
         member.validate()?;
         Ok(member)
+    }
+
+    /// A station halfway between each two neighbours. Adding one to a straight member
+    /// or an arc leaves its shape much as it is. A circle has none.
+    pub fn middles(&self) -> Result<Vec<Station>, ModelError> {
+        self.validate()?;
+        if self.as_circle().is_some() {
+            return Ok(Vec::new());
+        }
+        // Two steps, so that a straight piece has a sample in the middle.
+        let middles = Centreline::new(&self.pieces(), |_| 2).middles(&self.heights());
+        let station = |(position, height)| Station { position, height };
+        Ok(middles.into_iter().map(station).collect())
+    }
+
+    /// Short straight steps along the middle, through every station, with the height at each.
+    /// A circle has only its centre.
+    pub fn axis(&self) -> Result<Vec<Station>, ModelError> {
+        self.validate()?;
+        let station = |(position, height)| Station { position, height };
+        Ok(self.centreline().into_iter().map(station).collect())
+    }
+
+    /// The same, for a member that is known to be valid.
+    pub(crate) fn centreline(&self) -> Vec<(Point, f64)> {
+        if let Some((centre, radius)) = self.as_circle() {
+            return vec![(centre, 2.0 * radius)];
+        }
+        let heights = self.heights();
+        // Heights are needed between stations, even where they change evenly.
+        let steps = if heights.windows(2).all(|w| w[0] == w[1]) {
+            1
+        } else {
+            HEIGHT_STEPS
+        };
+        Centreline::new(&self.pieces(), |_| steps).with_heights(&heights)
     }
 
     fn heights(&self) -> Vec<f64> {
@@ -122,9 +200,11 @@ mod tests {
     use std::f64::consts::PI;
 
     use super::*;
+    use crate::geometry::polygon_area;
 
     fn member(curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
         Member {
+            road: false,
             material: MaterialId::Steel,
             curve,
             stations: points
@@ -151,8 +231,14 @@ mod tests {
         smooth(&[(-10.0, 0.0, a), (0.0, 10.0, b), (10.0, 0.0, c)])
     }
 
+    /// Counts anything the strip covers twice, twice.
+    fn strip_area(strip: &Strip) -> f64 {
+        let edges = strip.left.iter().chain(strip.right.iter().rev());
+        polygon_area(&edges.map(|p| p.position).collect::<Vec<_>>())
+    }
+
     fn assert_outline(member: &Member, expected: &[(f64, f64)]) {
-        let outline = member.outline().unwrap();
+        let outline = member.outline().unwrap().boundary;
         assert_eq!(outline.len(), expected.len(), "{outline:?}");
         for (p, &(x, y)) in outline.iter().zip(expected) {
             assert!((*p - Point { x, y }).length() < 1e-12, "{p:?} != {x}, {y}");
@@ -201,6 +287,50 @@ mod tests {
     }
 
     #[test]
+    fn middles_are_halfway_with_the_height_there() {
+        let bent = straight(&[(0.0, 0.0, 1.0), (4.0, 0.0, 1.0), (4.0, 6.0, 3.0)]);
+        let middles = bent.middles().unwrap();
+        assert_eq!(middles[0].position, Point { x: 2.0, y: 0.0 });
+        assert_eq!(middles[1].position, Point { x: 4.0, y: 3.0 });
+        assert_eq!(middles[0].height, 1.0);
+        assert!(middles[1].height > 1.0 && middles[1].height < 3.0);
+
+        // On the arc, not on the chord. Each piece turns 90 degrees.
+        for (middle, x) in half_circle([1.0; 3])
+            .middles()
+            .unwrap()
+            .iter()
+            .zip([-1.0, 1.0])
+        {
+            let expected = Point { x, y: 1.0 } * (10.0 * 0.5f64.sqrt());
+            assert!((middle.position - expected).length() < 0.3, "{middle:?}");
+            assert_relative(middle.position.length(), 10.0, 3e-4);
+        }
+        assert!(straight(&[(0.0, 0.0, 1.0)]).middles().is_err());
+    }
+
+    #[test]
+    fn axis_follows_the_curve_with_the_height_along_it() {
+        let axis = half_circle([1.0, 2.0, 1.0]).axis().unwrap();
+        for station in &axis {
+            assert_relative(station.position.length(), 10.0, 3e-4);
+        }
+        let highest = axis.iter().map(|s| s.height).fold(0.0, f64::max);
+        assert_relative(highest, 2.0, 1e-9);
+        assert!(straight(&[(0.0, 0.0, 1.0)]).axis().is_err());
+    }
+
+    #[test]
+    fn adding_a_middle_leaves_the_shape_as_it_is() {
+        let tapered = straight(&[(0.0, 0.0, 1.0), (6.0, 8.0, 3.0)]);
+        for (member, tolerance) in [(tapered, 1e-12), (half_circle([2.0; 3]), 1e-3)] {
+            let mut fuller = member.clone();
+            fuller.stations.insert(1, member.middles().unwrap()[0]);
+            assert_relative(fuller.area().unwrap(), member.area().unwrap(), tolerance);
+        }
+    }
+
+    #[test]
     fn very_sharp_corner_is_cut_instead_of_spiking() {
         let (sin, cos) = 170f64.to_radians().sin_cos();
         let hairpin = straight(&[
@@ -208,7 +338,7 @@ mod tests {
             (20.0, 0.0, 1.0),
             (20.0 + 20.0 * cos, 20.0 * sin, 1.0),
         ]);
-        let outline = hairpin.outline().unwrap();
+        let outline = hairpin.outline().unwrap().boundary;
         let corner = Point { x: 20.0, y: 0.0 };
         let tip = outline
             .iter()
@@ -266,17 +396,7 @@ mod tests {
         }
         for member in cases {
             let strips = member.strips().unwrap();
-            let positions = |edge: &[crate::EdgePoint]| -> Vec<Point> {
-                edge.iter().map(|p| p.position).collect()
-            };
-            let area: f64 = strips
-                .iter()
-                .map(|s| {
-                    let mut loop_ = positions(&s.left);
-                    loop_.extend(positions(&s.right).iter().rev());
-                    polygon_area(&loop_)
-                })
-                .sum();
+            let area: f64 = strips.iter().map(strip_area).sum();
             assert_relative(area, member.area().unwrap(), 2e-3);
             for s in &strips {
                 for edge in [&s.left, &s.right] {
@@ -316,7 +436,7 @@ mod tests {
     #[test]
     fn changing_height_stays_clean_at_a_corner() {
         let bent = straight(&[(0.0, 0.0, 1.0), (10.0, 0.0, 3.0), (10.0, 10.0, 1.0)]);
-        let outline = bent.outline().unwrap();
+        let outline = bent.outline().unwrap().boundary;
         for corner in [(8.5, 1.5), (11.5, -1.5)] {
             let corner = Point {
                 x: corner.0,
@@ -333,7 +453,7 @@ mod tests {
     #[test]
     fn arc_matches_the_exact_ring_sector() {
         let arc = half_circle([2.0; 3]);
-        for p in arc.outline().unwrap() {
+        for p in arc.outline().unwrap().boundary {
             let radius = p.length();
             let error = (radius - 11.0).abs().min((radius - 9.0).abs());
             assert!(error < 0.005, "radius {radius}");
@@ -396,74 +516,220 @@ mod tests {
         assert_eq!(constant(0.0), Err(ModelError::InvalidHeight));
     }
 
+    fn laps(member: &Member) -> bool {
+        Strip::any_lap(&member.strips().unwrap())
+    }
+
+    /// Checks the area, and that the member is one solid that covers itself once.
+    fn assert_merges(member: &Member, area: f64, tolerance: f64) -> Outline {
+        let outline = member.outline().unwrap();
+        assert!(laps(member));
+        assert_relative(outline.area(), area, tolerance);
+        let covered: f64 = member.strips().unwrap().iter().map(strip_area).sum();
+        assert!(covered > area, "{covered} covers nothing twice");
+        outline
+    }
+
     #[test]
-    fn rejects_shapes_that_cross_themselves() {
+    fn crossing_itself_counts_the_crossing_once_and_leaves_a_hole() {
         let points = [
-            (0.0, 0.0, 0.5),
-            (10.0, 0.0, 0.5),
-            (10.0, 10.0, 0.5),
-            (5.0, -10.0, 0.5),
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 6.0),
+            (4.0, 6.0),
+            (4.0, -4.0),
         ];
-        for curve in [CurveType::Straight, CurveType::Smooth] {
-            assert_eq!(
-                member(curve, &points).outline(),
-                Err(ModelError::CrossesItself)
-            );
-        }
-        // The centreline clears itself, but the thickness does not.
+        let pretzel = straight(&points.map(|(x, y)| (x, y, 1.0)));
+        // 32 m of bar, less the square metre where it crosses.
+        let outline = assert_merges(&pretzel, 31.0, 1e-9);
+        assert_eq!(outline.holes.len(), 1);
+        assert_relative(polygon_area(&outline.holes[0]), 25.0, 1e-9);
+
+        // Two points of the crossing are 10 m from the centre, on a circle.
+        let loop_ = smooth(&[
+            (-20.0, 0.0, 1.0),
+            (0.0, 0.0, 1.0),
+            (10.0, 10.0, 1.0),
+            (0.0, 20.0, 1.0),
+            (-10.0, 10.0, 1.0),
+            (0.0, 1.0, 1.0),
+            (20.0, -8.0, 1.0),
+        ]);
+        let outline = loop_.outline().unwrap();
+        assert!(laps(&loop_));
+        assert_eq!(outline.holes.len(), 1);
+    }
+
+    #[test]
+    fn thick_legs_that_reach_each_other_merge() {
         let u = |height| {
             straight(&[
                 (0.0, 0.0, height),
-                (10.0, 0.0, 1.0),
-                (10.0, 3.0, 1.0),
+                (10.0, 0.0, height),
+                (10.0, 3.0, height),
                 (0.0, 3.0, height),
             ])
         };
-        assert!(u(2.0).outline().is_ok());
-        assert_eq!(u(4.0).outline(), Err(ModelError::CrossesItself));
+        assert!(!laps(&u(2.0)));
+        // One block from (0, -2) to (12, 5).
+        let outline = assert_merges(&u(4.0), 84.0, 1e-9);
+        assert_eq!(outline.holes.len(), 0);
     }
 
     #[test]
-    fn rejects_bends_with_no_room_on_the_inside() {
+    fn closing_a_ring_leaves_a_hole() {
+        let ring = straight(&[
+            (0.0, 0.0, 1.0),
+            (10.0, 0.0, 1.0),
+            (10.0, 10.0, 1.0),
+            (0.0, 10.0, 1.0),
+            (0.0, 0.0, 1.0),
+        ]);
+        // The ends are square, so they share a quarter and leave the outer corner open.
+        let outline = assert_merges(&ring, 40.0 - 0.25, 1e-9);
+        assert_eq!(outline.holes.len(), 1);
+    }
+
+    #[test]
+    fn bends_with_no_room_on_the_inside_merge() {
         let short_leg =
             |height| straight(&[(0.0, 0.0, height), (10.0, 0.0, height), (10.0, 1.0, height)]);
-        assert!(short_leg(1.9).outline().is_ok());
-        assert_eq!(
-            short_leg(2.1).outline(),
-            Err(ModelError::BendTooTight { station: 1 })
-        );
-        // Here the wide bend is the first one, and the short leg follows it.
-        let wide_first = straight(&[
-            (0.0, 0.0, 1.0),
-            (10.0, 0.0, 3.0),
-            (10.0, 1.6, 1.0),
-            (0.0, 9.0, 1.0),
+        assert!(!laps(&short_leg(1.9)));
+        // The leg ends 0.05 m below the side of the bar, which slopes down to it.
+        let notch = 0.05 * (1.05 - 0.025 / 2.0);
+        assert_merges(&short_leg(2.1), 11.05 * 2.1 - notch, 1e-9);
+
+        // Two bends of 45 degrees closer together than the height.
+        let chamfered = straight(&[
+            (0.0, 0.0, 4.0),
+            (9.0, 0.0, 4.0),
+            (10.0, 1.0, 4.0),
+            (10.0, 10.0, 4.0),
         ]);
-        assert_eq!(
-            wide_first.outline(),
-            Err(ModelError::BendTooTight { station: 1 })
-        );
-        // A smooth bend that is only too thick near its far end.
-        assert_eq!(
-            half_circle([1.0, 1.0, 30.0]).outline(),
-            Err(ModelError::BendTooTight { station: 2 })
-        );
-        // The inner radius reaches zero when the height is twice the radius.
-        assert!(half_circle([19.0; 3]).outline().is_ok());
-        assert!(matches!(
-            half_circle([21.0; 3]).outline(),
-            Err(ModelError::BendTooTight { .. })
-        ));
+        let cut = 3.0 - 2.0 * (PI / 8.0).tan();
+        assert_merges(&chamfered, 12.0 * 4.0 + 8.0 * 4.0 - cut * cut / 2.0, 1e-9);
     }
 
     #[test]
-    fn rejects_doubling_back() {
-        for curve in [CurveType::Straight, CurveType::Smooth] {
-            for end in [1.0, 0.0, -3.0] {
-                let folded = member(curve, &[(0.0, 0.0, 1.0), (5.0, 0.0, 1.0), (end, 0.0, 1.0)]);
-                assert!(folded.outline().is_err(), "{curve:?} back to {end}");
+    fn curve_tighter_than_its_height_fills_to_its_centre() {
+        // Half a disc, less a speck at its centre.
+        let disc = half_circle([21.0; 3]);
+        assert_relative(disc.area().unwrap(), PI / 2.0 * 20.5 * 20.5, 1e-3);
+        // Each strip still runs forward everywhere.
+        for strip in disc.strips().unwrap() {
+            let (inner, outer) = (&strip.right, &strip.left);
+            assert_eq!(inner.len(), outer.len());
+            for (i, o) in inner.windows(2).zip(outer.windows(2)) {
+                let along = o[1].position - o[0].position;
+                assert!((i[1].position - i[0].position).dot(along) > 0.0);
             }
         }
+    }
+
+    #[test]
+    fn growing_past_the_limit_does_not_jump() {
+        type Shape = fn(f64) -> Member;
+        let shapes: [(Shape, f64); 3] = [
+            (|h| half_circle([h; 3]), 19.6),
+            (
+                |h| straight(&[(0.0, 0.0, h), (10.0, 0.0, h), (10.0, 1.0, h)]),
+                2.0,
+            ),
+            (
+                |h| straight(&[(0.0, 0.0, h), (9.0, 0.0, h), (10.0, 1.0, h), (10.0, 9.0, h)]),
+                2.0,
+            ),
+        ];
+        for (shape, limit) in shapes {
+            let area = |height| shape(height).area().unwrap();
+            assert_relative(area(limit + 1e-6), area(limit - 1e-6), 1e-5);
+        }
+    }
+
+    #[test]
+    fn straight_member_can_double_back_on_itself() {
+        // Some directions make the turn come out as minus half a circle.
+        for (x, y) in [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (3, 5),
+            (-3, 5),
+            (3, -5),
+            (-3, -5),
+            (1, -1),
+        ] {
+            let (x, y) = (f64::from(x), f64::from(y));
+            let unit = x.hypot(y);
+            for (end, length) in [(1.0, 6.0), (0.0, 6.0), (-3.0, 9.0)] {
+                let at = |distance: f64| (x * distance / unit, y * distance / unit, 1.0);
+                let folded = straight(&[at(0.0), at(5.0), at(end)]);
+                // The cut tip reaches one height past the point.
+                assert_merges(&folded, length, 1e-9);
+            }
+        }
+        let on_grid = straight(&[(0.0, 6.0, 1.0), (3.0, 0.0, 1.0), (2.0, 2.0, 1.0)]);
+        assert_merges(&on_grid, 45f64.sqrt() + 1.0, 1e-9);
+    }
+
+    #[test]
+    fn sharp_curve_with_uneven_heights_keeps_both_ends() {
+        // The edges of these cross at the bend. Areas are from a separate, much finer sweep.
+        let cases = [
+            (
+                vec![(1.0, 3.0, 3.0), (0.0, 1.0, 0.5), (2.0, 4.0, 3.75)],
+                11.564,
+            ),
+            (
+                vec![(6.0, 7.0, 1.25), (6.0, 8.0, 0.5), (5.0, 3.0, 2.75)],
+                9.479,
+            ),
+            (
+                vec![
+                    (1.0, 0.0, 3.25),
+                    (2.0, 2.0, 3.75),
+                    (3.0, 1.0, 1.75),
+                    (1.0, 4.0, 3.75),
+                ],
+                24.880,
+            ),
+        ];
+        for (points, area) in cases {
+            assert_relative(smooth(&points).area().unwrap(), area, 0.002);
+        }
+    }
+
+    #[test]
+    fn bend_that_fits_its_leg_exactly_laps() {
+        let exact = straight(&[(5.0, 1.0, 0.25), (3.0, 1.0, 2.0), (3.0, 2.0, 0.75)]);
+        assert!(laps(&exact));
+    }
+
+    #[test]
+    fn rejects_a_curve_that_doubles_back() {
+        for end in [1.0, 0.0, -3.0] {
+            let folded = smooth(&[(0.0, 0.0, 1.0), (5.0, 0.0, 1.0), (end, 0.0, 1.0)]);
+            assert!(
+                matches!(folded.outline(), Err(ModelError::BendTooTight { .. })),
+                "back to {end}: {:?}",
+                folded.outline()
+            );
+        }
+    }
+
+    #[test]
+    fn a_circle_is_as_wide_as_its_height() {
+        let circle = member(CurveType::Circle, &[(3.0, -1.0, 0.5)]);
+        assert_eq!(circle.as_circle(), Some((Point { x: 3.0, y: -1.0 }, 0.25)));
+        assert_relative(circle.area().unwrap(), PI * 0.25 * 0.25, 2e-3);
+        for p in circle.outline().unwrap().boundary {
+            assert_relative((p - Point { x: 3.0, y: -1.0 }).length(), 0.25, 1e-12);
+        }
+        assert_eq!(circle.middles(), Ok(vec![]));
+        let profile = HeightProfile::Constant { height: 2.0 };
+        assert_eq!(circle.with_height_profile(profile), Ok(circle.clone()));
+        assert_eq!(straight(&[(0.0, 0.0, 1.0)]).as_circle(), None);
     }
 
     #[test]
@@ -473,6 +739,14 @@ mod tests {
             (
                 straight(&[(0.0, 0.0, 1.0), (0.0, 0.0, 1.0)]),
                 ModelError::CoincidentStations,
+            ),
+            (
+                member(CurveType::Circle, &[(0.0, 0.0, 1.0), (1.0, 0.0, 1.0)]),
+                ModelError::NotOneCentre,
+            ),
+            (
+                member(CurveType::Circle, &[(0.0, 0.0, 0.0)]),
+                ModelError::InvalidHeight,
             ),
             (
                 straight(&[(0.0, 0.0, 0.0), (1.0, 0.0, 1.0)]),

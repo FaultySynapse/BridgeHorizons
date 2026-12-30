@@ -1,3 +1,6 @@
+@import "./theme.css";
+@import "./ui/scenario-map.css";
+
 :root {
   font-family: system-ui, sans-serif;
   color: #1d2733;
@@ -25,24 +28,64 @@ body {
   position: fixed;
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
+  /* The header, the list of goals, the view and the dock. The list and dock scroll if they do not fit. */
+  display: grid;
+  grid-template: auto minmax(0, max-content) 1fr auto / minmax(0, 1fr);
   padding: 1rem;
   pointer-events: none;
 }
 
+#ui > header {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .hud {
-  display: inline-block;
   padding: 0.5rem 0.75rem;
   border-radius: 0.5rem;
   background: rgb(255 255 255 / 85%);
 }
 
+/* Just above the place it is about, wherever that is on the view. */
+.reading {
+  position: fixed;
+  /* Moves aside at the edges of the screen, so that it can always be read. */
+  left: clamp(7.5rem, var(--x), 100vw - 7.5rem);
+  top: var(--y);
+  transform: translate(-50%, calc(-100% - 0.75rem));
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  background: #1d2733;
+  color: #fff;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reading.below {
+  transform: translate(-50%, 0.75rem);
+}
+
+.reading[hidden] {
+  display: none;
+}
+
 .dock {
-  position: absolute;
-  inset: auto 0 1rem;
+  grid-row: -2;
+  margin: 0 -1rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
+  overflow: hidden auto;
+}
+
+/* They scroll, and are never squeezed. */
+.dock > * {
+  flex-shrink: 0;
 }
 
 .hint {
@@ -52,11 +95,18 @@ body {
   background: rgb(255 255 255 / 85%);
 }
 
+/* It comes and goes while a test plays. Above the controls, it does not move them. */
+.dock:has(.playback:not([hidden])) .hint {
+  order: -1;
+  text-align: center;
+}
+
 .toolbar,
 .playback {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
   gap: 0.5rem;
   margin: 0 0.5rem;
   padding: 0.5rem;
@@ -67,6 +117,9 @@ body {
 
 .toolbar button,
 .toolbar select,
+.modes button,
+.goals-button,
+.goals button,
 .playback button,
 .playback select,
 .switches > * {
@@ -165,8 +218,137 @@ body {
   background: #c8362e;
 }
 
+/* A joint that begins to give way. Shorter, so that a break at the same time shows too. */
+.marks .joint {
+  top: 50%;
+  background: #8a1fb5;
+}
+
+.goals-button {
+  pointer-events: auto;
+}
+
+.goals {
+  grid-row: 2;
+  justify-self: start;
+  margin: 0.5rem 0;
+  overflow-y: auto;
+  box-sizing: border-box;
+  width: min(17rem, 100vw - 2rem);
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  pointer-events: auto;
+}
+
+.goals[hidden] {
+  display: none;
+}
+
+.goals h2 {
+  margin: 0 0 0.25rem;
+  font-size: 0.8125rem;
+}
+
+/* The name of the scenario, and the way to the others. */
+.goals .scenario {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.goals ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.goals ul + h2 {
+  margin-top: 0.75rem;
+}
+
+.goals li {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.125rem 0;
+}
+
+.goals i {
+  width: 1em;
+  font-style: normal;
+  text-align: center;
+}
+
+/* What the player already has. */
+.goals b {
+  align-self: center;
+  margin-left: auto;
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
+  background: #1c7a3d;
+  color: #fff;
+  font-size: 0.75rem;
+}
+
+.goals b:empty {
+  display: none;
+}
+
+.goals [data-mark="done"] i {
+  color: #1c7a3d;
+}
+
+.goals [data-mark="missed"] i {
+  color: #c8362e;
+}
+
+.verdict {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: #c8362e;
+  color: #fff;
+  font-weight: 600;
+}
+
+.verdict[data-verdict="passed"] {
+  background: #1c7a3d;
+}
+
+.verdict:empty {
+  display: none;
+}
+
+.modes {
+  display: flex;
+  pointer-events: auto;
+}
+
+/* One joined control. */
+.modes button {
+  border-radius: 0;
+}
+
+.modes button + button {
+  border-left: 0;
+}
+
+.modes button:first-child {
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+
+.modes button:last-child {
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
 .toolbar .primary,
-.switches [aria-pressed="true"] {
+.toolbar [aria-pressed="true"],
+.modes [aria-pressed="true"],
+.switches [aria-pressed="true"],
+.goals-button[aria-expanded="true"] {
   border-color: #1f5fa8;
   background: #1f5fa8;
   color: #fff;
@@ -181,9 +363,8 @@ body {
 }
 
 .layers {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
+  grid-row: 2;
+  margin: 0.5rem 0 0 auto;
   box-sizing: border-box;
   width: 15rem;
   padding: 0.5rem;
@@ -203,6 +384,7 @@ body {
 }
 
 .switches,
+.force-key,
 .legend .names,
 .legend .limits {
   display: flex;
@@ -210,8 +392,25 @@ body {
   gap: 0.5rem;
 }
 
+.switches {
+  gap: 0.25rem;
+}
+
+/* Wider names get more room, so that all fit in one row. */
 .switches > * {
-  flex: 1;
+  flex: 1 1 auto;
+  padding: 0 0.125rem;
+}
+
+.force-key {
+  margin-top: 0.375rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.375rem;
 }
 
 .legend {
@@ -228,14 +427,243 @@ body {
 }
 
 /* The outer stripes are twice as wide as a step, so the limits sit just inside them. */
-.legend .bar i:first-child,
-.legend .bar i:last-child {
+.legend .striped i:first-child,
+.legend .striped i:last-child {
   flex: 2;
 }
 
-/* On a phone the panel goes below the cost, which can grow wide. */
-@media (max-width: 30rem) {
+/* Stands in for the sentence about movement where that has no room. */
+.switches .factor {
+  display: none;
+}
+
+/* Where there is room, the panel sits beside the header, which leaves more height for the view. */
+@media (min-width: 35rem) {
+  #ui > header {
+    max-width: calc(100% - 15.5rem);
+  }
+
   .layers {
-    top: 4.25rem;
+    position: absolute;
+    grid-row: auto;
+    top: 1rem;
+    right: 1rem;
+    margin: 0;
+  }
+}
+
+/*
+ * Where there is not, the button for the goals goes beside the panel, so that it takes no height, and
+ * the list below both.
+ */
+@media (max-width: 34.99rem) {
+  #ui {
+    /* The second row always has room for the button for the goals. */
+    grid-template-rows: auto minmax(calc(44px + 0.5rem), auto) minmax(0, max-content) 1fr auto;
+  }
+
+  .goals-button {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    left: 0;
+  }
+
+  .goals {
+    grid-row: 3;
+  }
+
+  /* The open list leaves less of the view, so the explanation makes way. */
+  #ui:has(> .goals:not([hidden])) .legend p {
+    display: none;
+  }
+}
+
+/* On a phone held sideways, height is scarce. The verdict keeps clear of the layers. */
+@media (min-width: 35rem) and (max-height: 30rem) {
+  .playback {
+    flex: 0 1 calc(100% - 6rem);
+    flex-direction: row;
+    max-width: 40rem;
+    margin-right: 0;
+  }
+
+  /* Stays below the layers. */
+  .dock {
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 9.5rem);
+    gap: 0.25rem;
+  }
+
+  .hint {
+    padding-block: 0.125rem;
+    font-size: 0.8125rem;
+  }
+
+  /* Leaves room for what is left of the toolbar beside it. */
+  .dock:has(.playback:not([hidden])) {
+    flex-flow: row wrap;
+    justify-content: center;
+  }
+
+  /* With its margins it takes a whole line. */
+  .dock:has(.playback:not([hidden])) .hint {
+    --width: min(24rem, 100%);
+    box-sizing: border-box;
+    width: var(--width);
+    margin-inline: calc((100% - var(--width)) / 2);
+  }
+
+  .playback .controls {
+    flex-wrap: nowrap;
+    width: auto;
+  }
+
+  .playback button {
+    width: 4.75rem;
+    padding: 0;
+  }
+
+  .track {
+    flex: 1;
+    width: auto;
+  }
+
+  .legend p {
+    display: none;
+  }
+
+  /* Two rows and a bit, so that it shows there is more. */
+  .toolbar {
+    max-height: 7.5rem;
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+
+  .goals {
+    width: min(28rem, 100% - 15.5rem);
+    padding: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .goals ul + h2 + ul {
+    columns: 2;
+  }
+
+  .goals li {
+    break-inside: avoid;
+  }
+
+  .verdict {
+    align-self: flex-start;
+    margin: 0 auto 0 0.5rem;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+  }
+}
+
+/* On the lowest screens only one row and a bit fits. */
+@media (min-width: 35rem) and (max-height: 21rem) {
+  .toolbar {
+    max-height: 4.5rem;
+  }
+}
+
+/* On a small phone the explanation would run under the buttons. */
+@media (max-width: 35rem) and (max-height: 36rem) {
+  .legend p,
+  #ui:has(> .goals:not([hidden])) .legend {
+    display: none;
+  }
+}
+
+/*
+ * The sentence about movement makes way for the number in its button. The arrows can do without a key,
+ * because loads point down and the ground pushes up.
+ */
+@media (max-width: 35rem) and (max-height: 36rem), (min-width: 35rem) and (max-height: 30rem) {
+  .layers .movement-note,
+  .layers .force-key {
+    display: none;
+  }
+
+  .switches [aria-pressed="true"] .factor {
+    display: block;
+  }
+}
+
+/* The list has little room beside the controls for what is selected, so those wait until it closes. */
+@media (max-width: 35rem) and (max-height: 45rem), (min-width: 35rem) and (max-height: 30rem) {
+  #ui:has(> .goals:not([hidden])) > .dock > .toolbar:not(:last-child) {
+    display: none;
+  }
+}
+
+/*
+ * A level bridge sits halfway up the view. On an upright phone these controls would reach that far, so
+ * they stay in one row that scrolls sideways.
+ */
+@media (max-width: 34.99rem) and (max-height: 50rem) {
+  .toolbar.adjust {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    box-sizing: border-box;
+    max-width: calc(100% - 1rem);
+    overflow-x: auto;
+    /* Fades out, to show that there is more. The space lets the last button scroll clear of that. */
+    padding-right: 2rem;
+    scroll-padding-inline: 0.5rem 2rem;
+    mask-image: linear-gradient(to left, transparent, #000 2rem);
+  }
+
+  .toolbar.adjust > * {
+    flex-shrink: 0;
+  }
+}
+
+/* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
+@media (max-width: 22rem) {
+  .layers {
+    /* Leaves room for the button beside it. */
+    width: 13.25rem;
+    padding: 0.375rem;
+    font-size: 0.75rem;
+  }
+
+  .switches {
+    gap: 0.125rem;
+    font-size: 0.6875rem;
+  }
+
+  /* Some devices have wide letters. */
+  .switches > * {
+    padding: 0;
+  }
+
+  .goals {
+    padding: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .toolbar {
+    gap: 0.25rem;
+    margin: 0;
+  }
+
+  .toolbar button,
+  .toolbar select {
+    padding: 0 0.4rem;
+  }
+
+  /* Keeps the controls to one line. */
+  .playback .controls {
+    gap: 0.25rem;
+  }
+
+  .playback button {
+    width: 4.5rem;
+    padding: 0;
+  }
+
+  .playback select {
+    padding: 0 0.25rem;
   }
 }

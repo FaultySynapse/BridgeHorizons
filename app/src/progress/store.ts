@@ -1,0 +1,90 @@
+import {
+  combine,
+  NO_PROGRESS,
+  type Progress,
+  parseProgress,
+  type Result,
+  withPass,
+} from './progress';
+import { accessTo, type Gate } from './unlock';
+
+/** The 1 is the version of what is saved. */
+const KEY = 'bridge-horizons.progress.1';
+
+/**
+ * The player's progress, saved on their device.
+ *
+ * Where nothing can be saved, as in some private windows, it only lasts until the page closes or
+ * moves to another scenario.
+ */
+export class ProgressStore {
+  private readonly storage: () => Pick<Storage, 'getItem' | 'setItem'>;
+  private progress: Progress;
+  private lasting = true;
+
+  /** `storage` may throw, as `localStorage` does where it is blocked. */
+  constructor(storage: () => Pick<Storage, 'getItem' | 'setItem'>) {
+    this.storage = storage;
+    this.progress = this.load();
+  }
+
+  /** Whether progress outlasts the page, as far as known. */
+  get lasts(): boolean {
+    return this.lasting;
+  }
+
+  /** Takes in what other tabs have saved since. */
+  refresh(): void {
+    this.progress = combine(this.progress, this.load());
+  }
+
+  get all(): Progress {
+    return this.progress;
+  }
+
+  /** What the player has done in a scenario, or null if they have not passed it. */
+  of(scenario: string): Result | null {
+    return this.progress.passed[scenario] ?? null;
+  }
+
+  /** Keeps a passed test. Returns whether it brought anything new. Cheap to repeat. */
+  addPass(scenario: string, earned: readonly string[]): boolean {
+    const next = withPass(this.progress, scenario, earned);
+    if (next === this.progress) return false;
+    this.progress = next;
+    this.save();
+    return true;
+  }
+
+  /** Pays for a scenario. Returns whether that was possible. */
+  buy(scenario: string, gate: Gate): boolean {
+    this.refresh();
+    const access = accessTo(scenario, gate, this.progress);
+    if (access.state !== 'forSale' || !access.affordable) return false;
+    const bought = { ...this.progress.bought, [scenario]: gate.price };
+    this.progress = { ...this.progress, bought };
+    this.save();
+    return true;
+  }
+
+  private save(): void {
+    // Another tab may have saved something since.
+    this.refresh();
+    try {
+      this.storage().setItem(KEY, JSON.stringify(this.progress));
+      this.lasting = true;
+    } catch {
+      // Full or blocked. It still counts until the page closes.
+      this.lasting = false;
+    }
+  }
+
+  private load(): Progress {
+    try {
+      return parseProgress(this.storage().getItem(KEY));
+    } catch {
+      this.lasting = false;
+      return NO_PROGRESS;
+    }
+  }
+}

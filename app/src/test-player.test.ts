@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { AnalysisMesh, AnalysisResult } from './engine';
+import type { AnalysisMesh, AnalysisResult, TestRecording, VehicleState } from './engine';
 import type { Layers } from './render/analysis-view';
-import { SAMPLE_TEST, sampleTest } from './sample-test';
 import { TestPlayer } from './test-player';
 
 let now = 0;
@@ -34,42 +33,104 @@ function setup() {
   const seen = {
     mesh: null as AnalysisMesh | null,
     result: null as AnalysisResult | null,
+    vehicle: null as VehicleState | null,
     layers: null as Layers | null,
     time: 0,
     shown: false,
+    fullForce: 0,
+    fullStrain: 0,
+    told: 0,
     exaggeration: 0,
+    failures: [] as number[],
+  };
+  /** The view draws what it was given last, whenever anything changes. */
+  const redraw = () => {
+    if (seen.result) expect(seen.result.strain.length).toBe(seen.mesh?.nodes.length);
   };
   const player = new TestPlayer({
     view: {
       setAnalysisMesh: (mesh) => {
         seen.mesh = mesh;
+        seen.result = null;
       },
       setAnalysisResult: (result) => {
         seen.result = result;
+        redraw();
+      },
+      setVehicle: (vehicle) => {
+        seen.vehicle = vehicle;
       },
       setLayers: (layers) => {
         seen.layers = layers;
+        redraw();
+      },
+      setFullStrain: (strain) => {
+        seen.fullStrain = strain;
+        redraw();
+      },
+      setFullForce: (newtons) => {
+        seen.fullForce = newtons;
       },
     },
     controls: {
       show: (shown) => {
         seen.shown = shown;
       },
-      setBreaks: () => {},
+      setMarks: (_, failures) => {
+        seen.failures = failures;
+      },
       update: ({ time }) => {
         seen.time = time;
       },
     },
     memory: 1e9,
     shownMovement: 0.05,
-    onExaggeration: (exaggeration) => {
+    vehicleWeight: 500,
+    onScales: ({ exaggeration, fullStrain }) => {
       seen.exaggeration = exaggeration;
+      seen.told = fullStrain;
     },
+    onTime: () => {},
   });
   return { player, seen };
 }
 
-const recording = sampleTest();
+/** A 20 m strip that sinks steadily by `drop` metres in all, comes apart, and falls. */
+const BREAK_AT = 3;
+const END = 4.4;
+function sinking(drop: number): TestRecording {
+  const mesh = (nodes: number[], triangles: number[]) => ({
+    nodes: new Float64Array(nodes),
+    triangles: new Uint32Array(triangles),
+  });
+  const whole = [-10, 0, 0, 0, 10, 0, 0, 1];
+  const meshes = [mesh(whole, [0, 1, 3, 1, 2, 3]), mesh([...whole, 0, 0], [0, 1, 3, 4, 2, 3])];
+  const frame = (i: number, number: number, moved: number) => ({
+    time: i / 30,
+    mesh: number,
+    stress: new Float32Array(number === 0 ? 8 : 10).fill(moved),
+    strain: new Float32Array(number === 0 ? 8 : 10).fill(moved / 10),
+    displacements: new Float32Array(number === 0 ? 8 : 10).map((_, at) => (at % 2) * -moved),
+    weights: new Float32Array([0, 0, 0, -moved, 0, i < 15 ? 0 : -1000]),
+    ground: new Float32Array(),
+    loose: new Uint32Array(),
+  });
+  const last = BREAK_AT * 30;
+  const frames = Array.from({ length: last + 1 }, (_, i) => frame(i, 0, (drop * i) / last));
+  for (let i = last; i <= END * 30; i++) {
+    frames.push(frame(i, 1, drop + 4.9 * (i / 30 - BREAK_AT) ** 2));
+  }
+  return { meshes, frames };
+}
+
+const recording = sinking(0.01);
+const withVehicle = {
+  ...recording,
+  frames: recording.frames.map((frame) => ({
+    ...frame,
+    vehicle: { position: { x: frame.time, y: 0 }, angle: 0, wheels: [] },
+  })),
+};
 
 test('runs from the start, breaks, and stops asking for frames at the end', () => {
   const { player, seen } = setup();
@@ -79,7 +140,7 @@ test('runs from the start, breaks, and stops asking for frames at the end', () =
   expect(seen.time).toBeCloseTo(1, 1);
   expect(seen.mesh).toBe(recording.meshes[0]);
   run(10);
-  expect(seen.time).toBeCloseTo(SAMPLE_TEST.end);
+  expect(seen.time).toBeCloseTo(END);
   expect(seen.mesh).toBe(recording.meshes[1]);
   expect(waiting).toBeNull();
 });
@@ -87,12 +148,12 @@ test('runs from the start, breaks, and stops asking for frames at the end', () =
 test('mends the structure when reversed past the break', () => {
   const { player, seen } = setup();
   player.start(recording, true);
-  player.seek(SAMPLE_TEST.breakAt + 0.1);
+  player.seek(BREAK_AT + 0.1);
   expect(seen.mesh).toBe(recording.meshes[1]);
   player.toggle('backward');
   run(0.3);
   expect(seen.mesh).toBe(recording.meshes[0]);
-  expect(seen.result?.stress.length).toBe((recording.meshes[0]?.nodes.length ?? 0) / 2);
+  expect(seen.result?.stress.length).toBe(recording.meshes[0]?.nodes.length);
 });
 
 test('does not move while paused, and does not skip the time spent paused', () => {
@@ -112,15 +173,21 @@ test('does not move while paused, and does not skip the time spent paused', () =
 test('moves at real size unless the Movement layer is on, and always once it has broken', () => {
   const { player, seen } = setup();
   player.start(recording, true);
-  player.setLayers({ stress: false, movement: false });
+  player.setLayers({ stress: false, strain: false, movement: false, forces: false });
   player.seek(1);
-  expect(seen.layers).toEqual({ stress: false, exaggeration: 1, outline: false });
-  player.setLayers({ stress: true, movement: true });
+  expect(seen.layers).toEqual({
+    stress: false,
+    strain: false,
+    exaggeration: 1,
+    outline: false,
+    forces: false,
+  });
+  player.setLayers({ stress: true, strain: false, movement: true, forces: false });
   expect(seen.layers?.stress).toBe(true);
   expect(seen.layers?.outline).toBe(true);
   expect(seen.layers?.exaggeration).toBeGreaterThan(1);
   expect(seen.exaggeration).toBe(seen.layers?.exaggeration);
-  player.seek(SAMPLE_TEST.end);
+  player.seek(END);
   expect(seen.layers?.exaggeration).toBe(1);
   player.seek(1);
   expect(seen.layers?.exaggeration).toBeGreaterThan(1);
@@ -129,9 +196,9 @@ test('moves at real size unless the Movement layer is on, and always once it has
 test('leaves the view alone after a break unless the picture changes', () => {
   const { player, seen } = setup();
   player.start(recording, true);
-  player.setLayers({ stress: true, movement: false });
+  player.setLayers({ stress: true, strain: false, movement: false, forces: false });
   const { layers } = seen;
-  player.seek(SAMPLE_TEST.breakAt + 0.2);
+  player.seek(BREAK_AT + 0.2);
   expect(seen.exaggeration).toBeGreaterThan(1);
   expect(seen.layers).toBe(layers);
 });
@@ -147,12 +214,131 @@ test('waits for the rest of a test that arrives in parts', () => {
   expect(seen.time).toBeCloseTo(2, 1);
 });
 
-test('clears the view when stopped', () => {
+test('enlarges a moment equally whatever arrives after it, and less once it moves far more', () => {
+  const { player, seen } = setup();
+  const { meshes, frames } = sinking(3);
+  // Weight that comes on slowly: the first part hardly moves.
+  player.start({ meshes, frames: frames.slice(0, 2) }, false);
+  player.setLayers({ stress: true, strain: false, movement: true, forces: false });
+  player.seek(0.02);
+  const early = seen.exaggeration;
+  player.add({ meshes: [], frames: frames.slice(2) }, true);
+  player.seek(0.02);
+  expect(seen.exaggeration).toBe(early);
+  let last = early;
+  for (let time = 0; time < BREAK_AT; time += 0.1) {
+    player.seek(time);
+    expect(seen.exaggeration).toBeLessThanOrEqual(last);
+    last = seen.exaggeration;
+    // At most four times the usual 5% of its size, unless it really moves further.
+    const drawn = (time / BREAK_AT) * 3 * last;
+    expect(drawn).toBeLessThan(Math.max(0.21 * 20.1, 3.01));
+  }
+  expect(last).toBeLessThan(early / 5);
+});
+
+test('shows where the vehicle is, and none in a test without one', () => {
   const { player, seen } = setup();
   player.start(recording, true);
+  expect(seen.vehicle).toBeNull();
+  player.start(withVehicle, true);
+  player.seek(2);
+  expect(seen.vehicle?.position.x).toBeCloseTo(2);
+});
+
+test('clears the view when stopped', () => {
+  const { player, seen } = setup();
+  player.start(withVehicle, true);
   player.stop();
   expect(seen.mesh).toBeNull();
+  expect(seen.vehicle).toBeNull();
   expect(seen.shown).toBe(false);
   expect(waiting).toBeNull();
   expect(player.active).toBe(false);
+});
+
+test('scales arrows once, by the whole weight and what drives across', () => {
+  const { player, seen } = setup();
+  // The weight comes on during the first half second.
+  player.start(recording, true);
+  expect(seen.fullForce).toBe(1500);
+  player.setLayers({ stress: false, strain: false, movement: false, forces: true });
+  expect(seen.layers?.forces).toBe(true);
+  seen.fullForce = 0;
+  player.seek(BREAK_AT + 1);
+  expect(seen.fullForce).toBe(0);
+});
+
+test('the strain scale grows as the structure stretches, and is the same in reverse', () => {
+  const { player, seen } = setup();
+  // Strain grows to 0.001 by the break.
+  player.start(recording, true);
+  const at = (time: number) => {
+    player.seek(time);
+    expect(seen.told).toBe(seen.fullStrain);
+    return seen.fullStrain;
+  };
+  expect(at(0.15 * BREAK_AT)).toBe(0.0002);
+  expect(at(0.8 * BREAK_AT)).toBe(0.001);
+  expect(at(END)).toBeGreaterThan(0.5);
+  expect(at(0.8 * BREAK_AT)).toBe(0.001);
+  player.setLayers({ stress: false, strain: true, movement: false, forces: false });
+  expect(seen.layers?.strain).toBe(true);
+});
+
+test('the strain scale stays when strain goes away, and starts afresh with each test', () => {
+  const { player, seen } = setup();
+  const eased = {
+    ...recording,
+    frames: recording.frames.map((frame) =>
+      frame.time > 1 ? { ...frame, strain: frame.strain.map(() => 1e-5) } : frame,
+    ),
+  };
+  player.start(eased, true);
+  player.seek(1);
+  const most = seen.fullStrain;
+  expect(most).toBeGreaterThan(1e-4);
+  player.seek(END);
+  expect(seen.fullStrain).toBe(most);
+  player.start(
+    {
+      ...recording,
+      frames: recording.frames.map((f) => ({ ...f, strain: f.strain.map(() => 1e-5) })),
+    },
+    true,
+  );
+  player.seek(END);
+  expect(seen.fullStrain).toBe(1e-5);
+});
+
+test.each([
+  { stress: false, strain: true, movement: false, forces: false },
+  { stress: true, strain: false, movement: true, forces: false },
+])('a break can be drawn while a scale changes: %o', (layers) => {
+  const { player, seen } = setup();
+  player.start(recording, true);
+  player.setLayers(layers);
+  // Between frames, where the recording blends into arrays that it uses again.
+  player.seek(BREAK_AT - 0.01);
+  player.seek(BREAK_AT + 0.21);
+  expect(seen.mesh).toBe(recording.meshes[1]);
+  player.seek(BREAK_AT - 0.01);
+  expect(seen.mesh).toBe(recording.meshes[0]);
+});
+
+test('knows which joints have begun to give way at the moment on screen', () => {
+  const { player, seen } = setup();
+  const frames = recording.frames.map((frame) => ({
+    ...frame,
+    loose: new Uint32Array(frame.time >= 2 ? [3, 0] : frame.time >= 1 ? [3] : []),
+  }));
+  player.start({ ...recording, frames }, true);
+  expect(seen.failures).toEqual([1, 2]);
+  const at = (time: number) => {
+    player.seek(time);
+    return player.failedJoints;
+  };
+  expect([0.9, 1, 2.5, 1.5].map(at)).toEqual([[], [3], [3, 0], [3]]);
+  player.stop();
+  expect(player.failedJoints).toEqual([]);
 });

@@ -135,6 +135,66 @@
       }
     },
     {
+      "includes": ["src/progress/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/editor",
+                      "**/editor/**",
+                      "**/ui",
+                      "**/ui/**",
+                      "**/render",
+                      "**/render/**",
+                      "three",
+                      "three/**",
+                      "**/pkg/**"
+                    ],
+                    "message": "Progress must not depend on the editor, UI, rendering or WebAssembly."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/scenarios/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/editor",
+                      "**/editor/**",
+                      "**/ui",
+                      "**/ui/**",
+                      "**/render",
+                      "**/render/**",
+                      "three",
+                      "three/**",
+                      "**/pkg/**"
+                    ],
+                    "message": "Scenarios must not depend on the editor, UI, rendering or WebAssembly."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/engine/**"],
       "linter": {
         "rules": {

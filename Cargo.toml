@@ -10,6 +10,7 @@ publish = false
 [workspace.dependencies]
 bh-fea = { path = "crates/bh-fea" }
 bh-model = { path = "crates/bh-model" }
+bh-sim = { path = "crates/bh-sim" }
 serde = { version = "1", features = ["derive"] }
 
 [workspace.lints.rust]
@@ -21,3 +22,7 @@ all = { level = "warn", priority = -1 }
 [profile.release]
 lto = true
 codegen-units = 1
+
+# Simulating a whole test takes ten times as long without this.
+[profile.test]
+opt-level = 1

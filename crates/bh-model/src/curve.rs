@@ -13,6 +13,9 @@ pub enum CurveType {
     /// Passes through every point without corners. Points on a circle give a circular arc,
     /// unless a piece spans more than about half of it.
     Smooth,
+    /// A disc around its only point, which is as wide as the height there. What it goes through
+    /// slides around it.
+    Circle,
 }
 
 /// A cubic Bézier curve from one station to the next.
@@ -20,13 +23,15 @@ pub enum CurveType {
 pub(crate) struct Piece([Point; 4]);
 
 impl CurveType {
-    /// One piece per pair of neighbouring points. Needs two or more points, neighbours distinct.
+    /// One piece per pair of neighbouring points. Needs two or more points, neighbours distinct. A
+    /// circle has none.
     pub(crate) fn pieces(self, points: &[Point]) -> Vec<Piece> {
         let chords: Vec<Point> = points.windows(2).map(|w| w[1] - w[0]).collect();
         match self {
             Self::Straight => (points.windows(2).zip(&chords))
                 .map(|(w, &chord)| Piece::new(w[0], w[1], chord, chord))
                 .collect(),
+            Self::Circle => Vec::new(),
             Self::Smooth => {
                 let tangents = smooth_tangents(&chords);
                 (points.windows(2).zip(tangents.windows(2)))
@@ -45,7 +50,8 @@ fn smooth_tangents(chords: &[Point]) -> Vec<Point> {
         .map(|w| {
             let (a, b) = (w[0].length(), w[1].length());
             let sum = w[0] * (b / a) + w[1] * (a / b);
-            // An exact reversal has no such circle. Any direction does: the outline rejects it.
+            // An exact reversal has no such circle. Carrying straight on makes a curve that the
+            // outline rejects, unless the points after it open it into a loop.
             sum.unit().unwrap_or(w[0])
         })
         .collect();
@@ -96,6 +102,19 @@ impl Piece {
             .expect("neighbouring stations differ")
     }
 
+    /// One over the radius of the curve, positive when it turns left.
+    pub(crate) fn curvature(&self, t: f64) -> f64 {
+        let Self([a, b, c, d]) = *self;
+        let u = 1.0 - t;
+        let velocity = ((b - a) * (u * u) + (c - b) * (2.0 * u * t) + (d - c) * (t * t)) * 3.0;
+        let acceleration = ((c - b * 2.0 + a) * u + (d - c * 2.0 + b) * t) * 6.0;
+        let turning = velocity.cross(acceleration);
+        if turning == 0.0 {
+            return 0.0;
+        }
+        turning / velocity.length().powi(3)
+    }
+
     /// Upper bound on how far the direction turns along the piece, in radians.
     pub(crate) fn turning(&self) -> f64 {
         let Self([a, b, c, d]) = *self;
@@ -135,6 +154,7 @@ mod tests {
                 let t = f64::from(i) / 20.0;
                 let (position, direction) = (piece.position(t), piece.direction(t));
                 assert!((position.length() - 10.0).abs() < 10.0 * 3e-4);
+                assert!((piece.curvature(t) + 0.1).abs() < 0.1 * 0.03);
                 assert!(position.unit().unwrap().dot(direction).abs() < 2e-3);
             }
         }

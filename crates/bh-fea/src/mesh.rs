@@ -1,5 +1,5 @@
-use crate::Vec2;
-use crate::element::{determinant, jacobian, shape};
+use crate::element::{GAUSS_2X2, LOCAL_NODES, determinant, jacobian, shape};
+use crate::{MaterialPoint, Vec2};
 
 /// An 8-node quadrilateral. Nodes go anticlockwise: four corners, then four midsides,
 /// the first midside lying between the first two corners.
@@ -83,8 +83,24 @@ impl Mesh {
         position
     }
 
+    /// A value at a point in the material, from one for each node.
+    pub fn value_at(&self, values: &[Vec2], at: MaterialPoint) -> Vec2 {
+        let mut sum = [0.0; 2];
+        for (n, node) in shape(at.local).iter().zip(self.elements[at.element].nodes) {
+            sum[0] += n * values[node][0];
+            sum[1] += n * values[node][1];
+        }
+        sum
+    }
+
     /// The local position of a point in an element, or `None` if it lies outside.
     pub fn locate(&self, element: usize, point: Vec2) -> Option<Vec2> {
+        self.locate_within(element, point, 0.0)
+            .map(|local| local.map(|c| c.clamp(-1.0, 1.0)))
+    }
+
+    /// Like [`Mesh::locate`], but the point can also be this far outside in local coordinates.
+    pub fn locate_within(&self, element: usize, point: Vec2, beyond: f64) -> Option<Vec2> {
         const TOLERANCE: f64 = 1e-9;
         let corners = self.corners(element);
         let mut local = [0.0; 2];
@@ -103,11 +119,22 @@ impl Mesh {
                 return None;
             }
             if step[0].abs().max(step[1].abs()) < TOLERANCE {
-                let inside = local.iter().all(|c| c.abs() <= 1.0 + TOLERANCE);
-                return inside.then(|| local.map(|c| c.clamp(-1.0, 1.0)));
+                let is_near = local.iter().all(|c| c.abs() <= 1.0 + beyond + TOLERANCE);
+                return is_near.then_some(local);
             }
         }
         None
+    }
+
+    /// The first element that is inside out or folded anywhere, which the solver would refuse.
+    pub fn inverted_element(&self) -> Option<usize> {
+        (0..self.elements.len()).find(|&e| self.is_inverted(e))
+    }
+
+    /// Whether an element is inside out or folded anywhere.
+    pub fn is_inverted(&self, element: usize) -> bool {
+        let corners = self.corners(element);
+        (GAUSS_2X2.iter().chain(&LOCAL_NODES)).any(|at| determinant(jacobian(&corners, *at)) <= 0.0)
     }
 
     pub(crate) fn corners(&self, element: usize) -> [Vec2; 8] {

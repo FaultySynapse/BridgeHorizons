@@ -1,10 +1,25 @@
-import type { Engine, Member, MemberShape, Structure } from '../engine';
+import type {
+  Achievement,
+  AchievementStanding,
+  Engine,
+  JointSetting,
+  JointShape,
+  Member,
+  MemberShape,
+  Road,
+  Route,
+  Site,
+  Structure,
+} from '../engine';
+
 import type { Editor } from './index';
 
 /** What to show: finished members, and one that is still being shaped. */
 export interface Subject {
   members: Member[];
   active: Member | null;
+  /** The player's choices for joints. The active member counts as the one after the last. */
+  joints: JointSetting[];
 }
 
 export interface Shapes {
@@ -13,9 +28,21 @@ export interface Shapes {
   members: MemberShape[];
   /** The member being shaped, or null when it has no possible shape. */
   active: MemberShape | null;
+  /** In terms of the subject's members, with the active one after the last. */
+  joints: JointShape[];
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   cost: number;
+  /** One for each achievement: whether what is shown could still earn it. */
+  achievements: AchievementStanding[];
+  /** What vehicles would drive on. The active member counts as the one after the last. */
+  road: Road;
+}
+
+/** What a design is for. */
+export interface LiveSetting {
+  achievements: Achievement[];
+  route: Route;
 }
 
 /**
@@ -30,10 +57,12 @@ export interface Shapes {
 export class LiveShapes {
   private readonly engine: Pick<Engine, 'evaluate'>;
   private readonly editor: Editor;
+  private readonly site: Site;
   private readonly width: number;
+  private readonly setting: LiveSetting;
   private readonly onShapes: (shapes: Shapes) => void;
   private readonly accepted: WeakSet<Structure>;
-  private subject: Subject = { members: [], active: null };
+  private subject: Subject = { members: [], active: null, joints: [] };
   /** Why the last edit was rolled back, until something else happens. */
   private rejection: string | null = null;
   private stale = false;
@@ -43,12 +72,16 @@ export class LiveShapes {
   constructor(
     engine: Pick<Engine, 'evaluate'>,
     editor: Editor,
+    site: Site,
     width: number,
+    setting: LiveSetting,
     onShapes: (shapes: Shapes) => void,
   ) {
     this.engine = engine;
     this.editor = editor;
+    this.site = site;
     this.width = width;
+    this.setting = setting;
     this.onShapes = onShapes;
     this.accepted = new WeakSet([editor.design.structure]);
   }
@@ -84,7 +117,7 @@ export class LiveShapes {
       structure = this.editor.findStructure(isNew)
     ) {
       try {
-        await this.engine.evaluate(structure, this.width);
+        await this.engine.evaluate(structure, this.site, this.width);
         this.accepted.add(structure);
       } catch (error) {
         // Nothing to roll back if the player has already undone it.
@@ -95,27 +128,36 @@ export class LiveShapes {
 
   private async show(): Promise<void> {
     const { subject } = this;
-    const { members, active } = subject;
+    const { members, active, joints } = subject;
     let problem = this.rejection;
     let evaluation = null;
     try {
       const all = active ? [...members, active] : members;
-      evaluation = await this.engine.evaluate({ members: all }, this.width);
+      evaluation = await this.evaluate({ members: all, joints });
     } catch (error) {
       if (this.stale) return;
       if (!active) throw error;
-      // PLACEHOLDER: an impossible shape is not drawn, and the player is told why (#22).
+      // An impossible shape is not drawn, and the player is told why.
       problem = reasonFor(error);
-      evaluation = await this.engine.evaluate({ members }, this.width);
+      // The core passes over choices for a member that is not there.
+      evaluation = await this.evaluate({ members, joints });
     }
     if (!evaluation) return;
     this.onShapes({
       subject,
       members: evaluation.members.slice(0, members.length),
       active: evaluation.members[members.length] ?? null,
+      joints: evaluation.joints,
       problem,
       cost: evaluation.cost,
+      achievements: evaluation.achievements,
+      road: evaluation.road ?? { members: [], picked: false, ramps: new Float64Array() },
     });
+  }
+
+  private evaluate(structure: Structure) {
+    const { achievements, route } = this.setting;
+    return this.engine.evaluate(structure, this.site, this.width, achievements, route);
   }
 }
 

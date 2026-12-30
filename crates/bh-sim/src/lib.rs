@@ -4,11 +4,32 @@
 //! and held where it meets the ground. `docs/tech/analysis.md` explains why.
 
 mod analysis;
+mod build;
+mod carve;
+mod contact;
+mod crossing;
 mod error;
+mod forces;
 mod join;
+mod loads;
+mod overlaps;
+mod ramps;
 mod results;
+mod road;
+mod round;
+mod surface;
 mod sweep;
+mod test_run;
+mod trial;
+mod vehicle;
 
-pub use analysis::Analysis;
+pub use analysis::{Analysis, Loaded, Standing};
+pub use crossing::{Crossing, CrossingRecording};
 pub use error::SimError;
-pub use results::{AnalysisMesh, AnalysisResult};
+pub use forces::OutsideForce;
+pub use ramps::RampPiece;
+pub use results::{AnalysisMesh, AnalysisResult, BondState, Share, Stretch};
+pub use road::{ramps, with_road};
+pub use test_run::{FRAMES_PER_SECOND, Force, Frame, LoadCase, OwnWeightOnly, Recording, TestRun};
+pub use trial::Trial;
+pub use vehicle::{Driving, Support, VehicleState, Wheel};

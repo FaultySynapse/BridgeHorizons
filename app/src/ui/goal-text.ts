@@ -1,0 +1,81 @@
+import type { Achievement, FailureReason, GoalPart, JointType, MaterialId } from '../engine';
+import { formatCost, formatHeights, formatPercent, formatTime } from './format';
+
+// PLACEHOLDER: plain words until scenarios have their own.
+
+/** Named as in the toolbar. */
+const MATERIALS: Record<MaterialId, string> = {
+  steel: 'steel',
+  concrete: 'concrete',
+  timber: 'timber',
+};
+
+const WITHOUT_JOINTS: Record<JointType['type'], string> = {
+  merged: 'Use no merged joints',
+  bolted: 'Use no bolted joints',
+  separate: 'Join everything that overlaps',
+  glued: 'Use no glued joints',
+  slide: 'Use no sliding joints',
+};
+
+/** The same in a word or two. */
+const NO_JOINTS: Record<JointType['type'], string> = {
+  merged: 'None merged',
+  bolted: 'No bolts',
+  separate: 'All joined',
+  glued: 'No glue',
+  slide: 'No sliding',
+};
+
+export function describeGoal(part: GoalPart): string {
+  switch (part.type) {
+    case 'vehiclesCross':
+      return 'Get every vehicle across';
+    case 'loadStays':
+      return `Keep load ${part.load + 1} within ${metres(part.limit)} of its place after ${formatTime(part.at)}`;
+  }
+}
+
+export function describeAchievement(achievement: Achievement): string {
+  switch (achievement.type) {
+    case 'costsAtMost':
+      return `Spend at most ${formatCost(achievement.cost)}`;
+    case 'keepsClearOfFailure':
+      return `Keep all stress below ${formatPercent(1 - achievement.margin)}`;
+    case 'madeOnlyOf':
+      return `Use only ${achievement.materials.map((id) => MATERIALS[id]).join(' and ')}`;
+    case 'withoutJoints':
+      return WITHOUT_JOINTS[achievement.joint.type];
+  }
+}
+
+/** Short enough to go under a token. `describeAchievement` says it in full. */
+export function nameAchievement(achievement: Achievement): string {
+  switch (achievement.type) {
+    case 'costsAtMost':
+      return `Max ${formatCost(achievement.cost)}`;
+    case 'keepsClearOfFailure':
+      return `Max ${formatPercent(1 - achievement.margin)} stress`;
+    case 'madeOnlyOf':
+      return `Only ${achievement.materials.map((id) => MATERIALS[id]).join(', ')}`;
+    case 'withoutJoints':
+      return NO_JOINTS[achievement.joint.type];
+  }
+}
+
+export function describeFailure(reason: FailureReason): string {
+  switch (reason.type) {
+    case 'vehicleFell':
+      return 'A vehicle fell';
+    case 'vehicleStuck':
+      return 'A vehicle got stuck';
+    case 'vehicleTooLate':
+      return 'A vehicle ran out of time';
+    case 'loadMoved':
+      return `Load ${reason.load + 1} moved ${metres(reason.distance)}`;
+  }
+}
+
+function metres(length: number): string {
+  return formatHeights([length, length]);
+}

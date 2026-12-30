@@ -1,25 +1,36 @@
-//! Turns a centreline and heights into edges, as one closed outline or as strips to mesh.
+//! Turns a centreline and heights into strips to mesh, and into the one solid shape they cover.
 
 use crate::ModelError;
 use crate::curve::Piece;
-use crate::geometry::{Point, crosses_itself};
+use crate::geometry::{
+    Point, centroid, crosses_itself, distance_to_ring, inside, polygon_area, union,
+};
 use crate::height::HeightCurve;
 
 /// Longest turn, in radians, drawn as one straight edge (3°).
 /// An arc's area then comes out at most 0.05% small.
 const MAX_TURN: f64 = std::f64::consts::PI / 60.0;
 /// Edges per piece that follow a changing height.
-const HEIGHT_STEPS: usize = 16;
+pub(crate) const HEIGHT_STEPS: usize = 16;
 /// Edges per height along a piece that is not straight-sided, when the shape is to be meshed.
 /// The kinks between them must be small next to an element.
 const STEPS_PER_HEIGHT: f64 = 8.0;
 /// Keeps an extremely long and thin member from using up all memory.
 const MAX_STEPS: usize = 2000;
+/// How often a step may be halved to follow a quick turn. A curve that still turns back on itself
+/// within one such step has a point there, not a bend.
+const MAX_HALVINGS: u32 = 10;
 /// An outer corner may reach this many half heights from its point before its tip is cut off.
 /// Bends sharper than 120° are cut.
 const MITRE_LIMIT: f64 = 2.0;
 /// Turns this small are rounding, not bends. A cut this small would only repeat a point.
 const ROUNDING: f64 = 1e-9;
+/// Inside a tight curve, an edge stops at this share of the way to the centre of the curve. Going
+/// further would fold it, and stopping short leaves it a length that can be meshed.
+const NEAREST_TO_CENTRE: f64 = 0.98;
+/// Holes smaller than this share of the height squared are filled in. They are left by the gap at
+/// the centre of a tight curve.
+const SMALLEST_HOLE: f64 = 1e-3;
 
 /// The centreline as short straight steps, one list of points per piece.
 pub(crate) struct Centreline {
@@ -31,11 +42,26 @@ pub(crate) struct Centreline {
 struct Sample {
     position: Point,
     direction: Point,
+    /// One over the radius of the curve here, positive when it turns left.
+    curvature: f64,
     distance: f64,
 }
 
+impl Sample {
+    /// How far the edge is from the centreline, out of the `half` height it should be.
+    fn reach(&self, half: f64, side: f64) -> f64 {
+        let inward = side * self.curvature;
+        if inward * half > NEAREST_TO_CENTRE {
+            NEAREST_TO_CENTRE / inward
+        } else {
+            half
+        }
+    }
+}
+
 /// A stretch of a member between two of its corners or ends. Both edges run all along it, and
-/// their first and last points are shared with the neighbouring strips.
+/// neighbours share the line across the member where they meet. The exception is a bend with no room
+/// on its inside: there both strips run on to the corner, one over the other.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Strip {
     /// Distance along the centreline at each end.
@@ -43,6 +69,54 @@ pub struct Strip {
     pub end: f64,
     pub left: Vec<EdgePoint>,
     pub right: Vec<EdgePoint>,
+}
+
+impl Strip {
+    /// Whether the next strip starts exactly where this one ends.
+    pub fn meets(&self, next: &Self) -> bool {
+        let position = |p: Option<&EdgePoint>| p.map(|p| p.position);
+        position(self.left.last()) == position(next.left.first())
+            && position(self.right.last()) == position(next.right.first())
+    }
+
+    /// Whether any of a member's strips lies over itself or another one.
+    pub fn any_lap(strips: &[Self]) -> bool {
+        !strips.windows(2).all(|w| w[0].meets(&w[1])) || crosses_itself(&Self::around(strips))
+    }
+
+    /// All the left edges, then all the right edges back.
+    fn around(strips: &[Self]) -> Vec<Point> {
+        let left = strips.iter().flat_map(|s| &s.left);
+        let right = strips.iter().rev().flat_map(|s| s.right.iter().rev());
+        let mut around: Vec<Point> = left.chain(right).map(|p| p.position).collect();
+        around.dedup();
+        around
+    }
+
+    /// Fills the strip from end to end. Each triangle shares an edge with the next, so they stay
+    /// connected even where the strip's own edges cross.
+    fn triangles(&self) -> Vec<[Point; 3]> {
+        let (left, right) = (&self.left, &self.right);
+        let (mut l, mut r) = (0, 0);
+        let mut triangles = Vec::with_capacity(left.len() + right.len());
+        while l + 1 < left.len() || r + 1 < right.len() {
+            let from = [left[l].position, right[r].position];
+            // Steps along whichever edge is behind.
+            let step_left = match (left.get(l + 1), right.get(r + 1)) {
+                (Some(a), Some(b)) => a.along <= b.along,
+                (next, _) => next.is_some(),
+            };
+            let to = if step_left {
+                l += 1;
+                left[l]
+            } else {
+                r += 1;
+                right[r]
+            };
+            triangles.push([from[0], from[1], to.position]);
+        }
+        triangles
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -64,15 +138,16 @@ impl Centreline {
             .map(|(i, piece)| {
                 let steps = ((piece.turning() / MAX_TURN).ceil() as usize).max(min_steps(i));
                 let mut previous = piece.position(0.0);
-                let samples = (0..=steps)
-                    .map(|step| {
-                        let t = step as f64 / steps as f64;
+                let samples = parameters(piece, steps)
+                    .into_iter()
+                    .map(|t| {
                         let position = piece.position(t);
                         distance += (position - previous).length();
                         previous = position;
                         Sample {
                             position,
                             direction: piece.direction(t),
+                            curvature: piece.curvature(t),
                             distance,
                         }
                     })
@@ -104,6 +179,35 @@ impl Centreline {
         is_bend(before.direction, after.direction)
     }
 
+    /// Every position along it, and the height there.
+    pub(crate) fn with_heights(&self, heights: &[f64]) -> Vec<(Point, f64)> {
+        let curve = HeightCurve::new(&self.distances, heights);
+        let mut points: Vec<(Point, f64)> = (self.pieces.iter().enumerate())
+            .flat_map(|(i, piece)| piece.iter().map(move |s| (i, s)))
+            .map(|(i, s)| (s.position, curve.at(i, s.distance)))
+            .collect();
+        points.dedup_by_key(|(position, _)| *position);
+        points
+    }
+
+    /// The place halfway along each piece, and the height there. On a curve it is the nearest
+    /// sample to that.
+    pub(crate) fn middles(&self, heights: &[f64]) -> Vec<(Point, f64)> {
+        let curve = HeightCurve::new(&self.distances, heights);
+        (self
+            .pieces
+            .iter()
+            .zip(self.distances.windows(2))
+            .enumerate())
+        .filter_map(|(i, (piece, ends))| {
+            let half = (ends[0] + ends[1]) / 2.0;
+            let off = |s: &&Sample| (s.distance - half).abs();
+            let middle = (piece.iter()).min_by(|a, b| off(a).total_cmp(&off(b)))?;
+            Some((middle.position, curve.at(i, middle.distance)))
+        })
+        .collect()
+    }
+
     /// Steps needed per piece for the outline to follow these heights.
     pub(crate) fn steps_for(heights: &[f64]) -> usize {
         if changes_linearly(heights) {
@@ -124,36 +228,158 @@ impl Centreline {
     }
 }
 
+/// Where to sample a piece: `steps` even steps, halved wherever the curve turns quickly.
+fn parameters(piece: &Piece, steps: usize) -> Vec<f64> {
+    let mut parameters = vec![0.0];
+    let mut pending: Vec<(f64, u32)> = (1..=steps)
+        .rev()
+        .map(|step| (step as f64 / steps as f64, 0))
+        .collect();
+    while let Some(&(to, halvings)) = pending.last() {
+        let from = parameters[parameters.len() - 1];
+        let turn = piece.direction(from).angle_to(piece.direction(to));
+        if turn > 1.5 * MAX_TURN && halvings < MAX_HALVINGS {
+            pending.pop();
+            pending.push((to, halvings + 1));
+            pending.push(((from + to) / 2.0, halvings + 1));
+        } else {
+            parameters.push(to);
+            pending.pop();
+        }
+    }
+    parameters
+}
+
 fn changes_linearly(heights: &[f64]) -> bool {
     heights.len() == 2 || heights.windows(2).all(|w| w[0] == w[1])
 }
 
-/// Outline with the left edge first, then the right edge back. Ends are cut square.
-pub(crate) fn outline(centreline: &Centreline, heights: &[f64]) -> Result<Vec<Point>, ModelError> {
-    // Neighbouring strips share a point.
-    let join = |strips: Vec<Vec<EdgePoint>>| {
-        let mut points: Vec<Point> = strips.concat().iter().map(|p| p.position).collect();
-        points.dedup();
-        points
-    };
-    let curve = HeightCurve::new(&centreline.distances, heights);
-    let mut outline = join(edge(centreline, heights, &curve, 1.0)?);
-    let right = join(edge(centreline, heights, &curve, -1.0)?);
-    outline.extend(right.into_iter().rev());
-    if !outline.iter().all(|p| p.is_finite()) {
-        return Err(ModelError::NonFinitePosition);
-    }
-    if crosses_itself(&outline) {
-        return Err(ModelError::CrossesItself);
-    }
-    Ok(outline)
+/// A solid shape, such as a member's. Where a member runs over itself, the material is there once.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outline {
+    /// Closed, and never crosses itself.
+    pub boundary: Vec<Point>,
+    /// Closed and inside the boundary, such as the middle of a loop.
+    pub holes: Vec<Vec<Point>>,
 }
 
-/// The same shape cut at its corners. Does not check whether it crosses itself.
+impl Outline {
+    /// A circle as a polygon with many corners. Its area falls short by 0.2%.
+    pub(crate) fn circle(centre: Point, radius: f64) -> Result<Self, ModelError> {
+        const CORNERS: usize = 64;
+        let corner = |i: usize| {
+            // Clockwise, like the outline of a member.
+            let (sin, cos) = (-(i as f64) * std::f64::consts::TAU / CORNERS as f64).sin_cos();
+            centre + Point { x: cos, y: sin } * radius
+        };
+        let boundary: Vec<Point> = (0..CORNERS).map(corner).collect();
+        if !boundary.iter().all(|p| p.is_finite()) {
+            return Err(ModelError::NonFinitePosition);
+        }
+        Ok(Self {
+            boundary,
+            holes: Vec::new(),
+        })
+    }
+
+    pub(crate) fn area(&self) -> f64 {
+        let holes: f64 = self.holes.iter().map(|h| polygon_area(h)).sum();
+        polygon_area(&self.boundary) - holes
+    }
+
+    /// The boundary comes first.
+    pub(crate) fn from_rings(mut rings: Vec<Vec<Point>>) -> Self {
+        Self {
+            boundary: rings.remove(0),
+            holes: rings,
+        }
+    }
+
+    /// The boundary, then the holes.
+    pub(crate) fn rings(&self) -> impl Iterator<Item = &[Point]> + Clone {
+        std::iter::once(&self.boundary)
+            .chain(&self.holes)
+            .map(Vec::as_slice)
+    }
+
+    pub fn contains(&self, point: Point) -> bool {
+        // Inside a hole is inside two rings.
+        self.rings().filter(|ring| inside(ring, point)).count() % 2 == 1
+    }
+
+    /// How far a point is from the shape, or zero inside it.
+    pub fn distance_to(&self, point: Point) -> f64 {
+        if self.contains(point) {
+            return 0.0;
+        }
+        (self.rings())
+            .map(|ring| distance_to_ring(ring, point))
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// Opposite corners of the smallest upright box around it.
+    pub fn bounds(&self) -> (Point, Point) {
+        let corner = |pick: fn(f64, f64) -> f64| {
+            (self.boundary.iter()).fold(self.boundary[0], |c, p| Point {
+                x: pick(c.x, p.x),
+                y: pick(c.y, p.y),
+            })
+        };
+        (corner(f64::min), corner(f64::max))
+    }
+
+    /// From end to end of the smallest upright box around it.
+    pub(crate) fn length(&self) -> f64 {
+        let (low, high) = self.bounds();
+        (high - low).length()
+    }
+
+    /// The middle of its area, which can be outside it.
+    pub(crate) fn centroid(&self) -> Point {
+        centroid(self.rings())
+    }
+}
+
+/// Everything the strips cover, as one shape. Ends are cut square.
+pub(crate) fn outline(centreline: &Centreline, heights: &[f64]) -> Result<Outline, ModelError> {
+    let strips = cut(centreline, heights, Folds::Keep)?;
+    let whole = Strip::around(&strips);
+    if !whole.iter().all(|p| p.is_finite()) {
+        return Err(ModelError::NonFinitePosition);
+    }
+    if !Strip::any_lap(&strips) {
+        return Ok(Outline {
+            boundary: whole,
+            holes: Vec::new(),
+        });
+    }
+    let triangles: Vec<[Point; 3]> = strips.iter().flat_map(Strip::triangles).collect();
+    let thickest = heights.iter().copied().fold(0.0, f64::max);
+    let rings = union(&triangles, SMALLEST_HOLE * thickest * thickest);
+    if rings.is_empty() {
+        return Err(ModelError::NonFinitePosition);
+    }
+    Ok(Outline::from_rings(rings))
+}
+
+/// The same shape cut at its corners. Strips may lie over themselves and each other.
 pub(crate) fn strips(centreline: &Centreline, heights: &[f64]) -> Result<Vec<Strip>, ModelError> {
+    cut(centreline, heights, Folds::Skip)
+}
+
+/// What to do where a curve tightens so quickly that its inner edge steps back.
+#[derive(Clone, Copy, PartialEq)]
+enum Folds {
+    /// Follow it exactly, to find all that is covered.
+    Keep,
+    /// Leave those points out, so that the edge only runs forward and can be meshed.
+    Skip,
+}
+
+fn cut(centreline: &Centreline, heights: &[f64], folds: Folds) -> Result<Vec<Strip>, ModelError> {
     let curve = HeightCurve::new(&centreline.distances, heights);
-    let left = edge(centreline, heights, &curve, 1.0)?;
-    let right = edge(centreline, heights, &curve, -1.0)?;
+    let left = edge(centreline, heights, &curve, 1.0, folds)?;
+    let right = edge(centreline, heights, &curve, -1.0, folds)?;
     let last = heights.len() - 1;
     let cuts: Vec<f64> = (0..=last)
         .filter(|&i| i == 0 || i == last || centreline.bends_at(i))
@@ -177,21 +403,23 @@ fn edge(
     heights: &[f64],
     curve: &HeightCurve,
     side: f64,
+    folds: Folds,
 ) -> Result<Vec<Vec<EdgePoint>>, ModelError> {
     let pieces = &centreline.pieces;
-    let corners: Vec<Corner> = (0..heights.len())
+    let mut corners: Vec<Corner> = (0..heights.len())
         .map(|i| {
             let (a, b) = centreline.around(i);
+            let half = heights[i] / 2.0;
             Corner::new(
                 a.position,
                 a.direction,
                 b.direction,
-                side * heights[i] / 2.0,
+                side * a.reach(half, side).min(b.reach(half, side)),
             )
         })
         .collect();
 
-    check_room(&corners, &centreline.distances)?;
+    make_room(&mut corners, &centreline.distances);
 
     // The inside of a bend swallows nearby points. Those just beyond it go too, because they
     // would make tiny edges.
@@ -202,19 +430,19 @@ fn edge(
     let mut strips = Vec::new();
     let mut strip = corners[0].leaving(centreline.distances[0]);
     for (i, samples) in pieces.iter().enumerate() {
-        let offset =
-            |s: &Sample| s.position + s.direction.left() * (side * curve.at(i, s.distance) / 2.0);
-        for w in samples.windows(2) {
-            let forward = w[1].position - w[0].position;
-            let folds = (offset(&w[1]) - offset(&w[0])).dot(forward) <= 0.0
-                || w[0].direction.dot(w[1].direction) <= 0.0;
-            if folds {
-                let (start, end) = (centreline.distances[i], centreline.distances[i + 1]);
-                let nearer_end = w[0].distance - start > end - w[1].distance;
-                return Err(ModelError::BendTooTight {
-                    station: i + usize::from(nearer_end),
-                });
-            }
+        let offset = |s: &Sample| {
+            let half = curve.at(i, s.distance) / 2.0;
+            s.position + s.direction.left() * (side * s.reach(half, side))
+        };
+        let reversal = (samples.windows(2))
+            .position(|w| w[0].direction.dot(w[1].direction) <= 0.0)
+            .map(|step| &samples[step]);
+        if let Some(sample) = reversal {
+            let (start, end) = (centreline.distances[i], centreline.distances[i + 1]);
+            let nearer_end = sample.distance - start > end - sample.distance;
+            return Err(ModelError::BendTooTight {
+                station: i + usize::from(nearer_end),
+            });
         }
 
         let at = centreline.distances[i];
@@ -224,15 +452,18 @@ fn edge(
         } else if i > 0 && !swallowed(at) {
             strip.extend(corners[i].leaving(at));
         }
-        strip.extend(
-            samples[1..samples.len() - 1]
-                .iter()
-                .filter(|s| !swallowed(s.distance))
-                .map(|s| EdgePoint {
+        for s in &samples[1..samples.len() - 1] {
+            let position = offset(s);
+            let advances = strip
+                .last()
+                .is_none_or(|p| (position - p.position).dot(s.direction) > 0.0);
+            if (advances || folds == Folds::Keep) && !swallowed(s.distance) {
+                strip.push(EdgePoint {
                     along: s.distance,
-                    position: offset(s),
-                }),
-        );
+                    position,
+                });
+            }
+        }
     }
     let last = heights.len() - 1;
     strip.extend(corners[last].arriving(centreline.distances[last]));
@@ -240,20 +471,26 @@ fn edge(
     Ok(strips)
 }
 
-/// Checks that the insides of neighbouring bends fit between them. Stations on a straight run
-/// between two bends do not limit either.
-fn check_room(corners: &[Corner], distances: &[f64]) -> Result<(), ModelError> {
+/// Stops bends from sharing a line where their insides do not fit between them. The largest gives
+/// way first. Stations on a straight run between two bends do not limit either.
+fn make_room(corners: &mut [Corner], distances: &[f64]) {
     let last = corners.len() - 1;
-    let mut previous = 0;
-    for i in (1..=last).filter(|&i| i == last || corners[i].bends) {
-        let (a, b) = (corners[previous].inset, corners[i].inset);
-        if a + b >= distances[i] - distances[previous] {
-            let station = if a > b { previous } else { i };
-            return Err(ModelError::BendTooTight { station });
+    let stops: Vec<usize> = (0..=last)
+        .filter(|&i| i == 0 || i == last || corners[i].bends)
+        .collect();
+    let mut largest_first = stops.clone();
+    largest_first.sort_by(|&i, &j| corners[j].inset.total_cmp(&corners[i].inset));
+    for i in largest_first {
+        let crowded = stops.windows(2).any(|w| {
+            let room = distances[w[1]] - distances[w[0]];
+            // An exact fit counts as crowded, however the distances were rounded.
+            let free = room - corners[w[0]].inset - corners[w[1]].inset;
+            w.contains(&i) && free <= ROUNDING * room
+        });
+        if corners[i].inset > 0.0 && crowded {
+            corners[i].lap();
         }
-        previous = i;
     }
-    Ok(())
 }
 
 fn is_bend(before: Point, after: Point) -> bool {
@@ -266,8 +503,12 @@ struct Corner {
     /// Directions of the centreline on either side.
     before: Point,
     after: Point,
-    /// One point, or three in line where the tip is cut off, with the cut's middle between.
-    points: Vec<Point>,
+    /// Half the height, positive to the left.
+    offset: f64,
+    /// Where the edge ends before the corner and starts after it. Each is one point, or two where
+    /// the tip is cut off. They share the point in the middle of the corner.
+    arriving: Vec<Point>,
+    leaving: Vec<Point>,
     /// False where the centreline runs straight on, or curves smoothly, through the station.
     bends: bool,
     /// Length of centreline on either side whose edge is swallowed by the inside of the bend.
@@ -275,12 +516,18 @@ struct Corner {
 }
 
 impl Corner {
-    /// `offset` is half the height, positive to the left. The corner keeps the full height,
+    /// The corner keeps the full height,
     /// measured square to the centreline, on both sides of the bend.
     fn new(at: Point, before: Point, after: Point, offset: f64) -> Self {
         let turn = before.cross(after).atan2(before.dot(after));
         let (sin, cos) = (turn.abs() / 2.0).sin_cos();
-        let along = (before + after).unit().unwrap_or(before.left());
+        let sum = before + after;
+        // A full reversal has no middle direction, only rounding. Its outside is straight ahead.
+        let along = if sum.length() > ROUNDING {
+            sum * (1.0 / sum.length())
+        } else {
+            before.left() * turn.signum()
+        };
         let outward = along.left() * offset.signum();
         let half = offset.abs();
         let bends = is_bend(before, after);
@@ -290,7 +537,9 @@ impl Corner {
                 at,
                 before,
                 after,
-                points: vec![at + outward * (half / cos)],
+                offset,
+                arriving: vec![at + outward * (half / cos)],
+                leaving: vec![at + outward * (half / cos)],
                 bends,
                 inset: if inside { half * sin / cos } else { 0.0 },
             };
@@ -302,15 +551,24 @@ impl Corner {
             at,
             before,
             after,
-            points: vec![tip - half_cut, tip, tip + half_cut],
+            offset,
+            arriving: vec![tip - half_cut, tip],
+            leaving: vec![tip, tip + half_cut],
             bends,
             inset: 0.0,
         }
     }
 
+    /// Runs both sides square to the corner instead of meeting on a line, so that they overlap.
+    fn lap(&mut self) {
+        self.arriving = vec![self.at + self.before.left() * self.offset];
+        self.leaving = vec![self.at + self.after.left() * self.offset];
+        self.inset = 0.0;
+    }
+
     /// The part of the corner that ends the strip before it.
     fn arriving(&self, distance: f64) -> Vec<EdgePoint> {
-        self.points[..=self.points.len() / 2]
+        self.arriving
             .iter()
             .map(|&p| self.edge_point(p, self.before, distance))
             .collect()
@@ -318,7 +576,7 @@ impl Corner {
 
     /// The part of the corner that starts the strip after it.
     fn leaving(&self, distance: f64) -> Vec<EdgePoint> {
-        self.points[self.points.len() / 2..]
+        self.leaving
             .iter()
             .map(|&p| self.edge_point(p, self.after, distance))
             .collect()

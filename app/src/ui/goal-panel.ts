@@ -1,0 +1,164 @@
+import type { Achievement, AchievementStanding, GoalPart, Outcome } from '../engine';
+import { describeAchievement, describeFailure, describeGoal } from './goal-text';
+
+export interface GoalState {
+  verdict: 'undecided' | 'passed' | 'failed';
+  goal: Outcome[];
+  achievements: AchievementStanding[];
+}
+
+/** What the player has done here before, with any design. */
+export interface Kept {
+  passed: boolean;
+  /** One for each achievement, in the same order. */
+  achievements: readonly boolean[];
+}
+
+type Mark = 'open' | 'done' | 'missed';
+
+/** Each mark has a shape of its own, so that colour is not needed to tell them apart. */
+const MARKS: Record<Mark, { sign: string; name: string }> = {
+  open: { sign: '○', name: 'open' },
+  done: { sign: '✓', name: 'done' },
+  missed: { sign: '✕', name: 'missed' },
+};
+
+const STANDING_MARKS: Record<AchievementStanding, Mark> = {
+  possible: 'open',
+  earned: 'done',
+  missed: 'missed',
+};
+
+/**
+ * PLACEHOLDER: a plain list of what the scenario asks for, folded away behind a button, and a line
+ * with the verdict of a test.
+ */
+export class GoalPanel {
+  private readonly goalParts: HTMLLIElement[];
+  private readonly achievements: HTMLLIElement[];
+  private readonly verdict = document.createElement('p');
+  private shown = '';
+
+  /**
+   * The list goes in `root`, the button in `header`, and the verdict in `dock`. `name` is that of the
+   * scenario, and `onScenarios` is called when the player wants to see the others.
+   */
+  constructor(
+    root: HTMLElement,
+    header: HTMLElement,
+    dock: HTMLElement,
+    name: string,
+    goal: readonly GoalPart[],
+    achievements: readonly Achievement[],
+    onScenarios: () => void,
+  ) {
+    const list = document.createElement('section');
+    list.className = 'goals';
+    list.id = 'goals';
+    list.setAttribute('aria-label', 'Goals');
+    list.hidden = true;
+    this.goalParts = goal.map(describeGoal).map(item);
+    this.achievements = achievements.map(describeAchievement).map(item);
+    const title = document.createElement('div');
+    title.className = 'scenario';
+    const others = document.createElement('button');
+    others.type = 'button';
+    others.textContent = 'Scenarios';
+    others.addEventListener('click', onScenarios);
+    title.append(name, others);
+    list.append(title, ...group('Goal', this.goalParts));
+    if (achievements.length > 0) list.append(...group('Achievements', this.achievements));
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'goals-button';
+    button.textContent = 'Goals';
+    button.setAttribute('aria-controls', list.id);
+    button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('click', () => {
+      list.hidden = !list.hidden;
+      button.setAttribute('aria-expanded', String(!list.hidden));
+    });
+    // A mouse press does not take focus, so that Enter still finishes a member afterwards.
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    header.append(button);
+    root.append(list);
+
+    this.verdict.className = 'verdict';
+    this.verdict.setAttribute('role', 'status');
+    dock.append(this.verdict);
+  }
+
+  /** Points out what the player already has, whatever becomes of the present design. */
+  showKept({ passed, achievements }: Kept): void {
+    for (const part of this.goalParts) tag(part, passed ? 'Passed' : '');
+    achievements.forEach((earned, i) => {
+      tag(this.achievements[i], earned ? 'Earned' : '');
+    });
+  }
+
+  /** Cheap to call for every frame of a test. */
+  update(state: GoalState): void {
+    const key = JSON.stringify(state);
+    if (key === this.shown) return;
+    this.shown = key;
+    state.goal.forEach((outcome, i) => {
+      mark(this.goalParts[i], markOf(outcome));
+    });
+    state.achievements.forEach((standing, i) => {
+      mark(this.achievements[i], STANDING_MARKS[standing]);
+    });
+    this.verdict.textContent = describeVerdict(state);
+    this.verdict.setAttribute('data-verdict', state.verdict);
+  }
+}
+
+/** One line on how the test went, or nothing while that is open. */
+export function describeVerdict({ verdict, goal, achievements }: GoalState): string {
+  if (verdict === 'undecided') return '';
+  if (verdict === 'failed') {
+    const reasons = goal.flatMap((o) => (o.type === 'notMet' ? [describeFailure(o.reason)] : []));
+    return `Not passed: ${reasons.join('. ')}`;
+  }
+  if (achievements.length === 0) return 'Passed';
+  const earned = achievements.filter((standing) => standing === 'earned').length;
+  return `Passed, with ${earned} of ${achievements.length} achievements`;
+}
+
+function markOf(outcome: Outcome): Mark {
+  if (outcome.type === 'undecided') return 'open';
+  return outcome.type === 'met' ? 'done' : 'missed';
+}
+
+function mark(item: HTMLLIElement | undefined, to: Mark): void {
+  if (!item) return;
+  item.setAttribute('data-mark', to);
+  const sign = item.querySelector('i');
+  if (!sign) return;
+  sign.textContent = MARKS[to].sign;
+  sign.setAttribute('aria-label', MARKS[to].name);
+}
+
+function tag(item: HTMLLIElement | undefined, text: string): void {
+  const element = item?.querySelector('b');
+  if (element) element.textContent = text;
+}
+
+function item(text: string): HTMLLIElement {
+  const element = document.createElement('li');
+  const sign = document.createElement('i');
+  sign.setAttribute('role', 'img');
+  const words = document.createElement('span');
+  words.textContent = text;
+  element.append(sign, words, document.createElement('b'));
+  mark(element, 'open');
+  return element;
+}
+
+function group(title: string, items: HTMLElement[]): HTMLElement[] {
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  const list = document.createElement('ul');
+  list.append(...items);
+  return [heading, list];
+}

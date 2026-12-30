@@ -10,7 +10,7 @@ const MEMBER: Member = {
 };
 const DESIGN: Design = {
   ...EMPTY_DESIGN,
-  structure: { members: [MEMBER, structuredClone(MEMBER)] },
+  structure: { members: [MEMBER, structuredClone(MEMBER)], joints: [] },
   selection: { member: 0, point: null },
 };
 

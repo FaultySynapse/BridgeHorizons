@@ -1,0 +1,222 @@
+import { expect, type Page, test } from '@playwright/test';
+import { drawStrongBridge, press } from './drawing';
+
+const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
+const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
+
+async function openMap(page: Page): Promise<void> {
+  if (!(await page.locator('.goals').isVisible())) await press(page, 'Goals');
+  await press(page, 'Scenarios');
+  await expect(map(page)).toBeVisible();
+}
+
+/** Starts with these achievements, as if from an earlier visit. */
+async function startWith(page: Page, progress: Record<string, string[]>): Promise<void> {
+  const saved = Object.entries(progress).map(([id, achievements]) => [id, { achievements }]);
+  await page.addInitScript(
+    (text) => {
+      // This also runs when the page moves on, which must not undo what happened since.
+      if (window.localStorage.getItem('bridge-horizons.progress.1')) return;
+      window.localStorage.setItem('bridge-horizons.progress.1', text);
+    },
+    JSON.stringify({ passed: Object.fromEntries(saved), bought: {} }),
+  );
+}
+
+async function open(page: Page, scenario = ''): Promise<void> {
+  await page.goto(`./${scenario && `?scenario=${scenario}`}`);
+  await expect(page.getByText('Cost $0')).toBeVisible();
+}
+
+test('passing the first scenario opens the next, but not what costs points', async ({ page }) => {
+  await open(page);
+  await openMap(page);
+  await expect(map(page)).toContainText('0 achievement points to spend');
+  await expect(map(page).getByRole('link')).toHaveCount(0);
+  // Nothing is open yet, so no road is built.
+  await expect(map(page).locator('[data-built]')).toHaveCount(0);
+  await expect(map(page)).toContainText(
+    'Locked. Pass First crossing, then pay 2 achievement points',
+  );
+  await page.keyboard.press('Escape');
+  await expect(map(page)).toBeHidden();
+  await press(page, 'Goals');
+
+  await drawStrongBridge(page);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await press(page, 'Test');
+  const testing = () => page.workers().some((worker) => worker.url().includes('test-worker'));
+  await expect(timeline(page)).toBeVisible();
+  await expect.poll(testing, { timeout: 20_000 }).toBe(false);
+  await timeline(page).fill((await timeline(page).getAttribute('max')) ?? '');
+  await expect(page.locator('.hint')).toHaveText('New under Goals, Scenarios: Heavy load');
+
+  await openMap(page);
+  await expect(map(page)).toContainText('1 achievement point to spend');
+  await expect(map(page)).toContainText('Passed, with 1 of 5 achievements');
+  // Its tokens say what they are for, and which one the test earned.
+  await expect(map(page).locator('.to[data-built]')).toHaveCount(1);
+  const tokens = map(page).getByRole('list', { name: 'Achievements' }).first();
+  await expect(tokens.getByRole('listitem')).toHaveCount(5);
+  await expect(tokens.getByText(/, earned$/)).toHaveCount(1);
+  await expect(map(page).getByRole('link')).toHaveCount(1);
+  await map(page).getByRole('link', { name: 'Heavy load' }).click();
+  await expect(page).toHaveURL(/scenario=heavy-load$/);
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  await press(page, 'Goals');
+  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('Heavy load');
+  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('Use only concrete');
+});
+
+test('points pay for a branch, which has its own ground and materials', async ({ page }) => {
+  await startWith(page, { 'first-crossing': ['thrifty', 'timber'] });
+  await open(page);
+  await openMap(page);
+  await expect(map(page)).toContainText('2 achievement points to spend');
+  await expect(map(page).getByRole('link', { name: 'Step up' })).toHaveCount(0);
+  await press(page, 'Open for 2 achievement points');
+  await expect(map(page)).toContainText('0 achievement points to spend');
+  await expect(map(page).getByRole('link', { name: 'Step up' })).toBeFocused();
+  await map(page).getByRole('link', { name: 'Step up' }).click();
+  await expect(page).toHaveURL(/scenario=step-up$/);
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  const material = page.getByRole('combobox', { name: 'Material' });
+  await expect(material.getByRole('option')).toHaveText(['Concrete', 'Timber']);
+  await expect(material).toHaveValue('concrete');
+});
+
+test('each scenario keeps its design, and the game goes on where the player was', async ({
+  page,
+}) => {
+  await startWith(page, { 'first-crossing': [] });
+  await open(page);
+  await drawStrongBridge(page);
+  const cost = page.getByText(/^Cost \$[1-9]/);
+  // It is saved as soon as the finished design is drawn, together with its cost.
+  const saved = () =>
+    page.evaluate(() => window.localStorage.getItem('bridge-horizons.design.1.first-crossing'));
+  await expect.poll(saved).toContain('steel');
+  const before = await cost.innerText();
+  await open(page, 'heavy-load');
+  // Without a scenario in the address.
+  await open(page);
+  await press(page, 'Goals');
+  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('Heavy load');
+  await page.goto('./?scenario=first-crossing');
+  await expect(cost).toHaveText(before);
+  await press(page, 'Undo');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+});
+
+for (const [what, material, says] of [
+  ['possible', 'steel', /Not possible/],
+  ['known', 'cheese', /^$/],
+] as const) {
+  test(`a saved design that is no longer ${what} stays stored until the player builds`, async ({
+    page,
+  }) => {
+    const place = { position: { x: 0, y: 0 }, height: 1 };
+    const member = { material, curve: 'straight', stations: [place, place] };
+    const old = JSON.stringify({ members: [member], joints: [] });
+    const key = 'bridge-horizons.design.1.first-crossing';
+    const stored = () => page.evaluate((name) => window.localStorage.getItem(name), key);
+    await page.addInitScript(([name, text]) => window.localStorage.setItem(name, text), [
+      key,
+      old,
+    ] as const);
+    await open(page);
+    await expect(page.locator('.hint')).toHaveText(says);
+    await press(page, 'Check');
+    await press(page, 'Build');
+    await expect(page.locator('.hint')).toHaveText('');
+    expect(await stored()).toBe(old);
+    await drawStrongBridge(page);
+    await expect.poll(stored).not.toBe(old);
+    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  });
+}
+
+test('the address of a locked scenario leads to the first', async ({ page }) => {
+  await open(page, 'step-up');
+  await press(page, 'Goals');
+  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('First crossing');
+});
+
+test('all of the ground is in view before anything is built', async ({ page }) => {
+  await startWith(page, { 'middle-pier': [] });
+  await open(page, 'middle-pier');
+  // Both banks and the pier, which reaches up to 3 m below the road.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const metre = (0.85 * width) / 44;
+  const colourAt = async (x: number, y: number) => {
+    const clip = { x: width / 2 + x * metre, y: height / 2 - y * metre, width: 4, height: 1 };
+    return (await page.screenshot({ clip })).toString('base64');
+  };
+  const sky = await colourAt(9.5, -3.5);
+  for (const x of [-19.5, -0.5, 19.5]) await expect.poll(() => colourAt(x, -3.5)).not.toBe(sky);
+});
+
+test('the map fits on a narrow phone, and keys do not reach the design behind it', async ({
+  page,
+}) => {
+  await open(page);
+  await drawStrongBridge(page);
+  const cost = page.getByText(/^Cost \$[1-9]/);
+  await expect(cost).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 460 });
+  await openMap(page);
+  const box = await map(page).boundingBox();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+  const fits = (part: Element) => part.scrollWidth <= part.clientWidth;
+  expect(await map(page).evaluate(fits)).toBe(true);
+  expect(await map(page).locator('.tree').evaluate(fits)).toBe(true);
+  // The drawn member is selected.
+  await page.keyboard.press('Delete');
+  await press(page, 'Close');
+  await expect(map(page)).toBeHidden();
+  await expect(cost).toBeVisible();
+});
+
+test('the map opens where the player is, and scrolls with keys', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await startWith(page, { 'middle-pier': [] });
+  await open(page, 'middle-pier');
+  await openMap(page);
+  await expect(map(page).locator('[aria-current]')).toBeInViewport({ ratio: 0.9 });
+  const tree = map(page).getByRole('region', { name: 'Map' });
+  const scrolled = () => tree.evaluate((element) => element.scrollTop);
+  const before = await scrolled();
+  expect(before).toBeGreaterThan(0);
+  await page.keyboard.press('PageUp');
+  await expect.poll(scrolled).toBeLessThan(before);
+});
+
+test('all of a scenario comes into view when keys reach it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 420 });
+  await startWith(page, { 'first-crossing': [], 'heavy-load': [], 'middle-pier': [] });
+  await open(page);
+  await openMap(page);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  const last = map(page).locator('.stage', { hasText: 'Middle pier' });
+  await expect(last.getByRole('link')).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+});
+
+test('says when the browser does not let it save', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('Blocked');
+      },
+    });
+  });
+  // The choice to leave the surroundings out cannot be read either, and they take seconds to draw.
+  test.slow();
+  const slowly = { timeout: 30_000 };
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible(slowly);
+  await openMap(page);
+  await expect(map(page)).toContainText('This browser does not let the game save them', slowly);
+});

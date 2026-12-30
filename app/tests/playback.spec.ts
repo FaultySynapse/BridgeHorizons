@@ -1,22 +1,143 @@
 import { expect, type Page, test } from '@playwright/test';
+import {
+  draw,
+  drawBridge,
+  drawStrongBridge,
+  holdEngine,
+  isPurpleAt,
+  press as pressButton,
+} from './drawing';
 
 const playback = (page: Page) => page.getByRole('region', { name: 'Playback' });
 const press = (page: Page, name: string) =>
   playback(page).getByRole('button', { name, exact: true }).click();
 const timeline = (page: Page) => playback(page).getByRole('slider', { name: 'Time' });
 const time = async (page: Page) => Number(await timeline(page).inputValue());
-const picture = (page: Page) => page.locator('#viewport').screenshot();
+/** What is drawn after everything that happened so far. */
+async function picture(page: Page) {
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  return page.locator('#viewport').screenshot();
+}
 
-test('offers no playback when there is no test', async ({ page }) => {
-  await page.goto('./?sample=stress');
+const hint = (page: Page) => page.locator('.hint');
+const testing = (page: Page) => page.workers().some((w) => w.url().includes('test-worker'));
+
+/** Opens Test and waits until the whole test has been worked out. */
+async function runTest(page: Page): Promise<void> {
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  // On a phone, the controls of a selected member would cover the view.
+  await page.keyboard.press('Escape');
+  await pressButton(page, 'Test');
+  await expect(playback(page)).toBeVisible();
+  await expect.poll(() => testing(page), { timeout: 20_000 }).toBe(false);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+});
+
+test('asks for something to test when nothing is built', async ({ page }) => {
+  await pressButton(page, 'Test');
+  await expect(hint(page)).toHaveText(/Build something/);
   await expect(playback(page)).toBeHidden();
 });
 
-test.describe('with the sample', () => {
+test('a truck crosses a strong bridge, and nothing breaks', async ({ page }) => {
+  await drawStrongBridge(page);
+  await runTest(page);
+  await expect(playback(page).locator('.marks i')).toHaveCount(0);
+  const end = Number(await timeline(page).getAttribute('max'));
+  // About 32 m at 4 m/s, and two seconds more.
+  expect(end).toBeGreaterThan(8);
+  expect(end).toBeLessThan(20);
+  await timeline(page).fill('1');
+  const before = await picture(page);
+  await timeline(page).fill('5');
+  expect((await picture(page)).equals(before)).toBe(false);
+});
+
+test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }) => {
+  // It rests on the left bank by less than a metre, and reaches over the gap.
+  await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
+  await draw(page, 0.17, 0.6, 0.5);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const [x, y] = [0.19 * width, 0.505 * height];
+  // Or a finger would take hold of the point at its end.
+  await page.keyboard.press('Escape');
+  if (hasTouch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await page.getByRole('combobox', { name: 'Joint type' }).selectOption('glued');
+  await runTest(page);
+  await expect(playback(page).locator('.marks .joint')).toHaveCount(1);
+  await expect(playback(page).locator('.marks i')).toHaveCount(1);
+  // Its weight takes a moment to come on.
+  const controls = await playback(page).boundingBox();
+  for (const [moment, said, marked] of [
+    ['0.1', false, false],
+    ['0.5', true, true],
+    // By now it has slipped off the bank.
+    ['3', true, false],
+    ['0.1', false, false],
+  ] as const) {
+    await timeline(page).fill(moment);
+    if (said) await expect(hint(page)).toHaveText(/purple has started to give way/);
+    else await expect(hint(page)).toBeHidden();
+    // The picture follows a frame later.
+    await expect.poll(() => isPurpleAt(page, x, y)).toBe(marked);
+    // The message must not move what the player is about to press.
+    expect(await playback(page).boundingBox()).toEqual(controls);
+  }
+  // Nor on a phone held sideways.
+  await page.setViewportSize({ width: 740, height: 360 });
+  const sideways = await playback(page).boundingBox();
+  await timeline(page).fill('0.5');
+  await expect(hint(page)).toBeVisible();
+  expect(await playback(page).boundingBox()).toEqual(sideways);
+  await page.setViewportSize({ width, height });
+  // Nothing of it is left in the other modes.
+  await timeline(page).fill('0.5');
+  await pressButton(page, 'Build');
+  await expect(hint(page)).not.toHaveText(/purple/);
+  await expect.poll(() => isPurpleAt(page, x, y)).toBe(false);
+});
+
+test('waits with the test until the shapes are known to be possible', async ({ page }) => {
+  const engine = await holdEngine(page);
+  await page.reload();
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  await engine.hold();
+  await drawStrongBridge(page);
+  await pressButton(page, 'Test');
+  await page.waitForTimeout(300);
+  expect(testing(page)).toBe(false);
+  await engine.release();
+  await expect(playback(page)).toBeVisible();
+});
+
+test('leaving Test ends the simulation, and coming back runs it again', async ({ page }) => {
+  await drawStrongBridge(page);
+  await runTest(page);
+  await pressButton(page, 'Build');
+  await expect(playback(page)).toBeHidden();
+  await pressButton(page, 'Test');
+  await pressButton(page, 'Build');
+  await expect.poll(() => testing(page)).toBe(false);
+  await expect(playback(page)).toBeHidden();
+  await pressButton(page, 'Test');
+  await expect(playback(page)).toBeVisible();
+});
+
+test.describe('with a bridge too weak for its own weight', () => {
+  /** Before and after it breaks, in seconds. */
+  const [WHOLE, BROKEN] = ['0.05', '2'];
+
   test.beforeEach(async ({ page }) => {
-    await page.goto('./?sample=test');
-    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+    await drawBridge(page);
+    await runTest(page);
   });
 
   test('plays by itself, then pauses, reverses and slows down', async ({ page }) => {
@@ -36,11 +157,12 @@ test.describe('with the sample', () => {
   });
 
   test('can be pressed on the mark of a break', async ({ page }) => {
-    await timeline(page).fill('1');
-    const mark = await playback(page).locator('.marks i').boundingBox();
+    await timeline(page).fill('3');
+    const mark = await playback(page).locator('.marks i').first().boundingBox();
     if (!mark) throw new Error('No mark');
     await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
-    expect(await time(page)).toBeCloseTo(3, 1);
+    // It gives way as soon as its weight comes on.
+    expect(await time(page)).toBeLessThan(0.5);
   });
 
   test('fits on a narrow phone', async ({ page }) => {
@@ -54,24 +176,24 @@ test.describe('with the sample', () => {
   });
 
   test('shows the same moment again after going past the break and back', async ({ page }) => {
-    await timeline(page).fill('2');
+    await timeline(page).fill(WHOLE);
     const whole = await picture(page);
-    await timeline(page).fill('4');
+    await timeline(page).fill(BROKEN);
     expect((await picture(page)).equals(whole)).toBe(false);
-    await timeline(page).fill('2');
+    await timeline(page).fill(WHOLE);
     expect((await picture(page)).equals(whole)).toBe(true);
   });
 
   test('switches layers while paused', async ({ page }) => {
-    await timeline(page).fill('2');
+    await timeline(page).fill(WHOLE);
     const layers = page.getByRole('region', { name: 'Layers' });
     const before = await picture(page);
     await layers.getByRole('button', { name: 'Movement' }).click();
     await expect(layers).toContainText(/enlarged \d+×/, { useInnerText: true });
     expect((await picture(page)).equals(before)).toBe(false);
-    await timeline(page).fill('4');
+    await timeline(page).fill(BROKEN);
     await expect(layers).toContainText('real size', { useInnerText: true });
-    expect(await time(page)).toBe(4);
+    expect(await time(page)).toBe(Number(BROKEN));
   });
 
   test('plays and pauses with the space bar', async ({ page, isMobile }) => {

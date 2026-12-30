@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { Evaluation, Point, Structure } from '../engine';
+import type { Achievement, Evaluation, Point, Route, Site, Structure } from '../engine';
 import {
   beginMember,
   changeHeight,
@@ -14,6 +14,8 @@ import {
 import { LiveShapes, type Shapes } from './live-shapes';
 
 const at = (x: number) => ({ x, y: 0 });
+const ROUTE: Route = { from: at(0), to: at(9) };
+const WOOD: Achievement = { type: 'madeOnlyOf', materials: ['timber'] };
 const STEEL = { material: 'steel', curve: 'straight' } as const;
 /** The fake engine finds any member that reaches this point impossible. */
 const IMPOSSIBLE = at(99);
@@ -25,20 +27,38 @@ const settle = () => new Promise((done) => setTimeout(done));
 class SlowEngine {
   private readonly waiting: (() => void)[] = [];
 
-  evaluate(structure: Structure): Promise<Evaluation | null> {
+  evaluate(
+    structure: Structure,
+    _site: Site,
+    _width: number,
+    achievements: Achievement[] = [],
+    route?: Route,
+  ): Promise<Evaluation | null> {
     return new Promise((resolve, reject) => {
       this.waiting.push(() => {
         const stations = structure.members.flatMap((member) => member.stations);
         if (stations.some(({ position }) => position.x === IMPOSSIBLE.x)) {
-          reject(new Error('it crosses itself'));
+          reject(new Error('it turns back too sharply'));
           return;
         }
         resolve({
           members: structure.members.map(({ material }) => ({
             material,
             outline: new Float64Array(),
+            holes: [],
+            middles: [],
+            axis: [],
           })),
+          joints: [],
           cost: stations.length,
+          achievements: achievements.map(() => 'possible' as const),
+          road: route
+            ? {
+                members: structure.members.map((_, index) => index),
+                picked: true,
+                ramps: new Float64Array(),
+              }
+            : null,
         });
       });
     });
@@ -64,11 +84,19 @@ async function setup() {
   const engine = new SlowEngine();
   const shown: Shapes[] = [];
   const editor: Editor = new Editor(EMPTY_DESIGN, () => aim(null));
-  const live = new LiveShapes(engine, editor, 4, (latest) => shown.push(latest));
+  const live = new LiveShapes(
+    engine,
+    editor,
+    { anchors: [] },
+    4,
+    { achievements: [WOOD], route: ROUTE },
+    (latest) => shown.push(latest),
+  );
   const aim = (cursor: Point | null) =>
     live.refresh({
       members: editor.design.structure.members,
       active: previewDraft(editor.design, cursor, 1),
+      joints: editor.design.structure.joints,
     });
   editor.apply((design) => beginMember(design, STEEL));
   for (const x of [0, 5]) editor.apply((design) => placePoint(design, at(x), 1));
@@ -107,7 +135,7 @@ test('an impossible shape reports why, and still shows the finished members', as
   editor.apply((design) => placePoint(design, at(1), 1));
   aim(IMPOSSIBLE);
   await engine.answerAll();
-  expect(latest()).toMatchObject({ active: null, problem: 'it crosses itself', cost: 2 });
+  expect(latest()).toMatchObject({ active: null, problem: 'it turns back too sharply', cost: 2 });
   expect(latest()?.members).toHaveLength(1);
 });
 
@@ -118,7 +146,7 @@ test('an impossible member cannot be finished', async () => {
   await engine.answerAll();
   expect(editor.design.structure.members).toHaveLength(0);
   expect(editor.design.draft?.stations).toHaveLength(3);
-  expect(latest()?.problem).toBe('it crosses itself');
+  expect(latest()?.problem).toBe('it turns back too sharply');
 });
 
 test('undo during a check takes back the edit, and a late rejection changes nothing', async () => {
@@ -146,7 +174,7 @@ test('redoing an impossible edit that was never checked rolls it back', async ()
   editor.redo();
   await engine.answerAll();
   expect(editor.design.structure.members).toHaveLength(0);
-  expect(latest()?.problem).toBe('it crosses itself');
+  expect(latest()?.problem).toBe('it turns back too sharply');
 });
 
 test('a bad edit does not cost the good ones before it', async () => {
@@ -160,7 +188,7 @@ test('a bad edit does not cost the good ones before it', async () => {
   const [member] = editor.design.structure.members;
   expect(member?.stations.map(({ height }) => height)).toEqual([2, 2]);
   expect(editor.design.selection).toEqual({ member: 0, point: 1 });
-  expect(latest()).toMatchObject({ problem: 'it crosses itself', cost: 2 });
+  expect(latest()).toMatchObject({ problem: 'it turns back too sharply', cost: 2 });
   // The next undo step is the good edit, not an empty one left by the bad edit.
   editor.undo();
   expect(editor.design.structure.members[0]?.stations[0]?.height).toBe(1);
@@ -182,11 +210,14 @@ test('a rejected edit says why until something else happens', async () => {
   await engine.answerAll();
   editor.apply((design) => ({
     ...design,
-    structure: { members: [{ ...STEEL, stations: [{ position: IMPOSSIBLE, height: 1 }] }] },
+    structure: {
+      ...EMPTY_DESIGN.structure,
+      members: [{ ...STEEL, stations: [{ position: IMPOSSIBLE, height: 1 }] }],
+    },
   }));
   await engine.answerAll();
   expect(editor.design.structure.members[0]?.stations).toHaveLength(2);
-  expect(latest()).toMatchObject({ problem: 'it crosses itself', cost: 2 });
+  expect(latest()).toMatchObject({ problem: 'it turns back too sharply', cost: 2 });
   aim(null);
   await engine.answerAll();
   expect(latest()?.problem).toBeNull();

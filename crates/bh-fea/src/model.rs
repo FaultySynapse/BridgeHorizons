@@ -1,5 +1,5 @@
-use crate::element::{GAUSS_2X2, LOCAL_NODES, determinant, jacobian};
-use crate::{FeaError, IsotropicElastic, Mesh, Vec2};
+use crate::element::gradients;
+use crate::{Bond, Contact, FeaError, IsotropicElastic, Mesh, Vec2};
 
 /// What an element is made of and how deep it is, out of the plane.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -14,11 +14,17 @@ pub enum Axis {
     Y,
 }
 
-/// A position that moves with the material: an element and its local coordinates in [-1, 1].
+/// A position that moves with the material: an element and its local coordinates, in [-1, 1] inside
+/// of it. A point just outside moves as if the element went on to there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialPoint {
     pub element: usize,
     pub local: Vec2,
+}
+
+impl MaterialPoint {
+    /// How far outside of its element a point can be, in local coordinates.
+    pub const BEYOND: f64 = 0.3;
 }
 
 /// A spring between two points, usually where two separate meshes overlap.
@@ -29,6 +35,13 @@ pub struct Tie {
     pub a: MaterialPoint,
     pub b: MaterialPoint,
     pub stiffness: Stiffness,
+}
+
+impl Tie {
+    /// The force it applies to `a` once its ends have moved this far. `b` gets the opposite.
+    pub fn pull(&self, a: Vec2, b: Vec2) -> Vec2 {
+        (self.stiffness.rows()).map(|[kx, ky]| kx * (b[0] - a[0]) + ky * (b[1] - a[1]))
+    }
 }
 
 /// A spring's symmetric stiffness matrix, in N/m.
@@ -71,9 +84,22 @@ pub struct Model {
     /// Nodes held still along an axis.
     pub supports: Vec<(usize, Axis)>,
     pub ties: Vec<Tie>,
+    pub contacts: Vec<Contact>,
+    /// An element of each part that may be free to turn on the spot, such as a circle that
+    /// everything slides around. A structure at rest needs an answer for how far it turned, so
+    /// there it is held against turning by a soft spring. That takes no load, as nothing turns it.
+    pub rollers: Vec<usize>,
+    /// Ties that only hold so much.
+    pub bonds: Vec<Bond>,
 }
 
 impl Model {
+    /// Its own, and those of what is still left of its bonds.
+    pub fn all_ties(&self) -> impl Iterator<Item = &Tie> {
+        let of_bonds = self.bonds.iter().flat_map(|bond| &bond.spots);
+        self.ties.iter().chain(of_bonds.map(|spot| &spot.tie))
+    }
+
     pub(crate) fn validate(&self) -> Result<(), FeaError> {
         let Mesh { nodes, elements } = &self.mesh;
         let thickness_ok = |s: &Section| s.thickness.is_finite() && s.thickness > 0.0;
@@ -90,12 +116,7 @@ impl Model {
             for n in e.nodes {
                 *used.get_mut(n).ok_or(FeaError::MissingReference)? = true;
             }
-            let corners = self.mesh.corners(i);
-            if GAUSS_2X2
-                .iter()
-                .chain(&LOCAL_NODES)
-                .any(|at| determinant(jacobian(&corners, *at)) <= 0.0)
-            {
+            if self.mesh.is_inverted(i) {
                 return Err(FeaError::InvertedElement { element: i });
             }
         }
@@ -105,7 +126,7 @@ impl Model {
         if self.supports.iter().any(|&(n, _)| n >= nodes.len()) {
             return Err(FeaError::MissingReference);
         }
-        for tie in &self.ties {
+        for tie in self.all_ties() {
             self.check_point(tie.a)?;
             self.check_point(tie.b)?;
             let Stiffness { xx, xy, yy } = tie.stiffness;
@@ -118,15 +139,41 @@ impl Model {
                 return Err(FeaError::InvalidNumber);
             }
         }
-        Ok(())
+        if self
+            .rollers
+            .iter()
+            .any(|&element| element >= elements.len())
+        {
+            return Err(FeaError::MissingReference);
+        }
+        self.check_bonds()?;
+        self.contacts.iter().try_for_each(|c| c.validate(self))
+    }
+
+    /// How much an element turns for each movement of its nodes, x and y in turn, and the newton
+    /// metres that hold it back for each radian if it is a roller.
+    pub(crate) fn turning(&self, element: usize) -> ([f64; 16], f64) {
+        /// Far too little to matter, and enough not to be lost to rounding.
+        const SOFT: f64 = 1e-3;
+        let section = self.sections[self.mesh.elements[element].section];
+        let (gradients, quarter) = gradients(&self.mesh.corners(element), [0.0, 0.0]);
+        let volume = 4.0 * quarter * section.thickness;
+        let turn = std::array::from_fn(|i| {
+            let [x, y] = gradients[i / 2];
+            if i % 2 == 0 { -y / 2.0 } else { x / 2.0 }
+        });
+        (turn, SOFT * section.material.youngs_modulus() * volume)
     }
 
     pub(crate) fn check_point(&self, point: MaterialPoint) -> Result<(), FeaError> {
         if point.element >= self.mesh.elements.len() {
             return Err(FeaError::MissingReference);
         }
-        // Allow rounding from whoever located the point.
-        if point.local.iter().all(|c| c.abs() <= 1.0 + 1e-6) {
+        if point
+            .local
+            .iter()
+            .all(|c| c.abs() <= 1.0 + MaterialPoint::BEYOND)
+        {
             Ok(())
         } else {
             Err(FeaError::InvalidNumber)

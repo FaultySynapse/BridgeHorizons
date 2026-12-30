@@ -3,8 +3,8 @@ import type { AnalysisMesh, TestFrame } from '../engine';
 import { Recording } from './recording';
 
 const PLENTY = 1e9;
-/** Three nodes of one stress and two displacements each, in single precision. */
-const FRAME_BYTES = 36;
+/** Six stresses, strains and displacements each, and three forces of six numbers, in single precision. */
+const FRAME_BYTES = 36 * 4;
 
 const triangle: AnalysisMesh = {
   nodes: new Float64Array([0, 0, 1, 0, 0, 1]),
@@ -18,8 +18,12 @@ function frame(time: number, value: number, mesh = 0): TestFrame {
   return {
     time,
     mesh,
-    stress: new Float32Array(3).fill(value),
+    stress: new Float32Array(6).fill(value),
+    strain: new Float32Array(6).fill(value),
     displacements: new Float32Array(6).fill(value),
+    weights: new Float32Array(6).fill(value),
+    ground: new Float32Array(12).fill(value),
+    loose: new Uint32Array(),
   };
 }
 
@@ -61,6 +65,53 @@ test('never blends across a break, and shows the broken pieces from that moment'
   expect(recording.at(1)?.mesh).toBe(other);
   expect(valueAt(recording, 1)).toBe(5);
   expect(valueAt(recording, 1.5)).toBe(6);
+});
+
+test('knows when each joint first let go, even once it keeps fewer frames', () => {
+  const recording = new Recording(0);
+  const frames = steady(301, 1 / 30).map((frame, i) => ({
+    ...frame,
+    loose: new Uint32Array(i < 100 ? [] : i < 201 ? [4] : [1, 4]),
+  }));
+  recording.add({ meshes: [triangle], frames: frames.slice(0, 150) });
+  recording.add({ meshes: [], frames: frames.slice(150) });
+  expect(recording.frameCount).toBeLessThan(5);
+  expect([...recording.failures]).toEqual([
+    [4, 100 / 30],
+    [1, 201 / 30],
+  ]);
+});
+
+test('blends strain and forces', () => {
+  const recording = new Recording(PLENTY);
+  recording.add({ meshes: [triangle], frames: [frame(0, 0), frame(1, 1)] });
+  const { strain, weights, ground } = recording.at(0.25)?.result ?? {};
+  expect(strain).toEqual(new Float32Array(6).fill(0.25));
+  expect(weights).toEqual(new Float32Array(6).fill(0.25));
+  expect(ground).toEqual(new Float32Array(12).fill(0.25));
+});
+
+test('blends the vehicle, but not across a break', () => {
+  const recording = new Recording(PLENTY);
+  const at = (time: number, x: number, mesh = 0): TestFrame => ({
+    ...frame(time, 0, mesh),
+    vehicle: {
+      position: { x, y: 2 * x },
+      angle: -x,
+      wheels: [{ bottom: { x, y: 0 }, shift: { x: 0, y: x }, onStructure: { x: 0, y: -x } }],
+    },
+  });
+  recording.add({
+    meshes: [triangle, other],
+    frames: [at(0, 0), at(1, 4), at(1, 4, 1), at(2, 5, 1)],
+  });
+  expect(recording.at(0.5)?.vehicle).toEqual({
+    position: { x: 2, y: 4 },
+    angle: -2,
+    wheels: [{ bottom: { x: 2, y: 0 }, shift: { x: 0, y: 2 }, onStructure: { x: 0, y: -2 } }],
+  });
+  expect(recording.at(1)?.vehicle?.position.x).toBe(4);
+  expect(recording.at(1.5)?.vehicle?.position.x).toBe(4.5);
 });
 
 test('holds the last frame if a new mesh begins later without a second frame', () => {
@@ -109,7 +160,7 @@ test('rejects frames that do not fit', () => {
   const add = (f: TestFrame) => () => recording.add({ meshes: [], frames: [f] });
   expect(add(frame(0, 0))).toThrow('fit its mesh');
   recording.add({ meshes: [triangle], frames: [frame(1, 0)] });
-  expect(add({ ...frame(2, 0), stress: new Float32Array(2) })).toThrow('fit its mesh');
+  expect(add({ ...frame(2, 0), stress: new Float32Array(3) })).toThrow('fit its mesh');
   expect(add(frame(0.5, 0))).toThrow('time order');
   expect(add(frame(Number.NaN, 0))).toThrow('time order');
 });

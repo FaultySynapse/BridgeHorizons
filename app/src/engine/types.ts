@@ -1,4 +1,4 @@
-// Point to Structure mirror the serde types in crates/bh-model. Change both together.
+// Point to Route mirror the serde types in crates/bh-model. Change both together.
 
 export interface Point {
   x: number;
@@ -12,12 +12,15 @@ export interface Station {
 
 export type MaterialId = 'steel' | 'concrete' | 'timber';
 
-export type CurveType = 'straight' | 'smooth';
+/** A circle has one point, its centre, and its height is its diameter. */
+export type CurveType = 'straight' | 'smooth' | 'circle';
 
 export interface Member {
   material: MaterialId;
   curve: CurveType;
   stations: Station[];
+  /** Whether vehicles drive on top of it, which adds the weight of a road surface. */
+  road?: boolean;
 }
 
 /** Fills in the height at every point of a member. Heights are in metres. */
@@ -26,8 +29,117 @@ export type HeightProfile =
   | { type: 'tapered'; start: number; end: number }
   | { type: 'arched'; ends: number; middle: number };
 
+/** A member or an anchor, by its index. */
+export type PartId = { member: number } | { anchor: number };
+
+export type JointType =
+  /** One solid piece, with the material they share there once. */
+  | { type: 'merged' }
+  /** Both keep all of their material and are held together all over. */
+  | { type: 'bolted' }
+  /**
+   * One keeps the space, and the other is cut back to its edge and glued on there. `kept` is null
+   * until the player picks one of the two.
+   */
+  | { type: 'glued'; kept: PartId | null }
+  /** The same, but the other one slides along the edge. */
+  | { type: 'slide'; kept: PartId | null }
+  /** They pass each other without any effect. */
+  | { type: 'separate' };
+
+/** The player's choice for the joint of two parts that is nearest to a place. */
+export interface JointSetting {
+  between: [PartId, PartId];
+  near: Point;
+  joint: JointType;
+}
+
 export interface Structure {
   members: Member[];
+  /** Only the player's choices. Joints without one are of the default type. */
+  joints: JointSetting[];
+}
+
+/** A part of the ground that members can be built into. */
+export interface Anchor {
+  body: Member;
+}
+
+/** What is there before the player builds. */
+export interface Site {
+  anchors: Anchor[];
+}
+
+/** Drives across during a test, from left to right. */
+export interface Vehicle {
+  axles: Axle[];
+  /** How high its centre of mass is above the road, in metres. */
+  centreHeight: number;
+  /** m/s. */
+  speed: number;
+}
+
+export interface Axle {
+  /** Metres behind the front of the vehicle. */
+  position: number;
+  /** What it carries on level road, in kilograms. */
+  mass: number;
+}
+
+/** Level road that never moves lies left of `from` and right of `to`. */
+export interface Route {
+  from: Point;
+  to: Point;
+}
+
+/** One part of a scenario's main goal. A test passes when all are met. Vehicles count from zero. */
+export type GoalPart =
+  /** Every test vehicle gets to the other side. `within` is in seconds. */
+  | { type: 'vehiclesCross'; within: number }
+  /** A stationary load is at most `limit` metres from where it began, `at` seconds into the test. */
+  | { type: 'loadStays'; load: number; limit: number; at: number };
+
+/** Something optional to aim for in a scenario. */
+export type Achievement =
+  | { type: 'costsAtMost'; cost: number }
+  /** Nothing gets within this share of its limit before the main goal is decided. */
+  | { type: 'keepsClearOfFailure'; margin: number }
+  | { type: 'madeOnlyOf'; materials: MaterialId[] }
+  /** Joints with the ground count too. It does not matter which part a sliding one keeps. */
+  | { type: 'withoutJoints'; joint: JointType };
+
+/** What a scenario puts a structure through, and what it asks of it. */
+export interface Challenge {
+  vehicle: Vehicle;
+  route: Route;
+  goal: GoalPart[];
+  achievements: Achievement[];
+}
+
+/** An achievement is possible until a test decides it, or until the design rules it out. */
+export type AchievementStanding = 'possible' | 'earned' | 'missed';
+
+export type Outcome =
+  | { type: 'undecided' }
+  | { type: 'met'; time: number }
+  | { type: 'notMet'; time: number; reason: FailureReason };
+
+export type FailureReason =
+  | { type: 'vehicleFell'; vehicle: number }
+  | { type: 'vehicleStuck'; vehicle: number }
+  | { type: 'vehicleTooLate'; vehicle: number }
+  /** In metres from where it began. */
+  | { type: 'loadMoved'; load: number; distance: number };
+
+/** The score of a test so far. Times are in seconds since the test began. */
+export interface TestReport {
+  verdict: 'undecided' | 'passed' | 'failed';
+  /** When the verdict fell. */
+  decidedAt?: number | undefined;
+  /** One for each part of the goal, in the same order. */
+  goal: Outcome[];
+  /** One for each achievement, in the same order, and since when it stands like that. */
+  achievements: { standing: AchievementStanding; since: number }[];
 }
 
 /** Closed outline in the design plane, in metres: x0, y0, x1, y1 and so on. */
@@ -35,8 +147,12 @@ export type Outline = Float64Array<ArrayBuffer>;
 
 export interface EvaluationRequest {
   structure: Structure;
+  site: Site;
   /** Out-of-plane width in metres. */
   width: number;
+  achievements: Achievement[];
+  /** Where vehicles go, or left out if there is no need to know the road. */
+  route?: Route | undefined;
 }
 
 export interface ProfileRequest {
@@ -44,39 +160,121 @@ export interface ProfileRequest {
   profile: HeightProfile;
 }
 
-export interface MemberShape {
+/** Where a member has material: inside the outline, and outside the holes. */
+export interface MemberArea {
   outline: Outline;
-  material: MaterialId;
+  /** Openings left where the member loops around. */
+  holes: Outline[];
 }
 
-/** What the core works out from a structure alone. */
+/** One place where two members, or a member and the ground, overlap. */
+export interface JointShape {
+  between: [PartId, PartId];
+  /** Names this joint in a `JointSetting`. */
+  near: Point;
+  joint: JointType;
+  region: MemberArea;
+  /** The one that keeps the shared space in a glued or sliding joint, or that would. */
+  kept: PartId;
+  /** Where a glued or sliding part is cut back to: both ends of each straight piece, as x, y, x, y. */
+  edge: ArrayLike<number>;
+  /** The types it could be. The first is what it is until the player chooses. */
+  choices: JointType[];
+}
+
+export interface MemberShape extends MemberArea {
+  material: MaterialId;
+  /** Halfway between each two neighbouring points, on the member, with its height there. */
+  middles: Station[];
+  /** Points along its middle, close enough to join with straight lines. A circle has only one. */
+  axis: Station[];
+}
+
+/** What the core works out without an analysis. */
 export interface Evaluation {
   /** One per member, in the same order. */
   members: MemberShape[];
+  /** Every joint, whether or not the player has chosen its type. */
+  joints: JointShape[];
+  /** Includes a price for each joint. */
   cost: number;
+  /** One for each achievement asked about. Before a test, none is earned. */
+  achievements: AchievementStanding[];
+  /** Null if no route was given. */
+  road: Road | null;
+}
+
+/** What vehicles drive on, besides the ground. */
+export interface Road {
+  /** Indices of members. */
+  members: number[];
+  /** Whether the game picked them, because none is marked as road. */
+  picked: boolean;
+  /**
+   * Ramps that the game adds to small steps, in pieces of six numbers: x and y of both ends of what
+   * the piece lies on, and how high it is at each, in metres.
+   */
+  ramps: Float64Array<ArrayBuffer>;
 }
 
 /**
- * The mesh a structure was analysed on. Nothing in the core returns this yet (#5).
+ * The mesh a structure was analysed on.
  *
  * Nodes are not shared between members, because stress jumps from one member to the next.
  */
 export interface AnalysisMesh {
   /** Node positions in metres: x0, y0, x1, y1 and so on. */
-  nodes: Float64Array;
+  nodes: Float64Array<ArrayBuffer>;
   /** Three node indices each, anticlockwise. */
-  triangles: Uint32Array;
+  triangles: Uint32Array<ArrayBuffer>;
+  /** The nodes along every road surface, in pairs that lie next to each other. */
+  road?: Uint32Array<ArrayBuffer>;
+  /** For each member, how many triangles there are up to its last. A break does not change it. */
+  members?: Uint32Array<ArrayBuffer>;
 }
 
 /** What the analysis found for one position of the loads. */
 export interface AnalysisResult {
   /**
-   * One per node, as a share of what the material can take: 1 is its limit in tension and -1 its
-   * limit in compression. Where both act, the one closer to its limit.
+   * Two per node, as shares of what the material can take: in tension, then in compression.
+   * Neither is negative, and 1 is the limit. In shear the two are about equal, so blend each one
+   * between nodes before choosing the larger.
    */
-  stress: Float32Array;
+  stress: Float32Array<ArrayBuffer>;
+  /**
+   * How much longer, then how much shorter, the material around each node has become, in the
+   * directions where each is most. Shares of its length as built, and never negative.
+   */
+  strain: Float32Array<ArrayBuffer>;
   /** How far each node moves, in metres, laid out like the nodes. Always true to scale. */
-  displacements: Float32Array | Float64Array;
+  displacements: Float32Array<ArrayBuffer> | Float64Array<ArrayBuffer>;
+  /**
+   * The weight of each piece of a member, at its centre of mass. Six numbers each: its place on the
+   * structure as built, x then y, how far that place has moved, and the force in newtons. There are
+   * always as many on one mesh.
+   */
+  weights: Float32Array<ArrayBuffer>;
+  /** What the ground does to each member joined to it, laid out like the weights. */
+  ground: Float32Array<ArrayBuffer>;
+}
+
+/** Where a vehicle is at one moment of a test. All in the design plane, in metres. */
+export interface VehicleState {
+  /** Its centre of mass. */
+  position: Point;
+  /** Radians, anticlockwise. */
+  angle: number;
+  /** One for each axle, always in the same order. */
+  wheels: Wheel[];
+}
+
+export interface Wheel {
+  /** Its lowest point. */
+  bottom: Point;
+  /** How far the surface there has moved from where it was built. Zero where there is none. */
+  shift: Point;
+  /** What it does to the structure, in newtons. Zero on fixed road and in the air. */
+  onStructure: Point;
 }
 
 /** One saved moment of a test. Its arrays have their own buffers, so that dropping it frees them. */
@@ -85,10 +283,14 @@ export interface TestFrame extends AnalysisResult {
   time: number;
   /** Which of the recording's meshes this frame is on. */
   mesh: number;
+  /** The indices of joints whose bolts or glue have let go, all over or in some places. */
+  loose: Uint32Array<ArrayBuffer>;
+  /** Left out when no vehicle takes part. */
+  vehicle?: VehicleState;
 }
 
 /**
- * A test, or the next part of one. Nothing in the core returns this yet (#44).
+ * A test, or the next part of one.
  *
  * Frames are in time order. Where the structure breaks, a new mesh begins with two frames at one
  * moment: the last on the old mesh, and the first on the new one with its pieces still in place.
@@ -98,3 +300,93 @@ export interface TestRecording {
   meshes: AnalysisMesh[];
   frames: TestFrame[];
 }
+
+/** What a test needs besides the structure. */
+export interface TestSetting {
+  site: Site;
+  /** Out-of-plane width in metres. */
+  width: number;
+  challenge: Challenge;
+}
+
+export interface TestRequest extends TestSetting {
+  structure: Structure;
+}
+
+/** What a running test sends. */
+export type TestMessage =
+  | {
+      type: 'part';
+      part: TestRecording;
+      /** The score up to the end of this part. */
+      report: TestReport;
+      /** Whether this is the last part. */
+      complete: boolean;
+      /** Whether it ended early because the simulation could not follow it. */
+      gaveUp: boolean;
+    }
+  /** Nothing follows this. */
+  | {
+      type: 'refused';
+      reason: string;
+      /** The index of the member at fault, or null if it is not one member. */
+      member: number | null;
+    };
+
+/** Something heavy that the player puts on the structure. Mirrors `bh-model`. */
+export interface TestLoad {
+  /** Tells loads apart while they change. Only the app uses it. */
+  readonly id: number;
+  /** It stands on the surface nearest to this, straight above or below. */
+  readonly position: Point;
+  /** Kilograms. */
+  readonly mass: number;
+}
+
+/** Where a load stands. */
+export interface Standing {
+  /** The position of the load that this answers. */
+  asked: Point;
+  /** On the structure as built. */
+  position: Point;
+  /** How far the surface there moves, in metres. */
+  displacement: Point;
+}
+
+export interface AnalysisRequest {
+  structure: Structure;
+  loads: readonly TestLoad[];
+  site: Site;
+  /** Out-of-plane width in metres. */
+  width: number;
+  /** Decides what is road, and so what it weighs, if no member is marked. */
+  route: Route;
+}
+
+/** Results, or why there are none. */
+export type Analysis =
+  | {
+      possible: true;
+      mesh: AnalysisMesh;
+      result: AnalysisResult;
+      /** The furthest that any point moves under own weight alone, in metres. */
+      sag: number;
+      /** By the load's `id`, or null if nothing is under it. Such a load is left out. */
+      standing: Map<number, Standing | null>;
+      /**
+       * How much of what its bolts or glue can take is used where they are pulled hardest, by the
+       * index of the joint. 1 is the limit. Joints that cannot give way are left out.
+       */
+      bonds: Map<number, number>;
+    }
+  | {
+      possible: false;
+      reason: string;
+      /** The index of the member at fault, or null if it is not one member. */
+      member: number | null;
+    };
+
+/** An `Analysis` from the worker. The mesh is null if it is that of the last possible one. */
+export type AnalysisReply =
+  | (Omit<Extract<Analysis, { possible: true }>, 'mesh'> & { mesh: AnalysisMesh | null })
+  | Extract<Analysis, { possible: false }>;

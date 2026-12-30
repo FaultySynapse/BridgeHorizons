@@ -1,0 +1,38 @@
+use crate::Material;
+
+/// What holds the parts of a joint together until it is pulled too hard. The two are for each
+/// square metre of edge that is glued, or each cubic metre of overlap that is bolted.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bond {
+    /// N
+    pub strength: f64,
+    /// N/m
+    pub stiffness: f64,
+}
+
+impl Bond {
+    /// PLACEHOLDER: a common structural glue, in a layer 2 mm thick. The same for every material.
+    pub(crate) const GLUE: Self = Self {
+        strength: 10e6,
+        stiffness: 0.5e12,
+    };
+
+    /// Bolts bear on the material around them, so the softer one decides how much they hold.
+    ///
+    /// PLACEHOLDER: each metre along the overlap of two beams holds twice what the weaker one can
+    /// take when it is pushed, and the two shift by 1 mm before the bolts fail.
+    pub(crate) fn bolts(a: &Material, b: &Material) -> Self {
+        const PER_METRE: f64 = 2.0;
+        const SHIFT: f64 = 1e-3;
+        let strength = PER_METRE * a.compressive_strength.min(b.compressive_strength);
+        Self {
+            strength,
+            stiffness: strength / SHIFT,
+        }
+    }
+
+    /// How far it gives before it fails, in metres.
+    pub fn limit(&self) -> f64 {
+        self.strength / self.stiffness
+    }
+}

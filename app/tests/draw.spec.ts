@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { startDrag } from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
 const hint = (page: Page) => page.locator('.hint');
@@ -16,10 +17,21 @@ async function zoomOut(page: Page, times: number): Promise<void> {
   for (let i = 0; i < times; i++) await page.locator('#viewport').dispatchEvent('wheel', wheel);
 }
 
-/** Average colour of a small patch in the middle of the view. */
-async function centreColour(page: Page): Promise<string> {
+const centreColour = (page: Page) => colourAt(page, 0.5, 0.5);
+
+/** Waits for a blue dot, which shows once the member is drawn. */
+async function seeDot(page: Page, x: number, y: number): Promise<void> {
+  const blueness = async () => {
+    const [red = 0, , blue = 0] = (await colourAt(page, x, y)).split(',').map(Number);
+    return blue - red;
+  };
+  await expect.poll(blueness).toBeGreaterThan(80);
+}
+
+/** Average colour of a small patch of the view, around a fraction of its width and height. */
+async function colourAt(page: Page, x: number, y: number): Promise<string> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  const clip = { x: width / 2 - 2, y: height / 2 - 2, width: 4, height: 4 };
+  const clip = { x: x * width - 2, y: y * height - 2, width: 4, height: 4 };
   const png = (await page.screenshot({ clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
@@ -57,32 +69,36 @@ test('draws a member, then undoes and redoes it', async ({ page, hasTouch }) => 
   await expect(cost(page)).toHaveText(finished ?? '');
 });
 
-test('a point follows the press and lands where it lifts', async ({ page, hasTouch }) => {
-  test.skip(hasTouch, 'Playwright cannot drag by touch. Gesture unit tests cover it.');
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+test('a point follows the press and lands where it lifts', async ({
+  page,
+  browserName,
+  hasTouch,
+}) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await press(page, 'Draw');
-  await tap(page, false, 0.3, 0.5);
+  await tap(page, hasTouch, 0.3, 0.5);
   // Pressing on the first point alone would add nothing.
-  await page.mouse.move(width * 0.3, height * 0.5);
-  await page.mouse.down();
-  await page.mouse.move(width * 0.7, height * 0.5, { steps: 4 });
-  await page.mouse.up();
+  const drag = await startDrag(page, hasTouch, 0.3, 0.5);
+  await drag.to(0.7, 0.5);
+  await drag.lift();
   await expect(page.getByRole('button', { name: 'Done' })).toBeEnabled();
 });
 
-test('dragging moves the view when not drawing', async ({ page, hasTouch }) => {
-  test.skip(hasTouch, 'Playwright cannot drag by touch. Gesture unit tests cover it.');
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+test('dragging moves the view when not drawing', async ({ page, browserName, hasTouch }) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await press(page, 'Draw');
-  await tap(page, false, 0.4, 0.5);
-  await tap(page, false, 0.6, 0.5);
+  await tap(page, hasTouch, 0.4, 0.5);
+  await tap(page, hasTouch, 0.6, 0.5);
   await press(page, 'Done');
   const drawn = await centreColour(page);
-  await page.mouse.move(width / 2, height / 2);
-  await page.mouse.down();
-  await page.mouse.move(width / 2, height / 4, { steps: 4 });
-  await page.mouse.up();
+  const finished = await cost(page).textContent();
+  // Away from the member, which has a dot in the middle to add a point, and from the toolbar, which
+  // is taller where letters are wide.
+  const drag = await startDrag(page, hasTouch, 0.5, 0.6);
+  await drag.to(0.5, 0.35);
+  await drag.lift();
   await expect.poll(() => centreColour(page)).not.toBe(drawn);
+  await expect(cost(page)).toHaveText(finished ?? '');
   await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
 });
 
@@ -156,18 +172,53 @@ test('selects a member again to restyle or delete it', async ({ page, hasTouch }
   await expect(cost(page)).toHaveText('Cost $0');
 });
 
-test('drags a point of the selected member', async ({ page, hasTouch }) => {
-  test.skip(hasTouch, 'Playwright cannot drag by touch. Unit tests cover it.');
+test('drags a point of the selected member', async ({ page, browserName, hasTouch }) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await drawAcross(page, hasTouch);
   const before = await cost(page).textContent();
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await page.mouse.move(width * 0.8, height * 0.4);
-  await page.mouse.down();
-  await page.mouse.move(width * 0.6, height * 0.4, { steps: 4 });
-  await page.mouse.up();
+  const drag = await startDrag(page, hasTouch, 0.8, 0.4);
+  await drag.to(0.6, 0.4);
+  await drag.lift();
   await expect(cost(page)).not.toHaveText(before ?? '');
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(before ?? '');
+});
+
+test('drags small dots to bend a member and to extend it', async ({
+  page,
+  browserName,
+  hasTouch,
+}) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
+  await press(page, 'Draw');
+  // At first, 33.6 m fit across the middle of the view, and the ground is level with it.
+  const across = (x: number) => 0.5 + x / 33.6;
+  for (const x of [-8, 8]) await tap(page, hasTouch, across(x), 0.5);
+  await press(page, 'Done');
+  await seeDot(page, across(0), 0.5);
+  const remove = page.getByRole('button', { name: 'Delete point' });
+  await expect(remove).toBeDisabled();
+  const straight = await cost(page).textContent();
+  const drag = await startDrag(page, hasTouch, across(0), 0.5);
+  await drag.to(across(0), 0.35);
+  await expect(page.getByText(/^Point height/)).toBeVisible();
+  await drag.lift();
+  await expect(cost(page)).not.toHaveText(straight ?? '');
+  await expect(hint(page)).toHaveText(/drag a dot/);
+  await expect(page.getByText(/^Point height/)).toBeVisible();
+  // The new point is selected, so one press takes it away again.
+  await remove.click();
+  await expect(cost(page)).toHaveText(straight ?? '');
+
+  // The dot past the end is 2 m from it.
+  await seeDot(page, across(10), 0.5);
+  const longer = await startDrag(page, hasTouch, across(10), 0.5);
+  await longer.to(across(13), 0.5);
+  await longer.lift();
+  await expect(cost(page)).not.toHaveText(straight ?? '');
+  await expect(remove).toBeEnabled();
+  await press(page, 'Undo');
+  await expect(cost(page)).toHaveText(straight ?? '');
 });
 
 test('pinching while drawing zooms without placing a point', async ({
@@ -217,19 +268,41 @@ test('enter finishes the member after a button was clicked', async ({ page, hasT
   await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
 });
 
-test('a member that crosses itself cannot be finished until it is fixed', async ({
+test('a member can cross itself, and leaves a hole where it loops', async ({ page, hasTouch }) => {
+  await zoomOut(page, 2);
+  const ground = await centreColour(page);
+  await press(page, 'Draw');
+  for (const [x, y] of [
+    [0.1, 0.65],
+    [0.8, 0.65],
+    [0.8, 0.35],
+    [0.2, 0.35],
+    [0.2, 0.75],
+  ] as const) {
+    await tap(page, hasTouch, x, y);
+  }
+  await expect(hint(page)).toHaveText('Add more points, or press Done');
+  await press(page, 'Done');
+  await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
+  // The middle of the loop is open, so pressing there deselects.
+  await expect.poll(() => centreColour(page)).toBe(ground);
+  await tap(page, hasTouch, 0.5, 0.5);
+  await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
+});
+
+test('a curve that turns straight back cannot be finished until it is fixed', async ({
   page,
   hasTouch,
 }) => {
+  await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   await press(page, 'Draw');
   await tap(page, hasTouch, 0.2, 0.5);
   await tap(page, hasTouch, 0.8, 0.5);
-  await tap(page, hasTouch, 0.8, 0.3);
   await expect(hint(page)).toHaveText('Add more points, or press Done');
-  await tap(page, hasTouch, 0.4, 0.65);
-  await expect(hint(page)).toHaveText(/cross or touch itself/);
+  await tap(page, hasTouch, 0.5, 0.5);
+  await expect(hint(page)).toHaveText(/turns back too sharply/);
   await press(page, 'Done');
-  await expect(hint(page)).toHaveText(/cross or touch itself/);
+  await expect(hint(page)).toHaveText(/turns back too sharply/);
 
   await press(page, 'Undo');
   await expect(hint(page)).toHaveText('Add more points, or press Done');

@@ -1,9 +1,7 @@
 import {
+  ACESFilmicToneMapping,
   Box3,
-  Color,
-  DirectionalLight,
   Group,
-  HemisphereLight,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
@@ -14,12 +12,44 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { AnalysisMesh, AnalysisResult, MaterialId, MemberShape, Point } from '../engine';
+import type {
+  AnalysisMesh,
+  AnalysisResult,
+  JointShape,
+  MemberShape,
+  Point,
+  VehicleState,
+} from '../engine';
 import { AnalysisView, type Layers } from './analysis-view';
+import { type Bridge, BridgeView } from './bridge-view';
+import { GROUND_TINT } from './colours';
+import { castShadows, Daylight, evenLight, skyLight } from './daylight';
+import { sizeOf } from './deformation';
+import { FailedJointView } from './failed-joint-view';
+import { ForceView } from './force-view';
+import { forceArrows } from './forces';
 import { Grid } from './grid';
+import { AIR } from './haze';
+import { JointView } from './joint-view';
+import type { Room } from './layout';
+import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
-import { memberGeometry } from './member-geometry';
-import { fitBounds, panView, type View, zoomView } from './view';
+import { lookOf } from './materials';
+import { slabGeometry } from './member-geometry';
+import { Railings } from './railings';
+import {
+  movedRamps,
+  movedRoad,
+  type Ramps,
+  type RoadLine,
+  standingRamps,
+  topsOf,
+} from './road-line';
+import { PICKED_OPACITY, RoadView } from './road-view';
+import { Scenery } from './scenery';
+import type { Spot } from './spot';
+import { VehicleView } from './vehicle-view';
+import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
 
 /** A position in CSS pixels from the top left of the canvas. */
 interface Pixel {
@@ -27,19 +57,25 @@ interface Pixel {
   y: number;
 }
 
-/** PLACEHOLDER: flat colours until the art direction is chosen. */
-const MATERIAL_COLORS: Record<MaterialId, number> = {
-  steel: 0x6f8296,
-  concrete: 0xb9b4aa,
-  timber: 0xb07d4b,
-};
+/** What the coloured layer shows at a place. */
+export interface SpotReading {
+  at: Pixel;
+  layer: 'stress' | 'strain';
+  /** Tension and compression, or longer and shorter. */
+  values: [number, number];
+}
 
 /** PLACEHOLDER: a fixed view from slightly above, so that depth shows while level lines stay level (#26). */
 const VIEW_DIRECTION = new Vector3(0, 0.25, 1).normalize();
 
-/** The space shown when there is nothing to frame, in metres. */
-const EMPTY_BOUNDS = new Box3(new Vector3(-12, -5, 0), new Vector3(12, 5, 0));
+/** PLACEHOLDER: length of the arrow for full force, as a share of the structure's size. */
+const FORCE_LENGTH = 0.13;
 
+/** How far away scenery is still drawn, in metres. */
+const SCENERY_REACH = 1500;
+
+/** How far around the structure and the ground shadows are drawn, in metres. */
+const SHADOW_ROOM = 3;
 /**
  * Draws the structure in 3D. Redraws only when something changes, to save battery.
  *
@@ -49,60 +85,177 @@ const EMPTY_BOUNDS = new Box3(new Vector3(-12, -5, 0), new Vector3(12, 5, 0));
 export class Viewport {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
+  private readonly daylight = new Daylight();
   private readonly camera = new PerspectiveCamera(40);
   private readonly raycaster = new Raycaster();
-  private readonly members = new Group();
-  private readonly draft = new Group();
+  private readonly bridge: BridgeView;
+  private readonly ground = new Group();
   private readonly analysis: AnalysisView;
+  private readonly road: RoadView;
+  private readonly railings: Railings;
+  private shown: Bridge = {
+    members: [],
+    draft: null,
+    joints: [],
+    road: { members: [], picked: false, ramps: new Float64Array() },
+  };
+  private mesh: AnalysisMesh | null = null;
+  /** The road of that mesh before it moves, once needed. */
+  private builtRoad: RoadLine | null = null;
+  private readonly loads: LoadView;
+  private readonly vehicle = new VehicleView();
+  private readonly forces = new ForceView();
+  /** What the arrows show, or null while there is nothing to show. */
+  private result: AnalysisResult | null = null;
+  private loaded: readonly DrawnLoad[] = [];
+  private driving: VehicleState | null = null;
+  private layers: Layers = {
+    stress: false,
+    strain: false,
+    exaggeration: 0,
+    outline: false,
+    forces: false,
+  };
+  /** The force drawn at full length, in newtons, and that length in metres. */
+  private forceScale = { full: Infinity, length: 1 };
+  private readonly site: Bounds;
+  /** Null if the bridge stands alone, on a pale background. */
+  private readonly scenery: Scenery | null;
+  private faded = false;
+  private waiting = false;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
+  private readonly additions = new Markers(9, 0x1f5fa8);
+  private readonly joints = new JointView();
+  private readonly failedJoints = new FailedJointView();
   private readonly cursor = new Markers(22, 0xe0701a);
+  private readonly mark = new Markers(10, 0x1d2733);
   private readonly width: number;
   private readonly plane: Plane;
+  private readonly onReading: (reading: SpotReading | null) => void;
   private view: View = { target: { x: 0, y: 0 }, distance: 40 };
   private frameRequested = false;
+  /** What is being read out, and how many triangles its mesh had. */
+  private spot: Spot | null = null;
+  private triangles = 0;
 
-  /** `width` is the out-of-plane size of the structure and `gridStep` the grid spacing, in metres. */
-  constructor(canvas: HTMLCanvasElement, width: number, gridStep: number) {
+  /**
+   * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
+   * `site` is what to show when there is nothing to frame, and `surroundings` whether to draw what
+   * is around the bridge, its shadows, and what it reflects. `onReading` is told what is read out
+   * whenever a frame is drawn.
+   */
+  constructor(
+    canvas: HTMLCanvasElement,
+    room: Room,
+    gridStep: number,
+    site: Bounds,
+    surroundings: boolean,
+    onReading: (reading: SpotReading | null) => void,
+  ) {
+    this.onReading = onReading;
+    this.site = site;
+    const width = 2 * room.front;
     this.width = width;
+    this.bridge = new BridgeView(room);
     this.plane = new Plane(new Vector3(0, 0, 1), -width / 2);
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
-    this.scene.background = new Color(0xdfe9f1);
-    const sun = new DirectionalLight(0xffffff, 2.5);
-    sun.position.set(-4, 10, 8);
+    this.scene.background = AIR;
+    this.scenery = surroundings ? new Scenery(room) : null;
+    if (surroundings) {
+      this.scene.environment = skyLight();
+      this.scene.environmentIntensity = 0.75;
+    } else {
+      this.scene.add(evenLight());
+    }
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = surroundings;
+    // Shadows stay while only the view moves.
+    this.renderer.shadowMap.autoUpdate = false;
     this.analysis = new AnalysisView(width);
+    this.road = new RoadView(2 * room.inner);
+    this.railings = new Railings(room.inner);
+    this.loads = new LoadView(width);
     this.grid = new Grid(gridStep);
+    this.grid.setPale(!this.scenery);
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
+    // A little narrower, so that members show where they reach into the ground.
+    this.ground.scale.z = 0.998;
     this.points.object.position.z = width / 2;
+    this.additions.object.position.z = width / 2;
+    this.joints.object.position.z = width / 2;
+    this.failedJoints.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
+    this.forces.object.position.z = width / 2;
     this.scene.add(
-      new HemisphereLight(0xffffff, 0x8a8f94, 1.5),
-      sun,
+      this.daylight.object,
       this.grid.object,
-      this.members,
-      this.draft,
+      this.ground,
+      this.bridge.object,
       this.analysis.object,
+      this.road.object,
+      this.railings.object,
+      this.loads.object,
+      this.vehicle.object,
+      this.forces.object,
+      this.joints.object,
+      this.failedJoints.object,
+      this.additions.object,
       this.points.object,
       this.cursor.object,
+      this.mark.object,
     );
+    if (this.scenery) this.scene.add(this.scenery.object);
     this.resize();
     this.fitView();
     new ResizeObserver(() => this.resize()).observe(canvas);
   }
 
-  setMembers(members: MemberShape[]): void {
-    this.fill(this.members, members, 1);
+  /** Members, the one being drawn, and how they are joined and driven on. */
+  setBridge(bridge: Bridge): void {
+    this.shown = bridge;
+    this.bridge.set(bridge);
+    this.analysis.setForm(this.bridge.form);
+    this.placeShadows();
+    this.showRoad();
   }
 
-  /** The member being drawn, or null until it has a shape. */
-  setDraft(member: MemberShape | null): void {
-    this.fill(this.draft, member ? [member] : [], 0.7);
+  /** Whether to show the grid that points snap to. */
+  setGrid(shown: boolean): void {
+    this.grid.object.visible = shown;
+    this.requestFrame(false);
   }
 
-  /** The points placed so far, and where the next one would go. */
-  setPoints(points: Point[], cursor: Point | null): void {
+  /** The parts of the site that members can be built into. */
+  setGround(anchors: MemberShape[]): void {
+    for (const child of this.ground.children) {
+      if (!(child instanceof Mesh)) continue;
+      child.geometry.dispose();
+      child.material.dispose();
+    }
+    this.ground.clear();
+    for (const anchor of anchors) {
+      const surface = new MeshStandardMaterial({ ...lookOf(anchor.material), color: GROUND_TINT });
+      this.ground.add(new Mesh(slabGeometry(anchor, -this.width / 2, this.width / 2), surface));
+    }
+    this.ground.traverse(castShadows);
+    this.bridge.setGround(anchors);
+    this.scenery?.set(anchors);
+    this.analysis.setForm(this.bridge.form);
+    this.placeShadows();
+    this.requestFrame();
+  }
+
+  /** Points out the member with this index, or none. It must be one of those last set. */
+  setFaulty(member: number | null): void {
+    if (this.bridge.setFaulty(member)) this.requestFrame();
+  }
+
+  /** The points placed so far, where the next one would go, and where others could be added. */
+  setPoints(points: Point[], cursor: Point | null, additions: Point[]): void {
     this.points.set(points);
+    this.additions.set(additions);
     this.cursor.set(cursor ? [cursor] : []);
     this.requestFrame();
   }
@@ -113,17 +266,114 @@ export class Viewport {
    */
   setAnalysisMesh(mesh: AnalysisMesh | null): void {
     this.analysis.setMesh(mesh);
+    this.failedJoints.setMesh(mesh);
+    // A break leaves the triangles as they are.
+    const triangles = mesh?.triangles.length ?? 0;
+    if (triangles !== this.triangles) this.spot = null;
+    this.triangles = triangles;
+    this.mesh = mesh;
+    this.builtRoad = null;
+    this.result = null;
+    if (mesh) this.forceScale.length = FORCE_LENGTH * sizeOf(mesh);
+    this.showForces();
     this.showAnalysis();
+  }
+
+  /** While results are on their way, the surroundings stay as they are rather than flash. */
+  setWaiting(waiting: boolean): void {
+    if (waiting === this.waiting) return;
+    this.waiting = waiting;
+    this.fade();
   }
 
   setAnalysisResult(result: AnalysisResult): void {
     this.analysis.setResult(result);
+    this.failedJoints.setResult(result);
+    this.result = result;
+    this.showForces();
     this.showAnalysis();
   }
 
+  /** The strain at the ends of the scale. */
+  setFullStrain(strain: number): void {
+    this.analysis.setFullStrain(strain);
+    this.requestFrame();
+  }
+
+  /** The force to draw at full length, in newtons. Others are shorter or longer. */
+  setFullForce(newtons: number): void {
+    this.forceScale.full = newtons;
+    this.showForces();
+  }
+
+  /** Where a vehicle is, or null for none. Follows the enlargement of movement. */
+  setVehicle(vehicle: VehicleState | null): void {
+    this.vehicle.set(vehicle);
+    this.driving = vehicle;
+    this.showForces();
+    this.requestFrame();
+  }
+
   setLayers(layers: Layers): void {
+    this.layers = layers;
     this.analysis.setLayers(layers);
+    this.showForces();
+    this.failedJoints.setExaggeration(layers.exaggeration);
+    this.loads.setExaggeration(layers.exaggeration);
+    this.vehicle.setExaggeration(layers.exaggeration);
     this.showAnalysis();
+  }
+
+  /** The joints to mark, the one of them that is selected, and those that fail. */
+  setJoints(
+    joints: readonly JointShape[],
+    selected: JointShape | null,
+    failing: ReadonlySet<JointShape>,
+  ): void {
+    this.joints.set(joints, selected, failing);
+    this.requestFrame();
+  }
+
+  /** Joints to mark on the structure as it moves. Must be a new list whenever it changes. */
+  setFailedJoints(joints: readonly JointShape[]): void {
+    this.failedJoints.set(joints);
+    this.requestFrame();
+  }
+
+  setLoads(loads: readonly DrawnLoad[]): void {
+    this.loads.set(loads);
+    this.loaded = loads;
+    this.showForces();
+    this.requestFrame();
+  }
+
+  /**
+   * Starts to read out what is under a pixel, or stops if nothing is there. The reading stays with
+   * the material until there is no analysis, or another structure takes its place.
+   */
+  readAt(at: Pixel): void {
+    this.aimRay(at);
+    const { analysis, vehicle, raycaster } = this;
+    // What is behind the vehicle cannot be seen.
+    const hidden = vehicle.object.visible && raycaster.intersectObject(vehicle.object).length > 0;
+    this.spot = analysis.coloured && !hidden ? analysis.spotUnder(raycaster) : null;
+    this.requestFrame();
+  }
+
+  /** The index of the load under a pixel, or of the nearest within `reach` pixels, or null. */
+  loadAt(at: Pixel, reach: number): number | null {
+    this.aimRay(at);
+    const blocks = this.loads.object.children;
+    const [hit] = this.raycaster.intersectObjects(blocks, false);
+    if (hit) return blocks.indexOf(hit.object);
+    let nearest: number | null = null;
+    let least = reach;
+    for (const [index, { x, y }] of this.loads.middles.entries()) {
+      const pixel = this.pixelAt({ x, y });
+      const distance = Math.hypot(pixel.x - at.x, pixel.y - at.y);
+      if (distance <= least) [nearest, least] = [index, distance];
+    }
+    return nearest;
   }
 
   /** The point on the drawing plane under a pixel, or null if the plane is not there. */
@@ -136,8 +386,7 @@ export class Viewport {
   /** The index of the member under a pixel, on any of its faces, or null. */
   memberAt(at: Pixel): number | null {
     this.aimRay(at);
-    const [hit] = this.raycaster.intersectObjects(this.members.children, false);
-    return hit ? this.members.children.indexOf(hit.object) : null;
+    return this.bridge.memberUnder(this.raycaster);
   }
 
   pan(from: Pixel, to: Pixel): void {
@@ -154,11 +403,18 @@ export class Viewport {
   /** Shows everything, including the member being drawn, or a default area when there is nothing. */
   fitView(): void {
     const bounds = new Box3();
-    for (const object of [this.members, this.draft, this.points.object]) {
+    for (const object of [this.bridge.object, this.points.object, this.additions.object]) {
       bounds.expandByObject(object);
     }
-    const { min, max } = bounds.isEmpty() ? EMPTY_BOUNDS : bounds;
+    const { min, max } = bounds.isEmpty() ? this.site : bounds;
     this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
+  }
+
+  /** Where a point is on screen. It is on the drawing plane unless `z` says otherwise. */
+  private pixelAt({ x, y }: Point, z = this.width / 2): Pixel {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const place = new Vector3(x, y, z).project(this.camera);
+    return { x: ((place.x + 1) / 2) * clientWidth, y: ((1 - place.y) / 2) * clientHeight };
   }
 
   private aimRay({ x, y }: Pixel): void {
@@ -174,36 +430,85 @@ export class Viewport {
     this.camera.lookAt(target);
     // Depth limits that follow the distance keep the grid just behind the front face at any zoom.
     this.camera.near = view.distance / 10;
-    this.camera.far = view.distance * 10;
+    this.camera.far = Math.max(view.distance * 10, SCENERY_REACH);
+    this.scenery?.follow(this.camera.position);
     this.camera.updateProjectionMatrix();
     // Picking may happen before the next frame is drawn.
     this.camera.updateMatrixWorld();
     this.grid.follow(view);
-    this.requestFrame();
-  }
-
-  private fill(group: Group, members: MemberShape[], opacity: number): void {
-    for (const child of group.children) {
-      if (child instanceof Mesh) {
-        child.geometry.dispose();
-        child.material.dispose();
-      }
-    }
-    group.clear();
-    for (const { outline, material } of members) {
-      const surface = new MeshStandardMaterial({
-        color: MATERIAL_COLORS[material],
-        transparent: opacity < 1,
-        opacity,
-      });
-      group.add(new Mesh(memberGeometry(outline, this.width), surface));
-    }
-    this.requestFrame();
+    this.requestFrame(false);
   }
 
   /** The analysed structure takes the place of the members while any layer is on. */
   private showAnalysis(): void {
-    this.members.visible = !this.analysis.object.visible;
+    this.bridge.object.visible = !this.analysis.object.visible;
+    this.joints.setFilled(!this.analysis.coloured);
+    this.fade();
+    this.showRoad();
+  }
+
+  private fade(): void {
+    this.faded = this.analysis.coloured || (this.waiting && this.faded);
+    this.scenery?.setFaded(this.faded);
+    this.grid.setPale(!this.scenery || this.faded);
+    this.requestFrame(false);
+  }
+
+  /** Lies on whatever is shown of the structure. */
+  private showRoad(): void {
+    const { mesh, result, shown, layers } = this;
+    const { members, picked, ramps } = shown.road;
+    const all = shown.draft ? [...shown.members, shown.draft] : shown.members;
+    const moved = this.analysis.object.visible && mesh && result;
+    const line = moved
+      ? movedRoad(mesh, result.displacements, layers.exaggeration)
+      : members.flatMap((index) => {
+          const shape = all[index];
+          return shape ? topsOf(shape) : [];
+        });
+    const wedges: Ramps = moved
+      ? movedRamps(ramps, mesh, result.displacements, layers.exaggeration)
+      : standingRamps(ramps);
+    this.road.set(line, wedges, picked);
+    if (moved) this.builtRoad ??= movedRoad(mesh, result.displacements, 0);
+    this.railings.set(line, (moved && this.builtRoad) || line, picked ? PICKED_OPACITY : 1);
+    this.requestFrame();
+  }
+
+  private placeShadows(): void {
+    const bounds = new Box3().expandByObject(this.ground).expandByObject(this.bridge.object);
+    // Room for what drives on top, and for what falls.
+    this.daylight.cover(bounds.isEmpty() ? bounds : bounds.expandByScalar(SHADOW_ROOM));
+  }
+
+  private showReading(): void {
+    const { spot, layers } = this;
+    const values = spot && this.analysis.coloured ? this.analysis.valuesAt(spot) : null;
+    this.mark.set(values ? [values] : []);
+    this.mark.object.position.z = spot?.z ?? 0;
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const at = spot && values && this.pixelAt(values, spot.z);
+    const inView = at && at.x >= 0 && at.y >= 0 && at.x <= clientWidth && at.y <= clientHeight;
+    this.onReading(
+      values && inView
+        ? {
+            at,
+            layer: layers.strain ? 'strain' : 'stress',
+            values: layers.strain
+              ? [values.longer, values.shorter]
+              : [values.tension, values.compression],
+          }
+        : null,
+    );
+  }
+
+  private showForces(): void {
+    const { result, loaded: loads, driving: vehicle, layers, forceScale } = this;
+    const arrows =
+      result && layers.forces
+        ? forceArrows({ result, loads, vehicle }, forceScale, layers.exaggeration)
+        : [];
+    this.forces.set(arrows, forceScale.length);
     this.requestFrame();
   }
 
@@ -213,16 +518,18 @@ export class Viewport {
     const pixelRatio = Math.min(window.devicePixelRatio, 2);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(clientWidth, clientHeight, false);
-    this.points.setPixelRatio(pixelRatio);
-    this.cursor.setPixelRatio(pixelRatio);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
     // Resizing clears the canvas, so draw now rather than flash an empty frame.
     this.draw();
   }
 
-  /** Draws once before the next repaint, however many changes are made before it. */
-  private requestFrame(): void {
+  /**
+   * Draws once before the next repaint, however many changes are made before it. `moved` is false if
+   * only the view has changed.
+   */
+  private requestFrame(moved = true): void {
+    if (moved) this.renderer.shadowMap.needsUpdate = true;
     if (this.frameRequested) return;
     this.frameRequested = true;
     requestAnimationFrame(() => this.draw());
@@ -230,6 +537,7 @@ export class Viewport {
 
   private draw(): void {
     this.frameRequested = false;
+    this.showReading();
     this.renderer.render(this.scene, this.camera);
   }
 }

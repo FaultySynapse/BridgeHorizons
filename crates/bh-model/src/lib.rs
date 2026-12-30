@@ -1,24 +1,38 @@
-//! The player's design (members, materials), the place it stands in (anchors) and the rules that apply to it (cost).
+//! The player's design (members, joints, materials), the place it stands in (anchors) and the rules that apply to it (cost, the main goal, achievements).
 //!
 //! This crate must not depend on analysis, rendering or UI.
 //! Units are SI. The design plane is x right, y up.
 
+mod achievements;
+mod bond;
 mod cost;
 mod curve;
 mod error;
 mod geometry;
 mod height;
+mod joint;
+mod load;
 mod material;
 mod member;
 mod outline;
+mod rules;
+mod score;
 mod site;
+mod vehicle;
 
+pub use achievements::{Achievement, Design, Standing, TestSoFar};
+pub use bond::Bond;
 pub use cost::structure_cost;
 pub use curve::CurveType;
 pub use error::ModelError;
 pub use geometry::Point;
 pub use height::HeightProfile;
+pub use joint::{Joint, JointSetting, JointType, PartError, PartId, cut_back, displaced, joints};
+pub use load::TestLoad;
 pub use material::{Material, MaterialId};
-pub use member::{Member, Station, Structure};
-pub use outline::{EdgePoint, Strip};
+pub use member::{Member, ROAD_MASS, Station, Structure};
+pub use outline::{EdgePoint, Outline, Strip};
+pub use rules::{Judge, Moment, Outcome, PassRule, Progress, Reason, Verdict};
+pub use score::{Challenge, Decided, Report, Score};
 pub use site::{Anchor, Site};
+pub use vehicle::{Axle, Route, Vehicle};

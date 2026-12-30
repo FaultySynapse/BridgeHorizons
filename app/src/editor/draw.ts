@@ -1,23 +1,24 @@
 import type { Member, Point } from '../engine';
-import { type Design, type MemberStyle, samePoint } from './design';
+import { type Design, isCircle, type MemberStyle, samePoint } from './design';
 
 // Edits for drawing a new member.
 
 export function beginMember(design: Design, { material, curve }: MemberStyle): Design {
   if (design.draft) return design;
-  return { ...design, draft: { material, curve, stations: [] }, selection: null };
+  return { ...design, draft: { material, curve, stations: [] }, selection: null, joint: null };
 }
 
-/** Adds a point to the draft. Placing the last point twice finishes the member. */
+/** Adds a point to the draft. Placing the last point twice finishes the member, as does one of a circle. */
 export function placePoint(design: Design, position: Point, height: number): Design {
   const { draft } = design;
   if (!draft) return design;
   if (endsAt(draft, position)) return finishMember(design);
-  return { ...design, draft: extend(draft, position, height) };
+  const longer = { ...design, draft: extend(draft, position, height) };
+  return isCircle(draft) ? finishMember(longer) : longer;
 }
 
 export function canFinish({ draft }: Design): boolean {
-  return draft !== null && draft.stations.length >= 2;
+  return draft !== null && hasShape(draft);
 }
 
 /** Adds the draft to the structure and selects it, ready to be adjusted. */
@@ -25,9 +26,10 @@ export function finishMember(design: Design): Design {
   const { structure, draft } = design;
   if (!draft || !canFinish(design)) return design;
   return {
-    structure: { members: [...structure.members, draft] },
+    structure: { ...structure, members: [...structure.members, draft] },
     draft: null,
     selection: { member: structure.members.length, point: null },
+    joint: null,
   };
 }
 
@@ -40,7 +42,11 @@ export function previewDraft(design: Design, cursor: Point | null, height: numbe
   const { draft } = design;
   if (!draft) return null;
   const preview = cursor && !endsAt(draft, cursor) ? extend(draft, cursor, height) : draft;
-  return preview.stations.length >= 2 ? preview : null;
+  return hasShape(preview) ? preview : null;
+}
+
+function hasShape(member: Member): boolean {
+  return member.stations.length >= (isCircle(member) ? 1 : 2);
 }
 
 function extend(member: Member, position: Point, height: number): Member {

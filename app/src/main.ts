@@ -1,48 +1,87 @@
 import { BuildTools, type Drawn } from './build-tools';
+import { mapOf, newlyOpen, scenarioAt } from './campaign';
+import { DesignTest } from './design-test';
 import {
   beginMember,
   cancelMember,
   canFinish,
   canRemovePoint,
   changeHeight,
+  chosen,
   Editor,
   EMPTY_DESIGN,
   finishMember,
+  isCircle,
+  notKept,
   removeMember,
   removePoint,
   removeSelected,
+  resizeCircle,
   restyle,
   select,
   selectedHeights,
   selectedMember,
+  setJoint,
+  setRoad,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
-import { startEngine } from './engine';
+
 import {
+  type AchievementStanding,
+  type Analysis,
+  type JointShape,
+  startEngine,
+  type TestLoad,
+} from './engine';
+import { showsSurroundings } from './graphics';
+import { finishedJoints, givesWay, usedByJoint } from './joint-use';
+import { type Footing, LoadFootings } from './load-footings';
+import { LoadTools } from './load-tools';
+import { Modes } from './modes';
+import { OwnWeight } from './own-weight';
+import {
+  CIRCLE,
   DEFAULT_HEIGHT,
-  FIRST_STYLE,
+  DRAWN_ROOM,
+  EXTENSION,
+  FIRST_CURVE,
+  FIRST_LOAD,
   GRID_STEP,
   HEIGHT_STEP,
+  LARGEST_SHOWN_MOVEMENT,
+  LOAD_MASSES,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
   SLENDER_SHARE,
+  SPACE_AROUND_ROAD,
   STRUCTURE_WIDTH,
   TEST_MEMORY,
   TEST_SPEEDS,
 } from './placeholders';
-import { chooseExaggeration } from './render/deformation';
+import { type Progress, ProgressStore, pointsLeft } from './progress';
+import { exaggerationUnderLoads } from './render/deformation';
+import { FORCE_COLOURS } from './render/force-view';
+import { fullForce, weightOf } from './render/forces';
+import { fullStrain, largestStrain } from './render/strain-scale';
 import { stressSwatches } from './render/stress-scale';
+import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
-import { sampleAnalysis } from './sample-analysis';
-import { sampleTest } from './sample-test';
+import { SavedDesigns } from './saved-designs';
+import { challengeOf, TREE } from './scenarios';
+import { scoreAt, scoreOfDesign } from './score';
+import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
+import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
+import { ModeSwitch } from './ui/mode-switch';
 import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
+import { ReadingLabel } from './ui/reading-label';
+import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
-import { type SelectedState, Toolbar } from './ui/toolbar';
+import { type JointState, type LoadsState, type SelectedState, Toolbar } from './ui/toolbar';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -50,36 +89,91 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
   return found;
 }
 
+const NO_JOINTS: JointShape[] = [];
+
+/** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
+const LOAD_REACH = 22;
+
+const progress = new ProgressStore(() => window.localStorage);
+// Moving to another one loads the page again, so nothing of the last one can stay behind.
+const designs = new SavedDesigns(() => window.localStorage);
+const scenario = scenarioAt(window.location.search, designs.lastScenario, TREE, progress.all);
+const challenge = challengeOf(scenario);
+const { site } = scenario;
+
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
-const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP);
-const hud = new Hud(ui);
+const label = new ReadingLabel(ui);
+const viewport = new Viewport(
+  canvas,
+  DRAWN_ROOM,
+  GRID_STEP,
+  spaceAround(challenge.route, SPACE_AROUND_ROAD),
+  showsSurroundings(() => window.localStorage),
+  (reading) => label.show(reading),
+);
+const header = document.createElement('header');
+ui.append(header);
+const modes = new Modes(modeChanged);
+// Before the cost, whose width changes, so that the switch never moves.
+const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
+const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
+const map = new ScenarioMap(document.body, buyScenario);
+const goals = new GoalPanel(
+  ui,
+  header,
+  dock,
+  scenario.name,
+  challenge.goal,
+  challenge.achievements,
+  showMap,
+);
+showKept();
 
-// PLACEHOLDER: made-up results for one beam, until designs are analysed (#5) and tested (#44).
-// ?sample=stress shows it at rest, and ?sample=test shows it breaking.
-const sampleName = new URLSearchParams(location.search).get('sample');
-const sample = sampleName === 'stress' || sampleName === 'test' ? sampleAnalysis() : null;
-const start = sample ? { ...EMPTY_DESIGN, structure: sample.structure } : EMPTY_DESIGN;
-const editor = new Editor(start, () => {
+const engine = startEngine();
+const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
+  // Only one thing is selected at a time, and nothing while drawing.
+  if (editor.design.draft || editor.design.selection || editor.design.joint) {
+    loads.select(null);
+    loadTools.stopPlacing();
+  }
   profiles.designChanged();
   show();
 });
-let drawn: Drawn = { members: [], outlines: [] };
+let drawn: Drawn = { members: [], shapes: [], joints: [] };
 let problem: string | null = null;
-const engine = startEngine();
-const shapes = new LiveShapes(engine, editor, STRUCTURE_WIDTH, (latest) => {
+/** Whether the game picked the road, because the player marked none. */
+let roadPicked = false;
+/** What the design could still earn. */
+let withinReach: AchievementStanding[] = challenge.achievements.map(() => 'possible');
+const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, (latest) => {
   drawn = {
     members: latest.subject.members,
-    outlines: latest.members.map(({ outline }) => outline),
+    shapes: latest.members,
+    joints: latest.joints,
   };
   problem = latest.problem;
-  viewport.setMembers(latest.members);
-  viewport.setDraft(latest.active);
+  // Its shapes are possible. At the start, or once a design from before was refused, there is nothing
+  // of the player's own to save yet, and what is stored must stay.
+  if ((editor.canUndo || editor.canRedo) && settled()) {
+    designs.save(scenario.id, editor.design.structure);
+  }
+  roadPicked = latest.road.picked && latest.road.members.length > 0;
+  viewport.setBridge({
+    members: latest.members,
+    draft: latest.active,
+    joints: latest.joints,
+    road: latest.road,
+  });
+  showHandles();
+  showAnalysis();
   hud.setCost(latest.cost);
+  withinReach = latest.achievements;
+  showScore();
   showToolbar();
   tools.membersDrawn();
 });
@@ -88,8 +182,31 @@ const tools = new BuildTools({
   camera: viewport,
   gridStep: GRID_STEP,
   height: DEFAULT_HEIGHT,
+  circle: CIRCLE,
+  extension: EXTENSION,
   drawn: () => drawn,
+  canEdit: () => modes.rules.edit,
+  hasOther: (at) => modes.rules.loads && viewport.loadAt(at, LOAD_REACH) !== null,
   onPreview: show,
+});
+
+const loads = new TestLoads(LOAD_MASSES, () => {
+  if (loads.selected !== null) editor.apply((design) => select(design, null), false);
+  showAnalysis();
+  showToolbar();
+});
+const footings = new LoadFootings();
+const loadTools = new LoadTools({
+  loads,
+  mass: FIRST_LOAD,
+  others: tools,
+  canLoad: () => modes.rules.loads && !editor.design.draft,
+  pointAt: (at) => viewport.pointAt(at),
+  loadAt: (at) => viewport.loadAt(at, LOAD_REACH),
+  footOf: (load) => footingOf(load).position,
+  // The press also selects the member, where that is allowed.
+  onTap: (at) => viewport.readAt(at),
+  onPlacing: showToolbar,
 });
 
 const profiles = new ProfileFiller(
@@ -102,17 +219,23 @@ const profiles = new ProfileFiller(
   },
 );
 
-const layers = new LayersPanel(ui, stressSwatches(), (choice) => {
-  if (player.active) player.setLayers(choice);
-  else {
-    const { stress, movement } = choice;
-    viewport.setLayers({
-      stress,
-      exaggeration: movement ? exaggeration : 0,
-      outline: movement,
-    });
-  }
-});
+const layers = new LayersPanel(
+  ui,
+  { stress: stressSwatches(), forces: FORCE_COLOURS },
+  (choice) => {
+    if (player.active) player.setLayers(choice);
+    else {
+      const { stress, strain, movement, forces } = choice;
+      viewport.setLayers({
+        stress,
+        strain,
+        exaggeration: movement ? exaggeration : 0,
+        outline: movement,
+        forces,
+      });
+    }
+  },
+);
 const player: TestPlayer = new TestPlayer({
   view: viewport,
   controls: new PlaybackPanel(dock, TEST_SPEEDS, {
@@ -122,18 +245,49 @@ const player: TestPlayer = new TestPlayer({
   }),
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,
-  onExaggeration: (now) => layers.show({ exaggeration: now, note: 'Sample data' }),
+  vehicleWeight: weightOf(challenge.vehicle),
+  onScales: (scales) => layers.show(scales),
+  onTime: (time) => {
+    showScore(time);
+    showFailedJoints();
+  },
 });
+let failedJoints: JointShape[] = [];
+/** Progress before the test on screen added to it, or null if it has not. */
+let progressBefore: Progress | null = null;
 let exaggeration = 0;
-let analysisShown = false;
+let shownAnalysis: Analysis | null = null;
+const ownWeight = new OwnWeight(engine, site, STRUCTURE_WIDTH, challenge.route, () => {
+  // Not `show`, because no shapes have changed, and asking again would clear a message about them.
+  showAnalysis();
+  showToolbar();
+});
+
+const designTest = new DesignTest(
+  engine,
+  { site, width: STRUCTURE_WIDTH, challenge },
+  ({ part, complete }, first) => {
+    if (first) player.start(part, complete);
+    else player.add(part, complete);
+  },
+  () => {
+    showAnalysis();
+    showToolbar();
+  },
+);
 
 const commands = {
   finish: () => editor.apply(finishMember),
   cancel: () => {
     if (editor.design.draft) editor.apply(cancelMember);
+    else if (loadTools.placing) loadTools.stopPlacing();
+    else if (loads.selected !== null) loads.select(null);
     else editor.apply((design) => select(design, null), false);
   },
-  remove: () => editor.apply(removeSelected),
+  remove: () => {
+    if (loads.selected !== null) loads.remove();
+    else editor.apply(removeSelected);
+  },
   removePoint: () => editor.apply(removePoint),
   removeMember: () => editor.apply(removeMember),
   undo: () => {
@@ -145,76 +299,323 @@ const commands = {
     if (player.active) player.playPause();
   },
 };
-const toolbar = new Toolbar(dock, FIRST_STYLE, {
+const toolbar = new Toolbar(dock, scenario.materials, FIRST_CURVE, {
   ...commands,
   draw: (style) => editor.apply((design) => beginMember(design, style)),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
-    editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
+    editor.apply((design) => {
+      const member = selectedMember(design);
+      const size = isCircle(member) ? member?.stations[0]?.height : undefined;
+      if (size === undefined) return changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT);
+      return resizeCircle(design, size + direction * CIRCLE.sizeStep, CIRCLE);
+    }),
+  toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
+  setJoint(type) {
+    const { joint } = tools;
+    const choice = joint?.choices.find((choice) => choice.type === type);
+    if (joint && choice) editor.apply((design) => setJoint(design, joint, chosen(joint, choice)));
+  },
+  keepOther() {
+    const { joint } = tools;
+    if (!joint || !('kept' in joint.joint)) return;
+    const choice = { ...joint.joint, kept: notKept(joint) };
+    editor.apply((design) => setJoint(design, joint, choice));
+  },
+  addLoad() {
+    editor.apply((design) => select(design, null), false);
+    loads.select(null);
+    if (loadTools.placing) loadTools.stopPlacing();
+    else loadTools.startPlacing();
+  },
+  changeLoad: (direction) => loads.resize(direction),
+  removeLoad: () => loads.remove(),
 });
-listenToShortcuts((command) => commands[command]());
-listenToPointer(canvas, tools);
-show();
+listenToShortcuts((command) => {
+  if (modes.rules.edit || command === 'playPause') commands[command]();
+});
+listenToPointer(canvas, loadTools);
+modeSwitch.show(modes.current);
+void showGround();
+const left = designs.enter(scenario.id);
+// As an edit, so that it is taken back if it is no longer possible. This also shows it.
+if (left) editor.apply((design) => ({ ...design, structure: left }));
+else show();
 
-/** Shows results only for the structure they belong to, never for one edited or being dragged. */
+async function showGround(): Promise<void> {
+  const members = site.anchors.map(({ body }) => body);
+  const nowhere = { anchors: [] };
+  const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
+  if (ground) viewport.setGround(ground.members);
+}
+
+/** The one place to start or stop what belongs to a mode. */
+function modeChanged(): void {
+  modeSwitch.show(modes.current);
+  viewport.setGrid(modes.rules.edit);
+  if (!modes.rules.edit) profiles.cancel();
+  // A press that began in one mode must not finish in another. This also shows everything again.
+  loadTools.cancel();
+  loadTools.stopPlacing();
+  loads.select(null);
+  tools.cancel();
+}
+
+/** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
-  const { structure } = editor.design;
-  const valid =
-    sample !== null &&
-    structure === sample.structure &&
-    tools.subject.members === structure.members;
-  if (valid === analysisShown) return;
-  analysisShown = valid;
-  if (sampleName === 'test') {
-    if (valid) player.start(sampleTest(), true);
-    else {
+  const testing = modes.rules.results === 'test' && settled();
+  // Both draw on the same view, so one leaves before the other enters.
+  if (!testing) {
+    progressBefore = null;
+    designTest.stop();
+    if (player.active) {
       player.stop();
       layers.show(null);
     }
+  }
+  showOwnWeight();
+  showLoads();
+  if (testing) designTest.show(editor.design.structure);
+  showScore();
+  showJoints();
+  showFailedJoints();
+}
+
+/** Marks the joints that have begun to give way at the moment of the test on screen. */
+function showFailedJoints(): void {
+  const all = player.active ? finishedJoints(drawn.joints, drawn.members.length) : [];
+  const failed = player.failedJoints.flatMap((index) => all[index] ?? []);
+  const isSame =
+    failed.length === failedJoints.length && failed.every((joint, i) => joint === failedJoints[i]);
+  if (isSame) return;
+  failedJoints = failed;
+  viewport.setFailedJoints(failed);
+  showToolbar();
+}
+
+/** How the test stands at the moment on screen, or else what the design could still earn. */
+function showScore(time = player.active ? player.time : 0): void {
+  const { status } = designTest;
+  const score =
+    status.state === 'playing'
+      ? scoreAt(status.report, time)
+      : scoreOfDesign(challenge.goal.length, withinReach);
+  goals.update(score);
+  if (score.verdict === 'passed') keep(score.achievements);
+}
+
+/** Saves a pass. Only once playback shows it, so that the list does not give it away. */
+function keep(standings: AchievementStanding[]): void {
+  const earned = Object.keys(scenario.achievements).filter((_, i) => standings[i] === 'earned');
+  const before = progress.all;
+  if (!progress.addPass(scenario.id, earned)) return;
+  progressBefore = before;
+  showKept();
+  showToolbar();
+}
+
+function showMap(): void {
+  progress.refresh();
+  showKept();
+  updateMap();
+  map.open();
+}
+
+function buyScenario(id: string): void {
+  const stage = TREE.find(({ scenario }) => scenario.id === id);
+  if (stage) progress.buy(id, stage);
+  updateMap();
+  showToolbar();
+}
+
+function updateMap(): void {
+  map.update(pointsLeft(progress.all), mapOf(TREE, progress.all, scenario), progress.lasts);
+}
+
+function showKept(): void {
+  const result = progress.of(scenario.id);
+  goals.showKept({
+    passed: result !== null,
+    achievements: Object.keys(scenario.achievements).map(
+      (key) => result?.achievements.includes(key) ?? false,
+    ),
+  });
+}
+
+function showOwnWeight(): void {
+  const analysis = currentAnalysis();
+  const { status } = designTest;
+  if (status.state === 'refused') viewport.setFaulty(status.member);
+  else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
+  const checking = modes.rules.results === 'own-weight';
+  viewport.setWaiting(checking && !analysis && editor.design.structure.members.length > 0);
+  if (analysis === shownAnalysis) return;
+  const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
+  shownAnalysis = analysis;
+  if (!analysis?.possible) {
+    viewport.setAnalysisMesh(null);
+    layers.show(null);
     return;
   }
-  viewport.setAnalysisMesh(valid ? sample.mesh : null);
-  if (valid) {
-    viewport.setAnalysisResult(sample.result);
-    exaggeration = chooseExaggeration(sample.mesh, sample.result, SHOWN_MOVEMENT);
+  const { mesh, result, sag, standing } = analysis;
+  footings.update(standing);
+  if (mesh !== shownMesh) viewport.setAnalysisMesh(mesh);
+  viewport.setAnalysisResult(result);
+  const shares = { usual: SHOWN_MOVEMENT, most: LARGEST_SHOWN_MOVEMENT };
+  exaggeration = exaggerationUnderLoads(mesh, sag, result, shares);
+  const strain = fullStrain(largestStrain(result));
+  viewport.setFullStrain(strain);
+  layers.show({ exaggeration, fullStrain: strain });
+}
+
+function showLoads(): void {
+  if (editor.design.structure.members.length === 0) footings.clear(loads.all);
+  const shown = (modes.rules.loads ? loads.all : []).map((load, index) => {
+    const { position, displacement, standing } = footingOf(load);
+    const selected = index === loads.selected;
+    return { foot: position, displacement, mass: load.mass, selected, standing };
+  });
+  viewport.setLoads(shown);
+  // Changes with how heavy the loads are, and hardly with where they stand.
+  if (shownAnalysis?.possible) {
+    viewport.setFullForce(fullForce({ result: shownAnalysis.result, loads: shown }));
   }
-  layers.show(valid ? { exaggeration, note: 'Sample data' } : null);
+}
+
+function footingOf(load: TestLoad): Footing {
+  return footings.of(load, shownAnalysis?.possible === true);
+}
+
+function currentAnalysis(): Analysis | null {
+  if (modes.rules.results !== 'own-weight') return null;
+  return settled() ? ownWeight.analysisOf(editor.design.structure, loads.all) : null;
+}
+
+/** Whether the structure is what is on screen: its shapes are known to be possible. */
+function settled(): boolean {
+  const { members } = editor.design.structure;
+  return tools.subject.members === members && drawn.members === members;
+}
+
+/** What to say about the test, or an empty string. */
+function testNote(): string {
+  const { status } = designTest;
+  const opened = progressBefore ? newlyOpen(TREE, progressBefore, progress.all) : [];
+  switch (status.state) {
+    case 'none':
+      return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
+    case 'starting':
+      return 'Starting the test';
+    case 'playing':
+      return [
+        ...(failedJoints.length > 0 ? ['A joint marked purple has started to give way'] : []),
+        ...(opened.length > 0 ? [`New under Goals, Scenarios: ${opened.join(', ')}`] : []),
+        ...(status.gaveUp ? ['The simulation could not follow this any further'] : []),
+      ].join('. ');
+    case 'refused':
+      return `Cannot be tested: ${status.reason}`;
+  }
+}
+
+function roadNote(): string {
+  return roadPicked ? 'No member is marked as road, so the game picked one' : '';
 }
 
 function show(): void {
   showAnalysis();
-  const { points, current } = tools.handles;
-  viewport.setPoints(points, current);
+  showHandles();
   showToolbar();
   // Shapes and cost follow a moment later, because the engine works in the background.
   shapes.refresh(tools.subject);
 }
 
+/** What the player can take hold of: points and joints. */
+function showHandles(): void {
+  const { points, current, additions } = tools.handles;
+  viewport.setPoints(points, current, additions);
+  showJoints();
+}
+
+function showJoints(): void {
+  const joints = modes.rules.edit ? drawn.joints : NO_JOINTS;
+  viewport.setJoints(joints, tools.drawnJoint, failingJoints());
+}
+
+/** How much of what it can take each joint on screen takes, as far as that is known and shown. */
+function usedJoints(): Map<JointShape, number> {
+  const analysis = currentAnalysis();
+  if (!analysis?.possible) return new Map();
+  return usedByJoint(drawn.joints, drawn.members.length, analysis.bonds);
+}
+
+/** The joints that are pulled harder than they can take. */
+function failingJoints(): Set<JointShape> {
+  return new Set([...usedJoints()].filter(([, used]) => givesWay(used)).map(([joint]) => joint));
+}
+
+function jointState(): JointState | null {
+  const { joint, drawnJoint } = tools;
+  if (!joint || !drawnJoint) return null;
+  return {
+    type: joint.joint.type,
+    choices: joint.choices.map(({ type }) => type),
+    used: usedJoints().get(drawnJoint) ?? null,
+  };
+}
+
+/** What to say in Build and Check when nothing is selected. */
+function designNote(): string {
+  if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
+  return roadNote();
+}
+
 function showToolbar(): void {
   const { design, canUndo, canRedo } = editor;
+  const analysis = currentAnalysis();
   toolbar.update({
+    editing: modes.rules.edit,
+    note: modes.rules.results === 'test' ? testNote() : designNote(),
     pointsPlaced: design.draft?.stations.length ?? null,
+    placingCircle: isCircle(design.draft),
     canFinish: canFinish(design),
     selected: selectedState(),
+    joint: jointState(),
     problem,
+    ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
+    loads: loadsState(),
     canUndo,
     canRedo,
   });
 }
 
+function loadsState(): LoadsState | null {
+  if (!modes.rules.loads) return null;
+  const load = loads.all[loads.selected ?? -1];
+  return {
+    canAdd: editor.design.structure.members.length > 0,
+    placing: loadTools.placing,
+    hanging: loads.all.some((load) => !footingOf(load).standing),
+    selected: load
+      ? { mass: load.mass, canGrow: loads.canResize(1), canShrink: loads.canResize(-1) }
+      : null,
+  };
+}
+
 function selectedState(): SelectedState | null {
   const { design } = editor;
   const member = selectedMember(design);
-  const heights = selectedHeights(design);
+  // While one is dragged, as it would be if that ended here.
+  const heights = selectedHeights(tools.dragged);
   if (!member || !heights) return null;
   return {
     material: member.material,
     curve: member.curve,
+    road: member.road ?? false,
     heights,
     profile: profiles.current,
-    point: typeof design.selection?.point === 'number',
+    point: typeof tools.dragged.selection?.point === 'number',
     canRemovePoint: canRemovePoint(design),
   };
 }

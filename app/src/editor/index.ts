@@ -5,6 +5,7 @@ import { type History, record, redo, startHistory, undo } from './history';
 export * from './adjust';
 export * from './design';
 export * from './draw';
+export * from './joints';
 
 /** Holds the design and its undo history, and reports every change. */
 export class Editor {

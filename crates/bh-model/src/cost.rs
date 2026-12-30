@@ -1,30 +1,45 @@
-use crate::{ModelError, Structure};
+use crate::joint::areas_given_up;
+use crate::{ModelError, Site, Structure, joints};
 
-/// Total material cost: each member's volume times its material's cost per volume.
+/// What a structure costs: each member's volume times its material's cost per volume, and a price
+/// for each joint, including those with the ground. Material that members do not both keep is paid once.
 ///
 /// `width` is the out-of-plane size of the structure in metres.
-/// PLACEHOLDER: overlapping members are each charged in full, and joints are not yet priced.
-pub fn structure_cost(structure: &Structure, width: f64) -> Result<f64, ModelError> {
+pub fn structure_cost(structure: &Structure, site: &Site, width: f64) -> Result<f64, ModelError> {
     if !(width.is_finite() && width > 0.0) {
         return Err(ModelError::InvalidWidth);
     }
+    let joints = joints(structure, site)?;
     // Not `sum`, which gives -0 for an empty structure.
-    structure.members.iter().try_fold(0.0, |total, m| {
-        Ok(total + m.area()? * width * m.material.properties().cost_per_volume)
-    })
+    let gone = areas_given_up(&joints, structure.members.len());
+    let materials = (structure.members.iter().zip(&gone)).try_fold(0.0, |total, (m, gone)| {
+        // It cannot be less than nothing, up to rounding.
+        let area = (m.area()? - gone).max(0.0);
+        Ok::<f64, ModelError>(total + area * width * m.material.properties().cost_per_volume)
+    })?;
+    Ok(joints
+        .iter()
+        .fold(materials, |total, joint| total + joint.joint.cost()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{CurveType, MaterialId, Member, Point, Station};
+    use crate::{
+        Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Point, Station,
+    };
 
     fn beam(material: MaterialId) -> Member {
+        beam_at(material, 0.0)
+    }
+
+    fn beam_at(material: MaterialId, y: f64) -> Member {
         let station = |x| Station {
-            position: Point { x, y: 0.0 },
+            position: Point { x, y },
             height: 0.5,
         };
         Member {
+            road: false,
             material,
             curve: CurveType::Straight,
             stations: vec![station(0.0), station(10.0)],
@@ -33,21 +48,104 @@ mod tests {
 
     #[test]
     fn cost_is_volume_times_unit_cost_summed_over_members() {
-        let structure = Structure {
-            members: vec![beam(MaterialId::Steel), beam(MaterialId::Concrete)],
-        };
+        let concrete = beam_at(MaterialId::Concrete, 3.0);
+        let structure = Structure::from(vec![beam(MaterialId::Steel), concrete]);
         let volume = 10.0 * 0.5 * 4.0;
         let expected = volume
             * (MaterialId::Steel.properties().cost_per_volume
                 + MaterialId::Concrete.properties().cost_per_volume);
-        assert!((structure_cost(&structure, 4.0).unwrap() - expected).abs() < 1e-9);
+        assert!(
+            (structure_cost(&structure, &Site::default(), 4.0).unwrap() - expected).abs() < 1e-9
+        );
+    }
+
+    #[test]
+    fn a_road_surface_is_free() {
+        let mut structure = Structure::from(vec![beam(MaterialId::Steel)]);
+        let cost =
+            |structure: &Structure| structure_cost(structure, &Site::default(), 4.0).unwrap();
+        let bare = cost(&structure);
+        structure.members[0].road = true;
+        assert_eq!(cost(&structure), bare);
+    }
+
+    #[test]
+    fn each_joint_adds_its_price_whatever_its_size() {
+        let cost =
+            |structure: &Structure, site: &Site| structure_cost(structure, site, 4.0).unwrap();
+        let (open, ground) = (
+            Site::default(),
+            Site {
+                anchors: vec![Anchor {
+                    body: beam(MaterialId::Concrete),
+                }],
+            },
+        );
+        let one = Structure::from(vec![beam(MaterialId::Steel)]);
+        let mut two = Structure::from(vec![beam(MaterialId::Steel), beam(MaterialId::Steel)]);
+        let steel = cost(&one, &open);
+        let (merged, bolted) = (JointType::Merged.cost(), JointType::Bolted.cost());
+        assert!(merged > 0.0 && bolted > 0.0);
+        assert!((cost(&one, &ground) - steel - bolted).abs() < 1e-9);
+        // The second lies in the first, so all of its material is there already.
+        assert!((cost(&two, &ground) - steel - merged - 2.0 * bolted).abs() < 1e-6);
+        two.joints = vec![JointSetting {
+            between: [PartId::Member(0), PartId::Member(1)],
+            near: Point { x: 5.0, y: 0.0 },
+            joint: JointType::Bolted,
+        }];
+        assert!((cost(&two, &open) - 2.0 * steel - bolted).abs() < 1e-9);
+        two.joints[0].joint = JointType::Separate;
+        assert!((cost(&two, &open) - 2.0 * steel).abs() < 1e-9);
+    }
+
+    #[test]
+    fn merged_material_is_paid_once_even_where_three_meet() {
+        // Three lie on each other from 0 to 10 m, 2 to 12 m and 4 to 14 m.
+        let members: Vec<Member> = [0.0, 2.0, 4.0]
+            .map(|shift| {
+                let mut member = beam(MaterialId::Timber);
+                for station in &mut member.stations {
+                    station.position.x += shift;
+                }
+                member
+            })
+            .to_vec();
+        let mut structure = Structure::from(members);
+        let cost = |structure: &Structure| {
+            let joints = joints(structure, &Site::default()).unwrap();
+            let prices: f64 = joints.iter().map(|j| j.joint.cost()).sum();
+            let price = MaterialId::Timber.properties().cost_per_volume * 0.5 * 4.0;
+            (structure_cost(structure, &Site::default(), 4.0).unwrap() - prices) / price
+        };
+        assert!((cost(&structure) - 14.0).abs() < 1e-6);
+        // The first two only share 8 m, of which the third has 6 m. There all are one solid through
+        // it, and beside it the two stay whole. It does not matter which of them comes first.
+        let shifts = structure.members.clone();
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            structure.members = order.map(|i: usize| shifts[i].clone()).to_vec();
+            let place = |member: usize| order.iter().position(|&i| i == member).unwrap();
+            structure.joints = vec![JointSetting {
+                between: [PartId::Member(place(0)), PartId::Member(place(1))],
+                near: Point { x: 6.0, y: 0.0 },
+                joint: JointType::Bolted,
+            }];
+            assert!((cost(&structure) - 16.0).abs() < 1e-6, "{order:?}");
+        }
     }
 
     #[test]
     fn rejects_invalid_width() {
         for width in [0.0, -4.0, f64::NAN, f64::INFINITY] {
             assert_eq!(
-                structure_cost(&Structure::default(), width),
+                structure_cost(&Structure::default(), &Site::default(), width),
                 Err(ModelError::InvalidWidth)
             );
         }
@@ -55,7 +153,7 @@ mod tests {
 
     #[test]
     fn empty_structure_is_free() {
-        let cost = structure_cost(&Structure::default(), 4.0).unwrap();
+        let cost = structure_cost(&Structure::default(), &Site::default(), 4.0).unwrap();
         assert!(cost == 0.0 && cost.is_sign_positive());
     }
 }

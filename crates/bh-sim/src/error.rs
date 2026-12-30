@@ -31,6 +31,30 @@ pub enum SimError {
     Anchor {
         anchor: usize,
     },
+    /// A vehicle that could not stand, or a route that leads nowhere. This is a mistake in the
+    /// scenario, not the player's.
+    InvalidVehicle,
+    /// A main goal or achievement that nothing could meet, or that asks for nothing. This is a
+    /// mistake in the scenario, not the player's.
+    InvalidGoal,
+}
+
+impl SimError {
+    /// The member at fault, if it is one member.
+    pub fn member(&self) -> Option<usize> {
+        match *self {
+            Self::Shape { member, .. }
+            | Self::Unmeshable { member }
+            | Self::NotHeld { member }
+            | Self::TooSlender { member } => Some(member),
+            Self::InvalidWidth
+            | Self::TooMuchOverlap
+            | Self::OutOfRange
+            | Self::Anchor { .. }
+            | Self::InvalidVehicle
+            | Self::InvalidGoal => None,
+        }
+    }
 }
 
 impl fmt::Display for SimError {
@@ -42,15 +66,41 @@ impl fmt::Display for SimError {
             Self::Unmeshable { member } => {
                 write!(f, "member {} bends too sharply to analyse", member + 1)
             }
-            Self::NotHeld { member } => write!(f, "nothing holds member {} in place", member + 1),
+            Self::NotHeld { member } => write!(
+                f,
+                "nothing stops member {} from falling or turning",
+                member + 1
+            ),
             Self::TooSlender { member } => {
                 write!(f, "member {} is too slender to analyse", member + 1)
             }
             Self::TooMuchOverlap => f.write_str("too many members lie on top of each other"),
             Self::OutOfRange => f.write_str("the structure is too large to analyse"),
             Self::Anchor { anchor } => write!(f, "anchor {} is not usable", anchor + 1),
+            Self::InvalidGoal => f.write_str("the goal of this scenario is not usable"),
+            Self::InvalidVehicle => f.write_str("the vehicle or its route is not usable"),
         }
     }
 }
 
 impl std::error::Error for SimError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_member_only_when_one_is_at_fault() {
+        let reason = ModelError::CoincidentStations;
+        for error in [
+            SimError::Shape { member: 3, reason },
+            SimError::Unmeshable { member: 3 },
+            SimError::NotHeld { member: 3 },
+            SimError::TooSlender { member: 3 },
+        ] {
+            assert_eq!(error.member(), Some(3));
+        }
+        assert_eq!(SimError::TooMuchOverlap.member(), None);
+        assert_eq!(SimError::Anchor { anchor: 3 }.member(), None);
+    }
+}

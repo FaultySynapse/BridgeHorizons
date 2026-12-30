@@ -7,15 +7,16 @@
 use std::collections::BTreeMap;
 
 use crate::element::shape;
-use crate::{MaterialPoint, Model, Stiffness, Vec2};
+use crate::{MaterialPoint, Model, Stiffness, Tie, Vec2};
 
 /// The share of a body's restraint that must be left once the others have taken theirs. It goes
 /// with the square of distance: pins 1 mm apart on a 100 m part leave about 1e-10.
 const FREE: f64 = 1e-12;
 
 /// A node on a part that is free to move, if there is one. The model must be valid, and
-/// `body_of` must come from [`bodies_by_element`].
-pub(crate) fn find_loose_node(model: &Model, body_of: &[usize]) -> Option<usize> {
+/// `body_of` must come from [`bodies_by_element`]. `ties` are those of the model, with any more
+/// that stand for its contacts.
+pub(crate) fn find_loose_node(model: &Model, ties: &[Tie], body_of: &[usize]) -> Option<usize> {
     let count = body_of.iter().max().map_or(0, |b| b + 1);
 
     let mut nodes = vec![Vec::new(); count];
@@ -47,11 +48,14 @@ pub(crate) fn find_loose_node(model: &Model, body_of: &[usize]) -> Option<usize>
             }
         }
     }
-    for tie in &model.ties {
+    for tie in ties {
         let ends = [tie.a, tie.b].map(|p| (body_of[p.element], position(model, p)));
         for direction in resisted_directions(tie.stiffness) {
             restraint.hold(&ends, direction);
         }
+    }
+    for &element in &model.rollers {
+        restraint.hold_turn(body_of[element]);
     }
     restraint.first_free().map(|body| nodes[body][0])
 }
@@ -83,6 +87,36 @@ pub(crate) fn bodies_by_element(model: &Model) -> Vec<usize> {
             *numbers.entry(root(&mut parent, i)).or_insert(next)
         })
         .collect()
+}
+
+/// Nodes with no path to a support through elements and ties, which are as in
+/// [`find_loose_node`].
+pub(crate) fn unsupported_nodes(model: &Model, ties: &[Tie]) -> Vec<usize> {
+    let nodes = model.mesh.nodes.len();
+    let elements = &model.mesh.elements;
+    // Elements and ties each link all of their nodes.
+    let links: Vec<Vec<usize>> = (elements.iter().map(|e| e.nodes.to_vec()))
+        .chain(ties.iter().map(|tie| {
+            [tie.a, tie.b]
+                .map(|p| elements[p.element].nodes[0])
+                .to_vec()
+        }))
+        .collect();
+    let mut links_at = vec![Vec::new(); nodes];
+    for (i, link) in links.iter().enumerate() {
+        for &node in link {
+            links_at[node].push(i);
+        }
+    }
+    let mut reached = vec![false; nodes];
+    let mut next: Vec<usize> = model.supports.iter().map(|&(node, _)| node).collect();
+    while let Some(node) = next.pop() {
+        if !std::mem::replace(&mut reached[node], true) {
+            let linked = links_at[node].iter().flat_map(|&i| &links[i]);
+            next.extend(linked.filter(|&&n| !reached[n]));
+        }
+    }
+    (0..nodes).filter(|&n| !reached[n]).collect()
 }
 
 fn position(model: &Model, at: MaterialPoint) -> Vec2 {
@@ -163,6 +197,11 @@ impl Restraint {
                 self.matrix[i][j] += a * b;
             }
         }
+    }
+
+    /// Resists turning on the spot.
+    fn hold_turn(&mut self, body: usize) {
+        self.matrix[3 * body + 2][3 * body + 2] += 1.0;
     }
 
     /// Eliminates the best-held movement first, until none is left or the rest are free.

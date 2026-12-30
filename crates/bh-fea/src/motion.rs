@@ -4,16 +4,23 @@
 //! new shape by Newton's method, keeping a factorised stiffness for as long as it still helps.
 //! The reasons are in `docs/tech/collapse.md`.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, shape};
+use crate::bond::most_used;
+use crate::contact::{Follower, Push, Touch, TurningPush};
+use crate::crack::Seams;
+use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation};
 use crate::large_movement::{
-    ENTRIES, Friction, LargeElement, NO_STRAINS, Nodal, Strains, strain_at,
+    ENTRIES, Friction, LargeElement, NO_STRESS, Nodal, PerPoint, strain_at,
 };
 use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
-use crate::stability::{bodies_by_element, find_loose_node};
-use crate::{FeaError, Loads, MaterialPoint, Model, Strain, Stress, Vec2};
+use crate::stability::{bodies_by_element, find_loose_node, unsupported_nodes};
+use crate::{
+    Axis, FeaError, Loads, MaterialPoint, Mesh, Model, Stiffness, Strain, Stress, Tie, Vec2,
+    Yielding,
+};
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
 /// of the size of its elements. That is about the error in strain, and concrete cracks at 1e-4.
@@ -27,6 +34,11 @@ const MAX_FACTORS: usize = 12;
 const MAX_CUTS: u32 = 10;
 /// The formula can lose stability if a step is longer than the last one by more than this.
 const MAX_GROWTH: f64 = 2.0;
+/// A change is shortened if it leaves more than this share of the force it was meant to balance,
+/// the other way round.
+const MOST_OVERSHOOT: f64 = 0.5;
+/// Times to shorten one change. Each is close to exact unless much gives way at once.
+const MAX_SHORTENINGS: usize = 8;
 /// Tries at finding a shape at rest.
 const REST_TRIES: usize = 30;
 
@@ -34,7 +46,7 @@ const REST_TRIES: usize = 30;
 pub enum MotionError {
     /// The model or an input cannot be used.
     Model(FeaError),
-    /// No shape at rest was found under these loads. Usually a part is loose or buckles, but
+    /// No shape at rest was found under these loads. Usually a part is loose, buckles or tears off, but
     /// extremely slender parts can also bend too far to follow in one go.
     NoRest,
     /// The next moment could not be found, however short the step.
@@ -63,9 +75,12 @@ impl From<FeaError> for MotionError {
 ///
 /// Unlike [`crate::Solver`], parts may be loose, turn over and fall. Ties pull along fixed
 /// directions, so [`crate::Stiffness::along`] is only right while the parts it joins do not turn.
+/// Contacts turn and slide with their parts.
 pub struct Motion {
     model: Model,
     elements: Vec<LargeElement>,
+    /// The speed of sound in each section, in m/s.
+    sound: Vec<f64>,
     equations: Equations,
     /// Seconds. See [`Friction::time`].
     friction_time: f64,
@@ -75,6 +90,15 @@ pub struct Motion {
     /// How long ago `before` was, or `None` if speed has jumped since.
     last_step: Option<f64>,
     factor: Option<Factor>,
+    pub(crate) seams: Seams,
+    /// For each node, the one it was copied from when something broke, or itself.
+    copied_from: Vec<usize>,
+    /// One for each point of each contact, where it was at the end of the last step.
+    followers: Vec<Follower>,
+    /// On how many sides each follower pressed when the factorisation was made.
+    pressing: Vec<usize>,
+    /// Whether that changed in the last step.
+    is_landing: bool,
     work: Work,
 }
 
@@ -82,6 +106,8 @@ pub struct Motion {
 struct State {
     displacements: Vec<Vec2>,
     velocities: Vec<Vec2>,
+    /// For each element, without friction.
+    stresses: Vec<PerPoint<Stress>>,
 }
 
 /// How much solving has been done, for judging speed.
@@ -97,6 +123,8 @@ struct Factor {
     ldl: Ldl,
     /// The rate it was made for.
     rate: f64,
+    /// The displacements it was made for.
+    at: Vec<Vec2>,
 }
 
 /// What stays the same within a step. A rate of change at the end of the step is `rate` times
@@ -105,7 +133,7 @@ struct Step<'a> {
     rate: f64,
     past_velocity: Vec<Vec2>,
     past_acceleration: Vec<Vec2>,
-    past_strain_rate: Vec<Strains>,
+    past_stress_rate: Vec<PerPoint<Stress>>,
     loads: &'a Loads,
 }
 
@@ -135,9 +163,23 @@ impl Motion {
         let still = State {
             displacements: vec![[0.0; 2]; model.mesh.nodes.len()],
             velocities: vec![[0.0; 2]; model.mesh.nodes.len()],
+            stresses: vec![[NO_STRESS; 9]; model.mesh.elements.len()],
         };
+        let followers = Follower::all(&model);
         Ok(Self {
-            equations: Equations::new(&model, &elements),
+            equations: Equations::new(
+                &model,
+                &elements,
+                &touching(&model, &followers, &still.displacements),
+            ),
+            pressing: vec![1; followers.len()],
+            is_landing: false,
+            followers,
+            seams: Seams::new(&model.mesh),
+            copied_from: (0..model.mesh.nodes.len()).collect(),
+            sound: (model.sections.iter().zip(densities))
+                .map(|(section, density)| (section.material.youngs_modulus() / density).sqrt())
+                .collect(),
             model,
             elements,
             friction_time,
@@ -148,6 +190,33 @@ impl Motion {
             factor: None,
             work: Work::default(),
         })
+    }
+
+    /// Lets a section of the model give way before it breaks. Set this before anything moves.
+    pub fn set_yielding(&mut self, section: usize, yielding: Yielding) -> Result<(), FeaError> {
+        yielding.validate()?;
+        if section >= self.model.sections.len() {
+            return Err(FeaError::MissingReference);
+        }
+        for (element, e) in self.elements.iter_mut().zip(&self.model.mesh.elements) {
+            if e.section == section {
+                element.yielding = Some(yielding);
+            }
+        }
+        Ok(())
+    }
+
+    /// How much an element has yielded for good near each of its corners, as a strain.
+    pub(crate) fn stretch_at_corners(&self, element: usize) -> [f64; 4] {
+        self.elements[element].stretch_at_corners()
+    }
+
+    pub(crate) fn yielding(&self, element: usize) -> Option<Yielding> {
+        self.elements[element].yielding
+    }
+
+    fn can_yield(&self) -> bool {
+        self.elements.iter().any(|e| e.yielding.is_some())
     }
 
     pub fn model(&self) -> &Model {
@@ -169,6 +238,15 @@ impl Motion {
         &self.now.velocities
     }
 
+    /// Which node this one was when the structure had only `count` nodes, before some breaks.
+    /// Breaks add nodes at the end and never change the numbers of the others.
+    pub fn node_among_first(&self, count: usize, mut node: usize) -> usize {
+        while node >= count {
+            node = self.copied_from[node];
+        }
+        node
+    }
+
     /// Number of unknown displacements.
     pub fn unknowns(&self) -> usize {
         self.equations.count
@@ -179,21 +257,11 @@ impl Motion {
     }
 
     pub fn displacement_at(&self, at: MaterialPoint) -> Vec2 {
-        self.value_at(&self.now.displacements, at)
+        self.model.mesh.value_at(&self.now.displacements, at)
     }
 
     pub fn velocity_at(&self, at: MaterialPoint) -> Vec2 {
-        self.value_at(&self.now.velocities, at)
-    }
-
-    fn value_at(&self, values: &[Vec2], at: MaterialPoint) -> Vec2 {
-        let nodes = self.model.mesh.elements[at.element].nodes;
-        let mut sum = [0.0; 2];
-        for (n, node) in shape(at.local).iter().zip(nodes) {
-            sum[0] += n * values[node][0];
-            sum[1] += n * values[node][1];
-        }
-        sum
+        self.model.mesh.value_at(&self.now.velocities, at)
     }
 
     /// Stress at an element's eight nodes, from that element alone, without internal friction.
@@ -202,18 +270,157 @@ impl Motion {
         let e = &self.model.mesh.elements[element];
         let nodes = self.model.mesh.corners(element);
         let moved = e.nodes.map(|n| self.now.displacements[n]);
-        let material = self.model.sections[e.section].material;
-        let sampled = GAUSS_2X2.map(|at| material.stress(strain_at(&nodes, &moved, at)));
-        LOCAL_NODES.map(|at| weighted(&sampled, extrapolation(at)))
+        let sampled = GAUSS_2X2.map(|at| self.elements[element].stress_at(&nodes, &moved, at));
+        let most = self.elements[element].most_stress();
+        LOCAL_NODES.map(|at| {
+            let stress = weighted(&sampled, extrapolation(at));
+            // Carried outwards from a part that has given way unevenly, it would be too high.
+            let share = (most / stress.von_mises()).min(1.0);
+            Stress {
+                xx: share * stress.xx,
+                yy: share * stress.yy,
+                xy: share * stress.xy,
+            }
+        })
+    }
+
+    /// Stress at each node, averaged over the elements that meet there.
+    pub fn average_stresses(&self) -> Vec<Stress> {
+        self.averages(|element| self.nodal_stresses(element))
+    }
+
+    /// Strain at each node against the shape as built, averaged over the elements that meet there.
+    /// What stays after giving way is part of it. The axes turn with the material.
+    pub fn average_strains(&self) -> Vec<Strain> {
+        self.averages(|element| {
+            let nodes = self.model.mesh.corners(element);
+            let moved =
+                (self.model.mesh.elements[element].nodes).map(|n| self.now.displacements[n]);
+            let sampled = GAUSS_2X2.map(|at| strain_at(&nodes, &moved, at));
+            LOCAL_NODES.map(|at| weighted(&sampled, extrapolation(at)))
+        })
+    }
+
+    fn averages<T>(&self, of_element: impl Fn(usize) -> [T; 8]) -> Vec<T>
+    where
+        T: Into<[f64; 3]> + From<[f64; 3]>,
+    {
+        let mut sums = vec![([0.0; 3], 0.0); self.model.mesh.nodes.len()];
+        for (i, e) in self.model.mesh.elements.iter().enumerate() {
+            for (node, value) in e.nodes.iter().zip(of_element(i)) {
+                let (sum, count) = &mut sums[*node];
+                for (sum, value) in sum.iter_mut().zip(value.into()) {
+                    *sum += value;
+                }
+                *count += 1.0;
+            }
+        }
+        (sums.into_iter())
+            .map(|(sum, count)| sum.map(|v| v / count).into())
+            .collect()
+    }
+
+    /// Gives these elements their own copy of a node, held and moving as the first one is.
+    /// Call [`Motion::reconnected`] once all copies are made.
+    pub(crate) fn copy_node(&mut self, node: usize, elements: &[usize]) {
+        let copy = self.model.mesh.nodes.len();
+        for &e in elements {
+            for n in &mut self.model.mesh.elements[e].nodes {
+                if *n == node {
+                    *n = copy;
+                }
+            }
+        }
+        self.copied_from.push(node);
+        self.model.mesh.nodes.push(self.model.mesh.nodes[node]);
+        let held: Vec<_> = (self.model.supports.iter())
+            .filter(|(n, _)| *n == node)
+            .map(|&(_, axis)| (copy, axis))
+            .collect();
+        self.model.supports.extend(held);
+        for values in [
+            &mut self.now.displacements,
+            &mut self.now.velocities,
+            &mut self.before.displacements,
+            &mut self.before.velocities,
+        ] {
+            values.push(values[node]);
+        }
+    }
+
+    /// Takes out the spots of each bond that have failed.
+    pub(crate) fn take_out(&mut self, failed: &[Vec<bool>]) {
+        for (bond, failed) in self.model.bonds.iter_mut().zip(failed) {
+            let mut failed = failed.iter();
+            (bond.spots).retain(|_| !failed.next().expect("one for each spot"));
+        }
+        self.reconnected();
+    }
+
+    /// Prepares for the next step after the mesh or what holds it has changed.
+    pub(crate) fn reconnected(&mut self) {
+        let pairs = touching(&self.model, &self.followers, &self.now.displacements);
+        self.make_room(&pairs);
+    }
+
+    fn make_room(&mut self, pairs: &[(usize, usize)]) {
+        self.equations = Equations::new(&self.model, &self.elements, pairs);
+        self.factor = None;
+    }
+
+    /// Makes room in the matrix for pairs of elements that touch at `u`, if any has none.
+    fn make_room_at(&mut self, u: &[Vec2]) -> bool {
+        let pairs = touching(&self.model, &self.followers, u);
+        let has_room = |pair| self.equations.contacts.contains_key(pair);
+        if pairs.iter().all(has_room) {
+            return false;
+        }
+        self.make_room(&pairs);
+        true
+    }
+
+    /// Moves the points of contacts along with their parts.
+    fn follow(&mut self) {
+        for follower in &mut self.followers {
+            if let Some(touch) = (follower.touches(&self.model, &self.now.displacements)).next() {
+                follower.place = touch.place;
+            }
+        }
+    }
+
+    /// What each contact point that presses does.
+    pub fn pushes(&self) -> Vec<Push> {
+        (self.followers.iter())
+            .flat_map(|follower| follower.pushes(&self.model, &self.now.displacements))
+            .collect()
+    }
+
+    /// The model's ties, and what its contacts would be if they also pulled.
+    fn all_ties(&self) -> Vec<Tie> {
+        let rests = (self.followers.iter()).filter_map(|f| {
+            // One that has moved away holds nothing.
+            f.touches(&self.model, &self.now.displacements)
+                .find(presses)?;
+            f.rest(&self.model, &self.now.displacements)
+        });
+        (self.model.all_ties().copied())
+            .chain(rests.map(|rest| rest.tie))
+            .collect()
     }
 
     /// Moves straight to where the structure stays at rest under these loads. Takes no time.
     ///
-    /// Parts that nothing stops from turning are refused, even if they would hang still. On an
-    /// error, nothing has changed.
+    /// Parts that nothing stops from turning are refused, even if they would hang still. So is a rest
+    /// that would tear a bond. On an error, nothing has changed.
     pub fn rest(&mut self, loads: &Loads) -> Result<(), MotionError> {
         self.check(loads)?;
-        if find_loose_node(&self.model, &bodies_by_element(&self.model)).is_some() {
+        if find_loose_node(
+            &self.model,
+            &self.all_ties(),
+            &bodies_by_element(&self.model),
+        )
+        .is_some()
+        {
             return Err(MotionError::NoRest);
         }
         let count = self.now.displacements.len();
@@ -221,15 +428,30 @@ impl Motion {
             rate: 0.0,
             past_velocity: vec![[0.0; 2]; count],
             past_acceleration: vec![[0.0; 2]; count],
-            past_strain_rate: vec![NO_STRAINS; self.elements.len()],
+            past_stress_rate: vec![[NO_STRESS; 9]; self.elements.len()],
             loads,
         };
+        // A slender part that bends far has to overshoot on its way, so that comes first.
+        self.find_rest(&step, false).or_else(|error| {
+            if !self.can_yield() {
+                return Err(error);
+            }
+            self.find_rest(&step, true)
+        })
+    }
+
+    fn find_rest(&mut self, step: &Step, shorten: bool) -> Result<(), MotionError> {
+        let count = self.now.displacements.len();
         let mut u = self.now.displacements.clone();
         self.factor = None;
+        let mut unbalanced = self.unbalanced(step, &u);
         for _ in 0..REST_TRIES {
-            let matrix = self.matrix(&step, &u, false);
+            if self.make_room_at(&u) {
+                unbalanced = self.unbalanced(step, &u);
+            }
+            let matrix = self.matrix(step, &u, false);
             let ldl = Ldl::new(&matrix).map_err(|_| MotionError::NoRest)?;
-            let mut change = self.unbalanced(&step, &u);
+            let mut change = unbalanced.clone();
             ldl.solve_in_place(&mut change);
             self.work.factorisations += 1;
             self.work.iterations += 1;
@@ -240,16 +462,48 @@ impl Motion {
             // Newton's method squares the error, so the next change would be far smaller.
             if size <= TOLERANCE.sqrt() / 10.0 {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
-                Ldl::new(&self.matrix(&step, &u, false)).map_err(|_| MotionError::NoRest)?;
+                self.make_room_at(&u);
+                Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
+                if most_used(&self.model, &u)
+                    .into_iter()
+                    .any(|used| used > 1.0)
+                {
+                    return Err(MotionError::NoRest);
+                }
                 self.now = State {
+                    stresses: self.settle(&u),
                     displacements: u,
                     velocities: vec![[0.0; 2]; count],
                 };
                 self.last_step = None;
+                self.follow();
                 return Ok(());
+            }
+            if shorten {
+                self.shorten_if_too_far(step, &change, &mut u, &mut unbalanced);
+            } else {
+                unbalanced = self.unbalanced(step, &u);
             }
         }
         Err(MotionError::NoRest)
+    }
+
+    /// Like [`Motion::rest`], but parts that are not joined to any support, even through others,
+    /// stay as they are while the rest settle. They start to fall with the next step.
+    pub fn rest_except_loose(&mut self, loads: &Loads) -> Result<(), MotionError> {
+        self.check(loads)?;
+        let loose = unsupported_nodes(&self.model, &self.all_ties());
+        if loose.is_empty() {
+            return self.rest(loads);
+        }
+        let supports = self.model.supports.clone();
+        let held = loose.iter().flat_map(|&n| [(n, Axis::X), (n, Axis::Y)]);
+        self.model.supports.extend(held);
+        self.reconnected();
+        let result = self.rest(loads);
+        self.model.supports = supports;
+        self.reconnected();
+        result
     }
 
     /// Moves on by `duration` seconds, with the loads there will be at the end of it.
@@ -297,6 +551,7 @@ impl Motion {
         cuts_left: u32,
     ) -> Result<(), MotionError> {
         if self.try_step(loads, duration) {
+            self.follow();
             return Ok(());
         }
         let cuts_left = cuts_left.checked_sub(1).ok_or(MotionError::Stuck)?;
@@ -335,7 +590,7 @@ impl Motion {
             rate,
             past_velocity,
             past_acceleration,
-            past_strain_rate: self.past_strain_rate(now, before),
+            past_stress_rate: self.past_stress_rate(now, before),
             loads,
         };
         // Going straight on would stretch a part that turns, so the guess curves as before.
@@ -352,12 +607,17 @@ impl Motion {
         let Some(displacements) = self.find_balance(&step, guess) else {
             return false;
         };
-        let velocities = (displacements.iter().zip(&step.past_velocity))
+        let velocities: Vec<Vec2> = (displacements.iter().zip(&step.past_velocity))
             .map(|(u, past)| [0, 1].map(|c| rate * u[c] + past[c]))
             .collect();
+        if self.is_false(&velocities) {
+            return false;
+        }
+        let stresses = self.settle(&displacements);
         self.before = std::mem::replace(
             &mut self.now,
             State {
+                stresses,
                 displacements,
                 velocities,
             },
@@ -368,18 +628,41 @@ impl Motion {
         true
     }
 
-    fn past_strain_rate(&self, now: f64, before: f64) -> Vec<Strains> {
-        if self.friction_time == 0.0 {
-            return vec![NO_STRAINS; self.elements.len()];
+    /// Whether a balance is one that nothing could have reached, such as with parts pushed through
+    /// each other. A hit or a break changes speeds by the share of the speed of sound that the
+    /// material is strained by, so by far less than this.
+    fn is_false(&self, velocities: &[Vec2]) -> bool {
+        const STRAIN: f64 = 0.05;
+        if self.followers.is_empty() {
+            return false;
         }
-        (self.elements.iter().zip(&self.model.mesh.elements))
+        (self.model.mesh.elements.iter()).any(|element| {
+            let sound = self.sound[element.section];
+            element.nodes.iter().any(|&n| {
+                let [new, old] = [velocities[n], self.now.velocities[n]];
+                (new[0] - old[0]).hypot(new[1] - old[1]) > STRAIN * sound
+            })
+        })
+    }
+
+    /// Makes the yielding in a new shape final, and returns the stress it leaves.
+    fn settle(&mut self, u: &[Vec2]) -> Vec<PerPoint<Stress>> {
+        (self.elements.iter_mut().zip(&self.model.mesh.elements))
             .map(|(element, e)| {
-                let a = element.strains(&e.nodes.map(|n| self.now.displacements[n]));
-                let b = element.strains(&e.nodes.map(|n| self.before.displacements[n]));
-                std::array::from_fn(|i| Strain {
+                let (stresses, lasting) = element.settle(&e.nodes.map(|n| u[n]));
+                element.lasting = lasting;
+                stresses
+            })
+            .collect()
+    }
+
+    fn past_stress_rate(&self, now: f64, before: f64) -> Vec<PerPoint<Stress>> {
+        (self.now.stresses.iter().zip(&self.before.stresses))
+            .map(|(a, b)| {
+                std::array::from_fn(|i| Stress {
                     xx: now * a[i].xx + before * b[i].xx,
                     yy: now * a[i].yy + before * b[i].yy,
-                    gamma_xy: now * a[i].gamma_xy + before * b[i].gamma_xy,
+                    xy: now * a[i].xy + before * b[i].xy,
                 })
             })
             .collect()
@@ -393,12 +676,44 @@ impl Motion {
         let mut u = guess.clone();
         let mut factors_left = MAX_FACTORS;
         let mut last_size: Option<f64> = None;
+        // The guess is off by more than most points are pressed in, so which of them press comes from
+        // the last step first. Until that has led to a first answer, they also pull.
+        let mut is_guess = step.rate > 0.0 && !self.followers.is_empty();
+        let mut unbalanced = if is_guess {
+            // Even a small turn since then would leave the pulls far from balance, and a part that is
+            // landing is about to turn.
+            let mesh = &self.model.mesh;
+            let has_turned = |f: &Factor| has_turned(mesh, &f.at, &u);
+            if self.is_landing || self.factor.as_ref().is_some_and(has_turned) {
+                self.factor = None;
+            }
+            self.unbalanced_if(step, &u, Some(&self.pressing))
+        } else {
+            self.unbalanced(step, &u)
+        };
+        self.is_landing = false;
         loop {
+            let pressing = if is_guess {
+                self.pressing.clone()
+            } else {
+                self.pressing(&u)
+            };
+            if pressing != self.pressing {
+                // What comes to rest on something is suddenly far stiffer, and the other way round.
+                self.pressing = pressing;
+                self.is_landing = true;
+                self.factor = None;
+            }
             let factor = match self.factor.take() {
                 Some(factor) => factor,
                 None => {
                     factors_left = factors_left.checked_sub(1)?;
                     last_size = None;
+                    if self.make_room_at(&u) {
+                        // The equations have a new order.
+                        let pressing = is_guess.then_some(&self.pressing[..]);
+                        unbalanced = self.unbalanced_if(step, &u, pressing);
+                    }
                     let ldl = Ldl::new(&self.matrix(step, &u, false))
                         .or_else(|_| Ldl::new(&self.matrix(step, &u, true)))
                         .ok()?;
@@ -406,13 +721,19 @@ impl Motion {
                     Factor {
                         ldl,
                         rate: step.rate,
+                        at: u.clone(),
                     }
                 }
             };
-            let mut change = self.unbalanced(step, &u);
+            let mut change = unbalanced.clone();
             factor.ldl.solve_in_place(&mut change);
             self.work.iterations += 1;
             let size = self.apply(&change, &mut u);
+            if std::mem::take(&mut is_guess) && size.is_finite() {
+                unbalanced = self.unbalanced(step, &u);
+                self.factor = Some(factor);
+                continue;
+            }
             let shrink = last_size.map(|last| size / last);
             if !size.is_finite() || shrink.is_some_and(|s| s >= 1.0) {
                 if factors_left == MAX_FACTORS {
@@ -422,6 +743,7 @@ impl Motion {
                 } else if !size.is_finite() {
                     return None;
                 }
+                unbalanced = self.unbalanced(step, &u);
                 continue;
             }
             if size <= TOLERANCE {
@@ -438,11 +760,48 @@ impl Motion {
                 let tries_left = (TOLERANCE / size).ln() / shrink.ln();
                 keep = tries_left <= PATIENCE;
             }
+            if self.shorten_if_too_far(step, &change, &mut u, &mut unbalanced) {
+                // Something began or stopped giving way, so the stiffness is out of date.
+                last_size = None;
+                continue;
+            }
             if keep {
                 self.factor = Some(factor);
             }
             last_size = Some(size);
         }
+    }
+
+    /// Brings `unbalanced` up to date after `change` was added to `u`. If that went well past the
+    /// balance along the way, takes back a part of it first and returns true.
+    ///
+    /// Material that is giving way is about a hundred times softer than when it springs back, so
+    /// a change that takes one for the other can be that much too large. The same goes for parts that
+    /// begin or stop to touch. Nothing else is shortened.
+    fn shorten_if_too_far(
+        &self,
+        step: &Step,
+        change: &[f64],
+        u: &mut [Vec2],
+        unbalanced: &mut Vec<f64>,
+    ) -> bool {
+        let along = |force: &[f64]| force.iter().zip(change).map(|(f, c)| f * c).sum::<f64>();
+        let before = along(unbalanced);
+        let is_sudden = self.can_yield() || !self.followers.is_empty();
+        let mut share = 1.0;
+        for _ in 0..MAX_SHORTENINGS {
+            *unbalanced = self.unbalanced(step, u);
+            let left = along(unbalanced) / before;
+            if !is_sudden || left.is_nan() || left >= -MOST_OVERSHOOT {
+                break;
+            }
+            // Where a straight line from the start reaches zero.
+            let shorter = share / (1.0 - left);
+            let back: Vec<f64> = change.iter().map(|c| c * (shorter - share)).collect();
+            self.apply(&back, u);
+            share = shorter;
+        }
+        share < 1.0
     }
 
     /// Adds a change to the displacements. Returns its largest size next to an element's.
@@ -472,12 +831,26 @@ impl Motion {
         Friction {
             time: self.friction_time,
             rate: step.rate,
-            past: &step.past_strain_rate[element],
+            past: &step.past_stress_rate[element],
+        }
+    }
+
+    /// Those that a spring keeps from turning, which is only while everything comes to rest.
+    fn held_rollers(&self, step: &Step) -> &[usize] {
+        if step.rate == 0.0 {
+            &self.model.rollers
+        } else {
+            &[]
         }
     }
 
     /// Loads, less what is needed to hold the shape and to speed it up.
     fn unbalanced(&self, step: &Step, u: &[Vec2]) -> Vec<f64> {
+        self.unbalanced_if(step, u, None)
+    }
+
+    /// The same if as many sides press as `pressing` says, even if they would have to pull.
+    fn unbalanced_if(&self, step: &Step, u: &[Vec2], pressing: Option<&[usize]>) -> Vec<f64> {
         let mut force = step.loads.nodal.clone();
         let square = step.rate * step.rate;
         for (i, (element, e)) in (self.elements.iter())
@@ -497,7 +870,15 @@ impl Motion {
                 }
             }
         }
-        for tie in &self.model.ties {
+        for &roller in self.held_rollers(step) {
+            let nodes = self.model.mesh.elements[roller].nodes;
+            let (turn, stiffness) = self.model.turning(roller);
+            let turned: f64 = (0..16).map(|i| turn[i] * u[nodes[i / 2]][i % 2]).sum();
+            for (i, turn) in turn.into_iter().enumerate() {
+                force[nodes[i / 2]][i % 2] -= stiffness * turned * turn;
+            }
+        }
+        for tie in self.model.all_ties() {
             let weights = tie_weights(&self.model, tie.a, tie.b);
             let mut gap = [0.0; 2];
             for (node, weight) in weights {
@@ -508,6 +889,18 @@ impl Motion {
             for (node, weight) in weights {
                 force[node][0] -= weight * pull[0];
                 force[node][1] -= weight * pull[1];
+            }
+        }
+        let pushes = (self.followers.iter().enumerate()).flat_map(|(i, follower)| {
+            let stiffness = follower.stiffness(&self.model);
+            self.touches_if(i, u, pressing)
+                .map(move |touch| touch.push(stiffness))
+        });
+        for push in pushes {
+            for (node, weight) in tie_weights(&self.model, push.at[0], push.at[1]) {
+                for c in [0, 1] {
+                    force[node][c] += weight * push.force[c];
+                }
             }
         }
         let mut unbalanced = vec![0.0; self.equations.count];
@@ -543,8 +936,87 @@ impl Motion {
                 }
             }
         }
+        for &roller in self.held_rollers(step) {
+            let (turn, stiffness) = self.model.turning(roller);
+            for ((p, q), place) in pairs().zip(&self.equations.places[roller]) {
+                if *place != HELD {
+                    matrix.values[*place as usize] += stiffness * turn[p] * turn[q];
+                }
+            }
+        }
+        let touches = (self.followers.iter().enumerate()).flat_map(|(i, follower)| {
+            let stiffness = follower.stiffness(&self.model);
+            self.touches_if(i, u, Some(&self.pressing))
+                .map(move |touch| (touch, stiffness))
+        });
+        for (touch, stiffness) in touches {
+            let pair = (touch.point.element, touch.on.element);
+            let places = &self.equations.contacts[&pair];
+            let weights = tie_weights(&self.model, touch.point, touch.on);
+            let push = -touch.gap * stiffness;
+            let turning = (touch.turning_push(&weights)).filter(|_| !only_stiffening && push > 0.0);
+            let stiffness = Stiffness::along(touch.normal, stiffness).rows();
+            for (&place, (p, q)) in places.iter().zip(tied_pairs()) {
+                if place != HELD {
+                    matrix.values[place as usize] +=
+                        weights[p / 2].1 * weights[q / 2].1 * stiffness[p % 2][q % 2];
+                    if let Some(TurningPush {
+                        slides,
+                        turns,
+                        bend,
+                    }) = &turning
+                    {
+                        let turned = slides[p] * turns[q] + turns[p] * slides[q];
+                        matrix.values[place as usize] +=
+                            push * (turned + bend * slides[p] * slides[q]);
+                    }
+                }
+            }
+        }
         matrix
     }
+
+    /// Where a follower touches: on as many sides as `pressing` says, or else where it presses.
+    fn touches_if(
+        &self,
+        follower: usize,
+        u: &[Vec2],
+        pressing: Option<&[usize]>,
+    ) -> impl Iterator<Item = Touch> + use<> {
+        let count = pressing.map(|pressing| pressing[follower]);
+        (self.followers[follower].touches(&self.model, u))
+            .filter(move |touch| count.is_some() || presses(touch))
+            .take(count.unwrap_or(usize::MAX))
+    }
+
+    /// On how many sides each follower presses, or is just about to.
+    fn pressing(&self, u: &[Vec2]) -> Vec<usize> {
+        (self.followers.iter())
+            .map(|f| f.touches(&self.model, u).filter(presses).count())
+            .collect()
+    }
+}
+
+/// Counts what only just touches, so that a part at rest on another is held from the start.
+fn presses(touch: &Touch) -> bool {
+    /// Metres. Only rounding.
+    const NONE: f64 = 1e-10;
+    touch.gap <= NONE
+}
+
+/// The pairs of elements that may push each other, in order and each once.
+fn touching(model: &Model, followers: &[Follower], displacements: &[Vec2]) -> Vec<(usize, usize)> {
+    let pairs: BTreeSet<(usize, usize)> = (followers.iter())
+        .flat_map(|follower| follower.touches(model, displacements))
+        .map(|touch| (touch.point.element, touch.on.element))
+        .collect();
+    pairs.into_iter().collect()
+}
+
+/// The movements each entry of the stiffness between two elements is between: those of the first
+/// element, then of the second.
+fn tied_pairs() -> impl Iterator<Item = (usize, usize)> + Clone {
+    (0..32).flat_map(|q| (0..32).map(move |p| (p, q)))
 }
 
 /// The movements each entry of an element's stiffness is between.
@@ -563,13 +1035,26 @@ struct Equations {
     ties: UpperColumns,
     /// Where each entry of each element's stiffness goes.
     places: Vec<[u32; ENTRIES]>,
+    /// Where each entry of the stiffness between two elements that may push each other goes.
+    /// Marked as held where the other half of the matrix has it.
+    contacts: BTreeMap<(usize, usize), Vec<u32>>,
     /// The size of the smallest element at each node.
     element_size: Vec<f64>,
 }
 
 impl Equations {
-    fn new(model: &Model, elements: &[LargeElement]) -> Self {
-        let (of_node, count) = number_equations(model);
+    /// `touching` are the pairs of elements that contacts may push apart.
+    fn new(model: &Model, elements: &[LargeElement], touching: &[(usize, usize)]) -> Self {
+        let links = touching.iter().map(|&(a, b)| {
+            let [a, b] = [a, b].map(|element| MaterialPoint {
+                element,
+                local: [0.0; 2],
+            });
+            let stiffness = Stiffness::uniform(0.0);
+            Tie { a, b, stiffness }
+        });
+        let ties: Vec<Tie> = model.all_ties().copied().chain(links).collect();
+        let (of_node, count) = number_equations(model, &ties);
         let mut entries = Vec::new();
         for e in &model.mesh.elements {
             let equation = |p: usize| of_node[e.nodes[p / 2]][p % 2];
@@ -580,7 +1065,7 @@ impl Equations {
         }
         let from_elements = entries.len();
         let mut tie_values = Vec::new();
-        for tie in &model.ties {
+        for tie in model.all_ties() {
             let weights = tie_weights(model, tie.a, tie.b);
             for (a, wa) in weights {
                 for (b, wb) in weights {
@@ -598,10 +1083,32 @@ impl Equations {
                 }
             }
         }
+        let from_ties = entries.len();
+        let equations = &of_node;
+        let between = |&(a, b): &(usize, usize)| {
+            let nodes = [model.mesh.elements[a].nodes, model.mesh.elements[b].nodes].concat();
+            tied_pairs().map(move |(p, q)| {
+                let (row, column) = (
+                    equations[nodes[p / 2]][p % 2]?,
+                    equations[nodes[q / 2]][q % 2]?,
+                );
+                (row <= column).then_some((row, column))
+            })
+        };
+        entries.extend(touching.iter().flat_map(between).flatten());
         let (mut ties, places) = UpperColumns::zeros(count, entries.iter().copied());
-        for (place, value) in places[from_elements..].iter().zip(tie_values) {
+        for (place, value) in places[from_elements..from_ties].iter().zip(tie_values) {
             ties.values[*place] += value;
         }
+        let mut next = places[from_ties..].iter();
+        let contacts = (touching.iter())
+            .map(|pair| {
+                let places = between(pair)
+                    .map(|entry| entry.map_or(HELD, |_| *next.next().expect("one each") as u32))
+                    .collect();
+                (*pair, places)
+            })
+            .collect();
         let mut next = places[..from_elements].iter();
         let places = (model.mesh.elements.iter())
             .map(|e| {
@@ -626,7 +1133,97 @@ impl Equations {
             count,
             ties,
             places,
+            contacts,
             element_size,
         }
+    }
+}
+
+/// Whether any element has turned so far between two sets of displacements that contacts push another
+/// way.
+fn has_turned(mesh: &Mesh, before: &[Vec2], after: &[Vec2]) -> bool {
+    /// In radians. More than a standing structure turns in a step, and less than a falling part.
+    const LEAST: f64 = 1e-3;
+    (mesh.elements.iter()).any(|element| {
+        let across = |u: &[Vec2]| {
+            let [a, b] = [0, 2].map(|i| element.nodes[i]);
+            [0, 1].map(|c| mesh.nodes[b][c] + u[b][c] - mesh.nodes[a][c] - u[a][c])
+        };
+        let ([x, y], [to_x, to_y]) = (across(before), across(after));
+        (x * to_y - y * to_x).abs() > LEAST * (x * to_x + y * to_y)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Contact, IsotropicElastic, Section, Side};
+
+    #[test]
+    fn the_stiffness_of_a_push_on_a_curved_side_is_how_its_force_changes() {
+        // A block that has sunk into a bump, and slid a little down its side.
+        let mut mesh = Mesh::mapped(1, 1, 0, |s, t| {
+            let x = 2.0 * s - 1.0;
+            [x, t * (1.0 - 0.3 * x * x) - 1.0]
+        });
+        let (_, block) = mesh.append(&Mesh::mapped(1, 1, 0, |s, t| [s, t]));
+        let section = Section {
+            material: IsotropicElastic::new(1.0, 0.0).unwrap(),
+            thickness: 1.0,
+        };
+        let model = Model {
+            supports: (0..mesh.nodes.len())
+                .filter(|&n| mesh.nodes[n][1] == -1.0)
+                .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+                .collect(),
+            mesh,
+            sections: vec![section],
+            ties: vec![],
+            contacts: vec![Contact {
+                points: [-0.5, 0.5]
+                    .map(|s| MaterialPoint {
+                        element: block,
+                        local: [s, -1.0],
+                    })
+                    .to_vec(),
+                line: vec![(0, Side::Top)],
+                is_closed: false,
+                stiffness: 1.0,
+            }],
+            rollers: vec![],
+            bonds: vec![],
+        };
+        let mut motion = Motion::new(model, &[1.0], 0.0).unwrap();
+        let elements = &motion.model.mesh.elements;
+        let mut u = vec![[0.0; 2]; motion.model.mesh.nodes.len()];
+        for node in elements[block].nodes {
+            u[node] = [0.05, -0.15];
+        }
+        motion.make_room_at(&u);
+        motion.pressing = motion.pressing(&u);
+        assert_eq!(motion.pressing, [1, 1]);
+        let step = Step {
+            rate: 1.0,
+            past_velocity: vec![[0.0; 2]; u.len()],
+            past_acceleration: vec![[0.0; 2]; u.len()],
+            past_stress_rate: motion.past_stress_rate(0.0, 0.0),
+            loads: &Loads::new(&motion.model),
+        };
+        // A move of every node another way. What is left is from how deep it has sunk in, squared.
+        let count = motion.unbalanced(&step, &u).len();
+        let way: Vec<f64> = (0..count).map(|i| (1.7 * i as f64).sin()).collect();
+        let force = |share: f64| {
+            let mut u = u.clone();
+            let change: Vec<f64> = way.iter().map(|w| w * share).collect();
+            motion.apply(&change, &mut u);
+            motion.unbalanced(&step, &u)
+        };
+        let mut found: Vec<f64> = (force(-1e-6).iter().zip(force(1e-6)))
+            .map(|(before, after)| (before - after) / 2e-6)
+            .collect();
+        let ldl = Ldl::new(&motion.matrix(&step, &u, false)).unwrap();
+        ldl.solve_in_place(&mut found);
+        let off = (found.iter().zip(&way)).fold(0.0f64, |most, (a, b)| most.max((a - b).abs()));
+        assert!(off < 0.02, "{off}");
     }
 }

@@ -1,43 +1,107 @@
 import { LatestClient } from './latest-client';
+import { runTest } from './run-test';
 import type {
+  Achievement,
+  Analysis,
+  AnalysisMesh,
+  AnalysisReply,
+  AnalysisRequest,
   Evaluation,
   EvaluationRequest,
   HeightProfile,
   Member,
   ProfileRequest,
+  Route,
+  Site,
   Structure,
+  TestLoad,
+  TestMessage,
+  TestSetting,
 } from './types';
 
 export type {
+  Achievement,
+  AchievementStanding,
+  Analysis,
   AnalysisMesh,
   AnalysisResult,
+  Anchor,
+  Challenge,
   CurveType,
   Evaluation,
+  FailureReason,
+  GoalPart,
   HeightProfile,
+  JointSetting,
+  JointShape,
+  JointType,
   MaterialId,
   Member,
+  MemberArea,
   MemberShape,
+  Outcome,
   Outline,
+  PartId,
   Point,
+  Road,
+  Route,
+  Site,
+  Standing,
   Station,
   Structure,
   TestFrame,
+  TestLoad,
+  TestMessage,
   TestRecording,
+  TestReport,
+  TestSetting,
+  Vehicle,
+  VehicleState,
 } from './types';
 
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */
 export interface Engine {
   /**
-   * Shape and cost of a structure. Safe to call on every edit: resolves to `null` if a newer call
-   * replaced this one before it started.
+   * Shape and cost of a structure on its site, which achievements it could still earn, and the road
+   * that vehicles on a route would take. Safe to call on every edit: resolves to `null` if a newer
+   * call replaced this one before it started.
    */
-  evaluate(structure: Structure, width: number): Promise<Evaluation | null>;
+  evaluate(
+    structure: Structure,
+    site: Site,
+    width: number,
+    achievements?: Achievement[],
+    route?: Route,
+  ): Promise<Evaluation | null>;
 
   /**
    * The member with its heights filled in. An arch gives a member of two points one in the middle.
    * Resolves to `null` if a newer call replaced this one before it started.
    */
   withHeightProfile(member: Member, profile: HeightProfile): Promise<Member | null>;
+
+  /**
+   * What a structure does under its own weight and test loads. When only the loads differ from
+   * the last call, it is quick and the mesh is the same object. Runs apart from `evaluate`, so
+   * neither holds up the other. Resolves to `null` in the same case.
+   */
+  analyse(
+    structure: Structure,
+    loads: readonly TestLoad[],
+    site: Site,
+    width: number,
+    route: Route,
+  ): Promise<Analysis | null>;
+
+  /**
+   * Tests a structure from start to end, and calls `receive` with each part once it is ready.
+   * Returns how to end it early, after which nothing more is received.
+   */
+  test(
+    structure: Structure,
+    setting: TestSetting,
+    receive: (message: TestMessage) => void,
+  ): () => void;
 }
 
 /**
@@ -51,8 +115,29 @@ export function startEngine(): Engine {
   const profiles = new LatestClient<ProfileRequest, Member>(
     new Worker(new URL('./profile-worker.ts', import.meta.url), { type: 'module' }),
   );
+  // Loads only when first needed, because many visits never analyse anything.
+  let analyses: LatestClient<AnalysisRequest, AnalysisReply> | undefined;
+  let lastMesh: AnalysisMesh | null = null;
   return {
-    evaluate: (structure, width) => evaluations.request({ structure, width }),
+    evaluate: (structure, site, width, achievements = [], route) =>
+      evaluations.request({ structure, site, width, achievements, route }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
+    async analyse(structure, loads, site, width, route) {
+      analyses ??= new LatestClient(
+        new Worker(new URL('./analysis-worker.ts', import.meta.url), { type: 'module' }),
+      );
+      const reply = await analyses.request({ structure, loads, site, width, route });
+      if (!reply?.possible) return reply;
+      const mesh = reply.mesh ?? lastMesh;
+      if (!mesh) throw new Error('The engine sent results without a mesh');
+      lastMesh = mesh;
+      return { ...reply, mesh };
+    },
+    test: (structure, setting, receive) =>
+      runTest(
+        new Worker(new URL('./test-worker.ts', import.meta.url), { type: 'module' }),
+        { structure, ...setting },
+        receive,
+      ),
   };
 }

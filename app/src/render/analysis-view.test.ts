@@ -1,13 +1,18 @@
 import {
   type BufferAttribute,
+  InstancedMesh,
   type LineSegments,
+  type Material,
   type Mesh,
-  type MeshBasicMaterial,
+  type MeshStandardMaterial,
+  Raycaster,
   Vector3,
 } from 'three';
 import { expect, test } from 'vitest';
 import { AnalysisView } from './analysis-view';
-import { stressCoordinate, stripeCoordinate } from './stress-scale';
+import { lookOf } from './materials';
+import { StressMaterial } from './stress-material';
+import { stripeCoordinate } from './stress-scale';
 
 /** A 2 m by 1 m rectangle of two triangles. */
 const mesh = {
@@ -15,8 +20,11 @@ const mesh = {
   triangles: new Uint32Array([0, 1, 2, 0, 2, 3]),
 };
 const result = {
-  stress: new Float32Array([0, 0.5, -0.5, 1]),
+  stress: new Float32Array([0, 0, 0.5, 0, 0, 0.5, 1, 1]),
+  strain: new Float32Array([0, 0, 0.001, 0.0003, 0, 0.002, 0, 0]),
   displacements: new Float64Array([0, 0, 0.01, 0, 0.01, -0.02, 0, 0]),
+  weights: new Float32Array(),
+  ground: new Float32Array(),
 };
 
 function view() {
@@ -52,17 +60,17 @@ test('makes a closed solid of the right size, facing outwards', () => {
 
 test('shows only when there is a result and a layer is on', () => {
   const { view: v, outline } = view();
-  v.setLayers({ stress: true, exaggeration: 0, outline: false });
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
   expect(v.object.visible).toBe(false);
   v.setMesh(mesh);
   expect(v.object.visible).toBe(false);
   v.setResult(result);
   expect(v.object.visible).toBe(true);
-  v.setLayers({ stress: false, exaggeration: 0, outline: false });
+  v.setLayers({ stress: false, strain: false, exaggeration: 0, outline: false, forces: false });
   expect(v.object.visible).toBe(false);
-  v.setLayers({ stress: false, exaggeration: 10, outline: true });
+  v.setLayers({ stress: false, strain: false, exaggeration: 10, outline: true, forces: false });
   expect(v.object.visible).toBe(true);
-  v.setLayers({ stress: false, exaggeration: 1, outline: false });
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
   expect(v.object.visible).toBe(true);
   expect(outline.visible).toBe(false);
   v.setMesh(mesh);
@@ -74,42 +82,242 @@ test('moves every copy of a node by the enlarged displacement, and back', () => 
   v.setMesh(mesh);
   v.setResult(result);
   const at = () => surface.geometry.getAttribute('position');
-  v.setLayers({ stress: true, exaggeration: 50, outline: true });
+  v.setLayers({ stress: true, strain: false, exaggeration: 50, outline: true, forces: false });
   for (const copy of [0, 1, 2, 3]) {
     expect(at().getX(4 * copy + 2)).toBeCloseTo(2.5);
     expect(at().getY(4 * copy + 2)).toBeCloseTo(0);
   }
   expect(outline.visible).toBe(true);
-  v.setLayers({ stress: true, exaggeration: 0, outline: false });
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
   expect(at().getX(2)).toBe(2);
   expect(outline.visible).toBe(false);
 });
 
 test('colours by the newest result, or plainly when stress is off', () => {
   const { view: v, surface } = view();
-  const material = surface.material as MeshBasicMaterial;
   v.setMesh(mesh);
-  v.setLayers({ stress: true, exaggeration: 1, outline: true });
+  v.setLayers({ stress: true, strain: false, exaggeration: 1, outline: true, forces: false });
   v.setResult(result);
-  const uv = surface.geometry.getAttribute('uv') as BufferAttribute;
+  const shares = surface.geometry.getAttribute('shares') as BufferAttribute;
   const position = surface.geometry.getAttribute('position') as BufferAttribute;
-  const uploaded = [uv.version, position.version] as const;
-  v.setResult({ ...result, stress: new Float32Array([0, 0.25, 0, 0]) });
+  const uploaded = [shares.version, position.version] as const;
+  v.setResult({ ...result, stress: new Float32Array([0, 0, 0.25, 0.75, 0, 0, 0, 0]) });
   // Without a new version, the graphics card would keep drawing the old result.
-  expect(uv.version).toBeGreaterThan(uploaded[0]);
+  expect(shares.version).toBeGreaterThan(uploaded[0]);
   expect(position.version).toBeGreaterThan(uploaded[1]);
   for (const copy of [0, 1, 2, 3]) {
-    expect(uv.getX(4 * copy + 1)).toBeCloseTo(stressCoordinate(0.25));
-    expect(uv.getY(4 * copy + 1)).toBeCloseTo(stripeCoordinate(2, 0));
+    expect([shares.getX(4 * copy + 1), shares.getY(4 * copy + 1)]).toEqual([0.25, 0.75]);
+    const z = copy % 2 === 0 ? 2 : -2;
+    const stripe = surface.geometry.getAttribute('stripe').getX(4 * copy + 1);
+    expect(stripe).toBeCloseTo(stripeCoordinate(2, 0, z));
   }
-  expect(material.map).not.toBeNull();
-  v.setLayers({ stress: false, exaggeration: 1, outline: true });
-  expect(material.map).toBeNull();
+  expect(surface.material).toBeInstanceOf(StressMaterial);
+  expect(v.coloured).toBe(true);
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: true, forces: false });
+  expect(surface.material).not.toBeInstanceOf(StressMaterial);
+  expect(v.coloured).toBe(false);
 });
 
 test('rejects a result for another mesh', () => {
   const { view: v } = view();
   expect(() => v.setResult(result)).toThrow('another mesh');
   v.setMesh(mesh);
-  expect(() => v.setResult({ ...result, stress: new Float32Array(3) })).toThrow('another mesh');
+  expect(() => v.setResult({ ...result, stress: new Float32Array(4) })).toThrow('another mesh');
+});
+
+test('colours by strain as a share of its own scale, and never as overload', () => {
+  const { view: v, surface } = view();
+  v.setMesh(mesh);
+  v.setResult(result);
+  v.setFullStrain(0.002);
+  v.setLayers({ stress: false, strain: true, exaggeration: 0, outline: false, forces: false });
+  expect(v.coloured).toBe(true);
+  const shares = surface.geometry.getAttribute('shares') as BufferAttribute;
+  for (const copy of [0, 1, 2, 3]) {
+    expect(shares.getX(4 * copy + 1)).toBeCloseTo(0.5);
+    expect(shares.getY(4 * copy + 1)).toBeCloseTo(0.15);
+    expect(shares.getY(4 * copy + 2)).toBeCloseTo(1, 2);
+    expect(shares.getY(4 * copy + 2)).toBeLessThan(1);
+  }
+  v.setFullStrain(0.01);
+  expect(shares.getX(1)).toBeCloseTo(0.1);
+});
+
+/** Straight at the front, from the viewer. */
+const rayAt = (x: number, y: number) => new Raycaster(new Vector3(x, y, 20), new Vector3(0, 0, -1));
+
+test('finds the spot under a ray where the structure is drawn, and follows it', () => {
+  const { view: v } = view();
+  const layers = { stress: true, strain: false, exaggeration: 0, outline: false, forces: false };
+  v.setMesh(mesh);
+  v.setLayers(layers);
+  expect(v.spotUnder(rayAt(1, 0.25))).toBeNull();
+  const sunk = { ...result, displacements: new Float32Array(8).map((_, i) => (i % 2) * -0.1) };
+  v.setResult(sunk);
+  const spot = v.spotUnder(rayAt(1, 0.25));
+  expect(spot).toMatchObject({ triangle: 0, z: 2 });
+  if (!spot) return;
+  expect(v.valuesAt(spot)).toMatchObject({ x: 1, y: 0.25 });
+  // Enlarged, it sinks by 2 m, out from under the ray.
+  v.setLayers({ ...layers, exaggeration: 20 });
+  expect(v.spotUnder(rayAt(1, 0.25))).toBeNull();
+  expect(v.spotUnder(rayAt(1, -1.75))).toMatchObject({ triangle: 0 });
+  expect(v.valuesAt(spot)?.y).toBeCloseTo(-1.75);
+});
+
+test('reads the member that is seen where two overlap', () => {
+  const { view: v } = view();
+  // Two rectangles in one place, of which the second is stressed more and strained less.
+  v.setMesh({
+    nodes: new Float64Array([...mesh.nodes, ...mesh.nodes]),
+    triangles: new Uint32Array([...mesh.triangles, ...[...mesh.triangles].map((n) => n + 4)]),
+  });
+  const both = (first: number, second: number) =>
+    new Float32Array(16).fill(first, 0, 8).fill(second, 8);
+  v.setResult({
+    ...result,
+    stress: both(0.2, 0.4),
+    strain: both(0.002, 0.001),
+    displacements: new Float32Array(16),
+  });
+  const layers = { exaggeration: 0, outline: false, forces: false };
+  v.setLayers({ ...layers, stress: true, strain: false });
+  expect(v.spotUnder(rayAt(1, 0.25))?.triangle).toBe(2);
+  v.setLayers({ ...layers, stress: false, strain: true });
+  expect(v.spotUnder(rayAt(1, 0.25))?.triangle).toBe(0);
+});
+
+/** Two rectangles in one place. The first lies behind the second. */
+const pair = {
+  nodes: new Float64Array([...mesh.nodes, ...mesh.nodes]),
+  triangles: new Uint32Array([...mesh.triangles, ...[...mesh.triangles].map((n) => n + 4)]),
+  members: new Uint32Array([2, 4]),
+};
+const still = {
+  ...result,
+  stress: new Float32Array(16),
+  strain: new Float32Array(16),
+  displacements: new Float32Array(16),
+};
+const form = {
+  places: [
+    { back: 1, front: 1.5 },
+    { back: 1.5, front: 2 },
+  ],
+  materials: ['steel', 'timber'] as const,
+  grains: [],
+  ties: [],
+  bolts: [],
+};
+
+/** The depths of the faces that a ray from the front goes in at, nearest first. */
+function depths(surface: Mesh): number[] {
+  surface.geometry.boundingSphere = null;
+  const hits = rayAt(1, 0.25).intersectObject(surface);
+  return hits.map(({ point }) => Math.round(point.z * 1e6) / 1e6);
+}
+
+test('has two sides with layers, which come to the front while colours stand for values', () => {
+  const { view: v, surface } = view();
+  v.setForm(form);
+  v.setMesh(pair);
+  v.setResult(still);
+  const layers = { stress: false, strain: false, exaggeration: 1, outline: false, forces: false };
+  v.setLayers(layers);
+  expect(volume(surface)).toBeCloseTo(2 * 2 * (0.5 + 0.5));
+  expect(depths(surface)).toEqual([2, 1.5, -1, -1.5]);
+  v.setLayers({ ...layers, stress: true });
+  expect(depths(surface)).toEqual([2, 2, -1, -1.5]);
+  expect(volume(surface)).toBeCloseTo(2 * 2 * (1 + 0.5));
+  const at = surface.geometry.getAttribute('position');
+  const stripe = surface.geometry.getAttribute('stripe');
+  for (let i = 0; i < at.count; i++) {
+    expect(stripe.getX(i)).toBeCloseTo(stripeCoordinate(at.getX(i), at.getY(i), at.getZ(i)));
+  }
+  v.setLayers(layers);
+  expect(depths(surface)).toEqual([2, 1.5, -1, -1.5]);
+});
+
+test('shows bolts only while colours do not stand for values', () => {
+  const { view: v } = view();
+  v.setForm({ ...form, bolts: [{ member: 1, at: { x: 1, y: 0.25 }, z: 2 }] });
+  v.setMesh(pair);
+  v.setResult(still);
+  const bolts = () => {
+    const shown: InstancedMesh[] = [];
+    v.object.traverseVisible((o) => void (o instanceof InstancedMesh && shown.push(o)));
+    return shown.map(({ count }) => count);
+  };
+  const layers = { stress: false, strain: false, exaggeration: 1, outline: false, forces: false };
+  v.setLayers(layers);
+  expect(bolts()).toEqual([2]);
+  v.setLayers({ ...layers, stress: true });
+  expect(bolts()).toEqual([]);
+});
+
+test('gives every copy of a node its stress, and every face the surface of its material', () => {
+  const { view: v, surface } = view();
+  v.setForm(form);
+  v.setMesh(pair);
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
+  v.setResult({ ...still, stress: new Float32Array(16).fill(0.25, 0, 8).fill(0.75, 8) });
+  const { geometry } = surface;
+  const materials = surface.material as Material[];
+  const parts = geometry.groups.map(({ start, count, materialIndex }) => {
+    const vertices = geometry.index?.array.slice(start, start + count) ?? [];
+    const members = new Set([...vertices].map((vertex) => Math.floor((vertex % 8) / 4)));
+    const { map } = materials[materialIndex ?? 0] as MeshStandardMaterial;
+    return { members: [...members], isSteel: map === lookOf('steel').map };
+  });
+  expect(parts).toEqual([
+    { members: [0], isSteel: true },
+    { members: [1], isSteel: false },
+  ]);
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
+  const shares = geometry.getAttribute('shares');
+  expect(shares.count).toBe(8 * 8);
+  for (let i = 0; i < shares.count; i++) expect(shares.getX(i)).toBe(i % 8 < 4 ? 0.25 : 0.75);
+});
+
+test('every normal has a length, which shadows need', () => {
+  const { view: v, surface } = view();
+  v.setForm(form);
+  v.setMesh(pair);
+  const normal = surface.geometry.getAttribute('normal');
+  for (let i = 0; i < normal.count; i++) {
+    expect(new Vector3().fromBufferAttribute(normal, i).length()).toBe(1);
+  }
+});
+
+test('takes on a new form while it shows a result', () => {
+  const { view: v, surface } = view();
+  v.setForm({ ...form, places: [form.places[1], form.places[0]].flatMap((place) => place ?? []) });
+  v.setMesh(pair);
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
+  v.setResult({ ...still, displacements: new Float32Array(16).fill(-0.1) });
+  v.setForm({ ...form, places: [{ back: 0, front: 1.2 }, form.places[1]].flatMap((p) => p ?? []) });
+  expect(v.object.visible).toBe(true);
+  expect(depths(surface)).toEqual([2, 1.2, 0, -1.5]);
+  // Still where the result moved it.
+  expect(surface.geometry.getAttribute('position').getX(1)).toBeCloseTo(1.9);
+  const { geometry } = surface;
+  v.setForm(
+    structuredClone({
+      ...form,
+      places: [{ back: 0, front: 1.2 }, form.places[1]].flatMap((p) => p ?? []),
+    }),
+  );
+  expect(surface.geometry).toBe(geometry);
+});
+
+test('reads out both sides of a bridge', () => {
+  const { view: v } = view();
+  v.setForm(form);
+  v.setMesh(pair);
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
+  v.setResult({ ...still, stress: new Float32Array(16).fill(0.6, 0, 8).fill(0.2, 8) });
+  // The first member is behind, but closer to its limit.
+  expect(v.spotUnder(rayAt(1, 0.25))).toMatchObject({ triangle: 0, z: 2 });
+  const between = new Raycaster(new Vector3(1, 0.25, 0), new Vector3(0, 0, -1));
+  expect(v.spotUnder(between)).toMatchObject({ triangle: 0, z: -1 });
 });
