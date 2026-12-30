@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawBridge, press } from './drawing';
+import { draw, drawBridge, press, tallEnough } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
@@ -59,6 +59,8 @@ async function sag(page: Page): Promise<number> {
   return (top + lowest * clip.height) / height;
 }
 
+test.use(tallEnough);
+
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
@@ -66,6 +68,8 @@ test.beforeEach(async ({ page }) => {
 
 test('a load bends the bridge, more so when heavier, until it is removed', async ({ page }) => {
   await drawBridge(page);
+  // The controls of a selected member would cover the bridge.
+  await page.keyboard.press('Escape');
   await press(page, 'Check');
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   await expect.poll(() => sag(page)).toBeGreaterThan(0.45);

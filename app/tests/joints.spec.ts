@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, isPurpleAt, press } from './drawing';
+import { drawBridge, drawStrongBridge, isPurpleAt, press, tallEnough } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
@@ -23,6 +23,8 @@ function isPurple(page: Page): Promise<boolean> {
   // Beside the point that was pressed, which has a dot on it.
   return isPurpleAt(page, 0.8 * x, y);
 }
+
+test.use(tallEnough);
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');

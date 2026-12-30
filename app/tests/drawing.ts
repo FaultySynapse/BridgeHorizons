@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, ViewportSize } from '@playwright/test';
 
 /** Presses the button with exactly this name. */
 export const press = (page: Page, name: string) =>
@@ -13,6 +13,18 @@ export function watchForProblems(page: Page): string[] {
   });
   return problems;
 }
+
+/**
+ * For tests that look at the whole bridge: on the shortest phones, the panels cover some of it
+ * (#175). `layout.spec.ts` looks after those.
+ */
+export const tallEnough = {
+  viewport: async (
+    { viewport }: { viewport: ViewportSize | null },
+    use: (viewport: ViewportSize | null) => Promise<void>,
+  ) => use(viewport && { ...viewport, height: Math.max(viewport.height, LEAST_HEIGHT) }),
+};
+const LEAST_HEIGHT = 840;
 
 /** Draws a level member between two places, given as fractions of the view, and lets go of it. */
 export async function draw(page: Page, from: number, to: number, y: number): Promise<void> {
@@ -81,7 +93,8 @@ export interface Drag {
 /**
  * Presses the view to start a drag, with a finger where the device has a touch screen.
  *
- * Playwright can only tap a touch screen, so this sends touches through Chromium's own protocol.
+ * Playwright can only tap a touch screen, so this sends touches through Chromium's own protocol. Other
+ * browsers get a mouse.
  */
 export async function startDrag(
   page: Page,
@@ -91,7 +104,8 @@ export async function startDrag(
 ): Promise<Drag> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const start = { x: x * width, y: y * height };
-  const pointer = await (hasTouch ? pressFinger(page, start) : pressMouse(page, start));
+  const finger = hasTouch && page.context().browser()?.browserType().name() === 'chromium';
+  const pointer = await (finger ? pressFinger(page, start) : pressMouse(page, start));
   let from = start;
   return {
     async to(toX, toY) {
