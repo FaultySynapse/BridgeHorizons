@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, press } from './drawing';
+import { drawBridge, drawStrongBridge, isPurpleAt, press } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
@@ -18,21 +18,10 @@ function leftJoint(page: Page) {
 }
 
 /** Whether the joint on the left bank is marked as failing. */
-async function isPurple(page: Page): Promise<boolean> {
+function isPurple(page: Page): Promise<boolean> {
   const { x, y } = leftJoint(page);
   // Beside the point that was pressed, which has a dot on it.
-  const clip = { x: Math.round(0.8 * x), y: Math.round(y), width: 1, height: 1 };
-  const png = (await page.screenshot({ clip })).toString('base64');
-  const [red = 0, green = 0, blue = 0] = await page.evaluate(async (data) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${data}`;
-    await image.decode();
-    const context = document.createElement('canvas').getContext('2d');
-    if (!context) throw new Error('No 2D context');
-    context.drawImage(image, 0, 0);
-    return [...context.getImageData(0, 0, 1, 1).data];
-  }, png);
-  return red > green + 40 && blue > green + 40;
+  return isPurpleAt(page, 0.8 * x, y);
 }
 
 test.beforeEach(async ({ page }) => {

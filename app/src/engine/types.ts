@@ -222,6 +222,8 @@ export interface AnalysisMesh {
   triangles: Uint32Array<ArrayBuffer>;
   /** The nodes along every road surface, in pairs that lie next to each other. */
   road?: Uint32Array<ArrayBuffer>;
+  /** For each member, how many triangles there are up to its last. A break does not change it. */
+  members?: Uint32Array<ArrayBuffer>;
 }
 
 /** What the analysis found for one position of the loads. */
@@ -274,6 +276,8 @@ export interface TestFrame extends AnalysisResult {
   time: number;
   /** Which of the recording's meshes this frame is on. */
   mesh: number;
+  /** The indices of joints whose bolts or glue have let go, all over or in some places. */
+  loose: Uint32Array<ArrayBuffer>;
   /** Left out when no vehicle takes part. */
   vehicle?: VehicleState;
 }

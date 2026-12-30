@@ -18,7 +18,8 @@ interface TestView {
 /** The controls that the player uses. */
 interface TestControls {
   show(shown: boolean): void;
-  setBreaks(breaks: number[]): void;
+  /** When something broke, and when a joint began to give way. */
+  setMarks(breaks: number[], failures: number[]): void;
   update(state: { time: number; end: number; direction: Direction | null }): void;
 }
 
@@ -89,6 +90,12 @@ export class TestPlayer {
     return this.playback.time;
   }
 
+  /** The indices of joints that have begun to give way by the moment on screen. */
+  get failedJoints(): number[] {
+    const failures = [...(this.recording?.failures ?? [])];
+    return failures.filter(([, since]) => since <= this.time).map(([joint]) => joint);
+  }
+
   get active(): boolean {
     return this.recording !== null;
   }
@@ -122,7 +129,7 @@ export class TestPlayer {
     this.firstBreak = recording.breaks[0] ?? Infinity;
     this.chooseEnlarged(part, recording);
     this.chooseStrained(part);
-    this.options.controls.setBreaks(recording.breaks);
+    this.options.controls.setMarks(recording.breaks, [...recording.failures.values()]);
     this.draw();
   }
 

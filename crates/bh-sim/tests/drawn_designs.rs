@@ -186,6 +186,18 @@ fn results_are_laid_out_for_drawing() {
     assert_eq!(mesh.members[0].end, mesh.members[1].start);
     // Nothing of the anchor is left in.
     assert_eq!(mesh.members[1].end, mesh.nodes.len());
+    let [first, second] = &mesh.member_triangles[..] else {
+        panic!("two members");
+    };
+    assert_eq!(
+        (first.start, second.end),
+        (0, mesh.triangles.len()),
+        "all of them"
+    );
+    for (nodes, own) in mesh.members.iter().zip([first, second]) {
+        let mut corners = mesh.triangles[own.clone()].as_flattened().iter();
+        assert!(!own.is_empty() && corners.all(|node| nodes.contains(node)));
+    }
     assert_eq!(result.stress.len(), mesh.nodes.len());
     assert_eq!(result.displacements.len(), mesh.nodes.len());
     let area: f64 = (mesh.triangles.iter())

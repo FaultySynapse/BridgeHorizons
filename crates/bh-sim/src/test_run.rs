@@ -8,7 +8,8 @@ use crate::SimError;
 use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
 use crate::results::{
-    AnalysisMesh, AnalysisResult, Share, Stretch, TRIANGLES, node_count, share_of_limit,
+    AnalysisMesh, AnalysisResult, Share, Stretch, TRIANGLES, member_triangles, node_count,
+    share_of_limit,
 };
 use crate::surface::Ways;
 
@@ -276,6 +277,7 @@ impl TestRun {
                 .flat_map(|e| TRIANGLES.map(|t| t.map(|i| number(e.nodes[i]))))
                 .collect(),
             members: members.iter().map(|m| m.nodes.clone()).collect(),
+            member_triangles: member_triangles(members),
             road: (self.parts.along_road(mesh).into_iter())
                 .map(|nodes| nodes.map(number))
                 .collect(),

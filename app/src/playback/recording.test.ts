@@ -23,6 +23,7 @@ function frame(time: number, value: number, mesh = 0): TestFrame {
     displacements: new Float32Array(6).fill(value),
     weights: new Float32Array(6).fill(value),
     ground: new Float32Array(12).fill(value),
+    loose: new Uint32Array(),
   };
 }
 
@@ -64,6 +65,21 @@ test('never blends across a break, and shows the broken pieces from that moment'
   expect(recording.at(1)?.mesh).toBe(other);
   expect(valueAt(recording, 1)).toBe(5);
   expect(valueAt(recording, 1.5)).toBe(6);
+});
+
+test('knows when each joint first let go, even once it keeps fewer frames', () => {
+  const recording = new Recording(0);
+  const frames = steady(301, 1 / 30).map((frame, i) => ({
+    ...frame,
+    loose: new Uint32Array(i < 100 ? [] : i < 201 ? [4] : [1, 4]),
+  }));
+  recording.add({ meshes: [triangle], frames: frames.slice(0, 150) });
+  recording.add({ meshes: [], frames: frames.slice(150) });
+  expect(recording.frameCount).toBeLessThan(5);
+  expect([...recording.failures]).toEqual([
+    [4, 100 / 30],
+    [1, 201 / 30],
+  ]);
 });
 
 test('blends strain and forces', () => {
