@@ -671,6 +671,26 @@ mod tests {
     }
 
     #[test]
+    fn a_wheel_is_over_a_hole_where_no_road_is_near_below() {
+        let deck = |s: f64, t: f64| [2.0 + 8.0 * s, t - 1.0];
+        let mut model = beam(1.0, 1.0, 2e11);
+        model.mesh = Mesh::mapped(20, 1, 0, deck);
+        model.supports.clear();
+        let structure = Motion::new(model, &[7850.0], 0.0).unwrap();
+        // The bank ends 2 m before the deck.
+        let route = level(0.0, 20.0);
+        let mut surface = Surface::new(&structure, &Overlaps::default(), &route);
+        let over_road = |surface: &Surface, x, y| road_below(surface, &structure, &route, [x, y]);
+        // The road does not get to the deck, so nothing but the banks is road.
+        assert!(!over_road(&surface, 5.0, 0.5));
+        assert!(over_road(&surface, -1.0, 0.5) && over_road(&surface, 21.0, 0.5));
+        surface = Surface::new(&structure, &Overlaps::default(), &level(2.0, 20.0));
+        assert!(over_road(&surface, 5.0, 0.5) && over_road(&surface, 5.0, DEEP - 0.1));
+        assert!(!over_road(&surface, 5.0, DEEP + 0.1));
+        assert!(!over_road(&surface, 11.0, 0.5));
+    }
+
+    #[test]
     fn falls_freely_where_nothing_holds_it() {
         let truck = vehicle(&[(0.0, 4e3), (4.0, 6e3)], 5.0);
         let far_away = |s: f64, t: f64| [s, t - 1000.0];

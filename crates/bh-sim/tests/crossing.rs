@@ -321,6 +321,22 @@ fn falls_into_a_hole_but_rolls_over_a_crack() {
 }
 
 #[test]
+fn drives_up_a_step_after_clearing_a_hole() {
+    // A hole of 1 m, then a step of 0.5 m.
+    let members =
+        [(-13.0, -5.5, 1.0), (-4.5, 4.0, 1.0), (3.0, 13.0, 2.0)].map(|(from, to, height)| {
+            let points = [(from, -0.5, height), (to, -0.5, height)];
+            member(MaterialId::Steel, CurveType::Straight, &points)
+        });
+    let recording = record(members.to_vec(), &three_axles(), 20.0);
+    let hops = |state: &VehicleState| {
+        (state.wheels.iter()).any(|w| w.pressing == 0.0 && (-6.0..-4.0).contains(&w.bottom[0]))
+    };
+    assert!(recording.vehicle.iter().any(hops));
+    assert_eq!(recording.vehicle.last().unwrap().driving, Driving::Arrived);
+}
+
+#[test]
 fn a_member_that_ignores_the_deck_is_not_in_the_way() {
     // Wider than it rises above the deck, so that going over it is less effort than hiding in it.
     // Its own ground holds it from below.
