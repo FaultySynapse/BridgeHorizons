@@ -96,7 +96,11 @@ fn mesh_whole(
         };
         return Ok((swept, Cut::new(joints, part)));
     }
-    let mut swept = sweep(shape, 0, &Cut::new(joints, part).edge)?;
+    let mut edges = Cut::new(joints, part).edge;
+    if let PartId::Member(member) = part {
+        edges.extend(&trimmed[member].edge);
+    }
+    let mut swept = sweep(shape, 0, &edges)?;
     let around = |joint: &Joint| -> Option<Circle> {
         let cuts = joint.joint.cuts_back();
         let PartId::Member(kept) = joint.kept else {

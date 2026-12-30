@@ -2,7 +2,7 @@
 
 use bh_model::{
     Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Point, Site, Station,
-    Structure, TestLoad,
+    Structure, TestLoad, toggle_trim,
 };
 use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, OwnWeightOnly, SimError, TestRun};
 
@@ -381,5 +381,87 @@ fn a_beam_that_slides_through_cables_cuts_them() {
         let recording = run.record(45, &mut OwnWeightOnly);
         let fallen = furthest(&recording.frames.last().unwrap().result);
         assert!(fallen > 3.0, "{thick}: {fallen}");
+    }
+}
+
+#[test]
+fn a_slack_cross_with_a_pin_in_the_middle_does_no_harm() {
+    let mut structure = Structure::from(vec![deck(0.3)]);
+    let mut site = banks();
+    site.anchors.push(block(-9.0, 9.0, -4.9, 2.0));
+    let sag = |structure: &Structure| {
+        let analysis = Analysis::new(structure, &site, WIDTH).unwrap();
+        furthest(&analysis.under_own_weight())
+    };
+    let alone = sag(&structure);
+    structure.members.extend([
+        cable((-3.0, 0.0), (3.0, -4.0), 0.3),
+        cable((3.0, 0.0), (-3.0, -4.0), 0.3),
+        member(MaterialId::Steel, CurveType::Circle, &[(0.0, -2.0, 0.1)]),
+    ]);
+    // Half of their weight hangs from the deck.
+    assert!(sag(&structure) < 2.0 * alone);
+}
+
+#[test]
+fn joints_hold_on_cables_whose_ends_are_trimmed() {
+    let beam = straight(MaterialId::Steel, &[(-3.0, 0.0, 0.4), (3.0, 0.0, 0.4)]);
+    let sides = [(1, -1.0), (2, 1.0)];
+    // How far the cables lean out, how thick they are and how far they go on below the deck. The
+    // third row is at exactly 45°.
+    for (out, thick, below) in [
+        (0.0, 0.05, 0.5),
+        (3.0, 0.02, 1.0),
+        (8.0, 0.05, 0.5),
+        (8.0, 0.08, 1.0),
+    ] {
+        for joint in [GLUED, JointType::Bolted] {
+            let at = |side: f64, y: f64| (side * (2.0 + out * y / 8.0), y);
+            let mut structure = Structure::from(vec![beam.clone()]);
+            for (index, side) in sides {
+                (structure.members).push(cable(at(side, -below), at(side, 8.0), thick));
+                structure.joints.push(JointSetting {
+                    between: [PartId::Member(0), PartId::Member(index)],
+                    near: Point {
+                        x: side * 2.0,
+                        y: 0.0,
+                    },
+                    joint,
+                });
+            }
+            let above = [-2.0 - out, 2.0 + out].map(|x| block(x - 1.0, x + 1.0, 8.0, 1.0));
+            let site = site(above.into());
+            for (index, side) in sides {
+                let (x, y) = at(side, -0.9 * below);
+                structure.trims = toggle_trim(&structure, &site, index, Point { x, y }).unwrap();
+            }
+            assert_eq!(structure.trims.len(), 2);
+            let analysis = Analysis::new(&structure, &site, WIDTH);
+            assert!(analysis.is_ok(), "{out} {thick} {:?}", analysis.err());
+        }
+    }
+}
+
+#[test]
+fn a_curved_cable_can_be_glued() {
+    for (out, thick) in [(1.5, 0.03), (3.5, 0.05), (3.5, 0.08), (10.0, 0.05)] {
+        let beam = straight(MaterialId::Steel, &[(-3.0, 0.0, 0.4), (3.0, 0.0, 0.4)]);
+        let mut structure = Structure::from(vec![beam]);
+        for (index, side) in [(1, -1.0), (2, 1.0)] {
+            let at = |along: f64, up: f64| (side * (2.0 + along * out), 6.0 * up, thick);
+            let points = [at(0.0, 0.0), at(0.55, 0.42), at(1.0, 1.0)];
+            (structure.members).push(member(MaterialId::Cable, CurveType::Smooth, &points));
+            structure.joints.push(JointSetting {
+                between: [PartId::Member(0), PartId::Member(index)],
+                near: Point {
+                    x: side * 2.0,
+                    y: 0.0,
+                },
+                joint: GLUED,
+            });
+        }
+        let above = [-2.0 - out, 2.0 + out].map(|x| block(x - 1.0, x + 1.0, 6.0, 1.0));
+        let analysis = Analysis::new(&structure, &site(above.into()), WIDTH);
+        assert!(analysis.is_ok(), "{out} {thick} {:?}", analysis.err());
     }
 }

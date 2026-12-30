@@ -406,9 +406,6 @@ impl Solver {
             self.part(&mut loads, rest, newtons);
         }
         let slack = &settled.apart[self.rests.len()..];
-        if let Some(node) = self.find_unheld_node(&settled) {
-            return Err(FeaError::Unstable { node });
-        }
         for (cable, &newtons) in slack.iter().enumerate() {
             self.shorten(&mut loads, cable, newtons);
         }
@@ -418,6 +415,9 @@ impl Solver {
                 .collect(),
             ..self.solve_touching(&loads)
         };
+        if let Some(node) = self.find_unheld_node(&settled, &solution) {
+            return Err(FeaError::Unstable { node });
+        }
         /// Where a cable is slack, moving further than this share of the size of the structure is no
         /// longer standing. It may be only the bending of cables that still holds it up.
         const FALLEN: f64 = 0.1;
@@ -435,11 +435,7 @@ impl Solver {
 
     /// The diagonal of the box around the structure.
     fn size(&self) -> f64 {
-        let size = [0, 1].map(|c| {
-            let along = || self.model.mesh.nodes.iter().map(|node| node[c]);
-            along().fold(f64::MIN, f64::max) - along().fold(f64::MAX, f64::min)
-        });
-        size[0].hypot(size[1])
+        diagonal(self.model.mesh.nodes.iter().copied())
     }
 
     /// A node on a part that has come loose.
@@ -463,7 +459,12 @@ impl Solver {
 
     /// A node on a part that would be free to move without the cables that are slack, which still
     /// resist a little.
-    fn find_unheld_node(&self, settled: &Settled) -> Option<usize> {
+    fn find_unheld_node(&self, settled: &Settled, solution: &Solution) -> Option<usize> {
+        /// What is smaller than this share of the structure, such as a pin where two slack cables
+        /// cross, may hang from them.
+        const SMALL: f64 = 0.1;
+        /// But not if it moves by more than this share.
+        const NEAR: f64 = 0.01;
         let (rests, are_taut) = settled.rests.split_at(self.rests.len());
         if are_taut.iter().all(|is_taut| *is_taut) {
             return None;
@@ -484,7 +485,17 @@ impl Solver {
             stays[tie.a.element] = true;
             stays[tie.b.element] = true;
         }
-        find_loose_solid(&self.model, &ties, &stays)
+        let mesh = &self.model.mesh;
+        let matters = |solids: &[usize]| {
+            let nodes = || solids.iter().flat_map(|&e| mesh.elements[e].nodes);
+            let moved = |node: usize| {
+                let [x, y] = solution.displacements[node];
+                x.hypot(y)
+            };
+            diagonal(nodes().map(|n| mesh.nodes[n])) > SMALL * self.size()
+                || nodes().any(|n| moved(n) > NEAR * self.size())
+        };
+        find_loose_solid(&self.model, &ties, &stays, matters)
     }
 
     /// As if everything that touches were held together.
@@ -823,4 +834,13 @@ pub(crate) fn number_equations(model: &Model, ties: &[Tie]) -> (Vec<[Option<usiz
         }
     }
     (equations, next)
+}
+
+/// The diagonal of the box around some points.
+fn diagonal(points: impl Iterator<Item = Vec2> + Clone) -> f64 {
+    let size = [0, 1].map(|c| {
+        let along = points.clone().map(|point| point[c]);
+        along.clone().fold(f64::MIN, f64::max) - along.fold(f64::MAX, f64::min)
+    });
+    size[0].hypot(size[1])
 }

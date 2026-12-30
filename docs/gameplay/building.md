@@ -94,7 +94,7 @@ Cables, as a placeholder. They work in Check and Test, but cannot be picked yet 
 
 - A cable is a member of [steel rope](../../crates/bh-model/src/material.rs), with any curve, and as thick as the player likes. It can be far thinner than other members, because it holds four times as much as steel and costs 60% as much for its volume.
 - One that is pushed goes slack. It does no harm, holds nothing, and pulls again when it is stretched. One that is pulled too hard snaps at once.
-- What only stands on cables sinks and falls. Check says that it is not held. A cable that is short and thick crumples to three quarters of its length at most, and a stub that is hardly longer than it is thick holds.
+- What only stands on cables sinks and falls. Check says that it is not held. A cable that is short and thick crumples to three quarters of its length at most, and one up to a few times longer than it is thick holds. Check can call a thick one held that crumples in Test.
 - A circle of cable material is solid, and takes a push like any other circle.
 - It cannot be tightened beforehand.
 

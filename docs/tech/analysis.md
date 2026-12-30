@@ -62,7 +62,7 @@ A [cable](../../crates/bh-fea/src/fibres.rs) is strong fibres along the member i
 
 For a still picture, the solver settles two things that a linear one leaves out:
 
-- **Which cables are slack.** Each stretch between joints is solved as if it could be pushed. The [small system](../../crates/bh-fea/src/release.rs) that lifts contacts off then takes the push out of those that would have one. A part that would be free to move without them is reported as not held. So is anything that moves by more than a tenth of the size of the whole, because then little more than the slight stiffness of cables holds it.
+- **Which cables are slack.** Each stretch between joints is solved as if it could be pushed. The [small system](../../crates/bh-fea/src/release.rs) that lifts contacts off then takes the push out of those that would have one. A part that would be free to move without them is reported as not held, unless it is small and hardly moves, such as a pin where two of them cross. So is anything that moves by more than a tenth of the size of the whole, because then little more than the slight stiffness of cables holds it.
 - **How a pull keeps a cable in line.** A tight cable resists being moved sideways. That depends on its pull, so `Solver::under` solves for the weight a few times, until the pulls change by less than 1%. Loads that are added later keep that stiffness.
 
 [Movement](collapse.md#going-slack) needs neither. [`cables.rs`](../../crates/bh-fea/tests/cables.rs) states each tolerance:
@@ -161,4 +161,5 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member. About 1 in 40 random members that lie over themselves are refused, for this or for a tight curve.
 - **Many members on top of each other are refused**, to limit memory.
 - **Cables that change shape a lot under a load** are only roughly right in a still picture. A load added to a level or curved cable moves it too far, and one that is bent up into an arch or a ring, or sticks out into the air, can seem to stand, though it falls in a test.
+- **A thin curved cable that is glued at a shallow angle**, below about 25°, can be left without glue. Bolts hold there.
 - Small movements and linear materials only, so no buckling, and stress past 100% is only a sign of how far a part is overloaded. [`Motion`](collapse.md) handles large movement, buckling and giving way.

@@ -301,7 +301,10 @@ impl Sides {
     fn lean_on(&mut self, edges: &[[Point; 2]]) {
         /// The most that one end may be ahead of the other, in depths. Elements there would get
         /// too sharp.
-        const MOST: f64 = 2.0;
+        const MOST: f64 = 3.0;
+        /// How far from the side of the cable the ends of a line across may be, in depths. The
+        /// overlap that it comes from is drawn with fewer points along a curve.
+        const NEAR: f64 = 0.3;
         /// Lines go back to square over at least this many times as far as one end is ahead.
         const BACK: f64 = 2.0;
         let end = self.cuts[self.cuts.len() - 1];
@@ -313,7 +316,7 @@ impl Sides {
                 let [from, to] = self.rib(middle);
                 let depth = distance(from, to);
                 let ahead = (right - left).abs();
-                if off_right.max(off_left) < 1e-6 * depth
+                if off_right.max(off_left) < NEAR * depth
                     && ahead <= MOST * depth
                     && (middle - self.start).min(end - middle) >= ahead.max(1e-3 * depth)
                 {

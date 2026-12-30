@@ -4,7 +4,7 @@
 //! hides a free rotation behind a pivot as large as those of a sound but slender one. So treat
 //! each connected piece as a rigid body and check that supports and ties hold all of them.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::element::shape;
 use crate::{MaterialPoint, Model, Stiffness, Tie, Vec2};
@@ -61,8 +61,14 @@ pub(crate) fn find_loose_node(model: &Model, ties: &[Tie], body_of: &[usize]) ->
 }
 
 /// Like [`find_loose_node`], for a model of which only the elements that `stays` tells of are left.
-/// Pieces of cable that are joined to nothing but each other do not count.
-pub(crate) fn find_loose_solid(model: &Model, ties: &[Tie], stays: &[bool]) -> Option<usize> {
+/// Only groups of joined pieces count of which `matters` says so for the elements that are not of a
+/// cable. Pieces of cable that are joined to nothing but each other never do.
+pub(crate) fn find_loose_solid(
+    model: &Model,
+    ties: &[Tie],
+    stays: &[bool],
+    matters: impl Fn(&[usize]) -> bool,
+) -> Option<usize> {
     let mut is_solid = vec![true; stays.len()];
     for &(element, _) in model.cables.iter().flat_map(|cable| &cable.elements) {
         is_solid[element] = false;
@@ -95,11 +101,14 @@ pub(crate) fn find_loose_solid(model: &Model, ties: &[Tie], stays: &[bool]) -> O
             elements[tie.b.element].nodes[0],
         );
     }
-    let solid: BTreeSet<usize> = (0..elements.len())
-        .filter(|&e| stays[e] && is_solid[e])
-        .map(|e| root(&mut group, elements[e].nodes[0]))
-        .collect();
-    let mut counts = |e: usize| stays[e] && solid.contains(&root(&mut group, elements[e].nodes[0]));
+    let mut solids: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for e in (0..elements.len()).filter(|&e| stays[e] && is_solid[e]) {
+        let of_group = solids.entry(root(&mut group, elements[e].nodes[0]));
+        of_group.or_default().push(e);
+    }
+    solids.retain(|_, solids| matters(solids));
+    let mut counts =
+        |e: usize| stays[e] && solids.contains_key(&root(&mut group, elements[e].nodes[0]));
 
     let mut number = vec![None; elements.len()];
     let mut left = Model::default();
@@ -108,7 +117,7 @@ pub(crate) fn find_loose_solid(model: &Model, ties: &[Tie], stays: &[bool]) -> O
     for (e, element) in elements.iter().enumerate() {
         if counts(e) {
             number[e] = Some(left.mesh.elements.len());
-            left.mesh.elements.push(element.clone());
+            left.mesh.elements.push(*element);
             element.nodes.iter().for_each(|&n| is_used[n] = true);
         }
     }

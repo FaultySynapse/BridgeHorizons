@@ -58,7 +58,7 @@ Code: [`yielding.rs`](../../crates/bh-fea/src/yielding.rs). `Motion::set_yieldin
 Code: [`fibres.rs`](../../crates/bh-fea/src/fibres.rs). The elements of a [cable](analysis.md#cables) do it by themselves.
 
 - **A cable that is pushed bows out and hangs**, and pulls again as soon as it is stretched. It can break, and then swings.
-- **It hardly resists being pushed.** One too thick to bow out crumples instead, to three quarters of its length at most, where its elements would otherwise turn inside out. A stub that is hardly longer than it is thick still holds.
+- **It hardly resists being pushed.** One too thick to bow out crumples instead, to three quarters of its length at most, where its elements would otherwise turn inside out. One up to a few times longer than it is thick still holds.
 - **It turns from slack to tight over a strain of 0.003%**, not at once, which lets a test compute several times faster. As built it pulls with about 3 MPa, 0.3% of what steel rope can take.
 - **Friction in it does not go by its stress.** If it did, it would come and go as elements turn slack and tight, and the shorter the step, the more so. Then no step is short enough to find a balance. It goes by how fast the cable is stretched, at 3% of the stiffness.
 
@@ -125,7 +125,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 ## Limits
 
-- A cable that snaps under a high pull whips back, which can take several times longer to compute than it plays ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)).
+- A cable that snaps under a high pull whips back, and a heavy load that comes on at once makes cables shake. Either can take several times longer to compute than it plays ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)).
 - Merged joints never break. Members break beside them.
 - Glue and bolts snap, and do not stretch first ([#122](https://github.com/FaultySynapse/BridgeHorizons/issues/122)). Parts fall through each other where bolts have failed.
 - Stress at the sharp corner of a joint grows as the mesh is refined, so the load at which a member breaks there depends on the mesh.
