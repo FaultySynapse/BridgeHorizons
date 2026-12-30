@@ -21,6 +21,7 @@ app/src/main.ts          wires the parts together
   editor/                the design being edited, with undo
   playback/              saved frames of a test, and where the player is in it
   ui/                    panels and input
+  theme.css              the look that menus share: colours, lettering, signs and buttons
   render/                3D view (three.js)
   engine/                the only door to WebAssembly
     crates/bh-wasm       conversion only
