@@ -39,20 +39,18 @@ import { LoadTools } from './load-tools';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
-  CHALLENGE,
   CIRCLE,
   DEFAULT_HEIGHT,
   DRAWN_ROOM,
   EXTENSION,
+  FIRST_CURVE,
   FIRST_LOAD,
-  FIRST_STYLE,
   GRID_STEP,
   HEIGHT_STEP,
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
-  SITE,
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
   TEST_MEMORY,
@@ -64,6 +62,7 @@ import { fullForce, weightOf } from './render/forces';
 import { fullStrain, largestStrain } from './render/strain-scale';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
+import { challengeOf, FIRST_CROSSING } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
@@ -88,6 +87,10 @@ const NO_JOINTS: JointShape[] = [];
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
 
+const scenario = FIRST_CROSSING;
+const challenge = challengeOf(scenario);
+const { site } = scenario;
+
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const label = new ReadingLabel(ui);
@@ -101,7 +104,7 @@ const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const goals = new GoalPanel(ui, header, dock, CHALLENGE.goal, CHALLENGE.achievements);
+const goals = new GoalPanel(ui, header, dock, challenge.goal, challenge.achievements);
 
 const engine = startEngine();
 const editor = new Editor(EMPTY_DESIGN, () => {
@@ -119,8 +122,8 @@ let problem: string | null = null;
 /** Whether the game picked the road, because the player marked none. */
 let roadPicked = false;
 /** What the design could still earn. */
-let withinReach: AchievementStanding[] = CHALLENGE.achievements.map(() => 'possible');
-const shapes = new LiveShapes(engine, editor, SITE, STRUCTURE_WIDTH, CHALLENGE, (latest) => {
+let withinReach: AchievementStanding[] = challenge.achievements.map(() => 'possible');
+const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, (latest) => {
   drawn = {
     members: latest.subject.members,
     shapes: latest.members,
@@ -210,7 +213,7 @@ const player: TestPlayer = new TestPlayer({
   }),
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,
-  vehicleWeight: weightOf(CHALLENGE.vehicle),
+  vehicleWeight: weightOf(challenge.vehicle),
   onScales: (scales) => layers.show(scales),
   onTime: (time) => {
     showScore(time);
@@ -220,7 +223,7 @@ const player: TestPlayer = new TestPlayer({
 let failedJoints: JointShape[] = [];
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
-const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, CHALLENGE.route, () => {
+const ownWeight = new OwnWeight(engine, site, STRUCTURE_WIDTH, challenge.route, () => {
   // Not `show`, because no shapes have changed, and asking again would clear a message about them.
   showAnalysis();
   showToolbar();
@@ -228,7 +231,7 @@ const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, CHALLENGE.route, 
 
 const designTest = new DesignTest(
   engine,
-  { site: SITE, width: STRUCTURE_WIDTH, challenge: CHALLENGE },
+  { site, width: STRUCTURE_WIDTH, challenge },
   ({ part, complete }, first) => {
     if (first) player.start(part, complete);
     else player.add(part, complete);
@@ -262,7 +265,7 @@ const commands = {
     if (player.active) player.playPause();
   },
 };
-const toolbar = new Toolbar(dock, FIRST_STYLE, {
+const toolbar = new Toolbar(dock, scenario.materials, FIRST_CURVE, {
   ...commands,
   draw: (style) => editor.apply((design) => beginMember(design, style)),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
@@ -305,7 +308,7 @@ void showGround();
 show();
 
 async function showGround(): Promise<void> {
-  const members = SITE.anchors.map(({ body }) => body);
+  const members = site.anchors.map(({ body }) => body);
   const nowhere = { anchors: [] };
   const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
   if (ground) viewport.setGround(ground.members);
@@ -359,7 +362,7 @@ function showScore(time = player.active ? player.time : 0): void {
   goals.update(
     status.state === 'playing'
       ? scoreAt(status.report, time)
-      : scoreOfDesign(CHALLENGE.goal.length, withinReach),
+      : scoreOfDesign(challenge.goal.length, withinReach),
   );
 }
 
