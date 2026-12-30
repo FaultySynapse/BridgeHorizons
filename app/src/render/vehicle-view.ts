@@ -39,7 +39,7 @@ export class VehicleView {
       if (!wheel) return;
       // The lowest point is straight down from the axle, as the vehicle sees it.
       wheel.position.set(x - WHEEL_RADIUS * Math.sin(angle), y + WHEEL_RADIUS * Math.cos(angle), 0);
-      // As far as it has rolled.
+      // By its place alone, so that it looks the same whichever way playback gets there.
       wheel.rotation.z = -x / WHEEL_RADIUS;
     });
   }

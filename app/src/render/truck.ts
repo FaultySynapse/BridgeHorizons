@@ -55,7 +55,8 @@ export function truckBody(axles: readonly number[]): Group {
     const x = rear + 0.03 + ((cargoEnd - rear - 0.06) * i) / ribs;
     add(PANEL, box([x - 0.03, x + 0.03], [CARGO.bottom, CARGO.top], WIDTH + 0.05));
   }
-  for (const y of [CARGO.bottom, CARGO.top - 0.1]) {
+  // A little lower and higher than the box, because two surfaces in one place flicker.
+  for (const y of [CARGO.bottom - 0.02, CARGO.top - 0.08]) {
     add(STEEL, box([rear - 0.01, cargoEnd + 0.01], [y, y + 0.1], WIDTH + 0.07));
   }
   for (const side of [-1, 1]) {

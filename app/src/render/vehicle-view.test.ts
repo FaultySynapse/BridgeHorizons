@@ -1,4 +1,4 @@
-import { Box3, type Object3D } from 'three';
+import { Box3, Mesh, type Object3D } from 'three';
 import { expect, test } from 'vitest';
 import type { VehicleState } from '../engine';
 import { gapsBetween } from './truck';
@@ -41,6 +41,26 @@ test('has the same shape when it is first seen on a slope', () => {
   expect(b.max.distanceTo(a.max)).toBeLessThan(1e-6);
 });
 
+test('tilts with a slope, and follows movement that is drawn larger', () => {
+  const angle = 0.4;
+  const up = { x: -Math.sin(angle), y: Math.cos(angle) };
+  const state = truck(AXLES, 10, angle);
+  const shift = { x: 0.01, y: -0.05 };
+  const wheels = state.wheels.map((wheel) => ({ ...wheel, shift }));
+  const view = new VehicleView();
+  view.setExaggeration(11);
+  view.set({ ...state, wheels });
+  const [body, ...drawn] = view.object.children;
+  // All wheels move alike, so the body moves as they do and turns no further.
+  expect(body?.rotation.z).toBeCloseTo(angle);
+  expect(body?.position.x).toBeCloseTo(state.position.x + 0.1);
+  expect(body?.position.y).toBeCloseTo(state.position.y - 0.5);
+  wheels.forEach(({ bottom }, i) => {
+    expect(drawn[i]?.position.x).toBeCloseTo(bottom.x + 0.1 + 0.5 * up.x);
+    expect(drawn[i]?.position.y).toBeCloseTo(bottom.y - 0.5 + 0.5 * up.y);
+  });
+});
+
 test('its wheels roll as far as it drives', () => {
   const view = new VehicleView();
   view.set(truck(AXLES, 0));
@@ -57,7 +77,14 @@ test('its wheels roll as far as it drives', () => {
 test('is built again for a vehicle with other axles', () => {
   const view = new VehicleView();
   view.set(truck(AXLES, 10));
+  let [kept, gone] = [0, 0];
+  view.object.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    kept++;
+    part.geometry.addEventListener('dispose', () => gone++);
+  });
   view.set(truck([0, 1.5, 3, 6, 7.5, 9], 10));
+  expect(gone).toBe(kept);
   expect(view.object.children).toHaveLength(7);
   expect(boundsOf(view.object).min.x).toBeLessThan(1);
   view.set(null);
