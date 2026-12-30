@@ -13,7 +13,13 @@ const press = (page: Page, name: string) =>
   playback(page).getByRole('button', { name, exact: true }).click();
 const timeline = (page: Page) => playback(page).getByRole('slider', { name: 'Time' });
 const time = async (page: Page) => Number(await timeline(page).inputValue());
-const picture = (page: Page) => page.locator('#viewport').screenshot();
+/** What is drawn after everything that happened so far. */
+async function picture(page: Page) {
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  return page.locator('#viewport').screenshot();
+}
 
 const hint = (page: Page) => page.locator('.hint');
 const testing = (page: Page) => page.workers().some((w) => w.url().includes('test-worker'));
