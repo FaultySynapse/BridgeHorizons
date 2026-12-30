@@ -37,6 +37,14 @@ export interface Bounds {
   readonly max: Point;
 }
 
+/** All of a road from one point to another, and this far above and below both. */
+export function spaceAround({ from, to }: { from: Point; to: Point }, reach: number): Bounds {
+  return {
+    min: { x: from.x, y: Math.min(from.y, to.y) - reach },
+    max: { x: to.x, y: Math.max(from.y, to.y) + reach },
+  };
+}
+
 /** Centres the bounds and shows all of them. `verticalFov` is in degrees. */
 export function fitBounds({ min, max }: Bounds, verticalFov: number, aspect: number): View {
   const tangent = Math.tan((verticalFov * Math.PI) / 360);

@@ -1,4 +1,5 @@
 import { BuildTools, type Drawn } from './build-tools';
+import { mapOf, newlyOpen, scenarioAt } from './campaign';
 import { DesignTest } from './design-test';
 import {
   beginMember,
@@ -52,18 +53,20 @@ import {
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
   SLENDER_SHARE,
+  SPACE_AROUND_ROAD,
   STRUCTURE_WIDTH,
   TEST_MEMORY,
   TEST_SPEEDS,
 } from './placeholders';
-import { ProgressStore } from './progress';
+import { type Progress, ProgressStore, pointsLeft } from './progress';
 import { exaggerationUnderLoads } from './render/deformation';
 import { FORCE_COLOURS } from './render/force-view';
 import { fullForce, weightOf } from './render/forces';
 import { fullStrain, largestStrain } from './render/strain-scale';
 import { stressSwatches } from './render/stress-scale';
+import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
-import { challengeOf, FIRST_CROSSING } from './scenarios';
+import { challengeOf, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
@@ -74,6 +77,7 @@ import { ModeSwitch } from './ui/mode-switch';
 import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { ReadingLabel } from './ui/reading-label';
+import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
 import { type JointState, type LoadsState, type SelectedState, Toolbar } from './ui/toolbar';
 
@@ -88,15 +92,22 @@ const NO_JOINTS: JointShape[] = [];
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
 
-const scenario = FIRST_CROSSING;
+const progress = new ProgressStore(() => window.localStorage);
+// Moving to another one loads the page again, so nothing of the last one can stay behind.
+const scenario = scenarioAt(window.location.search, TREE, progress.all);
 const challenge = challengeOf(scenario);
 const { site } = scenario;
-const progress = new ProgressStore(() => window.localStorage);
 
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const label = new ReadingLabel(ui);
-const viewport = new Viewport(canvas, DRAWN_ROOM, GRID_STEP, (reading) => label.show(reading));
+const viewport = new Viewport(
+  canvas,
+  DRAWN_ROOM,
+  GRID_STEP,
+  spaceAround(challenge.route, SPACE_AROUND_ROAD),
+  (reading) => label.show(reading),
+);
 const header = document.createElement('header');
 ui.append(header);
 const modes = new Modes(modeChanged);
@@ -106,7 +117,16 @@ const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const goals = new GoalPanel(ui, header, dock, challenge.goal, challenge.achievements);
+const map = new ScenarioMap(document.body, buyScenario);
+const goals = new GoalPanel(
+  ui,
+  header,
+  dock,
+  scenario.name,
+  challenge.goal,
+  challenge.achievements,
+  showMap,
+);
 showKept();
 
 const engine = startEngine();
@@ -224,6 +244,8 @@ const player: TestPlayer = new TestPlayer({
   },
 });
 let failedJoints: JointShape[] = [];
+/** Progress before the test on screen added to it, or null if it has not. */
+let progressBefore: Progress | null = null;
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
 const ownWeight = new OwnWeight(engine, site, STRUCTURE_WIDTH, challenge.route, () => {
@@ -333,6 +355,7 @@ function showAnalysis(): void {
   const testing = modes.rules.results === 'test' && settled();
   // Both draw on the same view, so one leaves before the other enters.
   if (!testing) {
+    progressBefore = null;
     designTest.stop();
     if (player.active) {
       player.stop();
@@ -373,7 +396,29 @@ function showScore(time = player.active ? player.time : 0): void {
 /** Saves a pass. Only once playback shows it, so that the list does not give it away. */
 function keep(standings: AchievementStanding[]): void {
   const earned = Object.keys(scenario.achievements).filter((_, i) => standings[i] === 'earned');
-  if (progress.addPass(scenario.id, earned)) showKept();
+  const before = progress.all;
+  if (!progress.addPass(scenario.id, earned)) return;
+  progressBefore = before;
+  showKept();
+  showToolbar();
+}
+
+function showMap(): void {
+  progress.refresh();
+  showKept();
+  updateMap();
+  map.open();
+}
+
+function buyScenario(id: string): void {
+  const stage = TREE.find(({ scenario }) => scenario.id === id);
+  if (stage) progress.buy(id, stage);
+  updateMap();
+  showToolbar();
+}
+
+function updateMap(): void {
+  map.update(pointsLeft(progress.all), mapOf(TREE, progress.all, scenario), progress.lasts);
 }
 
 function showKept(): void {
@@ -442,6 +487,7 @@ function settled(): boolean {
 /** What to say about the test, or an empty string. */
 function testNote(): string {
   const { status } = designTest;
+  const opened = progressBefore ? newlyOpen(TREE, progressBefore, progress.all) : [];
   switch (status.state) {
     case 'none':
       return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
@@ -450,6 +496,7 @@ function testNote(): string {
     case 'playing':
       return [
         ...(failedJoints.length > 0 ? ['A joint marked purple has started to give way'] : []),
+        ...(opened.length > 0 ? [`New under Goals, Scenarios: ${opened.join(', ')}`] : []),
         ...(status.gaveUp ? ['The simulation could not follow this any further'] : []),
       ].join('. ');
     case 'refused':
