@@ -1,5 +1,7 @@
 //! Ramps that the game adds to small steps in the road, so that vehicles do not bump into them.
 
+use bh_fea::Vec2;
+
 use crate::road::FACE;
 use crate::surface::{CLIMB, LOOK, Side};
 
@@ -102,8 +104,8 @@ impl Ramps {
         }
     }
 
-    /// How high the ramp is on a part of the road, by where that was built, and its rise per metre.
-    pub fn on(&self, on: On, x: f64) -> [f64; 2] {
+    /// How high the ramp is at a place on a part of the road as built, and its rise per metre.
+    pub fn on(&self, on: On, [x, y]: Vec2) -> [f64; 2] {
         let along = (x - self.start) / LOOK;
         if along < 0.0 || along >= self.steps.len() as f64 {
             return [0.0; 2];
@@ -113,8 +115,17 @@ impl Ramps {
         if rises == [0.0; 2] {
             return rises;
         }
-        let [here, next] = [i, i + 1].map(|i| self.places[i].on == on);
-        match (here, next) {
+        let mut on_it = [i, i + 1].map(|i| self.places[i].on == on);
+        if self.steps[i] && on_it == [false; 2] {
+            // The last bit before the step can belong to another element.
+            let far = [i, i + 1].map(|i| (self.places[i].height - y).abs());
+            let near = |far: f64| far < FACE * LOOK;
+            on_it = [
+                near(far[0]) && far[0] < far[1],
+                near(far[1]) && far[1] <= far[0],
+            ];
+        }
+        match (on_it[0], on_it[1]) {
             (false, false) => [0.0; 2],
             // It ends here.
             (true, false) if self.steps[i] => [rises[0], 0.0],
@@ -250,15 +261,15 @@ mod tests {
             assert!((slope - expected[1]).abs() < 1e-6, "{slope}");
         };
         // It takes 2 m to rise by half a metre, and 1 m more to bend.
-        near(ramps.on(LOWER, 1.9), [0.0, 0.0]);
-        near(ramps.on(LOWER, 3.5), [0.25, SLOPE]);
-        near(ramps.on(LOWER, 5.02), [0.5, 0.0]);
-        near(ramps.on(LOWER, 16.5), [0.25, -SLOPE]);
+        near(ramps.on(LOWER, [1.9, 0.0]), [0.0, 0.0]);
+        near(ramps.on(LOWER, [3.5, 0.0]), [0.25, SLOPE]);
+        near(ramps.on(LOWER, [5.02, 0.0]), [0.5, 0.0]);
+        near(ramps.on(LOWER, [16.5, 0.0]), [0.25, -SLOPE]);
         // It does not lie on the deck, nor on the ground below that.
         for x in [5.02, 6.0, 14.9] {
-            near(ramps.on(UPPER, x), [0.0, 0.0]);
+            near(ramps.on(UPPER, [x, 0.5]), [0.0, 0.0]);
         }
-        near(ramps.on(LOWER, 5.2), [0.0, 0.0]);
+        near(ramps.on(LOWER, [5.2, 0.0]), [0.0, 0.0]);
         let pieces = ramps.pieces();
         let up = pieces.iter().take_while(|piece| piece.foot[0][0] < 10.0);
         let (first, last) = (pieces[0], up.last().unwrap());
@@ -270,11 +281,11 @@ mod tests {
     #[test]
     fn a_ramp_goes_on_over_the_fixed_road() {
         let ramps = along(20.0, |x| if x > 0.5 { (UPPER, 1.0) } else { (LOWER, 0.0) });
-        assert!((ramps.on(On::Fixed, -2.0)[0] - 0.5).abs() < 0.03);
-        assert_eq!(ramps.on(On::Fixed, -5.0)[0], 0.0);
-        assert_eq!(ramps.on(On::Fixed, -100.0)[0], 0.0);
+        assert!((ramps.on(On::Fixed, [-2.0, 0.0])[0] - 0.5).abs() < 0.03);
+        assert_eq!(ramps.on(On::Fixed, [-5.0, 0.0])[0], 0.0);
+        assert_eq!(ramps.on(On::Fixed, [-100.0, 0.0])[0], 0.0);
         // There is no step at the far end, where the fixed road is as high.
-        assert_eq!(ramps.on(On::Fixed, 21.0)[0], 0.0);
+        assert_eq!(ramps.on(On::Fixed, [21.0, 0.0])[0], 0.0);
     }
 
     #[test]
@@ -314,8 +325,45 @@ mod tests {
             8.41.. => (UPPER, 0.5),
             _ => (LOWER, 0.0),
         });
-        assert!((ramps.on(LOWER, 8.02)[0] - 0.5).abs() < 0.02);
-        assert!((ramps.on(LOWER, 6.5)[0] - 0.25).abs() < 0.02);
-        assert_eq!(ramps.on(UPPER, 9.0)[0], 0.0);
+        assert!((ramps.on(LOWER, [8.02, 0.0])[0] - 0.5).abs() < 0.02);
+        assert!((ramps.on(LOWER, [6.5, 0.0])[0] - 0.25).abs() < 0.02);
+        assert_eq!(ramps.on(UPPER, [9.0, 0.5])[0], 0.0);
+    }
+
+    #[test]
+    fn nothing_below_the_road_gets_a_ramp() {
+        // The lower part goes on below the first stair, on which the ramp to the second one lies.
+        let ramps = along(20.0, |x| match x {
+            8.01..10.01 => (UPPER, 0.5),
+            10.01.. => (UPPER, 1.0),
+            _ => (LOWER, 0.0),
+        });
+        assert!(ramps.on(UPPER, [9.0, 0.5])[0] > 0.1);
+        assert_eq!(ramps.on(LOWER, [9.0, 0.0]), [0.0; 2]);
+        // It can start another element just before the step.
+        let next = On::Side(Side {
+            element: 7,
+            number: 2,
+        });
+        assert!((ramps.on(next, [8.03, 0.0])[0] - ramps.on(LOWER, [8.0, 0.0])[0]).abs() < 0.02);
+        assert_eq!(ramps.on(next, [9.0, 0.0]), [0.0; 2]);
+    }
+
+    #[test]
+    fn no_piece_is_drawn_over_a_gap() {
+        let ramps = along(20.0, |x| match x {
+            7.01..7.41 => (On::Gap, 0.0),
+            8.01.. => (UPPER, 0.5),
+            _ => (LOWER, 0.0),
+        });
+        let pieces = ramps.pieces();
+        assert!(pieces.iter().any(|piece| piece.foot[0][0] < 6.5));
+        let over_gap = |piece: &RampPiece| (7.05..7.35).contains(&piece.foot[0][0]);
+        assert!(!pieces.iter().any(over_gap));
+        // Bumps that no wheel notices get none.
+        let ramps = along(20.0, |x| if x > 8.0 { (UPPER, 0.02) } else { (LOWER, 0.0) });
+        assert_eq!(ramps.pieces(), []);
+        let ramps = along(20.0, |x| if x > 8.0 { (UPPER, 0.1) } else { (LOWER, 0.0) });
+        assert!(!ramps.pieces().is_empty());
     }
 }

@@ -385,7 +385,7 @@ fn fixed_road(surface: &Surface, route: &Route, x: f64, between: [f64; 2]) -> Op
     } else {
         return None;
     };
-    let [rise, slope] = surface.ramps().on(On::Fixed, x);
+    let [rise, slope] = surface.ramps().on(On::Fixed, [x, level]);
     let height = level + rise;
     (between[0]..=between[1])
         .contains(&height)

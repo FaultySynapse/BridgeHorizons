@@ -859,3 +859,60 @@ fn a_ramp_takes_the_jolt_out_of_a_step() {
     assert!((highest - 1.25 - 1.4).abs() < 0.1, "{highest}");
     assert_eq!(recording.vehicle.last().unwrap().driving, Driving::Arrived);
 }
+
+#[test]
+fn the_truck_drives_on_the_ramps_that_are_drawn() {
+    let steel =
+        |points: &[(f64, f64, f64)]| road(member(MaterialId::Steel, CurveType::Straight, points));
+    let designs = [
+        // One deck on the other, a step that is as high as they can be, and one that sags.
+        vec![
+            deck(MaterialId::Steel, 1.0),
+            steel(&[(-5.0, 0.9, 1.0), (5.0, 0.9, 1.0)]),
+        ],
+        vec![steel(&[(-13.0, 0.0, 2.19), (13.0, 0.0, 2.19)])],
+        vec![steel(&[(-10.0, 0.5, 0.6), (15.0, 0.0, 0.6)])],
+        // Past the ends of the route.
+        vec![steel(&[(-16.0, 0.0, 1.0), (16.0, 0.0, 1.0)])],
+    ];
+    for mut members in designs {
+        members[0].road = true;
+        let ramps = ramps(&Structure::from(members.clone()), &banks(), &ROUTE).unwrap();
+        assert!(!ramps.is_empty());
+        let recording = record(members, &three_axles(), 14.0);
+        let mut seen = 0;
+        for wheel in recording.vehicle.iter().flat_map(|state| &state.wheels) {
+            let [x, y] = [0, 1].map(|c| wheel.bottom[c] - wheel.shift[c]);
+            // One frame after a bump it can still be on its way up.
+            for piece in &ramps {
+                let [[from, foot], [to, _]] = piece.foot;
+                if wheel.pressing > 0.0 && (from..to).contains(&x) && piece.rise[0] > 0.1 {
+                    seen += 1;
+                    assert!(
+                        (y - foot - piece.rise[0]).abs() < 0.06,
+                        "{wheel:?} {piece:?}"
+                    );
+                }
+            }
+        }
+        assert!(seen > 20, "{seen}");
+    }
+}
+
+#[test]
+fn only_road_gets_ramps() {
+    let step = [(-3.0, 0.8, 1.0), (3.0, 0.8, 1.0)];
+    let step = member(MaterialId::Steel, CurveType::Straight, &step);
+    let on_top = |step| -> bool {
+        let level = [(-13.0, -0.5, 1.0), (13.0, -0.5, 1.0)];
+        let level = road(member(MaterialId::Steel, CurveType::Straight, &level));
+        let structure = Structure::from(vec![level, step]);
+        !ramps(&structure, &banks(), &ROUTE).unwrap().is_empty()
+    };
+    assert!(!on_top(step.clone()));
+    let low = [(-3.0, 0.0, 1.0), (3.0, 0.0, 1.0)];
+    let low = member(MaterialId::Steel, CurveType::Straight, &low);
+    assert!(!on_top(low.clone()));
+    // It hides the deck where it is road, so the way goes over it.
+    assert!(on_top(road(low)));
+}

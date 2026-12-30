@@ -20,6 +20,8 @@ const HEADROOM: f64 = 2.0;
 pub(crate) const LOOK: f64 = 0.05;
 /// How many of those make a metre.
 const METRE: usize = 20;
+/// How far past the ends of the route to look for road, at most, in metres.
+const PAST: f64 = 10.0;
 /// The widest gap that a wheel rolls over instead of into, in metres, and as a number of places.
 /// Square ends of members that meet at an angle leave such gaps.
 const GAP: f64 = 0.6;
@@ -101,7 +103,8 @@ pub(crate) struct Surface {
 }
 
 impl Surface {
-    /// Picks the way for a route over the structure as it is now.
+    /// Picks the way for a route over the structure as built, so that it is the one the player saw.
+    /// It does not depend on how far the structure sags at rest.
     pub fn new(structure: &Motion, ways: &Ways, route: &Route) -> Self {
         let open = drivable_sides(structure.mesh(), &ways.ignored);
         let Way {
@@ -110,7 +113,7 @@ impl Surface {
             bends,
             ramps,
             ..
-        } = find_road(structure, &ways.overlaps, &open, route);
+        } = find_road(structure.mesh(), &ways.overlaps, &open, route);
         Self {
             road,
             wall,
@@ -177,7 +180,7 @@ impl Surface {
             .map(|(side, crossing)| {
                 let MaterialPoint { element, local } = crossing.at;
                 let built = structure.mesh().position(element, local);
-                let [rise, slope] = self.ramps.on(On::Side(side), built[0]);
+                let [rise, slope] = self.ramps.on(On::Side(side), built);
                 let with_ramp = Crossing {
                     height: crossing.height + rise,
                     slope: crossing.slope + slope,
@@ -256,29 +259,39 @@ struct Choice {
 ///
 /// Also says where a wall ends it, so that a vehicle stops there instead of driving into the inside
 /// of a deck. Where the road just ends, it does not stop.
-pub(crate) fn find_road(
-    structure: &impl Pose,
-    overlaps: &Overlaps,
-    open: &[Side],
-    route: &Route,
-) -> Way {
-    let places = ((route.to.x - route.from.x) / LOOK) as usize;
-    let fixed = |height| {
-        vec![Choice {
-            height,
-            side: None,
-            hidden: false,
-            reach: 0,
-            effort: 0.0,
-            next: None,
-        }]
+pub(crate) fn find_road(mesh: &Mesh, overlaps: &Overlaps, open: &[Side], route: &Route) -> Way {
+    // What is built can reach past the ends of the route, over the fixed road there.
+    let ends = |side: &Side| side.nodes(mesh).map(|node| mesh.nodes[node][0]);
+    let past = |metres: f64| (metres.clamp(0.0, PAST) / LOOK).ceil() as usize + 1;
+    let left = open.iter().flat_map(ends).fold(route.from.x, f64::min);
+    let right = open.iter().flat_map(ends).fold(route.to.x, f64::max);
+    let before = past(route.from.x - left);
+    let between = ((route.to.x - route.from.x) / LOOK) as usize;
+    let count = before + between + past(right - route.to.x);
+    let start = route.from.x - before as f64 * LOOK;
+    let fixed = |height, hidden| Choice {
+        height,
+        side: None,
+        hidden,
+        reach: 0,
+        effort: 0.0,
+        next: None,
     };
-    let mut choices = vec![fixed(route.from.y)];
-    choices.extend((1..=places).map(|i| {
-        let x = route.from.x + i as f64 * LOOK;
-        surfaces(structure, overlaps, open, x)
+    let mut choices = vec![vec![fixed(route.from.y, false)]];
+    choices.extend((1..count).map(|i| {
+        let mut found = surfaces(mesh, overlaps, open, start + i as f64 * LOOK);
+        let height = match i {
+            _ if i <= before => route.from.y,
+            _ if i > before + between => route.to.y,
+            _ => return found,
+        };
+        // What lies on the fixed road hides it. What is in it is no road.
+        found.retain(|choice| choice.height >= height);
+        let hidden = !found.is_empty();
+        found.push(fixed(height, hidden));
+        found
     }));
-    choices.push(fixed(route.to.y));
+    choices.push(vec![fixed(route.to.y, false)]);
     for i in (0..choices.len() - 1).rev() {
         let (here, further) = choices.split_at_mut(i + 1);
         // Straight on, or over a gap.
@@ -327,11 +340,11 @@ pub(crate) fn find_road(
         }));
         (place, chosen) = (place + steps, Some(next));
     }
-    let x = |place: usize| route.from.x + place as f64 * LOOK;
-    let ramps = Ramps::new(route.from.x, &found);
+    let x = |place: usize| start + place as f64 * LOOK;
+    let ramps = Ramps::new(start, &found);
     let last = found[found.len() - 1].height;
     // The road is level before its first ramp, and after its last.
-    let (start, heights) = ramps.heights();
+    let (first, heights) = ramps.heights();
     let level = |height: Option<&f64>| vec![*height.expect("a road has a start"); METRE];
     let longer = [
         level(heights.first()),
@@ -342,7 +355,7 @@ pub(crate) fn find_road(
     let bends = (longer.windows(2 * METRE + 1).enumerate())
         .map(|(place, around)| {
             let bend = around[2 * METRE] - 2.0 * around[METRE] + around[0];
-            (start + place as f64 * LOOK, bend.abs())
+            (first + place as f64 * LOOK, bend.abs())
         })
         .collect();
     if found.len() == choices.len() {
@@ -360,7 +373,7 @@ pub(crate) fn find_road(
     let (mut wall, mut blocker) = (None, None);
     for place in (1..=found.len()).rev() {
         let height = found.get(place).map_or(last, |place| place.height);
-        let Some(by) = blocked(structure, overlaps, open, end, [x(place), height]) else {
+        let Some(by) = blocked(mesh, overlaps, open, end, [x(place), height]) else {
             // The road may end a step short of what blocks it.
             if place < found.len() {
                 break;
@@ -383,13 +396,13 @@ pub(crate) fn find_road(
 /// An element of something solid on the road at a place, or too close above it. What passes the member
 /// that the road is on does not count.
 fn blocked(
-    structure: &impl Pose,
+    mesh: &Mesh,
     overlaps: &Overlaps,
     open: &[Side],
     road: Option<Side>,
     [x, height]: Vec2,
 ) -> Option<usize> {
-    let above: Vec<(Side, Crossing)> = (crossings(structure, open, x).into_iter())
+    let above: Vec<(Side, Crossing)> = (crossings(mesh, open, x).into_iter())
         .filter(|(_, crossing)| crossing.height > height + 1e-6)
         .filter(|(side, _)| {
             road.is_none_or(|road| !overlaps.passes(road.element, side.element, [x, height]))
@@ -406,9 +419,9 @@ fn blocked(
 }
 
 /// Everywhere the vertical line at `x` goes into or out of something, from the top down.
-fn crossings(structure: &impl Pose, open: &[Side], x: f64) -> Vec<(Side, Crossing)> {
+fn crossings(mesh: &Mesh, open: &[Side], x: f64) -> Vec<(Side, Crossing)> {
     let mut found: Vec<(Side, Crossing)> = (open.iter())
-        .filter_map(|&side| Some((side, cross(structure, side, x, 0.0)?)))
+        .filter_map(|&side| Some((side, cross(mesh, side, x, 0.0)?)))
         // Where two sides meet, only one of them counts.
         .filter(|(_, crossing)| crossing.left < x)
         .collect();
@@ -417,11 +430,10 @@ fn crossings(structure: &impl Pose, open: &[Side], x: f64) -> Vec<(Side, Crossin
 }
 
 /// Every surface at `x` that faces up, from the top down.
-fn surfaces(structure: &impl Pose, overlaps: &Overlaps, open: &[Side], x: f64) -> Vec<Choice> {
-    let mesh = structure.mesh();
+fn surfaces(mesh: &Mesh, overlaps: &Overlaps, open: &[Side], x: f64) -> Vec<Choice> {
     let mut descent = overlaps.descend();
     let mut found = Vec::new();
-    for (side, crossing) in crossings(structure, open, x) {
+    for (side, crossing) in crossings(mesh, open, x) {
         if crossing.faces_up {
             found.push(Choice {
                 height: crossing.height,
@@ -711,5 +723,48 @@ mod tests {
         let soon = surface.at(&structure, 3.0, ANYWHERE, 0.1).unwrap();
         assert!((now.rising - 0.5).abs() < 1e-6);
         assert!((soon.height - now.height - 0.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_ramp_moves_with_what_it_lies_on() {
+        // A block of 1 m on the right half of a deck. All of it moves right and up.
+        let deck = |s: f64, t: f64| [20.0 * s, t - 1.0];
+        let block = |s: f64, t: f64| [10.0 + 10.0 * s, 1.5 * t - 0.5];
+        let mut structure = motion(&[&deck, &block]);
+        let surface = road_over(&structure, [0.0, 0.0], [20.0, 0.0]);
+        // As high as the block, 3 m before it begins, with 0.5 m of that to bend.
+        let before = surface.at(&structure, 7.0, ANYWHERE, 0.0).unwrap();
+        assert!((before.height - 0.375).abs() < 0.02, "{before:?}");
+        assert!((before.slope - 0.25).abs() < 1e-6);
+        let mut pull = Loads::new(structure.model());
+        pull.body(structure.model(), |_| [2000.0, 1000.0]).unwrap();
+        structure.step(&pull, 0.5).unwrap();
+        let [right, up] = structure.displacements()[0];
+        assert!(right > 0.4 && up > 0.2);
+        let after = surface.at(&structure, 7.0 + right, ANYWHERE, 0.0).unwrap();
+        assert!(
+            (after.height - before.height - up).abs() < 1e-6,
+            "{after:?}"
+        );
+    }
+
+    #[test]
+    fn a_deck_that_reaches_past_the_route_is_road_there_too() {
+        let deck = |s: f64, t: f64| [30.0 * s - 5.0, t - 0.5];
+        let surface = road_over(&motion(&[&deck]), [0.0, 0.0], [20.0, 0.0]);
+        // Its ramps are in front of it, on the fixed road.
+        for x in [-6.5, 26.5] {
+            let rise = surface.ramps().on(On::Fixed, [x, 0.0])[0];
+            assert!((rise - 0.25).abs() < 0.02, "{rise}");
+        }
+        for x in [-4.0, -1.0, 10.0, 21.0, 24.0] {
+            let rise = surface.ramps().on(On::Fixed, [x, 0.0])[0];
+            assert_eq!(rise, 0.0);
+        }
+        // Not if it is in the ground.
+        let sunk = |s: f64, t: f64| [30.0 * s - 5.0, t - 1.2];
+        let surface = road_over(&motion(&[&sunk]), [0.0, 0.0], [20.0, 0.0]);
+        assert_eq!(surface.ramps().on(On::Fixed, [-4.0, 0.0])[0], 0.0);
+        assert!(!surface.road.is_empty());
     }
 }
