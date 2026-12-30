@@ -46,6 +46,7 @@ Curve types so far, one per member:
 
 - **Circle** has one point, its centre, and its height is its diameter.
 - **Straight** runs in straight lines with a clean corner at each point.
+- **Oval**, **triangle**, **hexagon** and **octagon** are preset shapes, for the [shape tool](https://github.com/FaultySynapse/BridgeHorizons/issues/158) to come. See below.
 - **Smooth** passes through every point without corners. Three points make a circular arc, unless one stretch covers more than about half the circle.
 
 Height profiles so far: constant, tapered, and arched, which is deep at the ends and slender in the middle. A profile sets the height at the points the player placed, so an arch is only fully slender if a point is near the middle. A member with two points gains a middle one. Height changes smoothly from point to point and never bulges beyond the heights the player set.
@@ -61,6 +62,12 @@ How we read v's five joints, to be tried out:
 - A sliding part follows the whole edge of the one that is kept. Where that has a corner, such as a beam that ends inside a bank, it is stopped one way. A part that slides past an end runs off and can fall. There is no friction yet. For now it falls through anything that it has no joint with.
 - Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
 - A circle is a real member with its own material and price. The members it goes through slide around it and ignore each other.
+
+How we read v's shapes, to be tried out. The core has them already, and the [tool for them](https://github.com/FaultySynapse/BridgeHorizons/issues/158) comes next:
+
+- A shape fills a box around the line between two points. Moving a point makes it longer or turns it, and its height makes it wider, so it can be stretched one way only. It has one height, and no points in between.
+- A rectangle is a straight member with two points.
+- Everything else is as for other members: it can be of any material, road or trimmed, and is merged or bolted to what it overlaps until the player chooses otherwise. Only a circle starts out sliding.
 
 How we read trimming, to be tried out:
 
@@ -123,8 +130,9 @@ Joints so far, as a placeholder:
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
 - [What should trimming do to price, and to later changes?](https://github.com/FaultySynapse/BridgeHorizons/issues/165)
+- [Which preset shapes should there be, and how far can they be changed?](https://github.com/FaultySynapse/BridgeHorizons/issues/185)
 - [How should cables behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/166)
 - [Which side is "above" on an upright post, and what stays in place when switching?](https://github.com/FaultySynapse/BridgeHorizons/issues/170)
 - [Should a repeated pattern stay linked after it is made?](https://github.com/FaultySynapse/BridgeHorizons/issues/168)
 
-Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`app/src/tools/`](../../app/src/tools/toolbox.ts) for the tools and what pressing does, [`app/src/ui/controls/`](../../app/src/ui/toolbar.ts) for their controls, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`trim.rs`](../../crates/bh-model/src/trim.rs) for trimming, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
+Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`app/src/tools/`](../../app/src/tools/toolbox.ts) for the tools and what pressing does, [`app/src/ui/controls/`](../../app/src/ui/toolbar.ts) for their controls, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`shape.rs`](../../crates/bh-model/src/shape.rs) for preset shapes, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`trim.rs`](../../crates/bh-model/src/trim.rs) for trimming, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.

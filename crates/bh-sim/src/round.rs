@@ -10,6 +10,7 @@ use bh_fea::{Element, Mesh, Vec2};
 use bh_model::{Joint, ModelError, PartId, Point, Site, Structure, Trimmed};
 
 use crate::carve::{Cut, trim};
+use crate::shapes;
 use crate::sweep::{ACROSS, Swept, sweep};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,9 +83,10 @@ fn mesh_whole(
         PartId::Member(member) => &structure.members[member],
         PartId::Anchor(anchor) => &site.anchors[anchor].body,
     };
-    if let Some(circle) = shape.as_circle() {
+    let own_mesh = (shape.as_circle().map(|circle| disc(Circle::new(circle))))
+        .or_else(|| shapes::mesh(&shape.as_shape()?));
+    if let Some(mesh) = own_mesh {
         shape.outline()?;
-        let mesh = disc(Circle::new(circle));
         let swept = Swept {
             mesh,
             laps: false,
@@ -401,14 +403,14 @@ fn add_middle(mesh: &mut Mesh, a: usize, b: usize) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::f64::consts::PI;
 
     use bh_model::{CurveType, MaterialId, Member, Station};
 
     use super::*;
 
-    fn total(mesh: &Mesh) -> f64 {
+    pub(crate) fn total(mesh: &Mesh) -> f64 {
         // Sides curve, so go along each in many steps.
         const STEPS: usize = 8;
         let twice = |[a, b]: [Vec2; 2]| a[0] * b[1] - a[1] * b[0];
@@ -421,7 +423,8 @@ mod tests {
         doubled / 2.0
     }
 
-    fn assert_sound(mesh: &Mesh, expected: f64) {
+    /// Checks the area, and that elements share their sides.
+    pub(crate) fn assert_sound(mesh: &Mesh, expected: f64) {
         assert_eq!(mesh.inverted_element(), None);
         let area = total(mesh);
         assert!(

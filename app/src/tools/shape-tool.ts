@@ -4,7 +4,10 @@ import type { Member, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import { type Handles, Tool, type ToolOptions } from './tool';
 
-/** Adds a ready-made shape. PLACEHOLDER: one press places a circle, the only shape so far (#158). */
+/**
+ * Adds a ready-made shape. PLACEHOLDER: one press places a circle. The core has other shapes, which
+ * nothing offers yet (#158).
+ */
 export class ShapeTool extends Tool {
   private readonly style: () => MemberStyle;
   /** Where the shape would go. */
