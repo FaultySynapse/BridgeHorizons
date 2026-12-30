@@ -64,7 +64,7 @@ What works now, as a placeholder:
 
 - One tool is active at a time, or none. Pressing its button again, or Escape, leaves it. Each brings only its own controls, and a line of text says what a press does. Test hides them.
 - With **no tool**, pressing selects a member or a joint, and shows what can be changed about it. v may also have meant that a new member can be started this way. For now that takes the build tool.
-- The **build tool** shows the curve type and material, which can change at any moment, also halfway through a member. The player places points on a 1 m grid. The shape and cost update before each point is placed.
+- The **build tool** shows the curve type and material, which can change at any moment, also halfway through a member. They stay as last picked there, whatever is selected in between. The player places points on a 1 m grid. The shape and cost update before each point is placed.
 - Cancel or Escape drops the member that is being drawn, and undo brings it back. Picking another tool finishes it instead, if it has two points. Finishing a member leaves the tool and selects the member.
 - The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
 - The **shape tool** has only circles so far.

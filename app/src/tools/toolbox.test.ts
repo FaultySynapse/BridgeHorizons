@@ -88,7 +88,10 @@ describe('build tool', () => {
     expect(editor.design.draft).toMatchObject({ material: 'timber', curve: 'smooth' });
     expect(editor.design.draft?.stations).toHaveLength(2);
     editor.undo();
-    expect(editor.design.draft?.curve).toBe('straight');
+    // The undone curve must not come back with the next change.
+    expect(tools.style).toEqual({ material: 'timber', curve: 'straight' });
+    tools.restyle({ material: 'steel' });
+    expect(editor.design.draft).toMatchObject({ material: 'steel', curve: 'straight' });
   });
 
   test('picking another tool, or this one again, finishes what can be finished', () => {

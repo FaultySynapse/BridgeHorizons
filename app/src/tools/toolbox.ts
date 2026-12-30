@@ -36,7 +36,8 @@ export class Toolbox implements PointerInputHandlers {
 
   constructor(options: ToolboxOptions) {
     this.options = options;
-    this.newStyle = options.style;
+    const { draft } = options.editor.design;
+    this.newStyle = draft ? styleOf(draft) : options.style;
     this.targets = new Targets(options);
     this.modify = new ModifyTool(options, this.targets);
     this.tools = {
@@ -92,8 +93,11 @@ export class Toolbox implements PointerInputHandlers {
 
   /** Call when the design changes. It can have been left with another tool, such as before an undo. */
   designChanged(): void {
+    const { design } = this.options.editor;
     this.tool.designChanged();
-    this.switchTo(toolFor(this.options.editor.design, this.current));
+    this.switchTo(toolFor(design, this.current));
+    // Such as after an undo. What is picked must be what is being drawn.
+    if (design.draft) this.newStyle = styleOf(design.draft);
   }
 
   /** Call when the finished members have been drawn. */
@@ -185,6 +189,10 @@ export class Toolbox implements PointerInputHandlers {
     this.tool.cancel();
     this.current = id;
   }
+}
+
+function styleOf({ material, curve }: MemberStyle): MemberStyle {
+  return { material, curve };
 }
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */
