@@ -1,15 +1,17 @@
 //! Turns a structure on its site into a model for the solver.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section};
+use bh_fea::{Axis, Contact, FeaError, IsotropicElastic, Loads, Mesh, Model, Section};
 use bh_model::{
-    Joint, Material, Member, ModelError, Outline, PartError, PartId, Point, Site, Structure,
-    displaced, joints,
+    Joint, JointType, Material, Member, ModelError, Outline, PartError, PartId, Site, Structure,
+    cut_back, displaced, joints,
 };
 
 use crate::SimError;
+use crate::carve::{Cut, area, carve, share_inside};
+use crate::contact::{Touching, touch};
 use crate::join::{Body, close, connect, fuse};
 use crate::overlaps::Overlaps;
 use crate::sweep::{ACROSS, Swept, sweep};
@@ -61,16 +63,30 @@ pub(crate) fn build(
     let mut model = Model::default();
     let mut bodies: Vec<Body> = Vec::new();
     let mut parts: Vec<Part> = Vec::new();
+    // The elements that are not cut away.
+    let mut sizes = Vec::new();
+    let mut kept: Vec<bool> = Vec::new();
     for (index, shape) in shapes.enumerate() {
         let first_section = model.sections.len();
         // Anchors never make room.
         let gone = gone.get(index).map_or(&[][..], Vec::as_slice);
-        let (body, laps) = mesh_body(shape, gone, &mut model, width).map_err(|reason| {
-            blame(PartError {
-                part: part_id(index),
-                reason,
-            })
-        })?;
+        let part = part_id(index);
+        let cut = Cut {
+            regions: cut_back(&joints, part),
+            edge: (joints.iter())
+                .filter(|joint| joint.between.contains(&part) && joint.kept != part)
+                .flat_map(|joint| joint.edge.iter().copied())
+                .collect(),
+        };
+        let meshed = mesh_body(shape, gone, &cut, &mut model, width);
+        let Meshed {
+            body,
+            laps,
+            kept: kept_here,
+            sizes: sizes_here,
+        } = meshed.map_err(|reason| blame(PartError { part, reason }))?;
+        kept.extend(kept_here);
+        sizes.extend(sizes_here);
         // An anchor is held along one edge, which must be in one piece.
         if let (true, Some(anchor)) = (laps, index.checked_sub(member_count)) {
             return Err(SimError::Anchor { anchor });
@@ -95,6 +111,9 @@ pub(crate) fn build(
     for anchor in &parts[member_count..] {
         model.supports.extend(hold_right_edge(&model.mesh, anchor));
     }
+    drop_offcuts(&model, &parts, member_count, &sizes, &mut kept);
+    model.contacts = contacts(&model, &bodies, &joints, member_count, &kept, width);
+    remove_elements(&mut model, &mut parts, &kept);
     let index = |part: PartId| match part {
         PartId::Member(member) => member,
         PartId::Anchor(anchor) => member_count + anchor,
@@ -107,6 +126,170 @@ pub(crate) fn build(
         overlaps,
     };
     Ok((model, parts))
+}
+
+/// What the parts of each sliding joint do to each other.
+fn contacts(
+    model: &Model,
+    bodies: &[Body],
+    joints: &[Joint],
+    member_count: usize,
+    kept: &[bool],
+    width: f64,
+) -> Vec<Contact> {
+    let body_of = |part: PartId| match part {
+        PartId::Member(member) => &bodies[member],
+        PartId::Anchor(anchor) => &bodies[member_count + anchor],
+    };
+    let touching = |part: PartId| {
+        let body = body_of(part);
+        Touching::new(&body.mesh, body.first_element, body.youngs_modulus, kept)
+    };
+    (joints.iter())
+        .filter(|joint| matches!(joint.joint, JointType::Slide { .. }))
+        .flat_map(|joint| {
+            let [a, b] = joint.between;
+            let cut = if joint.kept == a { b } else { a };
+            let (kept, cut) = (touching(joint.kept), touching(cut));
+            touch(&model.mesh, joint, &kept, &cut, width)
+        })
+        .collect()
+}
+
+/// Leaves out what a cut separates from the rest of a part: ends of a member shorter than it is
+/// deep or much thinner, and pieces of the ground that no longer reach down to where it is held.
+/// `sizes` are the areas of the elements before the cut.
+fn drop_offcuts(
+    model: &Model,
+    parts: &[Part],
+    member_count: usize,
+    sizes: &[f64],
+    kept: &mut [bool],
+) {
+    /// A piece whose elements have less than this share of their size left is a sliver.
+    const THIN: f64 = 0.35;
+    let held: BTreeSet<usize> = model.supports.iter().map(|&(node, _)| node).collect();
+    for (index, part) in parts.iter().enumerate() {
+        if part.elements.clone().all(|e| kept[e]) {
+            continue;
+        }
+        let pieces = pieces(&model.mesh, part.elements.clone().filter(|&e| kept[e]));
+        let size = |piece: &[usize]| piece.iter().map(|&e| area(&model.mesh, e)).sum::<f64>();
+        let largest = pieces.iter().map(|piece| size(piece)).fold(0.0, f64::max);
+        for piece in pieces {
+            let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
+            let stays = if index < member_count {
+                let before: f64 = piece.iter().map(|&e| sizes[e]).sum();
+                let square = (ACROSS * ACROSS) as f64 * before / piece.len() as f64;
+                size(&piece) >= square.max(THIN * before).min(largest)
+            } else {
+                // One node alone would let it turn.
+                let on_ground: BTreeSet<usize> = nodes.filter(|node| held.contains(node)).collect();
+                on_ground.len() > 1
+            };
+            if !stays {
+                piece.into_iter().for_each(|e| kept[e] = false);
+            }
+        }
+    }
+}
+
+/// Elements in groups that share sides.
+fn pieces(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Vec<Vec<usize>> {
+    let mut left: BTreeSet<usize> = elements.collect();
+    let mut at_node: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let sides = |e: usize| -> [usize; 4] {
+        let [_, _, _, _, sides @ ..] = mesh.elements[e].nodes;
+        sides
+    };
+    for &e in &left {
+        for node in sides(e) {
+            at_node.entry(node).or_default().push(e);
+        }
+    }
+    let mut pieces = Vec::new();
+    while let Some(first) = left.pop_first() {
+        let mut piece = vec![first];
+        let mut done = 0;
+        while let Some(&e) = piece.get(done) {
+            done += 1;
+            for other in sides(e).iter().flat_map(|n| &at_node[n]) {
+                if left.remove(other) {
+                    piece.push(*other);
+                }
+            }
+        }
+        pieces.push(piece);
+    }
+    pieces
+}
+
+/// Takes elements out of a model, with the nodes that only they have.
+fn remove_elements(model: &mut Model, parts: &mut [Part], kept: &[bool]) {
+    if kept.iter().all(|&kept| kept) {
+        return;
+    }
+    // How many are left before each, so also the new number of each that is left.
+    let count = |flags: &[bool]| -> Vec<usize> {
+        let mut next = 0;
+        let mut before: Vec<usize> = (flags.iter())
+            .map(|&flag| {
+                let number = next;
+                next += usize::from(flag);
+                number
+            })
+            .collect();
+        before.push(next);
+        before
+    };
+    let mut is_used = vec![false; model.mesh.nodes.len()];
+    for (element, _) in model
+        .mesh
+        .elements
+        .iter()
+        .zip(kept)
+        .filter(|(_, kept)| **kept)
+    {
+        element.nodes.iter().for_each(|&n| is_used[n] = true);
+    }
+    let (new_node, new_element) = (count(&is_used), count(kept));
+
+    let mut keeps = is_used.iter();
+    model
+        .mesh
+        .nodes
+        .retain(|_| *keeps.next().expect("one each"));
+    let mut keeps = kept.iter();
+    model
+        .mesh
+        .elements
+        .retain(|_| *keeps.next().expect("one each"));
+    for element in &mut model.mesh.elements {
+        element.nodes = element.nodes.map(|n| new_node[n]);
+    }
+    model.supports.retain(|&(node, _)| is_used[node]);
+    for (node, _) in &mut model.supports {
+        *node = new_node[*node];
+    }
+    model
+        .ties
+        .retain(|tie| kept[tie.a.element] && kept[tie.b.element]);
+    for tie in &mut model.ties {
+        tie.a.element = new_element[tie.a.element];
+        tie.b.element = new_element[tie.b.element];
+    }
+    for contact in &mut model.contacts {
+        for point in &mut contact.points {
+            point.element = new_element[point.element];
+        }
+        for (element, _) in &mut contact.line {
+            *element = new_element[*element];
+        }
+    }
+    for part in parts {
+        part.nodes = new_node[part.nodes.start]..new_node[part.nodes.end];
+        part.elements = new_element[part.elements.start]..new_element[part.elements.end];
+    }
 }
 
 impl Parts {
@@ -178,20 +361,33 @@ impl Parts {
     }
 }
 
+struct Meshed {
+    body: Body,
+    /// Whether it lies over itself.
+    laps: bool,
+    /// Which of its elements a cut leaves. All are still there.
+    kept: Vec<bool>,
+    /// The areas that its elements had before the cut.
+    sizes: Vec<f64>,
+}
+
 /// Meshes a member or anchor and adds it to the model, not yet joined to any other. Its material is
-/// left out in `gone`, where another's takes its place. Also tells whether it lies over itself.
+/// left out in `gone`, where another's takes its place.
 fn mesh_body(
     shape: &Member,
     gone: &[Outline],
+    cut: &Cut,
     model: &mut Model,
     width: f64,
-) -> Result<(Body, bool), ModelError> {
+) -> Result<Meshed, ModelError> {
     let material = shape.material.properties();
     let Swept {
-        mesh,
+        mut mesh,
         laps,
         ends_touch,
     } = sweep(shape, 0)?;
+    let sizes = (0..mesh.elements.len()).map(|e| area(&mesh, e)).collect();
+    let kept = carve(&mut mesh, cut);
     let mut body = Body {
         shares: vec![1.0; mesh.elements.len()],
         mesh,
@@ -199,7 +395,7 @@ fn mesh_body(
         youngs_modulus: material.youngs_modulus,
     };
     // The solver refuses a folded mesh, so do not spend time on one.
-    if body.mesh.inverted_element().is_none() {
+    if (0..kept.len()).all(|e| !kept[e] || !body.mesh.is_inverted(e)) {
         if laps {
             model.ties.extend(fuse(&mut body, width));
         }
@@ -224,32 +420,12 @@ fn mesh_body(
         thickness: width * share,
     }));
     model.mesh.append(&body.mesh);
-    Ok((body, laps))
-}
-
-/// How much of an element lies in any of some regions.
-fn share_inside(mesh: &Mesh, element: usize, regions: &[Outline]) -> f64 {
-    /// Points along each side of the element that are tried.
-    const POINTS: usize = 8;
-    let corners = mesh.elements[element].nodes.map(|n| mesh.nodes[n]);
-    let near: Vec<&Outline> = (regions.iter())
-        .filter(|region| {
-            let (low, high) = region.bounds();
-            let beyond = |c: usize, low: f64, high: f64| {
-                corners.iter().all(|p| p[c] < low) || corners.iter().all(|p| p[c] > high)
-            };
-            !beyond(0, low.x, high.x) && !beyond(1, low.y, high.y)
-        })
-        .collect();
-    if near.is_empty() {
-        return 0.0;
-    }
-    let at = |i: usize| 2.0 * (i as f64 + 0.5) / POINTS as f64 - 1.0;
-    let inside = (0..POINTS * POINTS)
-        .map(|i| mesh.position(element, [at(i / POINTS), at(i % POINTS)]))
-        .filter(|&[x, y]| near.iter().any(|region| region.contains(Point { x, y })))
-        .count();
-    inside as f64 / (POINTS * POINTS) as f64
+    Ok(Meshed {
+        body,
+        laps,
+        kept,
+        sizes,
+    })
 }
 
 /// Holds every node along the right edge of a swept mesh.
@@ -309,8 +485,8 @@ mod tests {
             shape(Smooth, 1.0, &coil),
         ] {
             let mut model = Model::default();
-            let (_, laps) = mesh_body(&member, &[], &mut model, 2.0).unwrap();
-            assert!(laps);
+            let meshed = mesh_body(&member, &[], &Cut::default(), &mut model, 2.0).unwrap();
+            assert!(meshed.laps);
             let volume: f64 = (model.mesh.elements.iter())
                 .map(|e| {
                     let [a, b, c, d] = [0, 1, 2, 3].map(|i| model.mesh.nodes[e.nodes[i]]);

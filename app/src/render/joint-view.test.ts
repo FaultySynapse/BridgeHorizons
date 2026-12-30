@@ -1,4 +1,4 @@
-import { type Mesh, MeshBasicMaterial } from 'three';
+import { LineLoop, LineSegments, type Mesh, MeshBasicMaterial } from 'three';
 import { expect, test } from 'vitest';
 import type { JointShape } from '../engine';
 import { JointView } from './joint-view';
@@ -8,6 +8,8 @@ const joint = (x: number): JointShape => ({
   near: { x, y: 0 },
   joint: { type: 'bolted' },
   pin: { x, y: 0 },
+  kept: { member: 0 },
+  edge: [x, 0, x + 1, 0],
   choices: [{ type: 'bolted' }],
   region: { outline: new Float64Array([x, 0, x + 1, 0, x + 1, 1]), holes: [] },
 });
@@ -26,4 +28,13 @@ test('keeps only the edges of joints while colours underneath matter', () => {
   expect(visible(false)).toEqual([true, true]);
   view.setFilled(true);
   expect(visible(true)).toEqual([true, true]);
+});
+
+test('draws only the edge that parts slide along', () => {
+  const view = new JointView();
+  view.set([{ ...joint(0), joint: { type: 'slide', kept: null } }], null);
+  const lines = view.object.children.filter((child) => child instanceof LineSegments);
+  expect(lines).toHaveLength(1);
+  expect((lines[0] as LineSegments).geometry.getAttribute('position').count).toBe(2);
+  expect(view.object.children.some((child) => child instanceof LineLoop)).toBe(false);
 });

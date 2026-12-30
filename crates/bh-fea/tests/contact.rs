@@ -482,3 +482,29 @@ fn a_light_part_that_lifts_off_is_found_beside_a_heavy_load() {
     };
     assert!(model.mesh.elements[block].nodes.contains(&node));
 }
+
+#[test]
+fn an_answer_that_moves_further_than_the_structure_is_large_is_refused() {
+    let (length, depth) = (10.0, 0.2);
+    let (model, bar) = resting(length, depth);
+    let solver = Solver::new(model).unwrap();
+    let tip = within(bar, [100, 2], [1.0, 0.5]);
+    let mut loads = Loads::new(solver.model());
+    let bends = 3.0 * E * depth.powi(3) / 12.0 / length.powi(3);
+    loads
+        .point(solver.model(), tip, [0.0, 2.0 * length * bends])
+        .unwrap();
+    let refused = solver.solve(&loads);
+    assert!(matches!(refused, Err(FeaError::Unstable { .. })));
+}
+
+#[test]
+fn a_speed_that_nothing_could_reach_is_refused() {
+    let slope = Slope::new(0.35);
+    let mut motion = slope.motion();
+    let mut loads = slope.weight();
+    // Even the shortest step would add many times the speed of sound.
+    loads.body(motion.model(), |_| [0.0, 1e18]).unwrap();
+    assert_eq!(motion.step(&loads, STEP), Err(MotionError::Stuck));
+    assert_eq!(slope.moved(&motion), [0.0, 0.0]);
+}

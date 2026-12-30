@@ -95,6 +95,8 @@ mod tests {
     /// Three parts of ten elements. The first two overlap at x from 0 to 1 and from 8 to 9.
     fn overlaps(left: JointType, right: JointType) -> Overlaps {
         let joint = |x: f64, joint| Joint {
+            kept: PartId::Member(0),
+            edge: vec![],
             between: [PartId::Member(0), PartId::Member(1)],
             near: Point { x, y: 0.0 },
             joint,

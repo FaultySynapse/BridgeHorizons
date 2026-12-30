@@ -444,6 +444,8 @@ mod tests {
             near: pin,
             joint,
             pin,
+            kept: PartId::Member(0),
+            edge: vec![],
             region: Outline {
                 boundary: corners.map(|(x, y)| Point { x, y }).to_vec(),
                 holes: vec![],

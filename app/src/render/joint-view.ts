@@ -4,11 +4,12 @@ import {
   Group,
   LineBasicMaterial,
   LineLoop,
+  LineSegments,
   Mesh,
   MeshBasicMaterial,
   ShapeGeometry,
 } from 'three';
-import type { JointShape, MemberArea, Outline } from '../engine';
+import type { JointShape } from '../engine';
 import { memberShape } from './member-geometry';
 
 /** PLACEHOLDER: plain marks for joints, until the art direction is chosen (#17). */
@@ -31,8 +32,8 @@ export class JointView {
     for (const child of this.object.children) (child as Mesh).geometry.dispose();
     this.object.clear();
     // The selected one last, so that others do not cover it.
-    for (const joint of joints) if (joint !== selected) this.add(joint.region, this.plain);
-    if (selected) this.add(selected.region, this.chosen);
+    for (const joint of joints) if (joint !== selected) this.add(joint, this.plain);
+    if (selected) this.add(selected, this.chosen);
   }
 
   /** Without a fill only the edges are drawn, so that colours underneath stay true. */
@@ -41,8 +42,13 @@ export class JointView {
     this.chosen.fill.visible = filled;
   }
 
-  private add(region: MemberArea, { fill, line }: Look): void {
+  private add({ region, edge, joint }: JointShape, { fill, line }: Look): void {
     this.object.add(new Mesh(new ShapeGeometry(memberShape(region)), fill));
+    // Only one of the two goes on past this edge.
+    if (joint.type === 'slide') {
+      this.object.add(new LineSegments(ringGeometry(edge), line));
+      return;
+    }
     for (const ring of [region.outline, ...region.holes]) {
       this.object.add(new LineLoop(ringGeometry(ring), line));
     }
@@ -62,7 +68,7 @@ function look(color: number, opacity: number): Look {
   };
 }
 
-function ringGeometry(ring: Outline): BufferGeometry {
+function ringGeometry(ring: ArrayLike<number>): BufferGeometry {
   const positions = Array.from({ length: ring.length / 2 }, (_, i) => [
     ring[2 * i] as number,
     ring[2 * i + 1] as number,

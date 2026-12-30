@@ -245,7 +245,7 @@ impl Snap {
 }
 
 /// The edges of a closed ring.
-fn edges(ring: &[Point]) -> impl Iterator<Item = (Point, Point)> {
+pub(crate) fn edges(ring: &[Point]) -> impl Iterator<Item = (Point, Point)> {
     let next = ring.iter().cycle().skip(1);
     ring.iter().zip(next).map(|(&a, &b)| (a, b))
 }

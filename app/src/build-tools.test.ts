@@ -391,6 +391,8 @@ function jointAt(x: number, y: number, type: 'bolted' | 'pinned', anchor: number
     near: at(x, y),
     joint: type === 'bolted' ? { type } : { type, at: null },
     pin: at(x, y),
+    kept: { member: 1 },
+    edge: [],
     choices: [{ type: 'bolted' }, { type: 'separate' }, { type: 'pinned', at: null }],
     region: {
       outline: new Float64Array([left, low, right, low, right, high, left, high]),

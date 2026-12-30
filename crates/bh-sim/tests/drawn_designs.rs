@@ -827,3 +827,252 @@ fn a_flat_arch_pushes_outwards_against_the_ground() {
         assert_within(force.newtons[1], own / 2.0, 1e-3);
     }
 }
+
+/// Two parts that slide, in the only joint they have, with the space kept by one of them.
+fn slide(a: PartId, b: PartId, kept: PartId) -> JointSetting {
+    JointSetting {
+        joint: JointType::Slide { kept: Some(kept) },
+        ..pin(a, b)
+    }
+}
+
+#[test]
+fn a_beam_that_slides_on_its_banks_is_freely_supported() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    // The beam lies half its height deep in each bank. Only the left one also has a wall at its
+    // end, which keeps it from sliding away.
+    let blocks = vec![block(-13.5, -11.0, -1.5, 3.0), block(11.0, 13.0, -1.5, 3.0)];
+    let slides = [0, 1].map(|i| slide(PartId::Member(0), PartId::Anchor(i), PartId::Member(0)));
+    let analysis = analyse_joined(vec![beam], slides.to_vec(), blocks).unwrap();
+    let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+    let timber = MaterialId::Timber.properties();
+    let weight = timber.density * GRAVITY;
+    assert_within(total(&result.ground)[1], 26.0 * weight * WIDTH, 1e-6);
+    assert!(result.ground[0].newtons[0].abs() < 1e-3 * result.ground[0].newtons[1]);
+    // It bends down and turns, so it rests on the inner edges of the banks, and its ends lift.
+    assert_within(result.ground[1].at[0], 11.0, 0.01);
+    assert!(result.displacements[node_at(&mesh, 0, 13.0, 0.5)][1] > 0.0);
+    let gap = 22.0f64;
+    let moment = weight * (gap * gap / 8.0 - 2.0 * 2.0 / 2.0);
+    let stress = result.stress[node_at(&mesh, 0, 0.0, -0.5)].signed() * timber.tensile_strength;
+    // The edges carry it over the first few centimetres, so it spans a little further.
+    assert_within(stress, moment * 6.0, 0.03);
+}
+
+#[test]
+fn the_part_that_is_not_kept_is_cut_back() {
+    // A beam that ends inside a bank, half of its height deep.
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let blocks = || {
+        let left = block(-13.5, -11.0, -1.5, 3.0);
+        vec![left, block(11.0, 13.5, -1.5, 3.0)]
+    };
+    let weight = |kept_by_ground: bool| {
+        let slides = [0, 1].map(|i| {
+            let (beam, ground) = (PartId::Member(0), PartId::Anchor(i));
+            slide(beam, ground, if kept_by_ground { ground } else { beam })
+        });
+        let analysis = analyse_joined(vec![beam.clone()], slides.to_vec(), blocks()).unwrap();
+        let result = analysis.under_own_weight();
+        let held = total(&result.ground)[1];
+        assert_within(held, -total(&result.weights)[1], 1e-6);
+        held / (MaterialId::Timber.properties().density * GRAVITY * WIDTH)
+    };
+    assert_within(weight(false), 26.0, 1e-6);
+    // Two metres long at each end.
+    assert_within(weight(true), 26.0 - 2.0 * 2.0 * 0.5, 0.005);
+}
+
+#[test]
+fn a_part_that_only_rests_can_tip_over_or_be_lifted_off() {
+    // Lies loose on a bank, with a wall at its left end, and hangs over by a little less than half.
+    let beam = |to: f64| straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (to, 0.0, 1.0)]);
+    let stands = |to: f64| {
+        let rests = slide(PartId::Member(0), PartId::Anchor(0), PartId::Member(0));
+        analyse_joined(
+            vec![beam(to)],
+            vec![rests],
+            vec![block(-13.5, -3.0, -1.5, 3.0)],
+        )
+        .map(|_| ())
+    };
+    assert_eq!(stands(6.0), Ok(()));
+    assert_eq!(stands(8.0), Err(SimError::NotHeld { member: 0 }));
+}
+
+#[test]
+fn a_member_is_cut_in_two_by_one_that_goes_through_it() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let post = straight(MaterialId::Timber, &[(0.0, -5.0, 1.0), (0.0, 5.0, 1.0)]);
+    let blocks = vec![
+        block(-16.0, -10.0, 0.0, 3.0),
+        block(10.0, 16.0, 0.0, 3.0),
+        block(-2.0, 2.0, -5.0, 2.0),
+    ];
+    let (across, up) = (PartId::Member(0), PartId::Member(1));
+    let through = slide(across, up, up);
+    let members = vec![beam, post];
+    let merged = analyse_joined(members.clone(), vec![], blocks.clone()).unwrap();
+    let analysis = analyse_joined(members, vec![through], blocks).unwrap();
+    let result = analysis.under_own_weight();
+    let volume =
+        -total(&result.weights)[1] / (MaterialId::Timber.properties().density * GRAVITY * WIDTH);
+    assert_within(volume, 26.0 + 10.0 - 1.0, 1e-3);
+    // The halves can drop beside the post, which the whole beam could not.
+    assert!(analysis.sag() > 5.0 * merged.sag());
+}
+
+/// A steel beam lies in a notch a few centimetres deep in each bank, whose ends hold it.
+#[test]
+fn a_shallow_notch_stops_a_beam_that_slides() {
+    for height in [0.5, 0.6, 0.8] {
+        let beam = straight(
+            MaterialId::Steel,
+            &[(-14.0, 0.2, height), (14.0, 0.2, height)],
+        );
+        let banks = vec![block(-16.0, -10.0, -1.5, 3.0), block(10.0, 16.0, -1.5, 3.0)];
+        let slides = [0, 1].map(|i| slide(PartId::Member(0), PartId::Anchor(i), PartId::Member(0)));
+        let analysis = analyse_joined(vec![beam], slides.to_vec(), banks);
+        assert!(analysis.is_ok(), "{:?} at {height}", analysis.err());
+    }
+}
+
+#[test]
+fn a_part_inside_another_keeps_its_space() {
+    let beam = |half: f64, height: f64| {
+        straight(
+            MaterialId::Timber,
+            &[(-half, 0.0, height), (half, 0.0, height)],
+        )
+    };
+    let banks = vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    let inside = slide(PartId::Member(0), PartId::Member(1), PartId::Member(0));
+    let analysis =
+        analyse_joined(vec![beam(13.0, 1.0), beam(3.0, 0.5)], vec![inside], banks).unwrap();
+    assert!(!analysis.mesh().members[1].is_empty());
+    // Neither is there twice. The mesh is too coarse for the thin layer under the inner one.
+    let weight = -total(&analysis.under_own_weight().weights)[1];
+    let expected = MaterialId::Timber.properties().density * GRAVITY * WIDTH * 26.0;
+    assert_within(weight, expected, 0.06);
+}
+
+/// Small steps through many designs, to find what no one thought of.
+#[test]
+fn what_slides_is_held_up_by_as_much_as_it_weighs() {
+    let mut held = 0;
+    for case in 0..60 {
+        let share = |step: usize| ((case * step) % 60) as f64 / 60.0;
+        let material = [MaterialId::Steel, MaterialId::Timber, MaterialId::Concrete][case % 3];
+        let height = 0.4 + share(7);
+        let beam = Member {
+            curve: CurveType::Smooth,
+            ..straight(
+                material,
+                &[
+                    (-14.0, 0.2, height),
+                    (0.0, 3.0 * share(11), height),
+                    (14.0, 0.2, height),
+                ],
+            )
+        };
+        let foot = 4.0 * share(13) - 2.0;
+        let post = straight(
+            material,
+            &[
+                (foot, -7.5, 1.0),
+                (4.0 * share(17) - 2.0, 1.5 * share(29), 0.5 + share(23)),
+            ],
+        );
+        let (beam_id, post_id) = (PartId::Member(0), PartId::Member(1));
+        let ground = |i: usize| PartId::Anchor(i);
+        let pick = |bit: usize, a, b| slide(a, b, if case >> bit & 1 == 0 { a } else { b });
+        let analysis = analyse_joined(
+            vec![beam, post],
+            vec![
+                pick(0, beam_id, post_id),
+                pick(1, beam_id, ground(0)),
+                pick(2, beam_id, ground(1)),
+                pick(3, post_id, ground(2)),
+            ],
+            vec![
+                block(-16.0, -10.0, -1.5, 3.0),
+                block(10.0, 16.0, -1.5, 3.0),
+                block(-3.0, 3.0, -8.0, 2.0),
+            ],
+        );
+        let result = match analysis {
+            Ok(analysis) => analysis.under_own_weight(),
+            Err(SimError::NotHeld { .. }) => continue,
+            Err(error) => panic!("{error} in case {case}"),
+        };
+        held += 1;
+        let ([_, weight], [aside, up]) = (total(&result.weights), total(&result.ground));
+        assert!(
+            (up + weight).abs() < -1e-4 * weight,
+            "{up} and {weight} in {case}"
+        );
+        assert!(aside.abs() < -1e-4 * weight, "{aside} aside in {case}");
+    }
+    assert!(held > 20, "only {held} stand");
+}
+
+/// However deep it lies in the other bank, one bank alone holds the beam.
+#[test]
+fn a_beam_that_one_bank_holds_never_falls_off_the_other() {
+    for case in 0..60 {
+        let (height, level) = (
+            0.3 + 0.1 * (case / 10) as f64,
+            0.05 * (case % 10) as f64 - 0.35,
+        );
+        let beam = straight(
+            MaterialId::Steel,
+            &[(-14.0, level, height), (14.0, level, height)],
+        );
+        let banks = vec![block(-16.0, -10.0, -1.5, 3.0), block(10.0, 16.0, -1.5, 3.0)];
+        let slides = slide(PartId::Member(0), PartId::Anchor(0), PartId::Anchor(0));
+        let analysis = analyse_joined(vec![beam], vec![slides], banks);
+        assert!(
+            analysis.is_ok(),
+            "{:?} at {level}, {height} deep",
+            analysis.err()
+        );
+    }
+}
+
+#[test]
+fn a_post_leaves_the_thin_end_of_a_deck_that_it_cuts() {
+    let deck = straight(
+        MaterialId::Timber,
+        &[
+            (-14.0, 0.0, 1.5),
+            (0.0, 0.0, 1.5),
+            (1.0, 0.0, 0.5),
+            (14.0, 0.0, 0.5),
+        ],
+    );
+    let post = straight(MaterialId::Timber, &[(2.0, -7.5, 0.6), (2.0, 3.0, 0.6)]);
+    let banks = vec![
+        block(-16.0, -10.0, -1.5, 3.0),
+        block(10.0, 16.0, -1.5, 3.0),
+        block(-2.0, 8.0, -8.0, 2.0),
+    ];
+    let slides = slide(PartId::Member(0), PartId::Member(1), PartId::Member(1));
+    let analysis = analyse_joined(vec![deck, post], vec![slides], banks).unwrap();
+    let volume = 21.0 + 1.0 + 6.5 - 0.6 * 0.5 + 0.6 * 10.5;
+    let weight = -total(&analysis.under_own_weight().weights)[1];
+    let expected = MaterialId::Timber.properties().density * GRAVITY * WIDTH * volume;
+    assert_within(weight, expected, 0.01);
+}
+
+#[test]
+fn of_two_that_are_the_same_the_chosen_one_is_kept() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let banks = vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    for kept in 0..2 {
+        let slides = slide(PartId::Member(0), PartId::Member(1), PartId::Member(kept));
+        let beams = vec![beam.clone(), beam.clone()];
+        let analysis = analyse_joined(beams, vec![slides], banks.clone()).unwrap();
+        assert!(!analysis.mesh().members[kept].is_empty());
+        assert!(analysis.mesh().members[1 - kept].is_empty());
+    }
+}
