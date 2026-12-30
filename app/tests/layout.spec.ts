@@ -119,6 +119,53 @@ test('nothing covers anything else in Build with a member selected, at any phone
   await expectRoomWithGoals(page, 'Build');
 });
 
+test('the controls for a level bridge leave its points in view on upright phones', async ({
+  page,
+}) => {
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  for (const [width, height] of [
+    [320, 568],
+    [360, 560],
+    [375, 553],
+    [393, 692],
+    [412, 799],
+    [412, 801],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const hint = await page.locator('.hint').boundingBox();
+    // The points are halfway up the view, and a fingertip reaches 22 px.
+    expect.soft(hint?.y, `${width}×${height}`).toBeGreaterThan(height / 2 + 22);
+  }
+});
+
+test('the row of controls that scrolls shows the one in focus, and starts at the front', async ({
+  page,
+}) => {
+  const row = page.locator('.adjust');
+  for (const width of [320, 375, 412]) {
+    await page.setViewportSize({ width, height: 667 });
+    await row.getByRole('button', { name: 'Lower' }).focus();
+    for (const name of ['Higher', 'Height profile', 'Delete member']) {
+      await page.keyboard.press('Tab');
+      const control = row.getByLabel(name).or(row.getByRole('button', { name }));
+      await expect(control).toBeFocused();
+      const box = await control.boundingBox();
+      const around = await row.boundingBox();
+      if (!box || !around) throw new Error('Not on screen');
+      expect.soft(box.x, `${name} at ${width}`).toBeGreaterThanOrEqual(around.x);
+      // The last 32 px fade out.
+      const end = around.x + around.width - 32;
+      expect.soft(box.x + box.width, `${name} at ${width}`).toBeLessThanOrEqual(end + 0.5);
+    }
+  }
+  expect(await row.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await press(page, 'Undo');
+  await expect(row).toBeHidden();
+  await press(page, 'Done');
+  await expect(row).toBeVisible();
+  expect(await row.evaluate((element) => element.scrollLeft)).toBe(0);
+});
+
 test('nothing covers anything else in Check with a member selected, at any phone size', async ({
   page,
 }) => {

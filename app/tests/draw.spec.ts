@@ -202,7 +202,7 @@ test('drags small dots to bend a member and to extend it', async ({
   await drag.to(across(0), 0.35);
   await drag.lift();
   await expect(cost(page)).not.toHaveText(straight ?? '');
-  await expect(hint(page)).toHaveText(/small dot/);
+  await expect(hint(page)).toHaveText(/drag a dot/);
   await expect(page.getByText(/^Point height/)).toBeVisible();
   // The new point is selected, so one press takes it away again.
   await remove.click();

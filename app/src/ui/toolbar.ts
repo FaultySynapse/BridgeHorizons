@@ -151,6 +151,11 @@ export class Toolbar {
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
     this.heights.className = 'heights';
+    this.adjust.classList.add('adjust');
+    // Where this row scrolls, browsers leave a focused control half out of sight.
+    this.adjust.addEventListener('focusin', ({ target }) => {
+      if (target instanceof Element) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
     this.profile.addEventListener('change', () => {
       const { value } = this.profile;
       if (value) actions.fillHeights(value as HeightProfile['type']);
@@ -191,7 +196,10 @@ export class Toolbar {
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
 
+    const wasHidden = this.adjust.hidden;
     this.adjust.hidden = !editing || !selected;
+    // On a phone this row scrolls. It starts at the front again for the next member.
+    if (wasHidden) this.adjust.scrollLeft = 0;
     if (selected) {
       this.showStyle(selected);
       this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
@@ -247,7 +255,7 @@ function hintFor(state: ToolbarState): string {
   if (loads?.hanging) return 'A load has nothing under it, so it does not count';
   if (loads?.selected) return 'Drag the load to move it';
   if (joint) return JOINT_HINTS[joint.type];
-  if (selected) return 'Drag a point, or a small dot to add one. Press a point to set its height';
+  if (selected) return 'Press or drag a point, or drag a dot to add one';
   if (pointsPlaced === null) return note;
   if (pointsPlaced === 0) return 'Choose where the member starts';
   if (pointsPlaced === 1) return 'Add the next point';
