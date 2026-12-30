@@ -69,6 +69,7 @@ test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }
   await expect(playback(page).locator('.marks .joint')).toHaveCount(1);
   await expect(playback(page).locator('.marks i')).toHaveCount(1);
   // Its weight takes a moment to come on.
+  const controls = await playback(page).boundingBox();
   for (const [moment, said, marked] of [
     ['0.1', false, false],
     ['0.5', true, true],
@@ -80,7 +81,16 @@ test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }
     if (said) await expect(hint(page)).toHaveText(/purple has started to give way/);
     else await expect(hint(page)).toBeHidden();
     expect(await isPurpleAt(page, x, y)).toBe(marked);
+    // The message must not move what the player is about to press.
+    expect(await playback(page).boundingBox()).toEqual(controls);
   }
+  // Nor on a phone held sideways.
+  await page.setViewportSize({ width: 740, height: 360 });
+  const sideways = await playback(page).boundingBox();
+  await timeline(page).fill('0.5');
+  await expect(hint(page)).toBeVisible();
+  expect(await playback(page).boundingBox()).toEqual(sideways);
+  await page.setViewportSize({ width, height });
   // Nothing of it is left in the other modes.
   await timeline(page).fill('0.5');
   await pressButton(page, 'Build');

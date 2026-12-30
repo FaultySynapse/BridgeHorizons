@@ -161,8 +161,8 @@ export class Recording {
   }
 }
 
-function size({ stress, strain, displacements, weights, ground }: TestFrame): number {
-  return [stress, strain, displacements, weights, ground].reduce(
+function size({ stress, strain, displacements, weights, ground, loose }: TestFrame): number {
+  return [stress, strain, displacements, weights, ground, loose].reduce(
     (sum, { byteLength }) => sum + byteLength,
     0,
   );

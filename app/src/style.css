@@ -92,6 +92,12 @@ body {
   background: rgb(255 255 255 / 85%);
 }
 
+/* It comes and goes while a test plays. Above the controls, it does not move them. */
+.dock:has(.playback:not([hidden])) .hint {
+  order: -1;
+  text-align: center;
+}
+
 .toolbar,
 .playback {
   display: flex;
@@ -467,6 +473,14 @@ body {
   .dock:has(.playback:not([hidden])) {
     flex-flow: row wrap;
     justify-content: center;
+  }
+
+  /* With its margins it takes a whole line. */
+  .dock:has(.playback:not([hidden])) .hint {
+    --width: min(24rem, 100%);
+    box-sizing: border-box;
+    width: var(--width);
+    margin-inline: calc((100% - var(--width)) / 2);
   }
 
   .playback .controls {

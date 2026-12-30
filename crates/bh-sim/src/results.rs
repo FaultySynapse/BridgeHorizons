@@ -54,6 +54,13 @@ pub struct BondState {
     pub left: f64,
 }
 
+impl BondState {
+    /// Whether it has let go anywhere. What is left may still hold.
+    pub fn has_let_go(&self) -> bool {
+        self.left < 1.0
+    }
+}
+
 /// How much of what a material can take is used at a point, where 1 is the limit.
 ///
 /// Both are kept because in shear they are about equal. A single number would jump from one sign

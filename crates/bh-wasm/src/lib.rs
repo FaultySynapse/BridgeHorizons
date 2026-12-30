@@ -420,7 +420,7 @@ fn members(mesh: &AnalysisMesh) -> Uint32Array {
 /// The joints that have let go somewhere, by their index among all joints.
 fn loose(bonds: &[BondState]) -> Uint32Array {
     let joints: Vec<usize> = (bonds.iter())
-        .filter(|bond| bond.left < 1.0)
+        .filter(|bond| bond.has_let_go())
         .map(|bond| bond.joint)
         .collect();
     indices(&joints)

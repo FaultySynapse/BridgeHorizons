@@ -4,6 +4,7 @@ use bh_fea::Motion;
 use bh_model::{Moment, Route, Site, Structure, Vehicle};
 
 use crate::SimError;
+use crate::results::BondState;
 use crate::road::with_road;
 use crate::test_run::{Frame, Recording, TestRun};
 use crate::vehicle::{MovingVehicle, VehicleState};
@@ -37,7 +38,7 @@ impl CrossingRecording {
 /// The most that any material or bond takes of what it can, or infinity once something gave way.
 fn most_used(Frame { mesh, result, .. }: &Frame) -> f64 {
     // It can break and be relieved between two frames.
-    if *mesh > 0 || result.bonds.iter().any(|bond| bond.left < 1.0) {
+    if *mesh > 0 || result.bonds.iter().any(BondState::has_let_go) {
         return f64::INFINITY;
     }
     let of_bonds = result.bonds.iter().map(|bond| bond.used);

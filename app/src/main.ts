@@ -421,8 +421,10 @@ function testNote(): string {
     case 'starting':
       return 'Starting the test';
     case 'playing':
-      if (status.gaveUp) return 'The simulation could not follow this any further';
-      return failedJoints.length > 0 ? 'A joint marked purple has started to give way' : '';
+      return [
+        ...(failedJoints.length > 0 ? ['A joint marked purple has started to give way'] : []),
+        ...(status.gaveUp ? ['The simulation could not follow this any further'] : []),
+      ].join('. ');
     case 'refused':
       return `Cannot be tested: ${status.reason}`;
   }
