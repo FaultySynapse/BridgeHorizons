@@ -155,9 +155,11 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
     joints: latest.joints,
   };
   problem = latest.problem;
-  // Its shapes are possible. After a refusal it waits, so that a design which the game no longer
-  // allows is not replaced before the player does something.
-  if (!problem && settled()) designs.save(scenario.id, editor.design.structure);
+  // Its shapes are possible. At the start, or once a design from before was refused, there is nothing
+  // of the player's own to save yet, and what is stored must stay.
+  if ((editor.canUndo || editor.canRedo) && settled()) {
+    designs.save(scenario.id, editor.design.structure);
+  }
   roadPicked = latest.road.picked && latest.road.members.length > 0;
   viewport.setBridge({
     members: latest.members,

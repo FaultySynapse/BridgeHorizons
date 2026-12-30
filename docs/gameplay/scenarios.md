@@ -44,7 +44,7 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 - Every achievement is worth one point, wherever it was earned. A scenario that costs points can be opened once the one before it is passed, and stays open. The prices are low enough that no choice leaves the player stuck.
 - **Scenarios**, in the list of goals, shows the tree: what is passed, what is open, what a locked one still takes, and how many points are left to spend. Points are spent there, with one press on a button that names the price.
 - When a test opens a scenario, or earns enough points for one, a line says so as soon as playback shows the pass.
-- Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further, and designs are not kept. The map says so.
+- Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further, and the map says so. Designs are not kept there either.
 - The game starts in the first scenario, and later in the one played last. Each scenario keeps the player's latest design on the device, and brings it back. Undo then goes back to an empty site. A member that was still being drawn is not kept.
 - Each scenario has five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned, but the lowest cost target and only timber rule each other out in the designs we tried.
 

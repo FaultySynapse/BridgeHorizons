@@ -101,20 +101,33 @@ test('each scenario keeps its design, and the game goes on where the player was'
   await expect(page.getByText('Cost $0')).toBeVisible();
 });
 
-test('a saved design that is no longer possible does not stop the game', async ({ page }) => {
-  await page.addInitScript(() => {
+for (const [what, material, says] of [
+  ['possible', 'steel', /Not possible/],
+  ['known', 'cheese', /^$/],
+] as const) {
+  test(`a saved design that is no longer ${what} stays stored until the player builds`, async ({
+    page,
+  }) => {
     const place = { position: { x: 0, y: 0 }, height: 1 };
-    const member = { material: 'steel', curve: 'straight', stations: [place, place] };
-    window.localStorage.setItem(
-      'bridge-horizons.design.1.first-crossing',
-      JSON.stringify({ members: [member], joints: [] }),
-    );
+    const member = { material, curve: 'straight', stations: [place, place] };
+    const old = JSON.stringify({ members: [member], joints: [] });
+    const key = 'bridge-horizons.design.1.first-crossing';
+    const stored = () => page.evaluate((name) => window.localStorage.getItem(name), key);
+    await page.addInitScript(([name, text]) => window.localStorage.setItem(name, text), [
+      key,
+      old,
+    ] as const);
+    await open(page);
+    await expect(page.locator('.hint')).toHaveText(says);
+    await press(page, 'Check');
+    await press(page, 'Build');
+    await expect(page.locator('.hint')).toHaveText('');
+    expect(await stored()).toBe(old);
+    await drawStrongBridge(page);
+    await expect.poll(stored).not.toBe(old);
+    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   });
-  await open(page);
-  await expect(page.locator('.hint')).toContainText('Not possible');
-  await drawStrongBridge(page);
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
-});
+}
 
 test('the address of a locked scenario leads to the first', async ({ page }) => {
   await open(page, 'step-up');
