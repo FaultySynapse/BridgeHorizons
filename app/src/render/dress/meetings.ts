@@ -1,4 +1,5 @@
 import type { JointShape, MaterialId, MemberShape, Point } from '../../engine';
+import { runsWithin } from '../axis-runs';
 import type { Box } from './pieces';
 import { type Axis, axisOf, centreOf, length, minus, type OnAxis, pointsOf } from './plane';
 
@@ -51,7 +52,11 @@ export function meetingsOf(
   members: readonly MemberShape[],
   joints: readonly JointShape[],
 ): Meeting[] {
-  const axes = members.map(({ axis }) => axisOf(axis));
+  /** A member that is trimmed ends where its material does. */
+  const axes = members.map(({ axis, areas }) => {
+    const runs = runsWithin(axis, areas);
+    return (runs.length > 0 ? runs : [axis]).map(axisOf);
+  });
   /** How much more often each has been a guest than a host. */
   const leaning = members.map(() => 0);
   const settled: Meeting[] = [];
@@ -68,9 +73,10 @@ export function meetingsOf(
   for (const joint of joints) {
     const [p, q] = joint.between;
     if (!('member' in p) || !('member' in q)) continue;
-    const [one, two] = [axes[p.member], axes[q.member]];
-    if (!one || !two) continue;
     const middle = centreOf(pointsOf(joint.region.outline));
+    const one = nearestOf(axes[p.member] ?? [], middle);
+    const two = nearestOf(axes[q.member] ?? [], middle);
+    if (!one || !two) continue;
     const a = roleOf(p.member, one, joint, middle);
     const b = roleOf(q.member, two, joint, middle);
     if (!one.length) settle(joint, a, b);
@@ -111,6 +117,14 @@ export function cutBackIn(joints: readonly JointShape[]): Map<number, Box[]> {
     }
   }
   return found;
+}
+
+function nearestOf(axes: readonly Axis[], to: Point): Axis | undefined {
+  const farOf = (axis: Axis) => length(minus(axis.nearest(to).at, to));
+  return axes.reduce<Axis | undefined>(
+    (best, axis) => (best && farOf(best) <= farOf(axis) ? best : axis),
+    undefined,
+  );
 }
 
 function roleOf(member: number, axis: Axis, joint: JointShape, middle: Point): Role {

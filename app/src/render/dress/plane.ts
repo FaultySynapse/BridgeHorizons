@@ -1,4 +1,4 @@
-import type { MemberArea, Point, Station } from '../../engine';
+import type { MemberArea, MemberShape, Point, Station } from '../../engine';
 import { isInside } from '../bracing';
 
 export const add = (a: Point, b: Point, t = 1): Point => ({ x: a.x + t * b.x, y: a.y + t * b.y });
@@ -28,6 +28,10 @@ export const areaOf = (points: readonly Point[]): MemberArea => ({
   outline: ringOf(points),
   holes: [],
 });
+
+/** Whether a member has material there. */
+export const isOn = (at: Point, { areas }: Pick<MemberShape, 'areas'>) =>
+  areas.some((area) => isIn(at, area));
 
 export const isIn = (at: Point, { outline, holes }: MemberArea) =>
   isInside(at, outline) && !holes.some((hole) => isInside(at, hole));

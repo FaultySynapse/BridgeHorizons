@@ -1,8 +1,20 @@
-import type { MemberShape, Point } from '../../engine';
+import type { MemberArea, MemberShape, Point } from '../../engine';
 import type { Grain } from '../grain';
 import type { Place } from '../layout';
-import type { Piece } from './pieces';
-import { add, areaOf, axisOf, disc, isIn, left, pointsOf, stretches, strip, tidy } from './plane';
+import type { Piece, Surface } from './pieces';
+import {
+  add,
+  areaOf,
+  axisOf,
+  disc,
+  isIn,
+  isOn,
+  left,
+  pointsOf,
+  stretches,
+  strip,
+  tidy,
+} from './plane';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. They say nothing about strength. */
 const CHAMFER = { timber: 0.022, concrete: 0.035, steel: 0.008 };
@@ -29,26 +41,27 @@ export function solid({ shape, place, grain, members }: Built): Piece[] {
   const { material, axis } = shape;
   const chamfer = Math.min(CHAMFER[material], (axis[0]?.height ?? 0) / 8);
   const bends = axis.length > 2;
-  const body: Piece = {
+  const body = {
     surface: material,
-    area: shape,
     back: place.back,
     front: place.front,
     chamfer,
     grain,
     bends,
     members,
-    isBody: true,
   };
-  if (axis.length > 1 || material !== 'steel') return [body];
+  const all = (surface: Surface) =>
+    shape.areas.map((area): Piece => ({ ...body, surface, area, isBody: true }));
+  if (axis.length > 1 || material !== 'steel') return all(material);
   // A pin with a nut on it.
   const middle = axis[0]?.position ?? { x: 0, y: 0 };
   const radius = (axis[0]?.height ?? 0) / 2;
   const { front } = place;
+  if (!isOn(middle, shape)) return all('plate');
   const nut = { outline: disc(middle, 0.62 * radius, 6), holes: [] };
   const end = { outline: disc(middle, 0.3 * radius, 20), holes: [] };
   return [
-    { ...body, surface: 'plate' },
+    ...all('plate'),
     { ...body, back: front, front: front + 0.05, area: nut },
     { ...body, back: front, front: front + 0.09, area: end, surface: 'plate' },
   ];
@@ -64,7 +77,7 @@ export const webOf = ({ back, front }: Place) =>
  */
 export function steelwork(
   { shape, place, grain, members }: Built,
-  covers: readonly MemberShape[],
+  covers: readonly MemberArea[],
   rank: number,
 ): Piece[] {
   const heights = shape.axis.map(({ height }) => height);
@@ -76,11 +89,21 @@ export function steelwork(
   const deep = (reach: number) => ({ back: middle - reach, front: middle + reach });
   const common = { surface: 'steel', grain, members } as const;
   const bends = shape.axis.length > 2;
-  const pieces: Piece[] = [{ ...common, area: shape, ...deep(web), bends, isBody: true }];
+  const pieces: Piece[] = shape.areas.map((area) => ({
+    ...common,
+    area,
+    ...deep(web),
+    bends,
+    isBody: true,
+  }));
 
-  for (const [i, ring] of [shape.outline, ...shape.holes].entries()) {
-    // Material is inside the outline, but outside a hole.
-    const [from, to] = i === 0 ? [0, flange] : [-flange, 0];
+  const rings = shape.areas.flatMap(({ outline, holes }) => [
+    { ring: outline, isHole: false },
+    ...holes.map((ring) => ({ ring, isHole: true })),
+  ]);
+  for (const { ring, isHole } of rings) {
+    // Material is inside an outline, but outside a hole.
+    const [from, to] = isHole ? [-flange, 0] : [0, flange];
     for (const stretch of stretches(tidy(pointsOf(ring)), covers, 'outside')) {
       pieces.push({
         ...common,
@@ -95,7 +118,7 @@ export function steelwork(
   const count = Math.round(axis.length / RIB.spacing);
   for (let i = 1; i < count; i++) {
     const { at, way, height } = axis.at((i * axis.length) / count);
-    if (covers.some((cover) => isIn(at, cover))) continue;
+    if (!isOn(at, shape) || covers.some((cover) => isIn(at, cover))) continue;
     const reach = height / 2 - flange;
     const corner = (along: number, up: number): Point =>
       add(add(at, way, along * RIB.half), left(way), up * reach);

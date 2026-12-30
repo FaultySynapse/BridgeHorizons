@@ -66,6 +66,7 @@ What we made of it, for v to react to:
 | Concrete | One piece | The other goes into it, with a steel collar |
 
 - A glued joint shows a thin line of glue, and a sliding one a gap.
+- A member that is trimmed ends where the cut is, and is joined as if it had been drawn that way.
 - Members that ignore each other lie side by side, within the thickness of their material.
 
 ## Open

@@ -7,7 +7,7 @@ import {
   cross,
   hasRoom,
   hull,
-  isIn,
+  isOn,
   left,
   length,
   minus,
@@ -160,7 +160,7 @@ export function collarAt({ axis, on, ends }: Role, concrete: MemberShape): Membe
   if (!ends) return null;
   for (let d = 0; d < axis.length; d += 0.02) {
     const { at, way, height } = axis.at(on.s - ends * d);
-    if (isIn(at, concrete)) continue;
+    if (isOn(at, concrete)) continue;
     const [thin, wide] = [0.03, height / 2 + 0.05];
     const corner = (u: number, v: number) => add(add(at, way, u * thin), left(way), v * wide);
     return areaOf([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]);

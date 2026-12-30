@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawBridge, press, tallEnough } from './drawing';
+import { draw, drawBridge, press, screenshot, tallEnough } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
@@ -8,7 +8,7 @@ const removeLoad = (page: Page) => page.getByRole('button', { name: 'Remove load
 function picture(page: Page) {
   const [x, y] = place(page, 0.1, 0.35);
   const [width, height] = place(page, 0.8, 0.25);
-  return page.screenshot({ clip: { x, y, width, height } });
+  return screenshot(page, { clip: { x, y, width, height } });
 }
 
 /** The place in pixels, from fractions of the view. */
@@ -36,7 +36,7 @@ async function sag(page: Page): Promise<number> {
   const top = Math.round(height * 0.44);
   // Beside the load, and above the panels.
   const clip = { x: Math.round(width * 0.44), y: top, width: 1, height: Math.round(height * 0.2) };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   const lowest = await page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -118,7 +118,7 @@ test('loads are only seen in Check, and are still there on return', async ({ pag
   await press(page, 'Check');
   await addLoad(page, 0.5, 0.45);
   await expect(removeLoad(page)).toBeVisible();
-  await press(page, 'Build');
+  await press(page, 'Design');
   await expect(removeLoad(page)).toBeHidden();
   await expect.poll(async () => (await picture(page)).equals(built)).toBe(true);
   await press(page, 'Check');
@@ -186,4 +186,20 @@ test('the scale of the movement does not depend on loads placed before an edit',
   await expect.poll(() => enlargement(page)).not.toBe(scale);
   for (let i = 0; i < 3; i++) await press(page, 'Higher');
   await expect.poll(() => enlargement(page)).toBe(scale);
+});
+
+test('with a tool, presses leave loads alone', async ({ page }) => {
+  await drawBridge(page);
+  await press(page, 'Check');
+  await addLoad(page, 0.5, 0.45);
+  await expect(removeLoad(page)).toBeVisible();
+  await press(page, 'Joint');
+  await expect(removeLoad(page)).toBeHidden();
+  await page.mouse.click(...place(page, 0.5, 0.47));
+  await expect(hint(page)).toHaveText(/Press a joint/);
+  await expect(removeLoad(page)).toBeHidden();
+  // Without the tool, the same press selects it.
+  await press(page, 'Joint');
+  await page.mouse.click(...place(page, 0.5, 0.47));
+  await expect(removeLoad(page)).toBeVisible();
 });

@@ -60,7 +60,7 @@ test('a ramp leads up to the deck in every mode', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
     await expect.poll(isRamp).toBe(true);
   }
-  await press(page, 'Build');
+  await press(page, 'Design');
   // Undo makes the deck unfinished again, and Escape drops it.
   await press(page, 'Undo');
   await page.keyboard.press('Escape');

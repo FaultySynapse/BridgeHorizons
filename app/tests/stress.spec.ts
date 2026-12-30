@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawBridge, press, startDrag } from './drawing';
+import { draw, drawBridge, press, screenshot, startDrag } from './drawing';
 
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const layer = (page: Page, name: string) => layers(page).getByRole('button', { name });
@@ -15,7 +15,7 @@ async function look(page: Page): Promise<{ seen: Seen; lowestRed: number }> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   // The beam between the banks. The panels and buttons stay outside it.
   const clip = { x: width * 0.2, y: height * 0.42, width: width * 0.6, height: height * 0.22 };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -48,7 +48,7 @@ const seen = async (page: Page) => (await look(page)).seen;
 async function colourAt(page: Page, x: number, y: number): Promise<[number, number, number]> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const clip = { x: Math.round(x * width), y: Math.round(y * height), width: 2, height: 2 };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -117,7 +117,7 @@ test('shows stress under own weight in Check until it is switched off', async ({
   await expect(layers(page)).not.toContainText('Compression', { useInnerText: true });
   await expect.poll(() => seen(page)).toEqual({ red: false, stripes: false });
 
-  await press(page, 'Build');
+  await press(page, 'Design');
   await expect(layers(page)).toBeHidden();
 });
 
@@ -159,8 +159,8 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect(layers(page)).toBeHidden();
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(true);
   await expect.poll(() => glows(page, 0.52, 0.5)).toBe(false);
-  // Build shows no results, so nothing is wrong there.
-  await press(page, 'Build');
+  // Design shows no results, so nothing is wrong there.
+  await press(page, 'Design');
   await expect(page.locator('.hint')).not.toHaveText(/nothing stops/);
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(false);
   await press(page, 'Check');
@@ -172,7 +172,7 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
 test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'The path needs a wide view.');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await press(page, 'Draw');
+  await press(page, 'Build');
   for (const [x, y] of [
     [0.07, 0.5],
     [0.93, 0.5],
@@ -194,8 +194,8 @@ test('keeps saying why an edit was undone while results arrive', async ({
 }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await press(page, 'Build');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
-  await press(page, 'Draw');
   for (const [x, y] of [
     [0.07, 0.5],
     [0.93, 0.5],

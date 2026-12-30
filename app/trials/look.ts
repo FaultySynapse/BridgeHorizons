@@ -8,6 +8,7 @@ import {
 } from '../src/engine';
 import { DRAWN_ROOM, STRUCTURE_WIDTH } from '../src/placeholders';
 import { Recording } from '../src/playback';
+import { isIn } from '../src/render/dress/plane';
 import { Viewport } from '../src/render/viewport';
 import { FIRST_CROSSING } from '../src/scenarios/first-crossing';
 
@@ -252,6 +253,33 @@ const samples = (host: MaterialId, guest: MaterialId): Member[] => [
 
 const circle = (x: number, y: number, size: number, material: MaterialId = 'steel') =>
   m(material, size, [[x, y]], { curve: 'circle' });
+/** Two posts through a beam and a chord. See `CUTS` for what is cut away. */
+const crossed = (material: MaterialId): Member[] => [
+  m(material, 0.6, [
+    [-6, 0],
+    [6, 0],
+  ]),
+  m(material, 0.5, [
+    [-6, 3],
+    [6, 3],
+  ]),
+  ...[-3, 3].map((at) =>
+    m(material, 0.4, [
+      [at, -2],
+      [at, 5],
+    ]),
+  ),
+];
+
+/** The parts of `crossed` that are cut away: a member, and a place on it. */
+const CUTS = [
+  [2, -3, -1.5],
+  [2, -3, 4.5],
+  [3, 3, 4.5],
+  [1, 0, 3],
+  [0, 5, 0],
+] as const;
+
 const pins = (): Member[] => [
   m('steel', 0.9, [
     [-11, 0],
@@ -334,6 +362,14 @@ const SCENES: Record<string, () => Structure> = {
   slideFrame: () => all(low('timber', 'steel', 0.8), { type: 'slide', kept: null }),
   glueMixed: () => all(low('concrete', 'steel', 0.8), { type: 'glued', kept: null }),
   pins: () => ({ members: pins(), joints: [] }),
+  ...Object.fromEntries(
+    (['timber', 'steel', 'concrete'] as const).flatMap((material) =>
+      (['merged', 'bolted'] as const).map((type) => [
+        `trimmed-${material}-${type}`,
+        () => all(crossed(material), { type }),
+      ]),
+    ),
+  ),
   woodFrame: () => all(frame('timber'), bolted),
   steelFrame: () => ({ members: frame('steel'), joints: [] }),
   ...Object.fromEntries(
@@ -373,6 +409,14 @@ async function show(
   const structure = SCENES[name]?.();
   if (!structure) throw new Error(`No scene ${name}`);
   const on = ground ? site : { anchors: [] };
+  for (const [member, x, y] of name.startsWith('trimmed') ? CUTS : []) {
+    const all = await engine.evaluate(structure, on, STRUCTURE_WIDTH, [], undefined, true);
+    const part = all?.parts?.find((p) => p.member === member && isIn({ x, y }, p.area));
+    if (part) {
+      const others = (structure.trims ?? []).filter((trim) => trim.member !== member);
+      structure.trims = [...others, ...part.toggled];
+    }
+  }
   const found = await engine.evaluate(
     structure,
     on,
@@ -394,8 +438,21 @@ async function show(
             material,
             middles: [],
             axis: stations,
-            holes: [],
-            outline: new Float64Array([a?.x ?? 0, y0, b?.x ?? 0, y0, b?.x ?? 0, y1, a?.x ?? 0, y1]),
+            areas: [
+              {
+                holes: [],
+                outline: new Float64Array([
+                  a?.x ?? 0,
+                  y0,
+                  b?.x ?? 0,
+                  y0,
+                  b?.x ?? 0,
+                  y1,
+                  a?.x ?? 0,
+                  y1,
+                ]),
+              },
+            ],
           };
         })
       : [],

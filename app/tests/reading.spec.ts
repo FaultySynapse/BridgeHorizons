@@ -47,7 +47,7 @@ test('a press in Check reads out the stress there and still selects the member',
   await expect(reading(page)).toBeHidden();
   await pressBeam(page, 'top');
   await expect(reading(page)).toBeVisible();
-  await press(page, 'Build');
+  await press(page, 'Design');
   await expect(reading(page)).toBeHidden();
   // It does not come back with the results.
   await press(page, 'Check');
@@ -96,8 +96,7 @@ test('a reading near the top of the screen stays on it', async ({ page }) => {
 
 test('in Test the reading changes as the truck passes', async ({ page }) => {
   // Light, so that the truck matters.
-  await page.getByRole('combobox', { name: 'Material' }).selectOption('timber');
-  await drawBridge(page);
+  await drawBridge(page, 'timber');
   await press(page, 'Test');
   const timeline = page.getByRole('slider', { name: 'Time' });
   await expect(timeline).toBeVisible();

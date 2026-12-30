@@ -1,4 +1,4 @@
-import type { MemberArea, Outline, Point } from '../engine';
+import type { MemberArea, MemberShape, Outline, Point } from '../engine';
 
 /** The index of the nearest point within reach, or null. Of equals, the later one wins. */
 export function pointWithin(points: Point[], at: Point, reach: number): number | null {
@@ -9,9 +9,13 @@ export function pointWithin(points: Point[], at: Point, reach: number): number |
 }
 
 /** The index of the member under a point, or of the nearest within reach. The newest wins. */
-export function memberWithin(members: MemberArea[], at: Point, reach: number): number | null {
+export function memberWithin(
+  members: Pick<MemberShape, 'areas'>[],
+  at: Point,
+  reach: number,
+): number | null {
   return nearest(
-    members.map((member) => distanceTo(member, at)),
+    members.map(({ areas }) => distanceToAny(areas, at)),
     reach,
   );
 }
@@ -33,7 +37,11 @@ function nearest(distances: number[], reach: number): number | null {
   return best;
 }
 
-/** Distance from a point to a member, or zero inside it. */
+function distanceToAny(areas: MemberArea[], at: Point): number {
+  return Math.min(...areas.map((area) => distanceTo(area, at)));
+}
+
+/** Distance from a point to an area, or zero inside it. */
 function distanceTo({ outline, holes }: MemberArea, at: Point): number {
   const rings = [outline, ...holes].map((ring) => locate(ring, at));
   // Inside a hole is inside two rings.

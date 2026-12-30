@@ -1,0 +1,121 @@
+import { vi } from 'vitest';
+import { type Design, Editor, EMPTY_DESIGN } from '../editor';
+import type { JointShape, MemberPart } from '../engine';
+import { Toolbox } from './toolbox';
+
+// A small world for the tests of the tools.
+
+/** One metre is this many pixels, and the origin is at pixel 0, 0 with y down. */
+const SCALE = 40;
+export const at = (x: number, y = 0) => ({ x, y });
+export const pixel = (x: number, y = 0) => ({ x: x * SCALE, y: -y * SCALE });
+
+export const DESIGN: Design = {
+  ...EMPTY_DESIGN,
+  structure: {
+    members: [0, 5].map((y) => ({
+      material: 'steel',
+      curve: 'straight',
+      stations: [0, 10].map((x) => ({ position: at(x, y), height: 1 })),
+    })),
+    joints: [],
+  },
+};
+
+/** Where the fake camera sees the top of the second member, though its front face is elsewhere. */
+export const TOP_FACE = pixel(5, 8);
+
+export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
+  let { members: drawn, trims } = design.structure;
+  const onPreview = vi.fn();
+  const onMarks = vi.fn();
+  const mode = {
+    canEdit: true,
+    hasOther: false,
+    extension: 2,
+    preview: false,
+    parts: null as MemberPart[] | null,
+  };
+  const editor: Editor = new Editor(design, () => tools.designChanged());
+  const tools: Toolbox = new Toolbox({
+    editor,
+    camera: {
+      pointAt: ({ x, y }) => at(x / SCALE, -y / SCALE),
+      memberAt: ({ x, y }) => (x === TOP_FACE.x && y === TOP_FACE.y ? 1 : null),
+      pan: vi.fn(),
+      zoom: vi.fn(),
+      fitView: vi.fn(),
+    },
+    gridStep: 1,
+    height: 1,
+    style: { material: 'steel', curve: 'straight' },
+    circle: { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 },
+    get extension() {
+      return mode.extension;
+    },
+    drawn: () => ({
+      members: drawn,
+      shapes: drawn
+        .map(({ curve, stations: [first] }) => ({
+          y: first?.position.y ?? 0,
+          isCircle: curve === 'circle',
+          sides:
+            curve === 'circle' && first
+              ? [first.position.x - 0.25, first.position.x + 0.25]
+              : [0, 10],
+        }))
+        .map(({ y, isCircle, sides: [left = 0, right = 0] }) => ({
+          material: 'steel',
+          middles: isCircle ? [] : [{ position: at(5, y), height: 1 }],
+          axis: [],
+          areas: [
+            {
+              outline: new Float64Array([
+                left,
+                y + 0.5,
+                right,
+                y + 0.5,
+                right,
+                y - 0.5,
+                left,
+                y - 0.5,
+              ]),
+              holes: [],
+            },
+          ],
+        })),
+      trims,
+      joints,
+      parts: mode.parts,
+      preview: mode.preview,
+    }),
+    canEdit: () => mode.canEdit,
+    hasOther: () => mode.hasOther,
+    onPreview,
+    onMarks,
+  });
+  const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
+  /** Brings what is drawn up to date with the design. */
+  const draw = () => {
+    ({ members: drawn, trims } = editor.design.structure);
+    tools.membersDrawn();
+  };
+  return { editor, tools, onPreview, onMarks, position, draw, mode };
+}
+
+/** A bolted joint a metre wide and half a metre high. */
+export function jointAt(x: number, y: number, anchor: number): JointShape {
+  const [left, right, low, high] = [x - 0.5, x + 0.5, y - 0.25, y + 0.25];
+  return {
+    between: [{ member: 1 }, { anchor }],
+    near: at(x, y),
+    joint: { type: 'bolted' },
+    kept: { member: 1 },
+    edge: [],
+    choices: [{ type: 'bolted' }, { type: 'slide', kept: null }, { type: 'separate' }],
+    region: {
+      outline: new Float64Array([left, low, right, low, right, high, left, high]),
+      holes: [],
+    },
+  };
+}

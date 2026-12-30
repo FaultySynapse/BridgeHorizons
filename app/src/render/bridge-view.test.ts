@@ -10,8 +10,7 @@ function beam(y: number, height: number, material: MemberShape['material']): Mem
   const [low, high] = [y - height / 2, y + height / 2];
   return {
     material,
-    outline: new Float64Array([-10, low, 10, low, 10, high, -10, high]),
-    holes: [],
+    areas: [{ outline: new Float64Array([-10, low, 10, low, 10, high, -10, high]), holes: [] }],
     middles: [],
     axis: [-10, 10].map((x) => ({ position: { x, y }, height })),
   };
@@ -46,7 +45,7 @@ test('a circle sticks out of whatever it goes through, and is what a press finds
     for (const pin of all) {
       const circle = {
         ...beam(0, 0.4, pin),
-        outline: new Float64Array([-0.2, 0, 0, -0.2, 0.2, 0, 0, 0.2]),
+        areas: [{ outline: new Float64Array([-0.2, 0, 0, -0.2, 0.2, 0, 0, 0.2]), holes: [] }],
         axis: [{ position: { x: 0, y: 0 }, height: 0.4 }],
       };
       const joint = { ...bolted(0, 1), joint: { type: 'slide', kept: null }, kept: { member: 1 } };
@@ -161,4 +160,29 @@ test('points out one member at a time', () => {
   expect(view.setFaulty(1)).toBe(false);
   view.setFaulty(null);
   expect(glowing().size).toBe(0);
+});
+
+test('a member with a part cut away has a gap, without anything floating in it', () => {
+  const view = new BridgeView(ROOM);
+  const whole = beam(0, 2, 'steel');
+  const box = (left: number, right: number) => ({
+    outline: new Float64Array([left, -1, right, -1, right, 1, left, 1]),
+    holes: [],
+  });
+  const cut = { ...whole, areas: [box(-10, -4), box(4, 10)] };
+  const isInGap = (x: number) => Math.abs(x) < 4;
+  for (const road of [none, { ...none, members: [0] }]) {
+    const set = (shape: MemberShape) =>
+      view.set({ members: [shape], draft: null, joints: [], road });
+    set(whole);
+    expect(view.memberUnder(lookAt(0, 0))).toBe(0);
+    set(cut);
+    expect(view.memberUnder(lookAt(0, 0))).toBeNull();
+    expect(view.memberUnder(lookAt(-6, 0))).toBe(0);
+    expect(view.memberUnder(lookAt(6, 0))).toBe(0);
+    expect(view.form.ties.some(({ from, to }) => isInGap(from.x) || isInGap(to.x))).toBe(false);
+    set({ ...whole, areas: [] });
+    expect(view.memberUnder(lookAt(6, 0))).toBeNull();
+    expect(view.form.ties).toEqual([]);
+  }
 });

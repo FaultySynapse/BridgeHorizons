@@ -6,7 +6,7 @@ import { type Built, solid, steelwork, webOf } from './build-up';
 import { middleOf, openingsIn, PLATE, platesOn, strapsOn } from './fixtures';
 import type { Meeting } from './meetings';
 import type { Dress, Piece, Stud } from './pieces';
-import { centreOf, disc, isIn, pointsOf, type Stretch } from './plane';
+import { centreOf, disc, isOn, pointsOf, type Stretch } from './plane';
 import { collarAt } from './plates';
 import { cornersAt, fingersAlong, lineAlong, seamsIn } from './seams';
 
@@ -59,8 +59,7 @@ export function dress(
     pieces.push(...steelwork(one, coversOf(i, members, meetings), rank));
   });
 
-  const shapesOf = (indices: readonly number[]) =>
-    indices.flatMap((i) => (members[i] ? [members[i]] : []));
+  const shapesOf = (indices: readonly number[]) => indices.flatMap((i) => members[i]?.areas ?? []);
 
   const plated: Meeting[] = [];
   const strapped: Meeting[] = [];
@@ -97,7 +96,7 @@ export function dress(
         const area = lineAlong(seam, WELD.wide);
         const chamfer = 0.4 * WELD.high;
         pieces.push({ ...common, surface: 'weld', area, front: z + WELD.high, chamfer });
-        for (const area of cornersAt(seam, guest, members)) {
+        for (const area of cornersAt(seam, guest, a.shape, members)) {
           pieces.push({ ...common, surface: 'steel', area, front: z });
         }
       }
@@ -132,7 +131,10 @@ export function dress(
       const [pin] = a.shape.axis;
       const radius = Math.min(guest.on.height / 2 - 0.02, (EYE * (pin?.height ?? 0)) / 2);
       if (pin && radius > 0.6 * pin.height) {
-        const area = { outline: disc(pin.position, radius), holes: [a.shape.outline] };
+        const area = {
+          outline: disc(pin.position, radius),
+          holes: a.shape.areas.map(({ outline }) => outline),
+        };
         const { back, front } = b.place;
         pieces.push({
           surface: 'plate',
@@ -149,8 +151,7 @@ export function dress(
       const middle = centreOf(pointsOf(joint.region.outline));
       // Inside wood or concrete there is nothing to see of it.
       const isHidden = members.some(
-        ({ material }, i) =>
-          material !== 'steel' && i !== guest.member && isIn(middle, members[i] as MemberShape),
+        (shape, i) => shape.material !== 'steel' && i !== guest.member && isOn(middle, shape),
       );
       if (!isHidden) plated.push(meeting);
     }
@@ -167,7 +168,7 @@ export function dress(
   // Inside of something thicker there is nothing to see of them.
   const seen = studs.filter(
     ({ at, z, members: [own] }) =>
-      !members.some((shape, i) => i !== own && (places[i]?.front ?? 0) > z && isIn(at, shape)),
+      !members.some((shape, i) => i !== own && (places[i]?.front ?? 0) > z && isOn(at, shape)),
   );
   return { pieces, studs: seen, cutBack };
 }
@@ -193,12 +194,12 @@ function coversOf(
   member: number,
   members: readonly MemberShape[],
   meetings: readonly Meeting[],
-): MemberShape[] {
+): MemberArea[] {
   return meetings.flatMap(({ craft, host, guest }) => {
     const isInto = (craft === 'plated' || craft === 'fitted') && guest.member === member;
     const isOne = craft === 'welded' && (guest.member === member || host.member === member);
     const other = members[host.member === member ? guest.member : host.member];
-    return (isInto || isOne) && other?.material === 'steel' ? [other] : [];
+    return (isInto || isOne) && other?.material === 'steel' ? other.areas : [];
   });
 }
 

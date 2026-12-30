@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press } from './drawing';
+import { drawStrongBridge, press, screenshot } from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
@@ -80,6 +80,7 @@ test('points pay for a branch, which has its own ground and materials', async ({
   await map(page).getByRole('link', { name: 'Step up' }).click();
   await expect(page).toHaveURL(/scenario=step-up$/);
   await expect(page.getByText('Cost $0')).toBeVisible();
+  await press(page, 'Build');
   const material = page.getByRole('combobox', { name: 'Material' });
   await expect(material.getByRole('option')).toHaveText(['Concrete', 'Timber']);
   await expect(material).toHaveValue('concrete');
@@ -127,7 +128,7 @@ for (const [what, material, says] of [
     await open(page);
     await expect(page.locator('.hint')).toHaveText(says);
     await press(page, 'Check');
-    await press(page, 'Build');
+    await press(page, 'Design');
     await expect(page.locator('.hint')).toHaveText('');
     expect(await stored()).toBe(old);
     await drawStrongBridge(page);
@@ -150,7 +151,7 @@ test('all of the ground is in view before anything is built', async ({ page }) =
   const metre = (0.85 * width) / 44;
   const colourAt = async (x: number, y: number) => {
     const clip = { x: width / 2 + x * metre, y: height / 2 - y * metre, width: 4, height: 1 };
-    return (await page.screenshot({ clip })).toString('base64');
+    return (await screenshot(page, { clip })).toString('base64');
   };
   const sky = await colourAt(9.5, -3.5);
   for (const x of [-19.5, -0.5, 19.5]) await expect.poll(() => colourAt(x, -3.5)).not.toBe(sky);

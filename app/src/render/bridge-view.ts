@@ -1,5 +1,6 @@
 import { Group, type InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from 'three';
 import type { JointShape, MemberShape, Road } from '../engine';
+import { runsWithin } from './axis-runs';
 import { barMesh } from './bar-mesh';
 import { brace, type Tie } from './bracing';
 import { BRACING_COLOR } from './colours';
@@ -87,19 +88,23 @@ export class BridgeView {
     const roads = new Set(road.members);
 
     // Not to the draft, whose bars would jump about as it is drawn.
-    const braced = members.flatMap(({ axis }, index) => {
+    const braced = members.flatMap(({ axis, areas }, index) => {
       const place = places[index];
-      if (!place || axis.length === 1 || isRoad(index)) return [];
+      if (!place || isRoad(index)) return [];
       // Close to the middle, so that it does not end in the air beside a thin web, or go through it.
       const back = (place.back + place.front) / 2 - 0.09;
-      return [{ member: index, axis, place: { ...place, back } }];
+      return runsWithin(axis, areas).map((run) => ({
+        member: index,
+        axis: run,
+        place: { ...place, back },
+      }));
     });
     const decks = all.filter((_, index) => isRoad(index));
-    const solids = [...this.ground, ...decks];
+    const solids = [...this.ground, ...decks].flatMap(({ areas }) => areas);
     const ties = brace(braced, { roads: solids.flatMap(topsOf), solids });
     if (ties.length > 0) this.bracing.add(barMesh(ties, this.steel));
     this.builtForm = {
-      key: JSON.stringify([all.map(({ material, axis }) => [material, axis]), joints, road, ties]),
+      key: JSON.stringify([all, joints, road, ties]),
       // A deck is solid there, so that all of its road is seen to move.
       places: places.map((place, index) => (isRoad(index) ? { ...place, back: 0 } : place)),
       dress: dress(all, meetings, places, roads, cutBackIn(joints)),

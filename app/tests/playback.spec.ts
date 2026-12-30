@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   draw,
   drawBridge,
+  drawn,
   drawStrongBridge,
   holdEngine,
   isPurpleAt,
@@ -13,11 +14,8 @@ const press = (page: Page, name: string) =>
   playback(page).getByRole('button', { name, exact: true }).click();
 const timeline = (page: Page) => playback(page).getByRole('slider', { name: 'Time' });
 const time = async (page: Page) => Number(await timeline(page).inputValue());
-/** What is drawn after everything that happened so far. */
 async function picture(page: Page) {
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  );
+  await drawn(page);
   return page.locator('#viewport').screenshot();
 }
 
@@ -61,8 +59,7 @@ test('a truck crosses a strong bridge, and nothing breaks', async ({ page }) => 
 
 test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }) => {
   // It rests on the left bank by less than a metre, and reaches over the gap.
-  await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
-  await draw(page, 0.17, 0.6, 0.5);
+  await draw(page, 0.17, 0.6, 0.5, 'steel');
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const [x, y] = [0.19 * width, 0.505 * height];
@@ -100,7 +97,7 @@ test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }
   await page.setViewportSize({ width, height });
   // Nothing of it is left in the other modes.
   await timeline(page).fill('0.5');
-  await pressButton(page, 'Build');
+  await pressButton(page, 'Design');
   await expect(hint(page)).not.toHaveText(/purple/);
   await expect.poll(() => isPurpleAt(page, x, y)).toBe(false);
 });
@@ -121,10 +118,10 @@ test('waits with the test until the shapes are known to be possible', async ({ p
 test('leaving Test ends the simulation, and coming back runs it again', async ({ page }) => {
   await drawStrongBridge(page);
   await runTest(page);
-  await pressButton(page, 'Build');
+  await pressButton(page, 'Design');
   await expect(playback(page)).toBeHidden();
   await pressButton(page, 'Test');
-  await pressButton(page, 'Build');
+  await pressButton(page, 'Design');
   await expect.poll(() => testing(page)).toBe(false);
   await expect(playback(page)).toBeHidden();
   await pressButton(page, 'Test');

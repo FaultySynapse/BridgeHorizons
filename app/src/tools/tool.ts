@@ -1,0 +1,116 @@
+import type { CircleSteps, Editor } from '../editor';
+import type { Subject } from '../editor/live-shapes';
+import type { JointShape, Member, MemberPart, MemberShape, Point, Trim } from '../engine';
+import type { ScreenPoint } from '../ui/gestures';
+
+/** What the player can work with. `modify` is what is left when no tool is picked. */
+export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'trim';
+
+/** The parts of the viewport that the tools need. */
+export interface Camera {
+  pointAt(at: ScreenPoint): Point | null;
+  /** The index of the drawn member under a pixel, on any of its faces. */
+  memberAt(at: ScreenPoint): number | null;
+  pan(from: ScreenPoint, to: ScreenPoint): void;
+  zoom(at: ScreenPoint, scale: number): void;
+  fitView(): void;
+}
+
+export interface CircleSizes extends CircleSteps {
+  readonly size: number;
+  readonly gridStep: number;
+}
+
+export interface Drawn {
+  /** The same array as in the design that was drawn, which tells whether it is up to date. */
+  readonly members: Member[];
+  /** Likewise, what was cut away then. */
+  readonly trims: Trim[] | undefined;
+  /** One per member, in the same order. */
+  readonly shapes: MemberShape[];
+  readonly joints: JointShape[];
+  /** The parts that members can be trimmed by, or null if the tool then did not ask for them. */
+  readonly parts: MemberPart[] | null;
+  /** Whether a member that is no part of the design yet was drawn too. It has joints of its own. */
+  readonly preview: boolean;
+}
+
+export interface ToolOptions {
+  editor: Editor;
+  camera: Camera;
+  gridStep: number;
+  /** Height of a new point. */
+  height: number;
+  /** For circles: the diameter of a new one, its steps and the least, and the grid for centres. */
+  circle: CircleSizes;
+  /** How far past the ends of a member it can be taken hold of to extend it, in metres. */
+  extension: number;
+  /** The finished members as last drawn, which may be a moment behind the design. */
+  drawn(): Drawn;
+  /** Whether there is something else at a pixel, which goes before adding a point. */
+  hasOther(at: ScreenPoint): boolean;
+  /** What the tools show has changed, though the design has not. */
+  onPreview(): void;
+  /** Only what is marked on top of the design has changed. */
+  onMarks(): void;
+}
+
+/** What the player can take hold of. */
+export interface Handles {
+  /** The points of the member being shaped. */
+  points: Point[];
+  /** The one that is being placed or is selected. */
+  current: Point | null;
+  /** Where more can be added. */
+  additions: Point[];
+}
+
+/**
+ * Decides what a press on the view means while it is active. The presses are those of
+ * `GestureHandlers`. By default a tool shows the design as it is and lets every press move the view.
+ */
+export abstract class Tool {
+  protected readonly options: ToolOptions;
+
+  constructor(options: ToolOptions) {
+    this.options = options;
+  }
+
+  /** What to draw: finished members, and one that is being shaped. */
+  get subject(): Subject {
+    return { ...this.options.editor.design.structure, active: null };
+  }
+
+  get handles(): Handles {
+    return { points: [], current: null, additions: [] };
+  }
+
+  hover(_at: ScreenPoint | null): void {}
+
+  grab(_at: ScreenPoint): boolean {
+    return false;
+  }
+
+  move(_at: ScreenPoint, _moved: boolean): void {}
+
+  drop(_at: ScreenPoint, _moved: boolean): void {}
+
+  tap(_at: ScreenPoint): void {}
+
+  /** Forgets everything about the current press. Also called when the tool is put down. */
+  cancel(): void {}
+
+  /** Drops the newest press that still waits to be an edit. Returns whether there was one. */
+  takeBack(): boolean {
+    return false;
+  }
+
+  /** The design has changed. */
+  designChanged(): void {}
+
+  /** The finished members have been drawn. */
+  membersDrawn(): void {}
+
+  /** The player moved the view. */
+  viewMoved(): void {}
+}

@@ -31,7 +31,10 @@ export function listenToPointer(element: HTMLElement, handlers: PointerInputHand
   });
   element.addEventListener('pointerup', (event) => gestures.up(event.pointerId, locate(event)));
   element.addEventListener('pointercancel', (event) => gestures.interrupt(event.pointerId));
-  element.addEventListener('pointerleave', () => gestures.hover(null));
+  element.addEventListener('pointerleave', (event) => {
+    // A finger leaves whenever it is lifted, and what it pressed still counts.
+    if (event.pointerType !== 'touch') gestures.hover(null);
+  });
   element.addEventListener('contextmenu', (event) => event.preventDefault());
   element.addEventListener(
     'wheel',

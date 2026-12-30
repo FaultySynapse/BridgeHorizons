@@ -1,89 +1,15 @@
-import { describe, expect, test, vi } from 'vitest';
-import { BuildTools } from './build-tools';
+import { describe, expect, test } from 'vitest';
 import {
-  beginMember,
   changeHeight,
   type Design,
-  Editor,
+  type Editor,
   EMPTY_DESIGN,
   finishMember,
   removeSelected,
   setJoint,
-} from './editor';
-import type { JointSetting, JointShape, Member } from './engine';
-
-/** One metre is this many pixels, and the origin is at pixel 0, 0 with y down. */
-const SCALE = 40;
-const at = (x: number, y = 0) => ({ x, y });
-const pixel = (x: number, y = 0) => ({ x: x * SCALE, y: -y * SCALE });
-
-const DESIGN: Design = {
-  ...EMPTY_DESIGN,
-  structure: {
-    members: [0, 5].map((y) => ({
-      material: 'steel',
-      curve: 'straight',
-      stations: [0, 10].map((x) => ({ position: at(x, y), height: 1 })),
-    })),
-    joints: [],
-  },
-};
-
-/** Where the fake camera sees the top of the second member, though its front face is elsewhere. */
-const TOP_FACE = pixel(5, 8);
-
-function setup(design: Design = DESIGN, joints: JointShape[] = []) {
-  let drawn = design.structure.members;
-  const onPreview = vi.fn();
-  const mode = { canEdit: true, hasOther: false, extension: 2 };
-  const editor: Editor = new Editor(design, () => tools.designChanged());
-  const tools: BuildTools = new BuildTools({
-    editor,
-    camera: {
-      pointAt: ({ x, y }) => at(x / SCALE, -y / SCALE),
-      memberAt: ({ x, y }) => (x === TOP_FACE.x && y === TOP_FACE.y ? 1 : null),
-      pan: vi.fn(),
-      zoom: vi.fn(),
-      fitView: vi.fn(),
-    },
-    gridStep: 1,
-    height: 1,
-    circle: { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 },
-    get extension() {
-      return mode.extension;
-    },
-    drawn: () => ({
-      members: drawn,
-      shapes: drawn
-        .map(({ curve, stations: [first] }) => ({
-          y: first?.position.y ?? 0,
-          isCircle: curve === 'circle',
-          sides:
-            curve === 'circle' && first
-              ? [first.position.x - 0.25, first.position.x + 0.25]
-              : [0, 10],
-        }))
-        .map(({ y, isCircle, sides: [left = 0, right = 0] }) => ({
-          material: 'steel',
-          middles: isCircle ? [] : [{ position: at(5, y), height: 1 }],
-          axis: [],
-          outline: new Float64Array([left, y + 0.5, right, y + 0.5, right, y - 0.5, left, y - 0.5]),
-          holes: [],
-        })),
-      joints,
-    }),
-    canEdit: () => mode.canEdit,
-    hasOther: () => mode.hasOther,
-    onPreview,
-  });
-  const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
-  /** Brings what is drawn up to date with the design. */
-  const draw = () => {
-    drawn = editor.design.structure.members;
-    tools.membersDrawn();
-  };
-  return { editor, tools, onPreview, position, draw, mode };
-}
+} from '../editor';
+import type { JointSetting, Member } from '../engine';
+import { at, DESIGN, jointAt, pixel, setup, TOP_FACE } from './fixture';
 
 const SELECTED: Design = { ...DESIGN, selection: { member: 1, point: null } };
 
@@ -392,23 +318,6 @@ test('a press on a point changes nothing until it moves', () => {
   expect(tools.subject.active).not.toBeNull();
 });
 
-/** A bolted joint a metre wide and half a metre high. */
-function jointAt(x: number, y: number, anchor: number): JointShape {
-  const [left, right, low, high] = [x - 0.5, x + 0.5, y - 0.25, y + 0.25];
-  return {
-    between: [{ member: 1 }, { anchor }],
-    near: at(x, y),
-    joint: { type: 'bolted' },
-    kept: { member: 1 },
-    edge: [],
-    choices: [{ type: 'bolted' }, { type: 'slide', kept: null }, { type: 'separate' }],
-    region: {
-      outline: new Float64Array([left, low, right, low, right, high, left, high]),
-      holes: [],
-    },
-  };
-}
-
 test('pressing a place again goes through its joints and then to the member', () => {
   // The third is out of reach.
   const joints = [jointAt(5, 5, 0), jointAt(5.4, 5, 1), jointAt(8, 5, 2)];
@@ -507,18 +416,6 @@ describe('circles', () => {
     selection: selected ? { member: 0, point: null } : null,
   });
   const circleOf = (editor: Editor) => editor.design.structure.members[0]?.stations;
-
-  test('one press places a circle on a fine grid and selects it', () => {
-    const { editor, tools } = setup();
-    editor.apply((design) => beginMember(design, { material: 'timber', curve: 'circle' }));
-    tools.grab(pixel(3, 5));
-    tools.move(pixel(3.3, 5.2), true);
-    const circle = { ...circleAt(3.25, 5.25), material: 'timber' };
-    expect(tools.subject.active).toEqual(circle);
-    tools.drop(pixel(3.3, 5.2), true);
-    expect(editor.design.structure.members[2]).toEqual(circle);
-    expect(editor.design).toMatchObject({ draft: null, selection: { member: 2 } });
-  });
 
   test('dragging its centre moves it', () => {
     const { editor, tools } = setup(withCircle(circleAt(3, 5), true));
@@ -629,4 +526,21 @@ describe('circles', () => {
       }
     },
   );
+});
+
+test('what is trimmed follows a dragged member too', () => {
+  const trims = [0, 1].map((member) => ({
+    member,
+    inside: [{ member: 1 - member }],
+    beside: [{ anchor: 0 }],
+    nth: 0,
+    of: 1,
+  }));
+  const structure = { ...DESIGN.structure, trims };
+  const { tools } = setup({ ...DESIGN, structure, selection: { member: 0, point: null } });
+  expect(tools.subject.trims).toBe(trims);
+  expect(tools.grab(pixel(10, 0))).toBe(true);
+  tools.move(pixel(12, 0), true);
+  // The dragged member is last now, so the two have changed places.
+  expect(tools.subject.trims).toEqual([trims[1], trims[0]]);
 });

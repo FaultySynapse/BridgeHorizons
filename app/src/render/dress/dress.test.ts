@@ -3,7 +3,7 @@ import type { JointShape, JointType, MaterialId, MemberShape } from '../../engin
 import { layOut } from '../layout';
 import { dress } from './dress';
 import { cutBackIn, meetingsOf } from './meetings';
-import type { Dress, Surface } from './pieces';
+import type { Dress, Piece, Surface } from './pieces';
 import { isIn, pointsOf } from './plane';
 
 const ROOM = { front: 3, inner: 2, thickness: 0.6 };
@@ -26,8 +26,9 @@ function box(
   const height = isLevel ? high - low : right - left;
   return {
     material,
-    outline: new Float64Array([left, low, right, low, right, high, left, high]),
-    holes: [],
+    areas: [
+      { outline: new Float64Array([left, low, right, low, right, high, left, high]), holes: [] },
+    ],
     middles: [],
     axis: ends.map((position) => ({ position, height })),
   };
@@ -231,12 +232,52 @@ test('which joints share a plate does not depend on their order', () => {
   const at = (x: number, high: number) => box('steel', [x - high / 2, 0, x + high / 2, 4]);
   const members = [box('steel', [-5, -0.5, 5, 0.5]), at(0, 1.4), at(1.4, 0.2)];
   const between = [1, 2].map((guest): Between => {
-    const [left = 0, , right = 0] = members[guest]?.outline ?? [];
+    const [left = 0, , right = 0] = members[guest]?.areas[0]?.outline ?? [];
     return [0, guest, [left, 0, right, 0, right, 0.5, left, 0.5]];
   });
   const plates = (order: Between[]) => pick(dressed(members, 'bolted', order), 'plate').length;
   expect(plates(between)).toBe(1);
   expect(plates(between.reverse())).toBe(1);
+});
+
+test('a member that is trimmed where it crosses another ends there', () => {
+  const beam = box('steel', [-5, -0.5, 5, 0.5]);
+  const through = box('steel', [-0.3, -4, 0.3, 4]);
+  // All of it above the beam is cut away.
+  const cut = { ...through, areas: box('steel', [-0.3, -4, 0.3, 0.5]).areas };
+  const highest = (post: MemberShape) => {
+    const between: Between[] = [[0, 1, [-0.3, -0.5, 0.3, -0.5, 0.3, 0.5, -0.3, 0.5]]];
+    const { pieces, studs } = dressed([beam, post], 'bolted', between);
+    return Math.max(
+      ...pieces.flatMap(({ area }) => pointsOf(area.outline).map(({ y }) => y)),
+      ...studs.map(({ at }) => at.y),
+    );
+  };
+  expect(highest(through)).toBeGreaterThan(3.9);
+  expect(highest(cut)).toBeLessThan(0.51);
+});
+
+test.each(['steel', 'timber'] as const)(
+  '%s that ends at the far edge shows no joint there',
+  (material) => {
+    const members = [box(material, [-0.3, -3, 0.3, 3]), box(material, [-5, -0.5, 0.3, 0.5])];
+    const { pieces } = dressed(members, 'merged', [
+      [0, 1, [-0.3, -0.5, 0.3, -0.5, 0.3, 0.5, -0.3, 0.5]],
+    ]);
+    const reach = (shown: readonly Piece[]) =>
+      Math.max(...shown.flatMap(({ area }) => pointsOf(area.outline).map(({ x }) => x)));
+    expect(reach(pieces)).toBeLessThan(0.301);
+    const seam = material === 'steel' ? 'weld' : 'gap';
+    expect(reach(pieces.filter(({ surface }) => surface === seam))).toBeLessThan(0);
+  },
+);
+
+test('steel is not rounded off on the outside of a bend', () => {
+  const members = [box('steel', [-5, 2.5, 0.3, 3.5]), box('steel', [-0.3, -3, 0.3, 3.5])];
+  const between: Between = [0, 1, [-0.3, 2.5, 0.3, 2.5, 0.3, 3.5, -0.3, 3.5]];
+  const { pieces } = dressed(members, 'merged', [between]);
+  const xs = pieces.flatMap(({ area }) => pointsOf(area.outline).map(({ x }) => x));
+  expect(Math.max(...xs)).toBeLessThan(0.33);
 });
 
 test('a road reaches from side to side', () => {

@@ -1,9 +1,6 @@
-import { BuildTools, type Drawn } from './build-tools';
 import { mapOf, newlyOpen, scenarioAt } from './campaign';
 import { DesignTest } from './design-test';
 import {
-  beginMember,
-  cancelMember,
   canFinish,
   canRemovePoint,
   changeHeight,
@@ -72,6 +69,10 @@ import { challengeOf, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
+import { type Drawn, Toolbox } from './tools';
+import type { JointState } from './ui/controls/joint-controls';
+import type { LoadsState } from './ui/controls/load-controls';
+import type { SelectedState } from './ui/controls/member-controls';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
@@ -81,7 +82,7 @@ import { listenToPointer } from './ui/pointer-input';
 import { ReadingLabel } from './ui/reading-label';
 import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
-import { type JointState, type LoadsState, type SelectedState, Toolbar } from './ui/toolbar';
+import { Toolbar } from './ui/toolbar';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -90,6 +91,7 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 }
 
 const NO_JOINTS: JointShape[] = [];
+const NO_PARTS = { all: [], pointed: [] };
 
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
@@ -144,7 +146,14 @@ const editor = new Editor(EMPTY_DESIGN, () => {
   profiles.designChanged();
   show();
 });
-let drawn: Drawn = { members: [], shapes: [], joints: [] };
+let drawn: Drawn = {
+  members: [],
+  trims: undefined,
+  shapes: [],
+  joints: [],
+  parts: null,
+  preview: false,
+};
 let problem: string | null = null;
 /** Whether the game picked the road, because the player marked none. */
 let roadPicked = false;
@@ -153,8 +162,11 @@ let withinReach: AchievementStanding[] = challenge.achievements.map(() => 'possi
 const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, (latest) => {
   drawn = {
     members: latest.subject.members,
+    trims: latest.subject.trims,
     shapes: latest.members,
     joints: latest.joints,
+    parts: latest.parts,
+    preview: latest.subject.active !== null,
   };
   problem = latest.problem;
   // Its shapes are possible. At the start, or once a design from before was refused, there is nothing
@@ -177,17 +189,22 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   showToolbar();
   tools.membersDrawn();
 });
-const tools = new BuildTools({
+const tools = new Toolbox({
   editor,
   camera: viewport,
   gridStep: GRID_STEP,
   height: DEFAULT_HEIGHT,
   circle: CIRCLE,
   extension: EXTENSION,
+  style: { material: scenario.materials[0], curve: FIRST_CURVE },
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
   hasOther: (at) => modes.rules.loads && viewport.loadAt(at, LOAD_REACH) !== null,
   onPreview: show,
+  onMarks: () => {
+    showParts();
+    showToolbar();
+  },
 });
 
 const loads = new TestLoads(LOAD_MASSES, () => {
@@ -200,7 +217,8 @@ const loadTools = new LoadTools({
   loads,
   mass: FIRST_LOAD,
   others: tools,
-  canLoad: () => modes.rules.loads && !editor.design.draft,
+  // With a tool, presses are for that.
+  canLoad: () => modes.rules.loads && tools.active === 'modify',
   pointAt: (at) => viewport.pointAt(at),
   loadAt: (at) => viewport.loadAt(at, LOAD_REACH),
   footOf: (load) => footingOf(load).position,
@@ -279,7 +297,7 @@ const designTest = new DesignTest(
 const commands = {
   finish: () => editor.apply(finishMember),
   cancel: () => {
-    if (editor.design.draft) editor.apply(cancelMember);
+    if (tools.active !== 'modify') tools.leave();
     else if (loadTools.placing) loadTools.stopPlacing();
     else if (loads.selected !== null) loads.select(null);
     else editor.apply((design) => select(design, null), false);
@@ -292,16 +310,22 @@ const commands = {
   removeMember: () => editor.apply(removeMember),
   undo: () => {
     if (profiles.cancel()) showToolbar();
-    else editor.undo();
+    else tools.undo();
   },
   redo: () => editor.redo(),
   playPause: () => {
     if (player.active) player.playPause();
   },
 };
-const toolbar = new Toolbar(dock, scenario.materials, FIRST_CURVE, {
+const toolbar = new Toolbar(dock, scenario.materials, {
   ...commands,
-  draw: (style) => editor.apply((design) => beginMember(design, style)),
+  toggleTool(tool) {
+    loadTools.stopPlacing();
+    loads.select(null);
+    tools.toggle(tool);
+  },
+  leaveTool: () => tools.leave(),
+  restyleNew: (style) => tools.restyle(style),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
     editor.apply((design) => {
@@ -325,6 +349,7 @@ const toolbar = new Toolbar(dock, scenario.materials, FIRST_CURVE, {
     editor.apply((design) => setJoint(design, joint, choice));
   },
   addLoad() {
+    tools.pick('modify');
     editor.apply((design) => select(design, null), false);
     loads.select(null);
     if (loadTools.placing) loadTools.stopPlacing();
@@ -495,8 +520,10 @@ function currentAnalysis(): Analysis | null {
 
 /** Whether the structure is what is on screen: its shapes are known to be possible. */
 function settled(): boolean {
-  const { members } = editor.design.structure;
-  return tools.subject.members === members && drawn.members === members;
+  const { members, trims } = editor.design.structure;
+  const isSame = (other: Pick<Drawn, 'members'> & { trims?: Drawn['trims'] }) =>
+    other.members === members && other.trims === trims;
+  return isSame(tools.subject) && isSame(drawn);
 }
 
 /** What to say about the test, or an empty string. */
@@ -531,15 +558,22 @@ function show(): void {
   shapes.refresh(tools.subject);
 }
 
-/** What the player can take hold of: points and joints. */
+/** What the player can take hold of: points, joints and parts of members. */
 function showHandles(): void {
   const { points, current, additions } = tools.handles;
   viewport.setPoints(points, current, additions);
   showJoints();
+  showParts();
+}
+
+function showParts(): void {
+  const { all, pointed } = tools.parts ?? NO_PARTS;
+  viewport.setParts(all, pointed);
 }
 
 function showJoints(): void {
-  const joints = modes.rules.edit ? drawn.joints : NO_JOINTS;
+  // The parts of members have the same edges, and would be hard to tell apart from them.
+  const joints = modes.rules.edit && tools.active !== 'trim' ? drawn.joints : NO_JOINTS;
   viewport.setJoints(joints, tools.drawnJoint, failingJoints());
 }
 
@@ -565,7 +599,7 @@ function jointState(): JointState | null {
   };
 }
 
-/** What to say in Build and Check when nothing is selected. */
+/** What to say in Design and Check when nothing is selected. */
 function designNote(): string {
   if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
   return roadNote();
@@ -576,12 +610,20 @@ function showToolbar(): void {
   const analysis = currentAnalysis();
   toolbar.update({
     editing: modes.rules.edit,
+    tool: tools.active,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
-    pointsPlaced: design.draft?.stations.length ?? null,
-    placingCircle: isCircle(design.draft),
-    canFinish: canFinish(design),
+    build: {
+      style: tools.style,
+      pointsPlaced: design.draft?.stations.length ?? 0,
+      canFinish: canFinish(design),
+    },
     selected: selectedState(),
     joint: jointState(),
+    hasJoints: drawn.joints.length > 0,
+    trim: {
+      hasParts: drawn.parts?.length !== 0,
+      overlapping: tools.parts?.pointed.length ?? 0,
+    },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),

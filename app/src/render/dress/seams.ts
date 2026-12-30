@@ -8,9 +8,10 @@ import {
   cutUp,
   dot,
   inwards,
-  isIn,
+  isOn,
   length,
   minus,
+  mix,
   pointsOf,
   type Stretch,
   stretches,
@@ -38,14 +39,21 @@ export function seamsIn(
     const values = ring.map((point) => point[axis]);
     return at[axis] > Math.min(...values) - 0.01 && at[axis] < Math.max(...values) + 0.01;
   };
-  return [host.outline, ...host.holes]
-    .flatMap((edge) => stretches(tidy(pointsOf(edge)), [guest], 'inside'))
+  return host.areas
+    .flatMap(({ outline, holes }) => [outline, ...holes])
+    .flatMap((edge) => stretches(tidy(pointsOf(edge)), guest.areas, 'inside'))
     .filter(({ points }) => {
       const middle = points[Math.floor(points.length / 2)];
       return middle && isNear('x', middle) && isNear('y', middle);
     })
     .flatMap((seam) => (over.length > 0 ? cutUp(seam, over, 'outside') : [seam]))
-    .filter(({ points }) => sizeOf(points) > 0.03);
+    .filter(({ points }) => sizeOf(points) > 0.03)
+    .filter(({ points, inwards }) => {
+      // There is nothing to join where the guest ends right at the edge of the host.
+      const i = Math.floor(points.length / 2);
+      const [a, b, way] = [points[i - 1], points[i], inwards[i]];
+      return !a || !b || !way || isOn(add(mix(a, b, 0.5), way, -0.02), guest);
+    });
 }
 
 const sizeOf = (points: readonly Point[]) =>
@@ -94,6 +102,7 @@ export function wayInto({ points, inwards }: Stretch, way: Point): Point {
 export function cornersAt(
   seam: Stretch,
   { on }: Role,
+  host: MemberShape,
   others: readonly MemberShape[],
 ): MemberArea[] {
   const { points, closed } = seam;
@@ -108,7 +117,9 @@ export function cornersAt(
       const reach = CORNER * open;
       const [p, q] = [add(at, aside, reach), add(at, back, reach)];
       const middle = add(add(at, aside, 0.3 * reach), back, 0.3 * reach);
-      if (others.some((other) => isIn(middle, other))) return [];
+      if (others.some((other) => isOn(middle, other))) return [];
+      // The host may end there too, and then there is no corner.
+      if (!isOn(add(add(at, aside, 0.5 * reach), out, 0.02), host)) return [];
       const curve = Array.from({ length: 9 }, (_, i) => {
         const t = i / 8;
         // Hollow, towards the corner.
