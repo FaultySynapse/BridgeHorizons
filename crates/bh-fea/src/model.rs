@@ -1,4 +1,4 @@
-use crate::{FeaError, IsotropicElastic, Mesh, Vec2};
+use crate::{Contact, FeaError, IsotropicElastic, Mesh, Vec2};
 
 /// What an element is made of and how deep it is, out of the plane.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -77,6 +77,7 @@ pub struct Model {
     /// Nodes held still along an axis.
     pub supports: Vec<(usize, Axis)>,
     pub ties: Vec<Tie>,
+    pub contacts: Vec<Contact>,
 }
 
 impl Model {
@@ -119,7 +120,7 @@ impl Model {
                 return Err(FeaError::InvalidNumber);
             }
         }
-        Ok(())
+        self.contacts.iter().try_for_each(|c| c.validate(self))
     }
 
     pub(crate) fn check_point(&self, point: MaterialPoint) -> Result<(), FeaError> {

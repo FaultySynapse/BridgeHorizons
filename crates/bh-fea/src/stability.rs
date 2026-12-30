@@ -7,15 +7,16 @@
 use std::collections::BTreeMap;
 
 use crate::element::shape;
-use crate::{MaterialPoint, Model, Stiffness, Vec2};
+use crate::{MaterialPoint, Model, Stiffness, Tie, Vec2};
 
 /// The share of a body's restraint that must be left once the others have taken theirs. It goes
 /// with the square of distance: pins 1 mm apart on a 100 m part leave about 1e-10.
 const FREE: f64 = 1e-12;
 
 /// A node on a part that is free to move, if there is one. The model must be valid, and
-/// `body_of` must come from [`bodies_by_element`].
-pub(crate) fn find_loose_node(model: &Model, body_of: &[usize]) -> Option<usize> {
+/// `body_of` must come from [`bodies_by_element`]. `ties` are those of the model, with any more
+/// that stand for its contacts.
+pub(crate) fn find_loose_node(model: &Model, ties: &[Tie], body_of: &[usize]) -> Option<usize> {
     let count = body_of.iter().max().map_or(0, |b| b + 1);
 
     let mut nodes = vec![Vec::new(); count];
@@ -47,7 +48,7 @@ pub(crate) fn find_loose_node(model: &Model, body_of: &[usize]) -> Option<usize>
             }
         }
     }
-    for tie in &model.ties {
+    for tie in ties {
         let ends = [tie.a, tie.b].map(|p| (body_of[p.element], position(model, p)));
         for direction in resisted_directions(tie.stiffness) {
             restraint.hold(&ends, direction);
@@ -85,13 +86,14 @@ pub(crate) fn bodies_by_element(model: &Model) -> Vec<usize> {
         .collect()
 }
 
-/// Nodes with no path to a support through elements and ties.
-pub(crate) fn unsupported_nodes(model: &Model) -> Vec<usize> {
+/// Nodes with no path to a support through elements and ties, which are as in
+/// [`find_loose_node`].
+pub(crate) fn unsupported_nodes(model: &Model, ties: &[Tie]) -> Vec<usize> {
     let nodes = model.mesh.nodes.len();
     let elements = &model.mesh.elements;
     // Elements and ties each link all of their nodes.
     let links: Vec<Vec<usize>> = (elements.iter().map(|e| e.nodes.to_vec()))
-        .chain(model.ties.iter().map(|tie| {
+        .chain(ties.iter().map(|tie| {
             [tie.a, tie.b]
                 .map(|p| elements[p.element].nodes[0])
                 .to_vec()

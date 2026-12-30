@@ -1,0 +1,364 @@
+//! Parts that push each other but are not joined.
+
+mod support;
+
+use bh_fea::{
+    Axis, Contact, FeaError, Loads, MaterialPoint, Mesh, Model, Motion, MotionError, Side, Solver,
+    Vec2,
+};
+use support::*;
+
+const GRAVITY: f64 = 9.81;
+const DENSITY: f64 = 7850.0;
+const STEP: f64 = 1.0 / 120.0;
+/// Newtons for each cubic metre of steel.
+const WEIGHT: f64 = DENSITY * GRAVITY;
+
+/// A place in a grid of elements that begins at `first`, both in [0, 1].
+fn within(first: usize, [along, across]: [usize; 2], [s, t]: Vec2) -> MaterialPoint {
+    let (a, b) = (s * along as f64, t * across as f64);
+    let (i, j) = ((a as usize).min(along - 1), (b as usize).min(across - 1));
+    MaterialPoint {
+        element: first + i * across + j,
+        local: [2.0 * (a - i as f64) - 1.0, 2.0 * (b - j as f64) - 1.0],
+    }
+}
+
+/// A block 2 m long and 1 m high on a track 12 m long, which slopes down to the right.
+struct Slope {
+    model: Model,
+    angle: f64,
+    block: usize,
+}
+
+impl Slope {
+    /// The block starts 1 m along.
+    fn new(angle: f64) -> Self {
+        let (sin, cos) = angle.sin_cos();
+        let turn = |x: f64, y: f64| [x * cos + y * sin, y * cos - x * sin];
+        let mut mesh = Mesh::mapped(24, 2, 0, |s, t| turn(12.0 * s, t - 1.0));
+        let supports = (0..mesh.nodes.len())
+            .filter(|&n| {
+                let [x, y] = mesh.nodes[n];
+                (x * sin + y * cos + 1.0).abs() < 1e-9
+            })
+            .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+            .collect();
+        let (_, block) = mesh.append(&Mesh::mapped(4, 2, 0, |s, t| turn(1.0 + 2.0 * s, t)));
+        let points = (0..13)
+            .map(|i| within(block, [4, 2], [f64::from(i) / 12.0, 0.0]))
+            .collect();
+        // Anticlockwise around the track, so from right to left.
+        let line = (0..24).rev().map(|i| (2 * i + 1, Side::Top)).collect();
+        let contact = Contact {
+            points,
+            line,
+            is_closed: false,
+            stiffness: 10.0 * E,
+        };
+        let model = Model {
+            mesh,
+            sections: vec![steel(1.0)],
+            supports,
+            ties: vec![],
+            contacts: vec![contact],
+        };
+        Self {
+            model,
+            angle,
+            block,
+        }
+    }
+
+    fn motion(&self) -> Motion {
+        Motion::new(self.model.clone(), &[DENSITY], 0.002).unwrap()
+    }
+
+    fn weight(&self) -> Loads {
+        let mut loads = Loads::new(&self.model);
+        loads.body(&self.model, |_| [0.0, -WEIGHT]).unwrap();
+        loads
+    }
+
+    /// How far the middle of the block has moved along the slope, and away from it.
+    fn moved(&self, motion: &Motion) -> Vec2 {
+        let [x, y] = motion.displacement_at(within(self.block, [4, 2], [0.5, 0.5]));
+        let (sin, cos) = self.angle.sin_cos();
+        [x * cos - y * sin, x * sin + y * cos]
+    }
+
+    fn push(motion: &Motion) -> f64 {
+        let forces = motion.pushes().into_iter().map(|push| push.force);
+        forces.map(|[x, y]| x.hypot(y)).sum()
+    }
+}
+
+#[test]
+fn a_block_slides_down_a_slope_and_falls_off_its_end() {
+    let slope = Slope::new(0.35);
+    let mut motion = slope.motion();
+    let weight = slope.weight();
+    let (sin, cos) = slope.angle.sin_cos();
+    let mut pushes = Vec::new();
+    for step in 1..=360 {
+        motion.step(&weight, STEP).unwrap();
+        let [along, off] = slope.moved(&motion);
+        // Its front reaches the end after 9 m, and its middle after 10 m.
+        if along < 9.0 {
+            let time = step as f64 * STEP;
+            let expected = GRAVITY * sin * time * time / 2.0;
+            // The first step is of the first order, which shows at the start.
+            assert!((along - expected).abs() < 1e-3, "{along} not {expected}");
+            assert!(off.abs() < 1e-3, "{off} off the slope at {along}");
+            // It rocks a little where points pass from one element to the next.
+            let push = Slope::push(&motion) / (2.0 * WEIGHT * cos);
+            assert!((push - 1.0).abs() < 0.2, "{push} of its weight at {along}");
+            pushes.push(push);
+        }
+    }
+    let mean = pushes.iter().sum::<f64>() / pushes.len() as f64;
+    assert!((mean - 1.0).abs() < 0.01, "{mean} of its weight");
+    let [along, off] = slope.moved(&motion);
+    assert!(along > 11.0 && off < -0.5, "{along}, {off}");
+    assert!(motion.pushes().is_empty());
+}
+
+#[test]
+fn a_thrown_block_lands_and_comes_to_rest() {
+    let slope = Slope::new(0.0);
+    let mut motion = slope.motion();
+    let weight = slope.weight();
+    // Pushed up with twice its weight for a while.
+    let mut up = Loads::new(&slope.model);
+    up.add(&weight, 1.0).unwrap();
+    let middle = within(slope.block, [4, 2], [0.5, 0.5]);
+    up.point(&slope.model, middle, [0.0, 6.0 * WEIGHT]).unwrap();
+    for _ in 0..30 {
+        motion.step(&up, STEP).unwrap();
+    }
+    assert!(motion.pushes().is_empty());
+    let mut highest = 0.0f64;
+    // It bounces for a while.
+    for _ in 0..1800 {
+        motion.step(&weight, STEP).unwrap();
+        highest = highest.max(slope.moved(&motion)[1]);
+    }
+    // Twice gravity upwards for a quarter of a second, and then thrown.
+    let (speed, height) = (GRAVITY * 2.0 * 0.25, GRAVITY * 2.0 * 0.25f64.powi(2) / 2.0);
+    let expected = height + speed * speed / (2.0 * GRAVITY);
+    assert!(
+        (highest / expected - 1.0).abs() < 0.04,
+        "{highest} not {expected}"
+    );
+    assert!(slope.moved(&motion)[1].abs() < 1e-3);
+    let push = Slope::push(&motion) / (2.0 * WEIGHT);
+    assert!((push - 1.0).abs() < 1e-3, "{push}");
+}
+
+#[test]
+fn a_block_rests_on_a_level_track_and_not_on_a_slope() {
+    let level = Slope::new(0.0);
+    // Nothing stops it from sliding.
+    assert_eq!(
+        level.motion().rest(&level.weight()),
+        Err(MotionError::NoRest)
+    );
+    // Held along the track at one place, it stays.
+    let mut held = level.model.clone();
+    let side = node_at(&held.mesh, 3.0, 0.5);
+    held.supports.push((side, Axis::X));
+    let mut motion = Motion::new(held, &[DENSITY], 0.002).unwrap();
+    motion.rest(&level.weight()).unwrap();
+    assert!((Slope::push(&motion) / (2.0 * WEIGHT) - 1.0).abs() < 1e-4);
+}
+
+/// A beam 8 m long and 1 m high, whose left 5 m rest on a block.
+fn overhanging(across: usize) -> (Model, usize) {
+    let mut mesh = Mesh::mapped(6 * across, across, 0, |s, t| [6.0 * s, t - 1.0]);
+    let mut supports: Vec<(usize, Axis)> = (0..mesh.nodes.len())
+        .filter(|&n| mesh.nodes[n][1] == -1.0)
+        .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+        .collect();
+    let (_, beam) = mesh.append(&Mesh::mapped(8 * across, across, 0, |s, t| {
+        [1.0 + 8.0 * s, t]
+    }));
+    supports.push((node_at(&mesh, 9.0, 0.5), Axis::X));
+    let count = 15 * across;
+    let points = (0..=count)
+        .map(|i| 5.0 * i as f64 / count as f64)
+        .map(|x| within(beam, [8 * across, across], [x / 8.0, 0.0]))
+        .collect();
+    let line = (0..6 * across)
+        .rev()
+        .map(|i| (i * across + across - 1, Side::Top))
+        .collect();
+    let contact = Contact {
+        points,
+        line,
+        is_closed: false,
+        stiffness: 100.0 * E * 5.0 / count as f64,
+    };
+    let model = Model {
+        mesh,
+        sections: vec![steel(1.0)],
+        supports,
+        ties: vec![],
+        contacts: vec![contact],
+    };
+    (model, beam)
+}
+
+#[test]
+fn a_beam_lifts_off_its_seat_and_tips_over_when_statics_says() {
+    for across in [2, 4] {
+        let (model, beam) = overhanging(across);
+        let solver = Solver::new(model).unwrap();
+        let model = solver.model();
+        let mut own = Loads::new(model);
+        own.body(model, |e| [0.0, if e >= beam { -WEIGHT } else { 0.0 }])
+            .unwrap();
+        // The beam's middle is 1 m inside the edge of the block, and the load 3 m outside.
+        let limit = 8.0 * WEIGHT / 3.0;
+        for (share, touching) in [(0.0, 5.0), (0.5, 5.0), (0.99, 1.0)] {
+            let mut loads = own.clone();
+            let tip = within(beam, [8 * across, across], [1.0, 1.0]);
+            loads.point(model, tip, [0.0, -share * limit]).unwrap();
+            let solution = solver.solve(&loads).unwrap();
+            let pushes = solver.pushes(&solution);
+            assert!(pushes.iter().all(|push| push.force[1] > 0.0));
+            // They carry all of it, and balance it about the edge of the block.
+            let total: f64 = pushes.iter().map(|push| push.force[1]).sum();
+            let expected = 8.0 * WEIGHT + share * limit;
+            assert!(
+                (total / expected - 1.0).abs() < 1e-7,
+                "{total} not {expected}"
+            );
+            let places = pushes.iter().map(|push| {
+                let at = push.at[0];
+                6.0 - model.mesh.position(at.element, at.local)[0]
+            });
+            let moment: f64 = (places.clone().zip(&pushes))
+                .map(|(x, push)| x * push.force[1])
+                .sum();
+            let expected = 8.0 * WEIGHT * (1.0 - share);
+            assert!((moment - expected).abs() < 1e-6 * 8.0 * WEIGHT, "{moment}");
+            let reach = places.fold(0.0, f64::max);
+            assert!(reach <= touching + 1e-9, "{reach} m still touch at {share}");
+            // The ground takes the same.
+            let reactions: f64 = (model.supports.iter())
+                .zip(solver.reactions(&solution, &loads))
+                .filter(|((_, axis), _)| *axis == Axis::Y)
+                .map(|(_, force)| force)
+                .sum();
+            assert!((reactions / total - 1.0).abs() < 1e-7);
+        }
+        let mut loads = own.clone();
+        let tip = within(beam, [8 * across, across], [1.0, 1.0]);
+        loads.point(model, tip, [0.0, -1.01 * limit]).unwrap();
+        let Err(FeaError::Unstable { node }) = solver.solve(&loads) else {
+            panic!("it stands with {across} elements across");
+        };
+        assert!(
+            model.mesh.elements[beam..]
+                .iter()
+                .any(|e| e.nodes.contains(&node))
+        );
+        // The solver can still be used.
+        assert!(solver.solve(&own).is_ok());
+    }
+}
+
+/// A bar 5 m long around a round peg at its left end, in the middle of its first 2 m.
+fn hung(count: usize) -> Model {
+    const RADIUS: f64 = 0.3;
+    // The peg's outside is on the right of a walk around it that goes anticlockwise.
+    let rim = |s: f64, t: f64| {
+        let (sin, cos) = (-s * std::f64::consts::TAU).sin_cos();
+        let r = RADIUS * (0.5 + 0.5 * t);
+        [r * cos, r * sin]
+    };
+    let mut mesh = Mesh::mapped(16, 1, 0, rim);
+    let supports = (0..mesh.nodes.len())
+        .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+        .collect();
+    let (_, bar) = mesh.append(&Mesh::mapped(12, 2, 0, |s, t| [6.0 * s - 1.0, t - 0.5]));
+    let points = (0..count)
+        .map(|i| (i as f64 + 0.5) / count as f64 * std::f64::consts::TAU)
+        .map(|angle| [RADIUS * angle.cos(), RADIUS * angle.sin()])
+        .map(|[x, y]| within(bar, [12, 2], [(x + 1.0) / 6.0, y + 0.5]))
+        .collect();
+    let contact = Contact {
+        points,
+        line: (0..16).rev().map(|i| (i, Side::Top)).collect(),
+        is_closed: true,
+        stiffness: 100.0 * E / count as f64,
+    };
+    Model {
+        mesh,
+        sections: vec![steel(1.0)],
+        supports,
+        ties: vec![],
+        contacts: vec![contact],
+    }
+}
+
+#[test]
+fn a_bar_around_a_peg_swings_as_from_a_hinge() {
+    let model = hung(16);
+    let mut motion = Motion::new(model.clone(), &[DENSITY], 0.0).unwrap();
+    let mut weight = Loads::new(&model);
+    weight.body(&model, |_| [0.0, -WEIGHT]).unwrap();
+    assert_eq!(motion.rest(&weight), Err(MotionError::NoRest));
+    let end = within(16, [12, 2], [1.0, 0.5]);
+    let peg = within(16, [12, 2], [1.0 / 6.0, 0.5]);
+    // A rigid bar let go level, about a point 2 m from its middle.
+    let (arm, turning) = (2.0, (36.0 + 1.0) / 12.0 + 4.0);
+    let (mut angle, mut speed) = (0.0f64, 0.0f64);
+    let mut furthest = 0.0f64;
+    for _ in 0..240 {
+        motion.step(&weight, STEP).unwrap();
+        for _ in 0..100 {
+            speed += GRAVITY * arm / turning * angle.cos() * STEP / 100.0;
+            angle += speed * STEP / 100.0;
+        }
+        let [x, y] = motion.displacement_at(end);
+        furthest = furthest.max((x + 5.0 - 5.0 * angle.cos()).hypot(y + 5.0 * angle.sin()));
+        let [x, y] = motion.displacement_at(peg);
+        assert!(x.hypot(y) < 1e-3, "it left the peg by {x}, {y}");
+    }
+    // It has gone through the bottom and up the other side.
+    assert!(angle > 2.0 && furthest < 0.05, "{furthest} off at {angle}");
+}
+
+#[test]
+fn contacts_that_make_no_sense_are_refused() {
+    let refused = |change: fn(&mut Contact)| {
+        let mut model = hung(16);
+        change(&mut model.contacts[0]);
+        Solver::new(model).err()
+    };
+    assert_eq!(
+        refused(|c| c.stiffness = 0.0),
+        Some(FeaError::InvalidNumber)
+    );
+    assert_eq!(
+        refused(|c| c.stiffness = f64::NAN),
+        Some(FeaError::InvalidNumber)
+    );
+    assert_eq!(
+        refused(|c| c.line.clear()),
+        Some(FeaError::MissingReference)
+    );
+    assert_eq!(
+        refused(|c| c.line[3].0 = 900),
+        Some(FeaError::MissingReference)
+    );
+    assert_eq!(
+        refused(|c| c.points[3].element = 900),
+        Some(FeaError::MissingReference)
+    );
+    assert!(
+        matches!(refused(|_| {}), Some(FeaError::Unstable { .. })),
+        "it can turn"
+    );
+}
