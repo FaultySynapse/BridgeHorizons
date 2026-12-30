@@ -48,9 +48,10 @@ test('a ramp leads up to the deck in every mode', async ({ page }) => {
   // On the ground to the left of the deck, which is half a metre high.
   const isRamp = async () => {
     for (let y = 0.46; y < 0.5; y += 0.005) {
-      const [red, green, blue] = await colourAt(page, 0.05 * width, y * height);
-      // Dark, and not green like the ground.
-      if (Math.max(red, green, blue) < 170 && blue > green) return true;
+      const colour = await colourAt(page, 0.05 * width, y * height);
+      // Dark, and grey, which the ground is not.
+      const [least, most] = [Math.min(...colour), Math.max(...colour)];
+      if (most < 170 && most - least < 25) return true;
     }
     return false;
   };

@@ -21,6 +21,7 @@ export class Markers {
       transparent: true,
       depthTest: false,
       sizeAttenuation: false,
+      toneMapped: false,
     });
     this.object = new Points(new BufferGeometry(), material);
     this.object.renderOrder = 1;

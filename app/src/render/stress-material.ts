@@ -15,16 +15,14 @@ const glsl = (value: number) => value.toFixed(6);
 /**
  * Colours a surface by stress, which it works out anew at every pixel.
  *
- * Its geometry has five attributes of its own: `shares` in tension and compression, `shade` for how
- * bright a face is, `stripe` for where it is across the overload stripes, and `tint` for its colour
- * while stress is off.
+ * Its geometry has four attributes of its own: `shares` in tension and compression, `shade` for how
+ * bright a face is, and `stripe` for where it is across the overload stripes.
  */
 export class StressMaterial extends ShaderMaterial {
   constructor() {
     super({
       uniforms: {
         scale: { value: stressTexture() },
-        coloured: { value: true },
         rim: { value: RIM },
       },
       vertexShader,
@@ -36,32 +34,20 @@ export class StressMaterial extends ShaderMaterial {
   override onBeforeRender(renderer: WebGLRenderer): void {
     if (this.uniforms.rim) this.uniforms.rim.value = RIM * renderer.getPixelRatio();
   }
-
-  /** Whether to show stress, or the colours of the materials. */
-  get coloured(): boolean {
-    return this.uniforms.coloured?.value;
-  }
-
-  set coloured(coloured: boolean) {
-    if (this.uniforms.coloured) this.uniforms.coloured.value = coloured;
-  }
 }
 
 const vertexShader = /* glsl */ `
   attribute vec2 shares;
   attribute float shade;
   attribute float stripe;
-  attribute vec3 tint;
   varying vec2 vShares;
   varying float vShade;
   varying float vStripe;
-  varying vec3 vTint;
 
   void main() {
     vShares = shares;
     vShade = shade;
     vStripe = stripe;
-    vTint = tint;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -70,27 +56,22 @@ const vertexShader = /* glsl */ `
 // pulled furthest forward: a front before the edge of a side, then whichever is closer to its limit.
 // That is settled at each pixel, because stress can pass through zero between nodes.
 const fragmentShader = /* glsl */ `
-  uniform bool coloured;
   uniform float rim;
   uniform sampler2D scale;
   varying vec2 vShares;
   varying float vShade;
   varying float vStripe;
-  varying vec3 vTint;
 
   void main() {
     float worst = max(vShares.x, vShares.y);
     float change = fwidth(worst);
-    vec3 colour = vTint;
-    if (coloured) {
-      float stress = vShares.x >= vShares.y ? vShares.x : -vShares.y;
-      bool atRim = worst > 1.0 && worst - 1.0 < rim * change;
-      // The dark stripes are the upper half of the texture.
-      colour = texture2D(scale, vec2(stress * ${glsl(STRESS_TO_SCALE)} + 0.5, atRim ? 0.75 : vStripe)).rgb;
-    }
+    float stress = vShares.x >= vShares.y ? vShares.x : -vShares.y;
+    bool atRim = worst > 1.0 && worst - 1.0 < rim * change;
+    // The dark stripes are the upper half of the texture.
+    vec3 colour = texture2D(scale, vec2(stress * ${glsl(STRESS_TO_SCALE)} + 0.5, atRim ? 0.75 : vStripe)).rgb;
     gl_FragColor = vec4(colour * vShade, 1.0);
     // Halfway, because a blended 1 can come out just below 1.
-    float lead = (coloured ? worst / (1.0 + worst) : 0.0) + (vShade < 0.8 ? 0.0 : 1.0);
+    float lead = worst / (1.0 + worst) + (vShade < 0.8 ? 0.0 : 1.0);
     gl_FragDepth = gl_FragCoord.z - ${glsl(LEAD)} * lead;
     #include <colorspace_fragment>
   }

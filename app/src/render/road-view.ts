@@ -1,26 +1,28 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial } from 'three';
+import { asphalt } from './materials';
 import type { Ramps, RoadLine } from './road-line';
 
-/** PLACEHOLDER: a plain dark strip, until the look of roads is designed. Thickness in metres. */
+/** In metres. */
 const THICKNESS = 0.1;
 /** How far ramps stay behind the front, so that they end inside what they lead to, in metres. */
 const INSET = 0.01;
-const TOP = new Color(0x4a5058);
-const FRONT = new Color(0x2a2e34);
+/** Where the picture of the road is plain asphalt, in metres from its edge. */
+const PLAIN = [0.01, 0.12] as const;
 /** How solid a road looks that the game picked, and the player did not mark. */
 const PICKED_OPACITY = 0.55;
 
 /** The surface on top of road. It lies on the structure, so that it hides no stress. */
 export class RoadView {
-  readonly object = new Mesh(
-    new BufferGeometry(),
-    new MeshBasicMaterial({ vertexColors: true, transparent: true }),
-  );
+  readonly object: Mesh<BufferGeometry, MeshStandardMaterial>;
   private readonly width: number;
 
   /** `width` is the out-of-plane size of the structure in metres. */
   constructor(width: number) {
     this.width = width;
+    // Flat, so that it needs no normals, which would have to change with every movement.
+    const surface = { map: asphalt(width), roughness: 0.95, flatShading: true, transparent: true };
+    this.object = new Mesh(new BufferGeometry(), new MeshStandardMaterial(surface));
+    this.object.receiveShadow = true;
     this.object.frustumCulled = false;
     this.object.visible = false;
   }
@@ -31,11 +33,12 @@ export class RoadView {
     if (!this.object.visible) return;
     this.object.material.opacity = picked ? PICKED_OPACITY : 1;
     const positions: number[] = [];
-    const colours: number[] = [];
-    const quad = (corners: [number, number, number][], colour: Color) => {
+    const places: number[] = [];
+    /** `near` and `far` are where its lower and upper edge are across the picture. */
+    const quad = (corners: [number, number, number][], near: number, far: number) => {
       for (const i of [0, 1, 2, 0, 2, 3]) {
         positions.push(...(corners[i] ?? []));
-        colours.push(colour.r, colour.g, colour.b);
+        places.push(corners[i]?.[0] ?? 0, i < 2 ? near : far);
       }
     };
     /** Something on top of a piece from `a` to `b`, as high as `left` and `right`. */
@@ -52,7 +55,8 @@ export class RoadView {
           [b[0], right, -front],
           [a[0], left, -front],
         ],
-        TOP,
+        0,
+        this.width,
       );
       quad(
         [
@@ -61,7 +65,7 @@ export class RoadView {
           [b[0], right, front],
           [a[0], left, front],
         ],
-        FRONT,
+        ...PLAIN,
       );
     };
     const front = this.width / 2;
@@ -81,6 +85,6 @@ export class RoadView {
     this.object.geometry.dispose();
     this.object.geometry = new BufferGeometry();
     this.object.geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-    this.object.geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
+    this.object.geometry.setAttribute('uv', new Float32BufferAttribute(places, 2));
   }
 }

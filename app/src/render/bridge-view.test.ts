@@ -93,13 +93,13 @@ test('bracing goes away where the ground turns out to be', () => {
 test('tells what else draws it where each member is, its colour and its bracing', () => {
   const view = new BridgeView(ROOM);
   const members = [beam(0, 1, 'concrete'), beam(-3, 1, 'steel')];
-  const road = { members: [0], picked: false };
+  const road = { members: [0], picked: false, ramps: new Float64Array() };
   view.set({ members, draft: beam(-6, 1, 'timber'), joints: [], road });
-  const { places, colours, ties } = view.form;
+  const { places, materials, ties } = view.form;
   // The deck is solid, and the others are not.
   expect(places.map(({ back }) => back > 0)).toEqual([false, true, true]);
   expect(places.map(({ front }) => front)).toEqual([3, 3, 3]);
-  expect(new Set(colours).size).toBe(3);
+  expect(materials).toEqual(['concrete', 'steel', 'timber']);
   expect(ties.length).toBeGreaterThan(0);
   for (const { member, from } of ties) expect([member, from.y]).toEqual([1, -3]);
 });

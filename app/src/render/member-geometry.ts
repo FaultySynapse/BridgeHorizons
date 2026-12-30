@@ -1,5 +1,6 @@
 import { ExtrudeGeometry, Path, Shape, Vector2 } from 'three';
-import type { MemberArea, Outline } from '../engine';
+import type { MemberArea, MemberShape, Outline } from '../engine';
+import { followGrain, grainOf } from './grain';
 
 /** Extrudes a member to a solid centred on the design plane (z = 0). */
 export function memberGeometry(area: MemberArea, width: number): ExtrudeGeometry {
@@ -22,9 +23,13 @@ function points(ring: Outline): Vector2[] {
   return points;
 }
 
-/** The part of a member between two distances from the design plane, on the side of the player. */
-export function slabGeometry(area: MemberArea, back: number, front: number): ExtrudeGeometry {
-  const geometry = memberGeometry(area, front - back);
+/**
+ * The part of a member between two distances from the design plane, towards the player. Its texture
+ * coordinates are in metres and follow its bends.
+ */
+export function slabGeometry(shape: MemberShape, back: number, front: number): ExtrudeGeometry {
+  const geometry = memberGeometry(shape, front - back);
   geometry.translate(0, 0, (back + front) / 2);
+  followGrain(geometry, grainOf(shape.axis));
   return geometry;
 }

@@ -47,7 +47,12 @@ export function gridReach(distance: number): number {
 }
 
 function lines(opacity: number): LineSegments<BufferGeometry, LineBasicMaterial> {
-  const material = new LineBasicMaterial({ color: 0x7f97ab, transparent: true, opacity });
+  const material = new LineBasicMaterial({
+    color: 0x7f97ab,
+    transparent: true,
+    opacity,
+    toneMapped: false,
+  });
   const object = new LineSegments(new BufferGeometry(), material);
   // The grid always surrounds the view.
   object.frustumCulled = false;

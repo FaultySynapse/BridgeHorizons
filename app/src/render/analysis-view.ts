@@ -1,17 +1,21 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  Color,
   Group,
   LineBasicMaterial,
   LineSegments,
+  type Material,
   Mesh,
+  MeshStandardMaterial,
   type Raycaster,
 } from 'three';
-import type { AnalysisMesh, AnalysisResult } from '../engine';
+import type { AnalysisMesh, AnalysisResult, MaterialId } from '../engine';
 import { boundaryEdges } from './boundary';
 import type { Form } from './bridge-view';
+import { castShadows } from './daylight';
+import { type Grain, grainOf } from './grain';
 import type { Place } from './layout';
+import { lookOf } from './materials';
 import { MovingBracing } from './moving-bracing';
 import { type Spot, type SpotValues, spotAt, valuesAt } from './spot';
 import { StressMaterial } from './stress-material';
@@ -52,10 +56,19 @@ export class AnalysisView {
   /** Visible only when there is something to show. */
   readonly object = new Group();
   private readonly width: number;
-  private readonly surface = new Mesh(new BufferGeometry(), new StressMaterial());
+  private readonly byValue = new StressMaterial();
+  /** Made when first shown, because their pictures take a moment. */
+  private byMaterial: MeshStandardMaterial[] | null = null;
+  private readonly surface = new Mesh<BufferGeometry, Material | Material[]>(new BufferGeometry());
   private readonly outline = new LineSegments(
     new BufferGeometry(),
-    new LineBasicMaterial({ color: 0x1d2733, transparent: true, opacity: 0.6, depthTest: false }),
+    new LineBasicMaterial({
+      color: 0x1d2733,
+      transparent: true,
+      opacity: 0.6,
+      depthTest: false,
+      toneMapped: false,
+    }),
   );
   private readonly bracing = new MovingBracing();
   private form: Form | null = null;
@@ -64,7 +77,8 @@ export class AnalysisView {
   private slabs: Slabs = {
     count: 0,
     places: [],
-    tints: [],
+    kinds: [],
+    grains: [],
     front: 0,
     mirrored: false,
     forward: false,
@@ -83,6 +97,7 @@ export class AnalysisView {
     this.width = width;
     // Movement changes the bounds on every update, and the structure is rarely out of view.
     this.surface.frustumCulled = false;
+    castShadows(this.surface);
     this.object.add(this.surface, this.outline, this.bracing.object);
     this.update();
   }
@@ -211,16 +226,19 @@ export class AnalysisView {
     else if (strain) {
       colourSolid(this.surface.geometry, result.strain, this.fullStrain, BELOW_LIMIT);
     }
-    this.surface.material.coloured = stress || strain;
+    if (!forward) this.byMaterial ??= surfaces();
+    this.surface.material = forward || !this.byMaterial ? this.byValue : this.byMaterial;
     this.outline.visible = outline;
   }
 }
 
-/** How the solid is spread out across. Places and tints are those of each node. */
+/** How the solid is spread out across. The lists have one for each node. */
 interface Slabs {
   readonly count: number;
   readonly places: readonly Place[];
-  readonly tints: readonly Color[];
+  /** Which of the surfaces it has. */
+  readonly kinds: readonly number[];
+  readonly grains: readonly Grain[];
   /** The front of everything. */
   readonly front: number;
   /** Whether there is a second slab on the far side. */
@@ -229,29 +247,44 @@ interface Slabs {
   forward: boolean;
 }
 
-/** PLACEHOLDER: the colour of what has no material, as in tests (#17). */
-const PLAIN = new Color(0xa9b4bf);
+const KINDS: readonly MaterialId[] = ['steel', 'concrete', 'timber'];
+/**
+ * The surfaces while colours stand for nothing: one for each material, and one for what has none.
+ * They are flat, so that they need no normals, which would have to change with every movement.
+ */
+function surfaces(): MeshStandardMaterial[] {
+  const flat = { flatShading: true };
+  return [
+    ...KINDS.map((material) => new MeshStandardMaterial({ ...lookOf(material), ...flat })),
+    new MeshStandardMaterial({ color: 0xa9b4bf, ...flat }),
+  ];
+}
+const NO_GRAIN: Grain = ({ x, y }) => [x, y];
 
 function slabsOf({ nodes, triangles, members }: AnalysisMesh, form: Form | null, width: number) {
   const count = nodes.length / 2;
   const front = width / 2;
   const mirrored = form !== null && members !== undefined;
   const places = new Array<Place>(count).fill({ back: -front, front });
-  const tints = new Array<Color>(count).fill(PLAIN);
+  const kinds = new Array<number>(count).fill(KINDS.length);
+  const grains = new Array<Grain>(count).fill(NO_GRAIN);
   if (form && members) {
     let triangle = 0;
     members.forEach((end, member) => {
       const place = form.places[member] ?? { back: 0, front };
-      const tint = new Color(form.colours[member] ?? PLAIN);
+      const material = form.materials[member];
+      const kind = material ? KINDS.indexOf(material) : KINDS.length;
+      const grain = grainOf(form.grains[member] ?? []);
       for (; triangle < end; triangle++) {
         for (const node of triangles.subarray(3 * triangle, 3 * triangle + 3)) {
           places[node] = place;
-          tints[node] = tint;
+          kinds[node] = kind;
+          grains[node] = grain;
         }
       }
     });
   }
-  const slabs: Slabs = { count, places, tints, front, mirrored, forward: false };
+  const slabs: Slabs = { count, places, kinds, grains, front, mirrored, forward: false };
   return slabs;
 }
 
@@ -276,37 +309,57 @@ function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, slabs: Sl
   const vertices = (mirrored ? 2 : 1) * COPIES * count;
   const positions = new Float32Array(vertices * 3);
   const shades = new Float32Array(vertices);
-  const tints = new Float32Array(vertices * 3);
+  const normals = new Float32Array(vertices * 3);
+  const alongGrain = new Float32Array(vertices * 2);
   for (let vertex = 0; vertex < vertices; vertex++) {
     const node = vertex % count;
-    positions[3 * vertex] = nodes[2 * node] ?? 0;
-    positions[3 * vertex + 1] = nodes[2 * node + 1] ?? 0;
+    const [x, y] = [nodes[2 * node] ?? 0, nodes[2 * node + 1] ?? 0];
+    positions[3 * vertex] = x;
+    positions[3 * vertex + 1] = y;
     const copy = Math.floor(vertex / count);
     shades[vertex] = (copy % COPIES < 2 ? 1 : SIDE_SHADE) * (copy < COPIES ? 1 : FAR_SHADE);
-    slabs.tints[node]?.toArray(tints, 3 * vertex);
+    const isRim = copy % COPIES >= 2;
+    // The first copies come first, and are faces.
+    const [along, across] =
+      vertex < count
+        ? (slabs.grains[node] ?? NO_GRAIN)({ x, y })
+        : [alongGrain[2 * node] ?? 0, alongGrain[2 * node + 1] ?? 0];
+    alongGrain[2 * vertex] = along;
+    alongGrain[2 * vertex + 1] = isRim ? across + depthOf(slabs, vertex) : across;
+    // Only shadows use these, to stay off the faces that throw them. Rims share those of the faces,
+    // because a normal of no length would spoil shadows on some graphics cards.
+    normals[3 * vertex + 2] = copy % 2 === 0 ? 1 : -1;
   }
 
-  const index: number[] = [];
+  // Sorted by surface, because each is drawn in one go.
+  const sorted: number[][] = [...KINDS, null].map(() => []);
+  const listOf = (node: number) => sorted[slabs.kinds[node] ?? KINDS.length] ?? [];
   for (let first = 0; first < vertices; first += COPIES * count) {
     for (let i = 0; i < triangles.length; i += 3) {
       const [a = 0, b = 0, c = 0] = triangles.subarray(i, i + 3);
       const [front, back] = [first, first + count];
-      index.push(front + a, front + b, front + c, back + a, back + c, back + b);
+      listOf(a).push(front + a, front + b, front + c, back + a, back + c, back + b);
     }
     for (let i = 0; i < edges.length; i += 2) {
       const [a = 0, b = 0] = edges.subarray(i, i + 2);
       const [front, back] = [first + 2 * count, first + 3 * count];
-      index.push(front + a, back + a, back + b, front + a, back + b, front + b);
+      listOf(a).push(front + a, back + a, back + b, front + a, back + b, front + b);
     }
   }
 
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   geometry.setAttribute('shade', new BufferAttribute(shades, 1));
-  geometry.setAttribute('tint', new BufferAttribute(tints, 3));
+  geometry.setAttribute('normal', new BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new BufferAttribute(alongGrain, 2));
   geometry.setAttribute('stripe', new BufferAttribute(new Float32Array(vertices), 1));
   geometry.setAttribute('shares', new BufferAttribute(new Float32Array(vertices * 2), 2));
-  geometry.setIndex(index);
+  geometry.setIndex(sorted.flat());
+  let from = 0;
+  for (const [kind, { length }] of sorted.entries()) {
+    if (length > 0) geometry.addGroup(from, length, kind);
+    from += length;
+  }
   spreadSolid(geometry, slabs, nodes);
   return geometry;
 }
