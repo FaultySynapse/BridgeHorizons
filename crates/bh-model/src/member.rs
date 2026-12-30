@@ -197,7 +197,8 @@ impl Member {
     }
 
     /// Short straight steps along the middle of the material, with the height at each. They run
-    /// through the stations if the material is centred on them. A circle has only its centre.
+    /// through the stations if the material is centred on them, and for a preset shape. A circle has
+    /// only its centre.
     pub fn axis(&self) -> Result<Vec<Station>, ModelError> {
         self.validate()?;
         let station = |(position, height)| Station { position, height };

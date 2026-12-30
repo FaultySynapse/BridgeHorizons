@@ -8,6 +8,7 @@ use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, OwnWeightOnly, SimError, Te
 
 const GRAVITY: f64 = 9.81;
 const WIDTH: f64 = 4.0;
+const PLACEMENTS: [Placement; 3] = [Placement::Centred, Placement::Left, Placement::Right];
 
 fn member(material: MaterialId, curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
     Member {
@@ -427,6 +428,12 @@ fn a_slack_cross_with_a_pin_in_the_middle_does_no_harm() {
 
 #[test]
 fn joints_hold_on_cables_whose_ends_are_trimmed() {
+    PLACEMENTS
+        .into_iter()
+        .for_each(joints_hold_on_trimmed_cables);
+}
+
+fn joints_hold_on_trimmed_cables(placement: Placement) {
     let beam = straight(MaterialId::Steel, &[(-3.0, 0.0, 0.4), (3.0, 0.0, 0.4)]);
     let sides = [(1, -1.0), (2, 1.0)];
     // How far the cables lean out, how thick they are and how far they go on below the deck. The
@@ -441,7 +448,8 @@ fn joints_hold_on_cables_whose_ends_are_trimmed() {
             let at = |side: f64, y: f64| (side * (2.0 + out * y / 8.0), y);
             let mut structure = Structure::from(vec![beam.clone()]);
             for (index, side) in sides {
-                (structure.members).push(cable(at(side, -below), at(side, 8.0), thick));
+                let cable = cable(at(side, -below), at(side, 8.0), thick);
+                structure.members.push(Member { placement, ..cable });
                 structure.joints.push(JointSetting {
                     between: [PartId::Member(0), PartId::Member(index)],
                     near: Point {
@@ -453,26 +461,38 @@ fn joints_hold_on_cables_whose_ends_are_trimmed() {
             }
             let above = [-2.0 - out, 2.0 + out].map(|x| block(x - 1.0, x + 1.0, 8.0, 1.0));
             let site = site(above.into());
-            for (index, side) in sides {
-                let (x, y) = at(side, -0.9 * below);
-                structure.trims = toggle_trim(&structure, &site, index, Point { x, y }).unwrap();
+            for (index, _) in sides {
+                // In the middle of its material, near the lower end.
+                let axis = structure.members[index].axis().unwrap();
+                let [foot, top] = [axis[0], axis[axis.len() - 1]].map(|s| s.position);
+                let at = foot + (top - foot) * (0.1 * below / (8.0 + below));
+                structure.trims = toggle_trim(&structure, &site, index, at).unwrap();
             }
             assert_eq!(structure.trims.len(), 2);
             let analysis = Analysis::new(&structure, &site, WIDTH);
-            assert!(analysis.is_ok(), "{out} {thick} {:?}", analysis.err());
+            assert!(
+                analysis.is_ok(),
+                "{placement:?} {out} {thick} {:?}",
+                analysis.err()
+            );
         }
     }
 }
 
 #[test]
 fn a_curved_cable_can_be_glued() {
+    PLACEMENTS.into_iter().for_each(glue_a_curved_cable);
+}
+
+fn glue_a_curved_cable(placement: Placement) {
     for (out, thick) in [(1.5, 0.03), (3.5, 0.05), (3.5, 0.08), (10.0, 0.05)] {
         let beam = straight(MaterialId::Steel, &[(-3.0, 0.0, 0.4), (3.0, 0.0, 0.4)]);
         let mut structure = Structure::from(vec![beam]);
         for (index, side) in [(1, -1.0), (2, 1.0)] {
             let at = |along: f64, up: f64| (side * (2.0 + along * out), 6.0 * up, thick);
             let points = [at(0.0, 0.0), at(0.55, 0.42), at(1.0, 1.0)];
-            (structure.members).push(member(MaterialId::Cable, CurveType::Smooth, &points));
+            let cable = member(MaterialId::Cable, CurveType::Smooth, &points);
+            structure.members.push(Member { placement, ..cable });
             structure.joints.push(JointSetting {
                 between: [PartId::Member(0), PartId::Member(index)],
                 near: Point {
