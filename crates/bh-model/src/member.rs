@@ -25,7 +25,7 @@ pub struct Member {
 
 /// What a road surface weighs, in kilograms for each square metre.
 ///
-/// PLACEHOLDER: about 10 cm of asphalt. It costs nothing yet (#112).
+/// PLACEHOLDER: about 10 cm of asphalt. It has no price, as v decided (#112).
 pub const ROAD_MASS: f64 = 250.0;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

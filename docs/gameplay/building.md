@@ -13,7 +13,7 @@ The player should feel they are shaping material, not assembling sticks.
 - A pin is not a joint of its own. A tool makes it easy to add a circle that slides against what is around it. Its size spreads the load, and its centre is what things turn about.
 - The player should not have to draw matching edges, or waste material, to make parts slide.
 - A member that crosses itself, or is too thick for its bends, becomes one solid shape. Nothing is counted twice where it meets itself. Some limits are fine.
-- The player selects which members are road. A road surface adds weight. It should be predictable where vehicles drive, though the game may pick a deck if there is none. Road will also change how the bridge looks later.
+- The player selects which members are road. Every bridge needs a road. Its surface adds weight, and is free. It should be predictable where vehicles drive, though the game may pick a deck if there is none. Road will also change how the bridge looks later.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
@@ -89,7 +89,7 @@ Joints so far, as a placeholder:
 - [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
-- [Should a road start with a ramp, and should its surface cost money?](https://github.com/FaultySynapse/BridgeHorizons/issues/112)
+- [Should a road start with a ramp?](https://github.com/FaultySynapse/BridgeHorizons/issues/112)
 - [Does the player control how wide the structure is?](https://github.com/FaultySynapse/BridgeHorizons/issues/15)
 
 Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
