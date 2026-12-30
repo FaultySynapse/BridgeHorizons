@@ -39,11 +39,10 @@ function draw({ width, height, mesh, stress, members, load, ground }: Picture): 
   if (members) {
     const places = members.map((_, i) => ({ back: 0.4 - 0.1 * i, front: 0.5 - 0.1 * i }));
     view.setForm({
+      key: '',
       places,
-      materials: members.map(() => 'steel' as const),
-      grains: [],
+      dress: { pieces: [], studs: [], cutBack: new Map() },
       ties: [],
-      bolts: [],
     });
   }
   view.setMesh({

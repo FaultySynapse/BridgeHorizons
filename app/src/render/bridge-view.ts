@@ -1,17 +1,16 @@
-import { Group, InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { JointShape, MaterialId, MemberShape, Road, Station } from '../engine';
+import { Group, type InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from 'three';
+import type { JointShape, MemberShape, Road } from '../engine';
 import { runsWithin } from './axis-runs';
 import { barMesh } from './bar-mesh';
-import { type Bolt, boltMesh, boltsOf } from './bolts';
 import { brace, type Tie } from './bracing';
 import { BRACING_COLOR } from './colours';
 import { castShadows } from './daylight';
-import { deckBetween } from './deck';
-import { followGrain, grainOf } from './grain';
-import { type Laid, layOut, type Place, type Room } from './layout';
-import { lookOf } from './materials';
-import { memberGeometry, slabGeometry } from './member-geometry';
+import { dress } from './dress/dress';
+import { DressedView } from './dress/dressed-view';
+import { cutBackIn, meetingsOf } from './dress/meetings';
+import type { Dress } from './dress/pieces';
+import { layOut, type Place, type Room } from './layout';
+import { slabGeometry } from './member-geometry';
 import { topsOf } from './road-line';
 
 /** What the player has built. */
@@ -23,22 +22,14 @@ export interface Bridge {
   readonly road: Road;
 }
 
-/** PLACEHOLDER: the glow of a member that needs attention (#17). */
-const FAULTY_COLOR = 0xa01808;
-
-/** A design in 3D: what each member is like, and what ties the two sides together. */
+/** A design in 3D: where each member is, what it is made of, and what ties the two sides together. */
 export interface Form {
+  /** Two forms with the same key are the same. */
+  readonly key: string;
   readonly places: readonly Place[];
-  readonly materials: readonly MaterialId[];
-  /** The middle line of each member, which its grain follows. */
-  readonly grains: readonly (readonly Station[])[];
+  readonly dress: Dress;
   readonly ties: readonly Tie[];
-  readonly bolts: readonly Bolt[];
 }
-
-const DRAFT_OPACITY = 0.7;
-
-type Look = 'plain' | 'faulty' | 'draft';
 
 /**
  * Draws the design as a bridge with two mirrored sides, a deck between them, and bracing. How it is
@@ -46,25 +37,29 @@ type Look = 'plain' | 'faulty' | 'draft';
  */
 export class BridgeView {
   readonly object = new Group();
-  /** One for each member, in order, and then the draft. */
-  private readonly parts = new Group();
+  private readonly dressed = new DressedView();
   private readonly bracing = new Group();
   private readonly steel = new MeshStandardMaterial({
     color: BRACING_COLOR,
     metalness: 0.5,
     roughness: 0.6,
   });
-  /** Kept, because the renderer would have to build new ones from scratch at every change. */
-  private readonly surfaces = new Map<string, MeshStandardMaterial>();
   private readonly room: Room;
   private ground: readonly MemberShape[] = [];
   private shown: Bridge | null = null;
   private faulty: number | null = null;
-  private builtForm: Form = { places: [], materials: [], grains: [], ties: [], bolts: [] };
+  private builtForm: Form = {
+    key: '',
+    places: [],
+    dress: { pieces: [], studs: [], cutBack: new Map() },
+    ties: [],
+  };
+  /** A plain block for each member on both sides, to find what is pressed. Made when first needed. */
+  private blocks: Mesh[] | null = null;
 
   constructor(room: Room) {
     this.room = room;
-    this.object.add(this.parts, this.bracing);
+    this.object.add(this.dressed.object, this.bracing);
   }
 
   /** How the design is spread out across, for whatever else draws it. */
@@ -78,41 +73,45 @@ export class BridgeView {
     const { members, draft, joints, road } = bridge;
     const all = draft ? [...members, draft] : members;
     const isRoad = (index: number) => road.members.includes(index);
-    const laid = all.map(({ axis }, index): Laid => {
-      const height = Math.max(...axis.map((station) => station.height));
-      return { circle: axis.length === 1, road: isRoad(index), height };
-    });
-    const places = layOut(laid, joints, this.room);
-
-    all.forEach((shape, index) => {
-      const place = places[index];
-      if (!place) return;
-      const surface = this.surfaceFor(shape.material, shape === draft ? 'draft' : 'plain');
-      this.parts.add(isRoad(index) ? deck(shape, place, surface) : sides(shape, place, surface));
-    });
+    const meetings = meetingsOf(all, joints);
+    const passing = meetings
+      .filter(({ craft }) => craft === 'passing')
+      .map(({ host, guest }) => [host.member, guest.member] as const);
+    const slim = new Set(
+      meetings.flatMap(({ craft, guest }) => (craft === 'plated' ? [guest.member] : [])),
+    );
+    const pinned = meetings
+      .filter(({ craft }) => craft === 'pinned')
+      .map(({ host, guest }) => [host.member, guest.member] as const);
+    const materials = all.map(({ material }) => material);
+    const places = layOut(materials, passing, this.room, { slim, pinned });
+    const roads = new Set(road.members);
 
     // Not to the draft, whose bars would jump about as it is drawn.
     const braced = members.flatMap(({ axis, areas }, index) => {
       const place = places[index];
       if (!place || isRoad(index)) return [];
-      return runsWithin(axis, areas).map((run) => ({ member: index, axis: run, place }));
+      // Close to the middle, so that it does not end in the air beside a thin web, or go through it.
+      const back = (place.back + place.front) / 2 - 0.09;
+      return runsWithin(axis, areas).map((run) => ({
+        member: index,
+        axis: run,
+        place: { ...place, back },
+      }));
     });
     const decks = all.filter((_, index) => isRoad(index));
     const solids = [...this.ground, ...decks].flatMap(({ areas }) => areas);
     const ties = brace(braced, { roads: solids.flatMap(topsOf), solids });
     if (ties.length > 0) this.bracing.add(barMesh(ties, this.steel));
-    const bolts = boltsOf(joints, places.slice(0, members.length));
-    if (bolts.length > 0) this.bracing.add(boltMesh(bolts));
     this.builtForm = {
+      key: JSON.stringify([all, joints, road, ties]),
       // A deck is solid there, so that all of its road is seen to move.
       places: places.map((place, index) => (isRoad(index) ? { ...place, back: 0 } : place)),
-      materials: all.map(({ material }) => material),
-      grains: all.map(({ axis }) => axis),
+      dress: dress(all, meetings, places, roads, cutBackIn(joints)),
       ties,
-      bolts,
     };
-    this.colourFaulty();
-    this.object.traverse(castShadows);
+    this.dressed.set(this.builtForm.dress, this.lookOf);
+    this.bracing.traverse(castShadows);
   }
 
   /** The ground, which bracing keeps out of. */
@@ -125,81 +124,35 @@ export class BridgeView {
   setFaulty(member: number | null): boolean {
     if (member === this.faulty) return false;
     this.faulty = member;
-    this.colourFaulty();
+    this.dressed.show(this.lookOf);
     return true;
   }
 
   /**
    * The index of the finished member that a ray meets first, or null. While the analysis is
-   * shown instead, it still goes by the layers here, also where stress brings members forward.
+   * shown instead, it still goes by where members are here, also where stress brings them forward.
    */
   memberUnder(raycaster: Raycaster): number | null {
     const { members } = this.shown ?? { members: [] };
-    const finished = this.parts.children.slice(0, members.length);
-    const [hit] = raycaster.intersectObjects(finished, true);
-    const part = hit?.object.parent;
-    return part ? finished.indexOf(part) : null;
+    this.blocks ??= members.flatMap((shape, index) => {
+      const { back, front } = this.builtForm.places[index] ?? { back: 0, front: 0 };
+      const near = slabGeometry(shape, back, front);
+      const far = near.clone().translate(0, 0, -back - front);
+      return [near, far].map((geometry) => Object.assign(new Mesh(geometry), { name: `${index}` }));
+    });
+    const [hit] = raycaster.intersectObjects(this.blocks, false);
+    return hit ? Number(hit.object.name) : null;
   }
 
-  private colourFaulty(): void {
-    this.shown?.members.forEach(({ material }, index) => {
-      const surface = this.surfaceFor(material, index === this.faulty ? 'faulty' : 'plain');
-      for (const mesh of this.parts.children[index]?.children ?? []) {
-        (mesh as Mesh).material = surface;
-      }
-    });
-  }
-
-  private surfaceFor(material: MaterialId, look: Look): MeshStandardMaterial {
-    const key = `${material} ${look}`;
-    const known = this.surfaces.get(key);
-    if (known) return known;
-    const surface = new MeshStandardMaterial({
-      ...lookOf(material),
-      emissive: look === 'faulty' ? FAULTY_COLOR : 0x000000,
-      transparent: look === 'draft',
-      opacity: look === 'draft' ? DRAFT_OPACITY : 1,
-    });
-    this.surfaces.set(key, surface);
-    return surface;
-  }
+  private readonly lookOf = (member: number) => {
+    if (member === this.shown?.members.length) return 'draft';
+    return member === this.faulty ? 'faulty' : 'plain';
+  };
 
   private clear(): void {
-    for (const part of this.parts.children) {
-      for (const mesh of part.children) disposeShape(mesh as Mesh);
-    }
-    for (const mesh of this.bracing.children) disposeShape(mesh as Mesh);
-    this.parts.clear();
+    for (const { geometry } of this.blocks ?? []) geometry.dispose();
+    this.blocks = null;
+    for (const mesh of this.bracing.children) (mesh as InstancedMesh).dispose();
     this.bracing.clear();
   }
-}
-
-function disposeShape(mesh: Mesh): void {
-  if (mesh instanceof InstancedMesh) mesh.dispose();
-  else mesh.geometry.dispose();
-}
-
-function sides(shape: MemberShape, { back, front }: Place, surface: MeshStandardMaterial): Group {
-  const near = slabGeometry(shape, back, front);
-  const far = near.clone().translate(0, 0, -back - front);
-  return new Group().add(new Mesh(near, surface), new Mesh(far, surface));
-}
-
-function deck(shape: MemberShape, place: Place, surface: MeshStandardMaterial): Group {
-  if (shape.material === 'concrete') {
-    return new Group().add(new Mesh(slabGeometry(shape, -place.front, place.front), surface));
-  }
-  const { plates, beams } = deckBetween(shape, place);
-  const group = sides(shape, place, surface);
-  if (plates.length > 0) {
-    const grain = grainOf(shape.axis);
-    const pieces = plates.map((plate) => {
-      const piece = memberGeometry([plate], 2 * place.back);
-      followGrain(piece, grain);
-      return piece;
-    });
-    group.add(new Mesh(mergeGeometries(pieces), surface));
-  }
-  if (beams.length > 0) group.add(barMesh(beams, surface));
-  return group;
 }
