@@ -13,6 +13,7 @@ import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
 import { JointTool } from './joint-tool';
+import { type LoadOptions, LoadTool } from './load-tool';
 import { ModifyTool } from './modify-tool';
 import { ShapeTool } from './shape-tool';
 import { Targets } from './targets';
@@ -21,8 +22,16 @@ import type { Handles, Tool, ToolId, ToolOptions } from './tool';
 export interface ToolboxOptions extends ToolOptions {
   /** What new members are made of at the start, and their curve. */
   style: MemberStyle;
+  loads: LoadOptions;
   /** Whether the current mode allows changes. When it does not, only the view can be moved. */
   canEdit(): boolean;
+  /** Another tool is active, or none. */
+  onSwitch(tool: ToolId): void;
+  /**
+   * Called for a press that did not move, unless it places something or is on a load. It can be on a
+   * point or dot, which lie over much of a member on a phone.
+   */
+  onTap(at: ScreenPoint): void;
 }
 
 /** Knows which tool is active, and passes presses on the view to it. */
@@ -45,6 +54,7 @@ export class Toolbox implements PointerInputHandlers {
       build: new BuildTool(options, () => this.newStyle),
       joint: new JointTool(options, this.targets),
       shape: new ShapeTool(options, () => this.newStyle),
+      load: new LoadTool(options, options.loads),
     };
     this.current = toolFor(options.editor.design, 'modify');
   }
@@ -145,6 +155,7 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   drop(at: ScreenPoint, moved: boolean): void {
+    if (!moved && this.current === 'modify') this.options.onTap(at);
     this.tool.drop(at, moved);
     // The edit may change nothing, but the preview still has to go.
     this.options.onPreview();
@@ -156,6 +167,7 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   tap(at: ScreenPoint): void {
+    this.options.onTap(at);
     if (this.options.canEdit()) this.tool.tap(at);
   }
 
@@ -186,8 +198,11 @@ export class Toolbox implements PointerInputHandlers {
   private switchTo(id: ToolId): void {
     if (id === this.current) return;
     // A press that began with one tool must not finish with another.
-    this.tool.cancel();
+    const { tool } = this;
+    tool.cancel();
     this.current = id;
+    tool.putDown();
+    this.options.onSwitch(id);
   }
 }
 

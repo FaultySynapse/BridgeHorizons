@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press } from './drawing';
+import { draw, drawStrongBridge, press, showStress } from './drawing';
 
 const PHONES = [
   [320, 460],
@@ -105,6 +105,12 @@ async function expectRoomWithGoals(page: Page, state: string): Promise<void> {
   await press(page, 'Goals');
 }
 
+/** Presses the bridge at a place across the view, given as a fraction. */
+async function pressBridge(page: Page, x: number): Promise<void> {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.click(x * width, 0.5 * height);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
@@ -126,7 +132,7 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
   await page.getByRole('combobox', { name: 'Joint type' }).selectOption('slide');
   await expect(page.getByRole('button', { name: 'Keep the other' })).toBeVisible();
   await expectRoomWithGoals(page, 'Joint with one selected');
-  for (const tool of ['Shape', 'Build']) {
+  for (const tool of ['Shape', 'Build', 'Loads']) {
     await press(page, tool);
     await expectRoom(page, tool, false);
   }
@@ -157,6 +163,46 @@ test('the controls for a level bridge leave its points in view on upright phones
   await expectInView('building');
 });
 
+test('the controls for a load leave the sagging bridge in view on upright phones', async ({
+  page,
+}) => {
+  await press(page, 'Loads');
+  await pressBridge(page, 0.5);
+  await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
+  for (const wide of [false, true]) {
+    // Some phones have wider letters.
+    if (wide) await page.addStyleTag({ content: '#ui { letter-spacing: 0.05em }' });
+    for (const [width, height] of [
+      [320, 568],
+      [360, 560],
+      [375, 553],
+      [393, 659],
+      [412, 721],
+      [412, 799],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const hint = await page.locator('.hint').boundingBox();
+      // Movement is drawn at most a quarter as large as the bridge, which is as wide as the view.
+      const lowest = height / 2 + width / 4;
+      const at = `${width}×${height}${wide ? ' with wide letters' : ''}`;
+      expect.soft(hint?.y, at).toBeGreaterThan(lowest);
+      expect.soft(await clashes(page), at).toEqual([]);
+    }
+  }
+});
+
+test('nothing covers anything else when there is no stress to show, at any phone size', async ({
+  page,
+}) => {
+  await draw(page, 0.3, 0.7, 0.35);
+  await press(page, 'Loads');
+  await expect(page.locator('.layers')).toHaveText(/No stress to show/);
+  await expectRoomWithGoals(page, 'No stress');
+  await press(page, 'Close layers');
+  await expect(page.locator('.layers')).toBeHidden();
+  await expect(page.locator('.hint')).not.toHaveText(/Cannot show/);
+});
+
 test('the row of controls that scrolls shows the one in focus, and starts at the front', async ({
   page,
 }) => {
@@ -185,27 +231,28 @@ test('the row of controls that scrolls shows the one in focus, and starts at the
   expect(await row.evaluate((element) => element.scrollLeft)).toBe(0);
 });
 
-test('nothing covers anything else in Check with a member selected, at any phone size', async ({
+test('nothing covers anything else with stress and a member selected, at any phone size', async ({
   page,
 }) => {
-  await press(page, 'Check');
+  await showStress(page);
   await expect(page.locator('.layers')).toBeVisible();
+  await pressBridge(page, 0.3);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
-  await expectRoomWithGoals(page, 'Check');
+  await expectRoomWithGoals(page, 'Stress');
   await press(page, 'Movement');
   await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
   await press(page, 'Forces');
-  await expectRoomWithGoals(page, 'Check with every layer');
+  await expectRoomWithGoals(page, 'Stress with every layer');
   await press(page, 'Strain');
-  await expectRoom(page, 'Check with strain', false);
-  await press(page, 'Add load');
+  await expectRoom(page, 'Strain', false);
+  await press(page, 'Loads');
   await page.mouse.click(640, 360);
   await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
-  await expectRoomWithGoals(page, 'Check with a load');
+  await expectRoomWithGoals(page, 'Loads');
 });
 
 test('a low screen tells how much movement is enlarged in its button', async ({ page }) => {
-  await press(page, 'Check');
+  await showStress(page);
   await press(page, 'Movement');
   await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
   await page.setViewportSize({ width: 667, height: 375 });

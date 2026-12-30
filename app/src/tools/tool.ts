@@ -4,7 +4,7 @@ import type { JointShape, Member, MemberShape, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 
 /** What the player can work with. `modify` is what is left when no tool is picked. */
-export type ToolId = 'modify' | 'build' | 'joint' | 'shape';
+export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'load';
 
 /** The parts of the viewport that the tools need. */
 export interface Camera {
@@ -43,8 +43,6 @@ export interface ToolOptions {
   extension: number;
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;
-  /** Whether there is something else at a pixel, which goes before adding a point. */
-  hasOther(at: ScreenPoint): boolean;
   /** What the tools show has changed, though the design has not. */
   onPreview(): void;
 }
@@ -92,8 +90,11 @@ export abstract class Tool {
 
   tap(_at: ScreenPoint): void {}
 
-  /** Forgets everything about the current press. Also called when the tool is put down. */
+  /** Forgets everything about the current press. Also called before the tool is put down. */
   cancel(): void {}
+
+  /** The player went on to another tool. */
+  putDown(): void {}
 
   /** The design has changed. */
   designChanged(): void {}

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, isPurpleAt, press } from './drawing';
+import { drawBridge, drawStrongBridge, isPurpleAt, press, showStress } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
@@ -109,14 +109,12 @@ test('either part of a joint with an edge can keep the space', async ({ page, ha
   await expect(cost(page)).toHaveText(whole ?? '');
 });
 
-test('Check says how near a joint is to giving way, and when it does', async ({
-  page,
-  hasTouch,
-}) => {
+test('says how near a joint is to giving way, and when it does', async ({ page, hasTouch }) => {
   const percent = async () => Number((await hint(page).innerText()).match(/(\d+)%/)?.[1]);
   await pressLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/bolted together/);
-  await press(page, 'Check');
+  await showStress(page);
+  await pressLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/pulled hardest, \d+% of what this joint can take/);
   const alone = await percent();
   expect(alone).toBeGreaterThan(0);
@@ -132,18 +130,17 @@ test('Check says how near a joint is to giving way, and when it does', async ({
   await expect(hint(page)).toHaveText(new RegExp(` ${alone}%`));
 });
 
-test('a joint that is pulled too hard is marked in Check', async ({ page, hasTouch }) => {
+test('a joint that is pulled too hard is marked while stress shows', async ({ page, hasTouch }) => {
   await pressLeftJoint(page, hasTouch);
   await type(page).selectOption('glued');
-  await press(page, 'Check');
-  await expect(hint(page)).toHaveText(/pulled hardest/);
+  await press(page, 'Loads');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const heavier = page.getByRole('button', { name: 'Heavier' });
   for (const x of [0.3, 0.4, 0.5, 0.6]) {
-    await press(page, 'Add load');
     await page.mouse.click(x * width, 0.4 * height);
     while (await heavier.isEnabled()) await heavier.click();
   }
+  await press(page, 'Loads');
   await pressLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/It gives way here: \d{3,}%/);
   await expect.poll(() => isPurple(page)).toBe(true);

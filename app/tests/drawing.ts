@@ -28,6 +28,13 @@ export const drawBridge = (page: Page, material?: string) => draw(page, 0.07, 0.
 /** A steel beam across the gap, which carries the truck. */
 export const drawStrongBridge = (page: Page) => drawBridge(page, 'steel');
 
+/** Shows stress under own weight, and any test loads. Nothing is selected afterwards. */
+export async function showStress(page: Page): Promise<void> {
+  await press(page, 'Loads');
+  // It stays when the tool is put down.
+  await press(page, 'Loads');
+}
+
 /** Whether a pixel has the colour of joints that fail. */
 export async function isPurpleAt(page: Page, x: number, y: number): Promise<boolean> {
   const [red, green, blue] = await colourAt(page, x, y);

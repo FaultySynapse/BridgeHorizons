@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press } from './drawing';
+import { drawStrongBridge, press, showStress } from './drawing';
 
 // The other tests leave the surroundings out, because they take long to draw without a graphics
 // card.
@@ -32,7 +32,7 @@ test('shows the land, which turns pale while stress is shown', async ({ page }) 
   await page.goto('./');
   await expect.poll(() => grass(page)).toBeGreaterThan(30);
   await drawStrongBridge(page);
-  await press(page, 'Check');
+  await showStress(page);
   await expect(page.locator('.layers')).toBeVisible();
   await expect.poll(() => grass(page)).toBeLessThan(15);
   await press(page, 'Stress');

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { press } from './drawing';
+import { press, showStress } from './drawing';
 
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 
@@ -33,7 +33,7 @@ test('a curved bridge can be drawn, checked and tested', async ({ page, hasTouch
   await page.keyboard.press('Escape');
 
   const built = await picture(page);
-  await press(page, 'Check');
+  await showStress(page);
   await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
   // Its own weight colours it.
   await expect.poll(() => picture(page)).not.toBe(built);

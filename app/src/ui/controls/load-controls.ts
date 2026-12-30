@@ -4,8 +4,6 @@ import { formatMass } from '../format';
 export interface LoadsState {
   /** Whether there is anything to put a load on. */
   canAdd: boolean;
-  /** Whether the next press on the view places one. */
-  placing: boolean;
   /** Whether some load has nothing under it. */
   hanging: boolean;
   selected: { mass: number; canGrow: boolean; canShrink: boolean } | null;
@@ -28,7 +26,8 @@ export class LoadControls {
     this.lighter = button('−', () => actions.changeLoad(-1), 'Lighter');
     this.heavier = button('+', () => actions.changeLoad(1), 'Heavier');
     this.mass.className = 'heights';
-    const remove = button('Remove load', actions.removeLoad);
+    const remove = button('Remove', actions.removeLoad, 'Remove load');
+    this.row.classList.add('fitted');
     this.row.append(this.lighter, this.mass, this.heavier, remove);
     root.append(this.row);
   }
@@ -42,9 +41,11 @@ export class LoadControls {
   }
 }
 
-/** What to say about the loads, or an empty string. */
-export function loadHint({ placing, hanging, selected }: LoadsState): string {
-  if (placing) return 'Press where the load should stand';
-  if (hanging) return 'A load has nothing under it, so it does not count';
-  return selected ? 'Drag the load to move it' : '';
+/** What to say when some load has nothing under it. */
+export const HANGING = 'A load has nothing under it, so it does not count';
+
+export function loadHint({ canAdd, hanging, selected }: LoadsState): string {
+  if (hanging) return HANGING;
+  if (!canAdd) return 'Build something first, to put loads on';
+  return selected ? 'Drag the load, or press to add another' : 'Press where a load should stand';
 }

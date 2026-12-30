@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { type Design, Editor, EMPTY_DESIGN } from '../editor';
 import type { JointShape } from '../engine';
+import { TestLoads } from '../test-loads';
 import { Toolbox } from './toolbox';
 
 // A small world for the tests of the tools.
@@ -27,8 +28,9 @@ export const TOP_FACE = pixel(5, 8);
 
 export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
   let drawn = design.structure.members;
-  const onPreview = vi.fn();
-  const mode = { canEdit: true, hasOther: false, extension: 2, preview: false };
+  const [onPreview, onSwitch, onTap] = [vi.fn(), vi.fn(), vi.fn()];
+  const loads = new TestLoads([5, 10], vi.fn());
+  const mode = { canEdit: true, extension: 2, preview: false };
   const editor: Editor = new Editor(design, () => tools.designChanged());
   const tools: Toolbox = new Toolbox({
     editor,
@@ -68,8 +70,19 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
       preview: mode.preview,
     }),
     canEdit: () => mode.canEdit,
-    hasOther: () => mode.hasOther,
     onPreview,
+    // Loads are drawn at the level y = 6, whatever their own height.
+    loads: {
+      all: loads,
+      mass: 10,
+      loadAt: ({ x }) => {
+        const index = loads.all.findIndex(({ position }) => Math.abs(position.x - x / SCALE) < 0.5);
+        return index === -1 ? null : index;
+      },
+      footOf: ({ position }) => at(position.x, 6),
+    },
+    onSwitch,
+    onTap,
   });
   const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
   /** Brings what is drawn up to date with the design. */
@@ -77,7 +90,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     drawn = editor.design.structure.members;
     tools.membersDrawn();
   };
-  return { editor, tools, onPreview, position, draw, mode };
+  return { editor, tools, loads, onPreview, onSwitch, onTap, position, draw, mode };
 }
 
 /** A bolted joint a metre wide and half a metre high. */

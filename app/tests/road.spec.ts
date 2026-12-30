@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { colourAt, draw, drawStrongBridge, press } from './drawing';
+import { colourAt, draw, drawStrongBridge, press, showStress } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const road = (page: Page) => page.getByRole('button', { name: 'Road', exact: true });
@@ -56,12 +56,13 @@ test('a ramp leads up to the deck in every mode', async ({ page }) => {
     return false;
   };
   await expect.poll(isRamp).toBe(true);
-  for (const mode of ['Check', 'Test']) {
-    await press(page, mode);
+  for (const show of [showStress, (page: Page) => press(page, 'Test')]) {
+    await show(page);
     await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
     await expect.poll(isRamp).toBe(true);
   }
   await press(page, 'Design');
+  await press(page, 'Close layers');
   // Undo makes the deck unfinished again, and Escape drops it.
   await press(page, 'Undo');
   await page.keyboard.press('Escape');

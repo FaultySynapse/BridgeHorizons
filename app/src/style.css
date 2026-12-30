@@ -366,7 +366,7 @@ body {
   grid-row: 2;
   margin: 0.5rem 0 0 auto;
   box-sizing: border-box;
-  width: 15rem;
+  width: 17rem;
   padding: 0.5rem;
   border-radius: 0.75rem;
   background: rgb(255 255 255 / 85%);
@@ -400,6 +400,24 @@ body {
 .switches > * {
   flex: 1 1 auto;
   padding: 0 0.125rem;
+}
+
+/* Narrow, so that the names keep their room. */
+.switches > .close {
+  flex: 0 0 auto;
+  min-width: 2rem;
+}
+
+/* Only the way to put it away is left, beside the reason. */
+.layers.empty:not([hidden]) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.layers.empty > :not(p:first-child, .switches),
+.layers.empty .switches > :not(.close) {
+  display: none;
 }
 
 .force-key {
@@ -440,7 +458,7 @@ body {
 /* Where there is room, the panel sits beside the header, which leaves more height for the view. */
 @media (min-width: 35rem) {
   #ui > header {
-    max-width: calc(100% - 15.5rem);
+    max-width: calc(100% - 17.5rem);
   }
 
   .layers {
@@ -460,6 +478,11 @@ body {
   #ui {
     /* The second row always has room for the button for the goals. */
     grid-template-rows: auto minmax(calc(44px + 0.5rem), auto) minmax(0, max-content) 1fr auto;
+  }
+
+  /* The rest of the row is for that button. */
+  .layers {
+    width: min(17rem, 100% - 5rem);
   }
 
   .goals-button {
@@ -539,7 +562,7 @@ body {
   }
 
   .goals {
-    width: min(28rem, 100% - 15.5rem);
+    width: min(28rem, 100% - 17.5rem);
     padding: 0.5rem;
     font-size: 0.875rem;
   }
@@ -630,20 +653,59 @@ body {
     min-width: 0;
     padding: 0 0.4rem;
   }
+
+  .toolbar.fitted .heights {
+    min-width: 6em;
+  }
+}
+
+/*
+ * A load can bend a bridge far down the view. On a short upright phone the tools take one row, so that
+ * it stays in sight.
+ */
+@media (max-width: 34.99rem) and (max-height: 45rem) {
+  .toolbar.tools {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+  }
+
+  .toolbar.tools button {
+    min-width: 2.5rem;
+    padding: 0 0.25rem;
+  }
+}
+
+@media (max-width: 24rem) {
+  .switches {
+    gap: 0.125rem;
+    font-size: 0.75rem;
+  }
+
+  /* Short names give way to long ones. */
+  .switches > * {
+    min-width: 2rem;
+  }
 }
 
 /* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
 @media (max-width: 22rem) {
   .layers {
-    /* Leaves room for the button beside it. */
-    width: 13.125rem;
+    width: calc(100% - 4rem);
     padding: 0.375rem;
     font-size: 0.75rem;
   }
 
   .switches {
-    gap: 0.125rem;
     font-size: 0.6875rem;
+  }
+
+  .switches > .close {
+    min-width: 1.75rem;
+  }
+
+  .goals-button {
+    padding: 0 0.4rem;
   }
 
   .goals {
@@ -673,5 +735,14 @@ body {
 
   .playback select {
     padding: 0 0.25rem;
+  }
+  .toolbar.tools {
+    gap: 0.125rem;
+    font-size: 0.75rem;
+  }
+
+  .toolbar.tools button {
+    min-width: 2.25rem;
+    padding: 0 0.125rem;
   }
 }
