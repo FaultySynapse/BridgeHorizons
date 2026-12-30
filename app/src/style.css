@@ -668,7 +668,7 @@ body {
  * A level bridge sits halfway up the view. On an upright phone these controls would reach that far, so
  * they stay in one row that scrolls sideways.
  */
-@media (max-width: 34.99rem) and (max-height: 50rem) {
+@media (max-width: 34.99rem) {
   .toolbar.one-line {
     flex-wrap: nowrap;
     justify-content: flex-start;
