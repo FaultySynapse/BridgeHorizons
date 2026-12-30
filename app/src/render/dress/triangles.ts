@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, ShapeUtils, Vector2 } from 'three';
+import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three';
 import type { Point } from '../../engine';
 import type { Piece } from './pieces';
 import { add, inwards, length, minus, pointsOf, signedArea, tidy } from './plane';
@@ -14,6 +14,8 @@ export interface Triangles {
 const FINE = 0.6;
 /** How far inside a side to look which way the grain runs there, in metres. */
 const INSIDE = 0.01;
+
+const NONE = [0, 0] as const;
 
 /** The surface of a piece. */
 export function trianglesOf(piece: Piece): Triangles {
@@ -53,17 +55,22 @@ function nearSideOf(piece: Piece): Triangles {
   });
 
   const face = (outlines: readonly Point[][], z: number, up: 1 | -1) => {
-    const flat = cover(outlines);
-    for (const [a, b, c] of bends ? split(flat) : flat) {
-      for (const at of up === 1 ? [a, b, c] : [a, c, b]) {
-        made.position.push(at.x, at.y, z);
+    const { points, corners } = cover(outlines, bends === true);
+    const uvs = points.map(grain);
+    for (let i = 0; i < corners.length; i += 3) {
+      for (const k of up === 1 ? [i, i + 1, i + 2] : [i, i + 2, i + 1]) {
+        const corner = corners[k] ?? 0;
+        const { x, y } = points[corner] as Point;
+        const [u, v] = uvs[corner] as readonly [number, number];
+        made.position.push(x, y, z);
         made.normal.push(0, 0, up);
-        made.uv.push(...grain(at));
+        made.uv.push(u, v);
       }
     }
   };
   /** A band around a ring, from `low` to `high`. */
   const band = (low: Point[], high: Point[], from: number, to: number, tilt: number) => {
+    const [below, above] = [low.map(grain), low === high ? null : high.map(grain)];
     low.forEach((a, i) => {
       const j = (i + 1) % low.length;
       const [b, c, d] = [low[j] ?? a, high[j] ?? a, high[i] ?? a];
@@ -73,16 +80,16 @@ function nearSideOf(piece: Piece): Triangles {
       const normal = { x: along.y / size, y: -along.x / size };
       const [u0, v0] = grain(add(a, normal, -INSIDE));
       const [u1, v1] = grain(add(b, normal, -INSIDE));
+      const over = above ?? below;
       const isEnd = Math.abs(v1 - v0) > Math.abs(u1 - u0);
-      for (const [at, z] of [
-        [a, from],
-        [b, from],
-        [c, to],
-        [a, from],
-        [c, to],
-        [d, to],
+      for (const [at, z, [u, v]] of [
+        [a, from, below[i] ?? NONE],
+        [b, from, below[j] ?? NONE],
+        [c, to, over[j] ?? NONE],
+        [a, from, below[i] ?? NONE],
+        [c, to, over[j] ?? NONE],
+        [d, to, over[i] ?? NONE],
       ] as const) {
-        const [u, v] = grain(at);
         made.position.push(at.x, at.y, z);
         made.normal.push(normal.x, normal.y, tilt);
         made.uv.push(isEnd ? u + z : u, isEnd ? v : v + z);
@@ -114,50 +121,66 @@ export function geometryOf(parts: readonly Triangles[]): BufferGeometry {
       values.set(part[name], from);
       from += part[name].length;
     }
-    geometry.setAttribute(name, new Float32BufferAttribute(values, size));
+    geometry.setAttribute(name, new BufferAttribute(values, size));
   }
   return geometry;
 }
 
-type Triangle = readonly [Point, Point, Point];
+/** Triangles between places, as three indices each, anticlockwise. */
+interface Cover {
+  readonly points: Point[];
+  readonly corners: number[];
+}
 
-/** Fills an outline with holes, anticlockwise. */
-function cover(rings: readonly Point[][]): Triangle[] {
+/** Fills an outline with holes. If it `bends`, no triangle is long. */
+function cover(rings: readonly Point[][], bends: boolean): Cover {
   const [outline = [], ...holes] = rings.map((ring) => ring.map(({ x, y }) => new Vector2(x, y)));
-  if (outline.length < 3) return [];
-  const all = [outline, ...holes].flat();
-  return ShapeUtils.triangulateShape(outline, holes).flatMap(([i = 0, j = 0, k = 0]) => {
-    const [a, b, c] = [all[i], all[j], all[k]];
-    return a && b && c ? [[a, b, c] as const] : [];
-  });
+  if (outline.length < 3) return { points: [], corners: [] };
+  const points: Point[] = [outline, ...holes].flat();
+  const flat = ShapeUtils.triangulateShape(outline, holes);
+  return bends ? split(points, flat) : { points, corners: flat.flat() };
 }
 
-/** Halves long edges until none is left. Neighbours split a shared edge at the same place. */
-function split(triangles: readonly Triangle[]): Triangle[] {
-  const isLong = (a: Point, b: Point) => length(minus(a, b)) > FINE;
-  const half = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  return triangles.flatMap(([a, b, c]): Triangle[] => {
-    const [ab, bc, ca] = [isLong(a, b), isLong(b, c), isLong(c, a)];
-    if (!ab && !bc && !ca) return [[a, b, c]];
-    // Turned so that those to split come first.
-    if (!ab || (ca && !bc)) return split([[b, c, a]]);
-    const [p, q, r] = [half(a, b), half(b, c), half(c, a)];
-    if (!bc)
-      return split([
-        [a, p, c],
-        [p, b, c],
-      ]);
-    if (!ca)
-      return split([
-        [p, b, q],
-        [a, p, q],
-        [a, q, c],
-      ]);
-    return split([
-      [a, p, r],
-      [p, b, q],
-      [r, q, c],
-      [p, q, r],
-    ]);
-  });
+/** Halves long edges until none is left. Neighbours share the place where an edge is halved. */
+function split(points: Point[], triangles: readonly number[][]): Cover {
+  const middles = new Map<number, number>();
+  const corners: number[] = [];
+  /** The index of the middle of an edge, or -1 if it is short enough. */
+  const middleOf = (i: number, j: number) => {
+    const [a, b] = [points[i] as Point, points[j] as Point];
+    if (length(minus(a, b)) <= FINE) return -1;
+    const key = Math.min(i, j) * MOST + Math.max(i, j);
+    const known = middles.get(key);
+    if (known !== undefined) return known;
+    middles.set(key, points.length);
+    return points.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) - 1;
+  };
+  const add = (a: number, b: number, c: number): void => {
+    const [p, q, r] = [middleOf(a, b), middleOf(b, c), middleOf(c, a)];
+    if (p < 0 && q < 0 && r < 0) {
+      corners.push(a, b, c);
+      return;
+    }
+    if (p < 0 || (r >= 0 && q < 0)) {
+      // Turned so that those to halve come first.
+      add(b, c, a);
+    } else if (q < 0) {
+      add(p, b, c);
+      add(a, p, c);
+    } else if (r < 0) {
+      add(p, b, q);
+      add(a, p, q);
+      add(a, q, c);
+    } else {
+      add(p, b, q);
+      add(a, p, r);
+      add(r, q, c);
+      add(p, q, r);
+    }
+  };
+  for (const [a = 0, b = 0, c = 0] of triangles) add(a, b, c);
+  return { points, corners };
 }
+
+/** More than the places in any piece. */
+const MOST = 2 ** 24;

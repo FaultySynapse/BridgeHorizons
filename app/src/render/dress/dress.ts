@@ -113,6 +113,8 @@ export function dress(
     }
     if (craft === 'housed') opened.push(meeting);
     if (craft === 'cast') {
+      // Two of concrete are one piece, and would otherwise lie in the same place.
+      if (a.shape.material === b.shape.material) pieces.push(face);
       const [role, one, concrete] = a.shape.material === 'concrete' ? [guest, b, a] : [host, a, b];
       const area = one.shape.material === 'concrete' ? null : collarAt(role, concrete.shape);
       const [back, front] = [one.place.back - COLLAR, one.place.front + COLLAR];

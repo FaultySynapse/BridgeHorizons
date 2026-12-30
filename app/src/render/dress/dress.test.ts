@@ -219,6 +219,26 @@ test('merged members also lie on the material of each other, which is there only
   expect(owners('bolted')).toEqual(new Set([1]));
 });
 
+test('two of concrete are one piece, with one face where they meet', () => {
+  const { pieces } = made('concrete', 'concrete', 'merged');
+  const at = { x: 0.05, y: 0.2 };
+  const fronts = pieces.filter(({ area }) => isIn(at, area)).map(({ front }) => front);
+  expect(fronts).toHaveLength(3);
+  expect(fronts.filter((front) => front === Math.max(...fronts))).toHaveLength(1);
+});
+
+test('which joints share a plate does not depend on their order', () => {
+  const at = (x: number, high: number) => box('steel', [x - high / 2, 0, x + high / 2, 4]);
+  const members = [box('steel', [-5, -0.5, 5, 0.5]), at(0, 1.4), at(1.4, 0.2)];
+  const between = [1, 2].map((guest): Between => {
+    const [left = 0, , right = 0] = members[guest]?.outline ?? [];
+    return [0, guest, [left, 0, right, 0, right, 0.5, left, 0.5]];
+  });
+  const plates = (order: Between[]) => pick(dressed(members, 'bolted', order), 'plate').length;
+  expect(plates(between)).toBe(1);
+  expect(plates(between.reverse())).toBe(1);
+});
+
 test('a road reaches from side to side', () => {
   for (const material of ['steel', 'timber', 'concrete'] as const) {
     const backs = (road: number[]) =>

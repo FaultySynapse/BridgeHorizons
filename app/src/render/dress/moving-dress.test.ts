@@ -30,6 +30,7 @@ const piece: Piece = {
   front: 2,
   grain: ({ x, y }) => [x, y],
   members: [0],
+  isBody: true,
 };
 const dressOf = (more: Partial<Dress> = {}): Dress => ({
   pieces: [piece],
@@ -103,6 +104,19 @@ test('comes apart where the material breaks, without a triangle across the gap',
     );
     expect(walls).toHaveLength(2);
   }
+});
+
+test('a break is only as deep as the member, also where a deck lies beside it', () => {
+  const deck: Piece = { ...piece, back: 0, front: 1, isBody: false };
+  const view = new MovingDress();
+  view.set(beam(true), dressOf({ pieces: [deck, piece] }));
+  const depths = view.object.children
+    .filter(({ name }) => name === 'torn')
+    .flatMap((mesh) => {
+      const at = (mesh as Mesh).geometry.getAttribute('position');
+      return Array.from({ length: at.count }, (_, i) => at.getZ(i));
+    });
+  expect([Math.min(...depths), Math.max(...depths)]).toEqual([1, 2]);
 });
 
 test('goes back to whole when the player goes back in time', () => {
@@ -179,10 +193,14 @@ test('finds cracks by place, on both sides of each', () => {
 
 test('takes few triangles while nothing is broken', () => {
   const clinger = new Clinger(beam(false));
-  const whole = clinger.hold(piece, []);
-  const cut = clinger.hold(piece, [[0, 0, 4, 1]]);
-  expect(whole.holders.length).toBeLessThan(cut.holders.length);
-  for (const { weights } of [whole, cut]) {
+  const holding = clinger.hold(piece);
+  const [whole, cut] = [holding.near([]), holding.near([[0, 0, 4, 1]])];
+  const size = (parts: typeof whole) => parts.reduce((sum, part) => sum + part.holders.length, 0);
+  expect(size(whole)).toBeLessThan(size(cut));
+  // A crack at one end leaves the other as it was.
+  const [last] = holding.near([[0, 0, 0.1, 1]]).slice(-1);
+  expect(whole.concat(cut)).toContain(last);
+  for (const { weights } of [...whole, ...cut]) {
     for (let i = 0; i < weights.length; i += 3) {
       const [a = 0, b = 0, c = 0] = weights.slice(i, i + 3);
       expect(a + b + c).toBeCloseTo(1);

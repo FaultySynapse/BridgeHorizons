@@ -24,6 +24,8 @@ export interface Piece {
   readonly twinAbout?: number;
   /** The member that it belongs to, by index, and then others whose material it may also lie on. */
   readonly members: readonly [number, ...number[]];
+  /** Whether it fills its member, so that a break shows how deep that is. */
+  readonly isBody?: boolean;
   /** Where it is held, if it is stiff. Any other piece bends and breaks with the material under it. */
   readonly heldAt?: Point;
 }

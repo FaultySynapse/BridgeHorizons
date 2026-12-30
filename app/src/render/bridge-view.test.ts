@@ -40,6 +40,31 @@ test('a press finds the member in front, and never the draft, the bracing or bol
   expect(view.memberUnder(lookAt(0, 20))).toBeNull();
 });
 
+test('a circle sticks out of whatever it goes through, and is what a press finds', () => {
+  const all = ['steel', 'concrete', 'timber'] as const;
+  for (const material of all) {
+    for (const pin of all) {
+      const circle = {
+        ...beam(0, 0.4, pin),
+        outline: new Float64Array([-0.2, 0, 0, -0.2, 0.2, 0, 0, 0.2]),
+        axis: [{ position: { x: 0, y: 0 }, height: 0.4 }],
+      };
+      const joint = { ...bolted(0, 1), joint: { type: 'slide', kept: null }, kept: { member: 1 } };
+      const view = new BridgeView(ROOM);
+      const joints = [joint as unknown as JointShape];
+      view.set({ members: [beam(0, 1, material), circle], draft: null, joints, road: none });
+      expect(view.memberUnder(lookAt(0.02, 0.01)), `${pin} in ${material}`).toBe(1);
+      const [held, through] = view.form.places;
+      expect(through?.front).toBeGreaterThan(held?.front ?? 99);
+      expect(through?.back).toBeLessThan(held?.back ?? 0);
+      // Also what is drawn of it.
+      const fronts = (owner: number) =>
+        view.form.dress.pieces.filter((p) => p.members[0] === owner).map(({ front }) => front);
+      expect(Math.max(...fronts(1))).toBeGreaterThan(Math.max(...fronts(0)));
+    }
+  }
+});
+
 test('only a road closes the space between the two sides', () => {
   const between = new Raycaster(new Vector3(1.3, 50, 0.1), new Vector3(0, -1, 0));
   for (const material of ['steel', 'concrete', 'timber'] as const) {

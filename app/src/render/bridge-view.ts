@@ -79,8 +79,11 @@ export class BridgeView {
     const slim = new Set(
       meetings.flatMap(({ craft, guest }) => (craft === 'plated' ? [guest.member] : [])),
     );
+    const pinned = meetings
+      .filter(({ craft }) => craft === 'pinned')
+      .map(({ host, guest }) => [host.member, guest.member] as const);
     const materials = all.map(({ material }) => material);
-    const places = layOut(materials, passing, this.room, slim);
+    const places = layOut(materials, passing, this.room, { slim, pinned });
     const roads = new Set(road.members);
 
     // Not to the draft, whose bars would jump about as it is drawn.

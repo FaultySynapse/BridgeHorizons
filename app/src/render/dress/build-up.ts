@@ -38,6 +38,7 @@ export function solid({ shape, place, grain, members }: Built): Piece[] {
     grain,
     bends,
     members,
+    isBody: true,
   };
   if (axis.length > 1 || material !== 'steel') return [body];
   // A pin with a nut on it.
@@ -75,7 +76,7 @@ export function steelwork(
   const deep = (reach: number) => ({ back: middle - reach, front: middle + reach });
   const common = { surface: 'steel', grain, members } as const;
   const bends = shape.axis.length > 2;
-  const pieces: Piece[] = [{ ...common, area: shape, ...deep(web), bends }];
+  const pieces: Piece[] = [{ ...common, area: shape, ...deep(web), bends, isBody: true }];
 
   for (const [i, ring] of [shape.outline, ...shape.holes].entries()) {
     // Material is inside the outline, but outside a hole.

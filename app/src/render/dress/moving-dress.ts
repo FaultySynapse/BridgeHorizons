@@ -1,7 +1,7 @@
 import { Group, type Mesh } from 'three';
 import type { AnalysisMesh, AnalysisResult, Point } from '../../engine';
 import { type Held, hold, shiftOf } from '../held';
-import { Clinger, type Clinging } from './cling';
+import { Clinger, type Clinging, type Holding } from './cling';
 import { type Box, type Dress, grouped, type Piece, type Stud, type Surface } from './pieces';
 import { bothSides, StudView } from './surfaces';
 import { type Triangles, trianglesOf } from './triangles';
@@ -12,9 +12,24 @@ interface Grip {
   readonly held: Held;
 }
 
+/** What was worked out for a piece. */
+interface Known {
+  readonly holding: Holding;
+  /** The cracks that this is for. */
+  readonly key: string;
+  readonly clinging: Clinging[];
+}
+
 interface Part {
   readonly meshes: Mesh[];
-  readonly clinging: Clinging[];
+  /** For each corner that bends, the three corners of the mesh that hold it, by where they are listed. */
+  readonly holders: Uint32Array;
+  /** Where the movement of those is listed, in the mesh as it is now. */
+  readonly nodes: Uint32Array;
+  /** How much each of those counts. */
+  readonly weights: Float32Array;
+  /** Where each is as built. */
+  readonly built: Float32Array;
   readonly stiff: { readonly made: Triangles; readonly grip: Grip }[];
 }
 
@@ -29,7 +44,7 @@ export class MovingDress {
   private grips = new Map<Stud, Grip>();
   private clinger: Clinger | null = null;
   /** What was worked out before, by piece, and for which cracks. */
-  private readonly known = new Map<Piece, { key: string; clinging: Clinging }>();
+  private readonly known = new Map<Piece, Known>();
   /** Where each member has cracks, as built. */
   private cracks = new Map<number, Box[]>();
 
@@ -49,6 +64,13 @@ export class MovingDress {
     const isTorn = String([...boxes]) !== String([...this.cracks]);
     this.cracks = boxes;
     if (!isSame || isTorn) this.build();
+    if (mesh) {
+      for (const { holders, nodes } of this.parts) {
+        for (let i = 0; i < holders.length; i++) {
+          nodes[i] = 2 * (mesh.triangles[holders[i] as number] as number);
+        }
+      }
+    }
     this.torn?.dispose();
     this.torn = null;
     for (const part of this.object.children.filter(({ name }) => name === TORN)) {
@@ -62,25 +84,31 @@ export class MovingDress {
   move({ displacements }: AnalysisResult, exaggeration: number): void {
     const { mesh, parts, studs, torn } = this;
     if (!mesh) return;
-    for (const { meshes, clinging, stiff } of parts) {
+    for (const { meshes, nodes, weights, built, stiff } of parts) {
       const at = meshes[0]?.geometry.getAttribute('position');
       if (!at) continue;
       const { array } = at;
-      let to = 0;
-      for (const { holders, weights, position } of clinging) {
-        for (let i = 0; i < holders.length; i++) {
-          const first = 3 * (holders[i] as number);
-          let [x, y] = [0, 0];
-          for (let k = 0; k < 3; k++) {
-            const weight = weights[3 * i + k] as number;
-            const node = 2 * (mesh.triangles[first + k] as number);
-            x += weight * (displacements[node] as number);
-            y += weight * (displacements[node + 1] as number);
-          }
-          array[to] = (position[3 * i] as number) + exaggeration * x;
-          array[to + 1] = (position[3 * i + 1] as number) + exaggeration * y;
-          to += 3;
-        }
+      let to = nodes.length;
+      for (let i = 0; i < to; i += 3) {
+        // Plain numbers, because there can be many and this runs for every frame.
+        const a = nodes[i] as number;
+        const b = nodes[i + 1] as number;
+        const c = nodes[i + 2] as number;
+        const p = weights[i] as number;
+        const q = weights[i + 1] as number;
+        const r = weights[i + 2] as number;
+        array[i] =
+          (built[i] as number) +
+          exaggeration *
+            (p * (displacements[a] as number) +
+              q * (displacements[b] as number) +
+              r * (displacements[c] as number));
+        array[i + 1] =
+          (built[i + 1] as number) +
+          exaggeration *
+            (p * (displacements[a + 1] as number) +
+              q * (displacements[b + 1] as number) +
+              r * (displacements[c + 1] as number));
       }
       for (const { made, grip } of stiff) {
         const moved = motionOf(grip, mesh, displacements, exaggeration);
@@ -104,14 +132,15 @@ export class MovingDress {
     });
   }
 
-  private cling(piece: Piece, clinger: Clinger, { cutBack }: Dress): Clinging {
+  private cling(piece: Piece, clinger: Clinger, { cutBack }: Dress): Clinging[] {
     const cracks = piece.members.flatMap((member) => this.cracks.get(member) ?? []);
     const key = String(cracks);
     const known = this.known.get(piece);
     if (known?.key === key) return known.clinging;
     const cuts = piece.members.flatMap((member) => cutBack.get(member) ?? []);
-    const clinging = clinger.hold(piece, [...cracks, ...cuts]);
-    this.known.set(piece, { key, clinging });
+    const holding = known?.holding ?? clinger.hold(piece);
+    const clinging = holding.near([...cracks, ...cuts]);
+    this.known.set(piece, { key, holding, clinging });
     return clinging;
   }
 
@@ -138,7 +167,7 @@ export class MovingDress {
       const meshes = bothSides([...clinging, ...stiff.map(({ made }) => made)], surface, look);
       // Their bounds change with every movement.
       for (const mesh of meshes) mesh.frustumCulled = false;
-      this.parts.push({ meshes, clinging, stiff });
+      this.parts.push({ meshes, ...joined(clinging), stiff });
       this.object.add(...meshes);
     }
     const kept = dress.studs.filter((stud) => {
@@ -149,6 +178,24 @@ export class MovingDress {
     this.studs = new StudView(kept);
     this.object.add(this.studs.object);
   }
+}
+
+/** What moves the corners of all of these, in one. */
+function joined(
+  clinging: readonly Clinging[],
+): Pick<Part, 'holders' | 'nodes' | 'weights' | 'built'> {
+  const size = 3 * clinging.reduce((sum, { holders }) => sum + holders.length, 0);
+  const holders = new Uint32Array(size);
+  const [weights, built] = [new Float32Array(size), new Float32Array(size)];
+  let from = 0;
+  for (const part of clinging) {
+    weights.set(part.weights, from);
+    built.set(part.position, from);
+    for (const triangle of part.holders) {
+      for (let corner = 0; corner < 3; corner++) holders[from++] = 3 * triangle + corner;
+    }
+  }
+  return { holders, nodes: new Uint32Array(size), weights, built };
 }
 
 const isSameBuild = (a: AnalysisMesh, b: AnalysisMesh) =>
@@ -230,7 +277,6 @@ function boxesOf(cracks: readonly Crack[], { nodes }: AnalysisMesh): Map<number,
 }
 
 const TORN = 'torn';
-const SOLID: readonly Surface[] = ['timber', 'concrete', 'steel'];
 
 /** The faces inside of members that show where they have broken. */
 class Torn {
@@ -239,11 +285,9 @@ class Torn {
 
   constructor(mesh: AnalysisMesh, { pieces }: Dress, cracks: readonly Crack[]) {
     const bodies = new Map<number, Piece>();
-    // The first of each is the largest.
     for (const piece of pieces) {
       const [member] = piece.members;
-      if (SOLID.includes(piece.surface) && !piece.faceOnly && !bodies.has(member))
-        bodies.set(member, piece);
+      if (piece.isBody) bodies.set(member, piece);
     }
     const bySurface = new Map<Surface, { made: Triangles; nodes: number[] }>();
     for (const [member, from, to] of cracks) {
@@ -304,17 +348,25 @@ type Crack = readonly [member: number, from: number, to: number];
 /** Where triangles of one member that were neighbours have come apart. */
 export function crackedEdges({ nodes, triangles, members }: AnalysisMesh): Crack[] {
   const found: Crack[] = [];
+  // Nodes that were built in the same place share a number.
+  const numbers = new Map<string, number>();
+  const count = nodes.length / 2;
+  const placeOf = Array.from({ length: count }, (_, node) => {
+    const name = `${nodes[2 * node]} ${nodes[2 * node + 1]}`;
+    const number = numbers.get(name) ?? node;
+    numbers.set(name, number);
+    return number;
+  });
   let triangle = 0;
   Array.from(members ?? []).forEach((end, member) => {
     // By place, and then by nodes.
-    const edges = new Map<string, [from: number, to: number][]>();
-    const name = (node: number) => `${nodes[2 * node]} ${nodes[2 * node + 1]}`;
+    const edges = new Map<number, [from: number, to: number][]>();
     for (; triangle < end; triangle++) {
       for (let k = 0; k < 3; k++) {
         const from = triangles[3 * triangle + k] ?? 0;
         const to = triangles[3 * triangle + ((k + 1) % 3)] ?? 0;
-        const [a, b] = [name(from), name(to)];
-        const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+        const [a, b] = [placeOf[from] ?? 0, placeOf[to] ?? 0];
+        const key = Math.min(a, b) * count + Math.max(a, b);
         const known = edges.get(key);
         if (known) known.push([from, to]);
         else edges.set(key, [[from, to]]);

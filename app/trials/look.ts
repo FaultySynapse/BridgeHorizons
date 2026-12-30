@@ -46,7 +46,6 @@ const all = (
 });
 
 const truss = (material: MaterialId, chord: number, web: number): Member[] => {
-  const xs = [-10, -6, -2, 2, 6, 10];
   const top = [-6, -2, 2, 6];
   return [
     m(
@@ -86,7 +85,7 @@ const truss = (material: MaterialId, chord: number, web: number): Member[] => {
       [2, 0],
       [-2, 5],
     ]),
-  ].filter(() => xs.length > 0);
+  ];
 };
 const arch = (rib: MaterialId, posts: MaterialId, deck: MaterialId): Member[] => [
   m(
@@ -386,12 +385,11 @@ async function show(
   viewport.setVehicle(null);
   viewport.setGround(
     ground
-      ? site.anchors.map(({ body: { material, stations } }, i) => {
+      ? site.anchors.map(({ body: { material, stations } }) => {
           const [a, b] = stations.map(({ position }) => position);
           const half = (stations[0]?.height ?? 0) / 2;
           const y0 = (a?.y ?? 0) - half;
           const y1 = (a?.y ?? 0) + half;
-          void i;
           return {
             material,
             middles: [],

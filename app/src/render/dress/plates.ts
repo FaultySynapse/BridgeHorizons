@@ -30,8 +30,7 @@ export function clusters(meetings: readonly Meeting[]): Meeting[][] {
     const middle = middleOf(meeting);
     const near = groups.filter((group) =>
       group.some((other) => {
-        const [host, guest] = [other.host.on.height, other.guest.on.height];
-        const reach = Math.max(1.1 * Math.max(host, guest), 2 * armOf(other.host) + guest);
+        const reach = Math.max(spreadOf(meeting), spreadOf(other));
         return length(minus(middle, middleOf(other))) < reach;
       }),
     );
@@ -40,6 +39,10 @@ export function clusters(meetings: readonly Meeting[]): Meeting[][] {
   }
   return groups;
 }
+
+/** How far away another joint has to be to get a plate of its own. */
+const spreadOf = ({ host, guest }: Meeting) =>
+  Math.max(1.1 * Math.max(host.on.height, guest.on.height), 2 * armOf(host) + guest.on.height);
 
 const middleOf = ({ joint }: Meeting) => centreOf(pointsOf(joint.region.outline));
 

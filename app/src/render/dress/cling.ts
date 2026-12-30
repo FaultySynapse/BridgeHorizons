@@ -13,6 +13,28 @@ export interface Clinging {
   readonly uv: number[];
 }
 
+/** What holds a piece. */
+export interface Holding {
+  /**
+   * The piece in parts that bend along with the material under them. Near `gaps`, it is cut up along
+   * the triangles, so that it comes apart or ends there as they do. That takes many more triangles,
+   * so nothing else is. Leaves out what has no material under it. The same part is always the same
+   * object.
+   */
+  near(gaps: readonly Box[]): Clinging[];
+}
+
+interface Part {
+  readonly corners: Triangle;
+  readonly way: readonly number[];
+  readonly box: Box;
+  /** Undefined until it is needed, and null if not all of it has material under it. */
+  whole: Clinging | null | undefined;
+  cut: Clinging | null;
+}
+
+const nothing = (): Clinging => ({ holders: [], weights: [], position: [], normal: [], uv: [] });
+
 /** Size of the squares that triangles are looked up by, in metres. */
 const CELL = 0.5;
 /**
@@ -30,8 +52,11 @@ interface Holder {
   /** Anticlockwise. */
   readonly corners: readonly [Point, Point, Point];
   readonly doubleArea: number;
-  /** For each edge, how far beyond it this triangle still holds what is there. */
-  readonly reach: readonly number[];
+  /**
+   * For each edge, x, y and a constant that add up to how far a place is inside of it, in metres, and
+   * how far beyond it this triangle still holds what is there.
+   */
+  readonly edges: readonly number[];
 }
 
 type Corner = [x: number, y: number, z: number, u: number, v: number];
@@ -66,8 +91,14 @@ export class Clinger {
         const [a, b, c] = corners;
         const doubleArea = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
         if (doubleArea <= 0) continue;
-        const reach = edgesOf(corners).map((key) => (edges.get(key) === 1 ? OUTSIDE : NEAR));
-        const holder = { triangle, corners, doubleArea, reach };
+        const lines = edgesOf(corners).flatMap((key, i) => {
+          const [from, to] = [corners[i] as Point, corners[(i + 1) % 3] as Point];
+          const size = Math.hypot(to.x - from.x, to.y - from.y);
+          const [nx, ny] = [(from.y - to.y) / size, (to.x - from.x) / size];
+          const reach = edges.get(key) === 1 ? OUTSIDE : NEAR;
+          return [nx, ny, -nx * from.x - ny * from.y, reach];
+        });
+        const holder = { triangle, corners, doubleArea, edges: lines };
         const xs = corners.map(({ x }) => x);
         const ys = corners.map(({ y }) => y);
         for (const key of cellsOf(xs, ys, OUTSIDE)) {
@@ -80,14 +111,16 @@ export class Clinger {
     });
   }
 
-  /**
-   * Holds every corner of a piece, so that it bends along with the material under it. Near `gaps`,
-   * it is cut up along the triangles, so that it comes apart or ends there as they do. That takes
-   * many more triangles, so nothing else is. Leaves out what has no material under it.
-   */
-  hold(piece: Piece, gaps: readonly Box[]): Clinging {
-    const made: Clinging = { holders: [], weights: [], position: [], normal: [], uv: [] };
+  /** Works out what holds a piece only once, and for each part of it when first needed. */
+  hold(piece: Piece): Holding {
     const { position, normal, uv } = trianglesOf(piece);
+    const parts: Part[] = [];
+    for (let i = 0; i < position.length; i += 9) {
+      const way = normal.slice(i, i + 3);
+      for (const corners of split([cornersAt(position, uv, i)])) {
+        parts.push({ corners, way, box: boxOf(corners), whole: undefined, cut: null });
+      }
+    }
     const known = new Map<string, Holder | null>();
     const holderAt = ([x, y]: Corner) => {
       const key = `${x} ${y}`;
@@ -97,22 +130,39 @@ export class Clinger {
       known.set(key, holder);
       return holder;
     };
-    for (let i = 0; i < position.length; i += 9) {
-      const way = normal.slice(i, i + 3);
-      for (const corners of split([cornersAt(position, uv, i)])) {
-        const box = boxOf(corners);
-        const isWhole = !gaps.some((gap) => meet(box, gap));
-        const holders = !isWhole ? [] : corners.flatMap((corner) => holderAt(corner) ?? []);
-        if (holders.length === 3) {
-          for (const [k, holder] of holders.entries()) put(made, corners[k] as Corner, way, holder);
-        } else this.cut(corners, way, piece.members, made);
+    const wholeOf = (part: Part) => {
+      if (part.whole !== undefined) return part.whole;
+      const holders = part.corners.flatMap((corner) => holderAt(corner) ?? []);
+      part.whole = null;
+      if (holders.length < 3) return null;
+      part.whole = nothing();
+      for (const [k, holder] of holders.entries()) {
+        put(part.whole, part.corners[k] as Corner, part.way, holder);
       }
-    }
-    return made;
+      return part.whole;
+    };
+    const cutOf = (part: Part) => {
+      if (part.cut) return part.cut;
+      part.cut = nothing();
+      this.cut(part.corners, part.way, piece.members, part.cut);
+      return part.cut;
+    };
+    return {
+      near: (gaps) =>
+        parts.map((part) => {
+          const isWhole = !gaps.some((gap) => meet(part.box, gap));
+          return (isWhole && wholeOf(part)) || cutOf(part);
+        }),
+    };
   }
 
   /** Adds the parts of a triangle that lie on material, each on one triangle of the mesh. */
-  private cut(corners: Triangle, way: number[], members: readonly number[], made: Clinging): void {
+  private cut(
+    corners: Triangle,
+    way: readonly number[],
+    members: readonly number[],
+    made: Clinging,
+  ): void {
     const [left, low, right, high] = boxOf(corners);
     const keys = cellsOf([left, right], [low, high], 0);
     for (const member of members) {
@@ -134,12 +184,12 @@ export class Clinger {
     const [key = ''] = cellsOf([x], [y], 0);
     for (const member of members) {
       for (const holder of this.cells[member]?.get(key) ?? []) {
-        const { corners, reach } = holder;
-        const room = [0, 1, 2].map((i) => {
-          const inside = insideOf(corners[i] as Point, corners[(i + 1) % 3] as Point, x, y);
-          return inside < -(reach[i] ?? 0) ? -Infinity : inside;
-        });
-        const least = Math.min(...room);
+        const { edges } = holder;
+        let least = Infinity;
+        for (let i = 0; i < 12; i += 4) {
+          const inside = insideOf(edges, i, x, y);
+          least = Math.min(least, inside < -(edges[i + 3] as number) ? -Infinity : inside);
+        }
         if (least > most) [best, most] = [holder, least];
       }
     }
@@ -210,11 +260,9 @@ const meet = (a: Box, b: Box) =>
   a[1] <= b[3] + OUTSIDE &&
   b[1] <= a[3] + OUTSIDE;
 
-/** How far a place is to the left of a line, in metres. */
-function insideOf(from: Point, to: Point, x: number, y: number): number {
-  const [dx, dy] = [to.x - from.x, to.y - from.y];
-  return (dx * (y - from.y) - dy * (x - from.x)) / Math.hypot(dx, dy);
-}
+/** How far a place is inside of the edge that begins at this number, in metres. */
+const insideOf = (edges: readonly number[], i: number, x: number, y: number) =>
+  (edges[i] as number) * x + (edges[i + 1] as number) * y + (edges[i + 2] as number);
 
 /** Halves the longest edges along the bridge until none is too long. */
 function split(triangles: readonly Triangle[]): Triangle[] {
@@ -235,15 +283,16 @@ function split(triangles: readonly Triangle[]): Triangle[] {
 }
 
 /** The part of a shape that a triangle holds, whatever its depth. */
-function clip(shape: readonly Corner[], { corners, reach }: Holder): Corner[] {
-  let left = [...shape];
-  for (let i = 0; i < 3 && left.length > 0; i++) {
-    const [from, to] = [corners[i] as Point, corners[(i + 1) % 3] as Point];
-    const inside = ([x, y]: Corner) => insideOf(from, to, x, y) + (reach[i] ?? 0);
+function clip(shape: readonly Corner[], { edges }: Holder): readonly Corner[] {
+  let left = shape;
+  for (let i = 0; i < 12 && left.length > 0; i += 4) {
+    const reach = edges[i + 3] as number;
+    const inside = left.map(([x, y]) => insideOf(edges, i, x, y) + reach);
+    if (inside.every((value) => value >= 0)) continue;
     const next: Corner[] = [];
     left.forEach((at, j) => {
       const after = left[(j + 1) % left.length] as Corner;
-      const [here, there] = [inside(at), inside(after)];
+      const [here = 0, there = 0] = [inside[j], inside[(j + 1) % left.length]];
       if (here >= 0) next.push(at);
       if (here >= 0 === there >= 0) return;
       const share = here / (here - there);
