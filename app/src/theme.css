@@ -88,3 +88,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* High contrast drops shadows. */
+@media (forced-colors: active) {
+  .sign-button:focus-visible {
+    outline: 4px solid Highlight;
+  }
+}

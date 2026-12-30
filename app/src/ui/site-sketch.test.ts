@@ -21,6 +21,8 @@ test('draws the gap between the banks, up to the height of the far one', () => {
   // Up is negative in SVG.
   expect(sketch).toContain('class="gap" d="M-10 0L10 -2"');
   expect(sketch.match(/class="concrete"/g)).toHaveLength(3);
+  // The water leaves the top of the pier dry.
+  expect(Number(/class="water"[^>]* y="([^"]+)"/.exec(sketch)?.[1])).toBeGreaterThan(3);
   expect(sketch.match(/class="wheel"/g)).toHaveLength(3);
 });
 

@@ -65,6 +65,16 @@ export class ScenarioMap {
     header.className = 'sign';
     header.append(heading, this.points, close, this.warning);
     this.tree.className = 'tree';
+    this.tree.setAttribute('role', 'region');
+    this.tree.setAttribute('aria-label', 'Map');
+    // The keys that scroll work from the start, also when nothing on the map can be pressed.
+    this.tree.tabIndex = 0;
+    this.tree.autofocus = true;
+    // The browser only brings the name into view, not the box around it.
+    this.tree.addEventListener('focusin', ({ target }) => {
+      if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
+      target.closest('.stage')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
     // Keys must not reach the design behind it.
     this.dialog.addEventListener('keydown', (event) => event.stopPropagation());
     this.dialog.append(header, this.tree);
@@ -91,7 +101,7 @@ export class ScenarioMap {
   }
 
   private list(entries: MapEntry[]): HTMLUListElement {
-    const element = document.createElement('ul');
+    const element = listElement();
     element.append(...entries.map((entry, i) => this.item(entry, entries.slice(i + 1))));
     return element;
   }
@@ -151,7 +161,7 @@ export class ScenarioMap {
       box.append(buy);
     }
     if (achievements.length > 0) {
-      const tokens = document.createElement('ul');
+      const tokens = listElement();
       tokens.className = 'tokens';
       tokens.setAttribute('aria-label', 'Achievements');
       tokens.append(...achievements.map(({ what, earned }) => token(what, earned)));
@@ -159,6 +169,13 @@ export class ScenarioMap {
     }
     return box;
   }
+}
+
+/** Safari does not call it a list without its bullets, unless told to. */
+function listElement(): HTMLUListElement {
+  const element = document.createElement('ul');
+  element.setAttribute('role', 'list');
+  return element;
 }
 
 /** A medal, or the empty place for one. */

@@ -87,8 +87,13 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  outline: none;
   padding: 1rem calc(env(safe-area-inset-right) + 0.75rem)
     calc(env(safe-area-inset-bottom) + 1.5rem) calc(env(safe-area-inset-left) + 0.75rem);
+}
+
+.map .tree:focus-visible {
+  box-shadow: inset 0 0 0 4px var(--ink);
 }
 
 .map .tree > ul {
@@ -177,6 +182,8 @@
   flex-direction: column;
   gap: 0.5rem;
   overflow: hidden;
+  /* Leaves room for the ring around it. */
+  scroll-margin: 0.75rem;
   padding: 0 0.625rem 0.625rem;
   border-radius: 0.75rem;
   background: #fff;
@@ -406,7 +413,8 @@
     --level: 3.75rem;
     --half: calc((var(--gap) - var(--road)) / 2);
     display: flex;
-    padding: 2rem;
+    padding: 2rem max(2rem, env(safe-area-inset-right) + 0.75rem)
+      max(2rem, env(safe-area-inset-bottom) + 1.5rem) max(2rem, env(safe-area-inset-left) + 0.75rem);
   }
 
   .map .tree > ul {
@@ -473,5 +481,22 @@
 
   .map .next:first-child > .past {
     top: var(--level);
+  }
+}
+
+/* High contrast drops shadows, and paints borders that have no colour. */
+@media (forced-colors: active) {
+  .map .way:not([data-built]) {
+    border-color: Canvas;
+  }
+
+  .map .stage {
+    border: 1px solid;
+  }
+
+  .map .tree:focus-visible,
+  .map .stage:has(a:focus-visible) {
+    outline: 4px solid Highlight;
+    outline-offset: -4px;
   }
 }

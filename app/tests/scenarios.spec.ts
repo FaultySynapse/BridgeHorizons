@@ -33,6 +33,8 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await openMap(page);
   await expect(map(page)).toContainText('0 achievement points to spend');
   await expect(map(page).getByRole('link')).toHaveCount(0);
+  // Nothing is open yet, so no road is built.
+  await expect(map(page).locator('[data-built]')).toHaveCount(0);
   await expect(map(page)).toContainText(
     'Locked. Pass First crossing, then pay 2 achievement points',
   );
@@ -53,6 +55,7 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await expect(map(page)).toContainText('1 achievement point to spend');
   await expect(map(page)).toContainText('Passed, with 1 of 5 achievements');
   // Its tokens say what they are for, and which one the test earned.
+  await expect(map(page).locator('.to[data-built]')).toHaveCount(1);
   const tokens = map(page).getByRole('list', { name: 'Achievements' }).first();
   await expect(tokens.getByRole('listitem')).toHaveCount(5);
   await expect(tokens.getByText(/, earned$/)).toHaveCount(1);
@@ -173,6 +176,32 @@ test('the map fits on a narrow phone, and keys do not reach the design behind it
   await press(page, 'Close');
   await expect(map(page)).toBeHidden();
   await expect(cost).toBeVisible();
+});
+
+test('the map opens where the player is, and scrolls with keys', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await startWith(page, { 'middle-pier': [] });
+  await open(page, 'middle-pier');
+  await openMap(page);
+  await expect(map(page).locator('[aria-current]')).toBeInViewport({ ratio: 0.9 });
+  const tree = map(page).getByRole('region', { name: 'Map' });
+  const scrolled = () => tree.evaluate((element) => element.scrollTop);
+  const before = await scrolled();
+  expect(before).toBeGreaterThan(0);
+  await page.keyboard.press('PageUp');
+  await expect.poll(scrolled).toBeLessThan(before);
+});
+
+test('all of a scenario comes into view when keys reach it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 420 });
+  await startWith(page, { 'first-crossing': [], 'heavy-load': [], 'middle-pier': [] });
+  await open(page);
+  await openMap(page);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  const last = map(page).locator('.stage', { hasText: 'Middle pier' });
+  await expect(last.getByRole('link')).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 0.99 });
 });
 
 test('says when the browser does not let it save', async ({ page }) => {

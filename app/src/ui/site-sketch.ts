@@ -9,6 +9,9 @@ const WHEEL = 0.55;
 /**
  * A small picture of a place from the side, as SVG: its ground, the gap and what has to cross. It is
  * to scale. Where its frame is wider than the site, there is more land.
+ *
+ * PLACEHOLDER: ground is drawn as concrete with straight sides that go all the way down, which is the
+ * only kind so far.
  */
 export function sketchSite({ anchors }: Site, { from, to }: Route, vehicle: Vehicle): string {
   const outlines = anchors.map(({ body }) => outline(body.stations));
@@ -24,7 +27,8 @@ export function sketchSite({ anchors }: Site, { from, to }: Route, vehicle: Vehi
   const top = Math.max(from.y, to.y) + ABOVE;
   const bank = Math.min(from.y, to.y);
   const bottom = Math.min(bank - 6, ...tops.map((y) => y - 1.5));
-  const water = bank - 2.6;
+  // Low enough to see everything that can be built on.
+  const water = Math.min(bank - 2.6, ...tops.map((y) => y - 0.6));
 
   const parts = [
     hills(bank),
@@ -42,9 +46,9 @@ export function sketchSite({ anchors }: Site, { from, to }: Route, vehicle: Vehi
 }
 
 function outline(stations: readonly { position: Point; height: number }[]): Point[] {
-  const side = (sign: number) =>
-    stations.map(({ position: { x, y }, height }) => ({ x, y: y + (sign * height) / 2 }));
-  return [...side(1), ...side(-1).reverse()];
+  const top = stations.map(({ position: { x, y }, height }) => ({ x, y: y + height / 2 }));
+  const foot = top.map(({ x }) => ({ x, y: -FAR })).reverse();
+  return [...top, ...foot];
 }
 
 /** How far the ground under the end of the road reaches, or that end itself if there is none. */
