@@ -8,6 +8,9 @@ export default defineConfig({
   testDir: 'tests',
   forbidOnly: true,
   workers: 2,
+  // Twice the defaults, because machines without a graphics card draw slowly.
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
   use: {
     baseURL: url,
     // The surroundings, shadows and reflections take long to draw without a graphics card. One test
