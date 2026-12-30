@@ -18,6 +18,9 @@ const SIZING_STEPS: usize = 64;
 /// element cannot follow a kink inside it.
 const KINK: f64 = 0.2;
 
+/// The right side, for [`bh_model::Placement::share`].
+const RIGHT: f64 = -1.0;
+
 /// A line across the member, from its right edge to its left.
 type Rib = [Vec2; 2];
 
@@ -70,7 +73,7 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
     let is_ring = align_ends(&mut grids);
     let mut mesh = Mesh::default();
     for ribs in &mut grids {
-        unfold(ribs);
+        unfold(ribs, member.placement.share(RIGHT));
         mesh.append(&between(ribs, section));
     }
     let ends_touch = is_ring && !close_ring(&mut mesh);
@@ -88,8 +91,9 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
 }
 
 /// Shortens the lines across the member that run into the next one, which they do on the inside of
-/// a curve that opens or tightens quickly.
-fn unfold(ribs: &mut [Rib]) {
+/// a curve that opens or tightens quickly. `line` is how far the member's line is from the right
+/// edge, as a share of the height.
+fn unfold(ribs: &mut [Rib], line: f64) {
     /// How close to the next line one may end, as a share of the way there.
     const NEAREST: f64 = 0.98;
     /// Furthest the middle of an element's edge may be from the centre, as a share of the edge.
@@ -104,7 +108,8 @@ fn unfold(ribs: &mut [Rib]) {
         let [mut from, mut to] = [0.0_f64, 1.0_f64];
         for other in near.filter(|&j| j != i) {
             match crossing(drawn[i], drawn[other]) {
-                Some(at) if at > 0.5 => to = to.min(at * NEAREST),
+                // The inside of the curve is on that side of the line.
+                Some(at) if at > line => to = to.min(at * NEAREST),
                 Some(at) => from = from.max(1.0 - (1.0 - at) * NEAREST),
                 None => {}
             }
@@ -384,13 +389,14 @@ fn area([a, b, c, d]: [Vec2; 4]) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use bh_model::{CurveType, MaterialId, Point, Station};
+    use bh_model::{CurveType, MaterialId, Placement, Point, Station};
 
     use super::*;
 
     fn member(curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
         Member {
             road: false,
+            placement: Placement::default(),
             material: MaterialId::Steel,
             curve,
             stations: points
@@ -429,6 +435,17 @@ mod tests {
         mesh
     }
 
+    /// Wherever its material lies beside its line.
+    fn assert_fills_on_every_side(member: &Member, tolerance: f64) {
+        for placement in [Placement::Centred, Placement::Left, Placement::Right] {
+            let member = Member {
+                placement,
+                ..member.clone()
+            };
+            assert_fills(&member, tolerance);
+        }
+    }
+
     #[test]
     fn straight_beam_gets_square_elements() {
         let mesh = assert_fills(
@@ -455,6 +472,10 @@ mod tests {
                     ],
                 );
                 assert_fills(&bent, 1e-3);
+                // With all of a deep hairpin on the inside, the bend takes most of each leg, and
+                // the taper there is followed less closely.
+                let tolerance = if turn.abs() > 150.0 { 0.03 } else { 1e-3 };
+                assert_fills_on_every_side(&bent, tolerance);
             }
         }
     }
@@ -462,7 +483,7 @@ mod tests {
     #[test]
     fn corners_with_little_room_between_them_still_mesh() {
         for leg in [1.05, 1.5, 3.0] {
-            assert_fills(
+            assert_fills_on_every_side(
                 &member(
                     CurveType::Straight,
                     &[
@@ -483,7 +504,29 @@ mod tests {
         let mesh = assert_fills(&member(CurveType::Smooth, &arch), 2e-3);
         // Elements shrink with the depth, so more of them than the average depth needs.
         assert!(mesh.elements.len() > 40 * ACROSS);
-        assert_fills(&member(CurveType::Straight, &arch), 2e-3);
+        for curve in [CurveType::Smooth, CurveType::Straight] {
+            assert_fills_on_every_side(&member(curve, &arch), 2e-3);
+        }
+    }
+
+    #[test]
+    fn quick_turns_beside_the_line_do_not_fold() {
+        let turns = [
+            [(1.0, 2.0, 1.3635), (14.0, 5.0, 1.3089), (10.0, 5.0, 1.2374)],
+            [(12.0, 5.0, 1.1789), (17.0, 8.0, 1.1438), (3.0, 1.0, 0.9423)],
+            [
+                (14.0, 3.0, 0.9553),
+                (19.0, 3.0, 0.6849),
+                (10.0, 4.0, 0.3209),
+            ],
+        ];
+        for turn in turns {
+            for placement in [Placement::Left, Placement::Right] {
+                let mut member = member(CurveType::Smooth, &turn);
+                member.placement = placement;
+                checked_area(&sweep(&member, 0).unwrap().mesh);
+            }
+        }
     }
 
     #[test]

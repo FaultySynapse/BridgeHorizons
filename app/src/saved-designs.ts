@@ -1,4 +1,4 @@
-import type { Structure } from './engine';
+import type { Placement, Structure } from './engine';
 
 /** The 1 is the version of what is saved. */
 const DESIGN = 'bridge-horizons.design.1.';
@@ -64,9 +64,10 @@ export function parseStructure(text: string | null): Structure | null {
         ({ between, near, joint }) => between.length === 2 && isPoint(near) && joint.type,
       ) &&
       saved.members.every(
-        ({ material, curve, stations }) =>
+        ({ material, curve, stations, placement = 'centred' }) =>
           material in MATERIALS &&
           curve in CURVES &&
+          placement in PLACEMENTS &&
           stations.length > 0 &&
           stations.every(({ position, height }) => isPoint(position) && Number.isFinite(height)),
       );
@@ -87,6 +88,7 @@ const CURVES: Record<Structure['members'][number]['curve'], true> = {
   smooth: true,
   circle: true,
 };
+const PLACEMENTS: Record<Placement, true> = { centred: true, left: true, right: true };
 
 function isPoint({ x, y }: { x: number; y: number }): boolean {
   return Number.isFinite(x) && Number.isFinite(y);

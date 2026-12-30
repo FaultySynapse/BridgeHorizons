@@ -583,7 +583,7 @@ fn blame(PartError { part, reason }: PartError) -> SimError {
 #[cfg(test)]
 mod tests {
     use crate::sweep::sweep;
-    use bh_model::{CurveType, MaterialId, Point, Station};
+    use bh_model::{CurveType, MaterialId, Placement, Point, Station};
 
     use super::*;
 
@@ -591,6 +591,7 @@ mod tests {
     fn material_a_member_shares_with_itself_weighs_once() {
         let shape = |curve, height: f64, points: &[(f64, f64)]| Member {
             road: false,
+            placement: Placement::default(),
             material: MaterialId::Timber,
             curve,
             stations: (points.iter())

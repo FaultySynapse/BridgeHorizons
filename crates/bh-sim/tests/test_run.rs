@@ -3,7 +3,7 @@
 use bh_fea::{MaterialPoint, Motion, Vec2};
 use bh_model::{
     Anchor, CurveType, JointSetting, JointType, Judge, MaterialId, Member, Moment, PartId,
-    PassRule, Point, Site, Station, Structure, Verdict,
+    PassRule, Placement, Point, Site, Station, Structure, Verdict,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, FRAMES_PER_SECOND, Force, LoadCase, OwnWeightOnly, Recording, SimError,
@@ -16,6 +16,7 @@ const WIDTH: f64 = 4.0;
 fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
     Member {
         road: false,
+        placement: Placement::default(),
         material,
         curve: CurveType::Straight,
         stations: points
@@ -308,6 +309,7 @@ fn a_loose_member_falls_and_the_rest_stands() {
     // A road surface has mass as well as weight, so it falls no faster.
     let loose = Member {
         road: true,
+        placement: Placement::default(),
         ..straight(MaterialId::Timber, &[(-4.0, 6.0, 0.5), (4.0, 6.0, 0.5)])
     };
     let mut run = start(vec![beam(MaterialId::Steel), loose], banks());

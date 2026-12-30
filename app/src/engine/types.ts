@@ -15,12 +15,20 @@ export type MaterialId = 'steel' | 'concrete' | 'timber';
 /** A circle has one point, its centre, and its height is its diameter. */
 export type CurveType = 'straight' | 'smooth' | 'circle';
 
+/**
+ * Where a member's height goes, seen along the line from its first point to its last. For one that
+ * is drawn from left to right, left is above. A circle ignores it.
+ */
+export type Placement = 'centred' | 'left' | 'right';
+
 export interface Member {
   material: MaterialId;
   curve: CurveType;
   stations: Station[];
   /** Whether vehicles drive on top of it, which adds the weight of a road surface. */
   road?: boolean;
+  /** Centred without it. */
+  placement?: Placement;
 }
 
 /** Fills in the height at every point of a member. Heights are in metres. */

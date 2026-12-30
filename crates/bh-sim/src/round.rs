@@ -404,7 +404,7 @@ fn add_middle(mesh: &mut Mesh, a: usize, b: usize) -> usize {
 mod tests {
     use std::f64::consts::PI;
 
-    use bh_model::{CurveType, MaterialId, Member, Station};
+    use bh_model::{CurveType, MaterialId, Member, Placement, Station};
 
     use super::*;
 
@@ -451,6 +451,7 @@ mod tests {
             curve: CurveType::Smooth,
             stations: points.iter().map(station).collect(),
             road: false,
+            placement: Placement::default(),
         }
     }
 

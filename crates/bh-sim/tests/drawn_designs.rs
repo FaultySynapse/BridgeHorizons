@@ -1,8 +1,8 @@
 //! Designs as a player would draw them, against results known from theory.
 
 use bh_model::{
-    Anchor, CurveType, JointSetting, JointType, MaterialId, Member, ModelError, PartId, Point,
-    ROAD_MASS, Site, Station, Structure, TestLoad,
+    Anchor, CurveType, JointSetting, JointType, MaterialId, Member, ModelError, PartId, Placement,
+    Point, ROAD_MASS, Site, Station, Structure, TestLoad,
 };
 use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, OutsideForce, SimError, TestRun};
 
@@ -12,6 +12,7 @@ const WIDTH: f64 = 4.0;
 fn member(material: MaterialId, curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
     Member {
         road: false,
+        placement: Placement::default(),
         material,
         curve,
         stations: points
@@ -106,6 +107,31 @@ fn cantilever_from_a_block_matches_beam_theory() {
             stress,
             0.03,
         );
+    }
+}
+
+#[test]
+fn placement_only_moves_a_straight_beam() {
+    // Drawn along its top or bottom edge, a beam is the one drawn along its middle.
+    let beam = |y: f64, placement| Member {
+        placement,
+        ..straight(MaterialId::Steel, &[(-13.0, y, 1.0), (13.0, y, 1.0)])
+    };
+    let answer = |member| {
+        let blocks = vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+        let (mesh, result) = own_weight(vec![member], blocks);
+        [-0.5, 0.0, 0.5].map(|y| {
+            let node = node_at(&mesh, 0, 0.0, y);
+            (result.displacements[node][1], result.stress[node].signed())
+        })
+    };
+    let centred = answer(beam(0.0, Placement::Centred));
+    for (y, placement) in [(-0.5, Placement::Left), (0.5, Placement::Right)] {
+        let placed = answer(beam(y, placement));
+        for (placed, centred) in placed.iter().zip(&centred) {
+            assert_within(placed.0, centred.0, 1e-6);
+            assert!((placed.1 - centred.1).abs() < 1e-6);
+        }
     }
 }
 
@@ -1114,6 +1140,7 @@ fn the_edge_of_a_cut_is_not_road() {
     // The post stands in a notch in the underside of the deck, on ground of its own.
     let deck = Member {
         road: true,
+        placement: Placement::default(),
         ..straight(MaterialId::Timber, &[(-13.0, 0.0, 2.0), (13.0, 0.0, 2.0)])
     };
     let post = straight(MaterialId::Timber, &[(0.0, -6.0, 2.0), (0.0, 0.0, 2.0)]);

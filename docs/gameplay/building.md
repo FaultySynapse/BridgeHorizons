@@ -58,6 +58,12 @@ How we read v's five joints, to be tried out:
 - Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
 - A circle is a real member with its own material and price. The members it goes through slide around it and ignore each other.
 
+How we read [above, on or below the line](https://github.com/FaultySynapse/BridgeHorizons/issues/170), to be tried out. The core can do this, and the switch for it comes with [shaping by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/155):
+
+- The edge on the line runs exactly through the points, so a deck can get deeper without moving its road. An arch or a taper then shapes only the other edge.
+- A member keeps its side of the line when it is turned or bent. With all of its thickness on the inside of a bend, it runs out of room there twice as soon.
+- A circle has no line, so it has no sides.
+
 How we read trimming, to be tried out. The core does this already, and the [tool for it](https://github.com/FaultySynapse/BridgeHorizons/issues/156) comes next:
 
 - Members and the ground split a member where they overlap it, whatever the joint is. Each overlap is a part of its own, and so is each stretch between two. Edges that only touch split nothing, and neither does a member that crosses itself.
@@ -114,4 +120,4 @@ Joints so far, as a placeholder:
 - [Which side is "above" on an upright post, and what stays in place when switching?](https://github.com/FaultySynapse/BridgeHorizons/issues/170)
 - [Should a repeated pattern stay linked after it is made?](https://github.com/FaultySynapse/BridgeHorizons/issues/168)
 
-Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`trim.rs`](../../crates/bh-model/src/trim.rs) for trimming, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
+Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`placement.rs`](../../crates/bh-model/src/placement.rs) for the side of the line, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`trim.rs`](../../crates/bh-model/src/trim.rs) for trimming, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.

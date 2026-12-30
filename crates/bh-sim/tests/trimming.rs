@@ -2,8 +2,8 @@
 //! beam theory.
 
 use bh_model::{
-    Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Point, ROAD_MASS, Site,
-    Station, Structure, joints, toggle_trim,
+    Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Placement, Point,
+    ROAD_MASS, Site, Station, Structure, joints, toggle_trim,
 };
 use bh_sim::{Analysis, OwnWeightOnly, TestRun};
 
@@ -17,6 +17,7 @@ fn member(curve: CurveType, height: f64, points: &[(f64, f64)]) -> Member {
     };
     Member {
         road: false,
+        placement: Placement::default(),
         material: MaterialId::Timber,
         curve,
         stations: points.iter().map(station).collect(),
@@ -120,6 +121,7 @@ fn a_beam_trimmed_along_its_length_is_as_deep_as_what_is_left() {
     // A slender one covers the upper half of a deep one, from inside the bank to the tip.
     let deep = Member {
         road: true,
+        placement: Placement::default(),
         ..straight(2.0, &[(-26.0, 0.0), (0.0, 0.0)])
     };
     let cover = straight(1.0, &[(-22.0, 0.5), (0.0, 0.5)]);
