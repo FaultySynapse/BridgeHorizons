@@ -420,37 +420,29 @@ fn cleaned(rings: Rings) -> Option<Outline> {
 }
 
 /// Takes out places where an edge goes out and straight back. They are left between two parts that
-/// were cut away side by side.
-fn without_spikes(ring: Vec<Point>) -> Vec<Point> {
-    let near = |a: Point, b: Point| (a - b).length() < SAME_PLACE;
-    let mut kept: Vec<Point> = Vec::with_capacity(ring.len());
-    for point in ring {
-        kept.push(point);
-        loop {
-            match kept[..] {
-                [.., a, b] if near(a, b) => {}
-                [.., a, _, c] if near(a, c) => {
-                    kept.pop();
-                }
-                _ => break,
-            }
-            kept.pop();
-        }
+/// were cut away side by side, and along edges that round differently before and after a cut.
+fn without_spikes(mut ring: Vec<Point>) -> Vec<Point> {
+    let is_tip = |ring: &[Point], i: usize| {
+        let count = ring.len();
+        let (before, tip, after) = (
+            ring[(i + count - 1) % count],
+            ring[i],
+            ring[(i + 1) % count],
+        );
+        let (out, back) = (tip - before, after - tip);
+        // The shorter side lies along the longer one.
+        let gap = if out.length() < back.length() {
+            distance_to_ring(&[tip, after], before)
+        } else {
+            distance_to_ring(&[before, tip], after)
+        };
+        out.length() < SAME_PLACE || (out.dot(back) < 0.0 && gap < SAME_PLACE)
+    };
+    // Taking out one can bare another, so it takes as many rounds as there are.
+    while let Some(tip) = (0..ring.len()).find(|&i| is_tip(&ring, i)) {
+        ring.remove(tip);
     }
-    // The same where the ring closes.
-    loop {
-        match kept[..] {
-            [a, .., b] if near(a, b) => {}
-            [a, .., c, _] if near(a, c) => {
-                kept.pop();
-            }
-            [_, b, .., c] if near(b, c) => {
-                kept.remove(0);
-            }
-            _ => return kept,
-        }
-        kept.pop();
-    }
+    ring
 }
 
 #[cfg(test)]
@@ -647,6 +639,20 @@ mod tests {
             assert!(cleaned.iter().all(|p| p.y < 1.5));
         }
         assert!(without_spikes(vec![at(0.0, 0.0), at(1.0, 0.0), at(0.0, gap)]).len() < 3);
+        // Its two sides can end far apart.
+        let mut ring = vec![
+            at(0.0, 0.0),
+            at(2.0, 0.0),
+            at(2.0, 1.0),
+            at(-3.0, 1.0 + gap),
+            at(0.0, 1.0),
+        ];
+        for _ in 0..ring.len() {
+            ring.rotate_left(1);
+            let cleaned = without_spikes(ring.clone());
+            assert_eq!(cleaned.len(), 4, "{cleaned:?}");
+            assert!(cleaned.iter().all(|p| p.x >= 0.0));
+        }
     }
 
     #[test]
