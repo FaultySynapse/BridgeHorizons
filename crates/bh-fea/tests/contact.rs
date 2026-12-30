@@ -64,6 +64,7 @@ impl Slope {
             contacts: vec![contact],
             rollers: vec![],
             bonds: vec![],
+            cables: vec![],
         };
         Self {
             model,
@@ -223,6 +224,7 @@ fn overhanging(across: usize) -> (Model, usize) {
         contacts: vec![contact],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     };
     (model, beam)
 }
@@ -320,6 +322,7 @@ fn hung(count: usize) -> Model {
         contacts: vec![contact],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     }
 }
 
@@ -411,6 +414,7 @@ fn a_block_flies_past_a_sharp_corner_untouched() {
             contacts: vec![contact],
             rollers: vec![],
             bonds: vec![],
+            cables: vec![],
         };
         let mut motion = Motion::new(model.clone(), &[DENSITY], 0.002).unwrap();
         let middle = within(block, [1, 1], [0.5, 0.5]);
@@ -456,6 +460,7 @@ fn resting(length: f64, depth: f64) -> (Model, usize) {
         contacts: vec![contact],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     };
     (model, bar)
 }
@@ -584,6 +589,7 @@ fn a_loose_peg_in_a_groove_rests_once_it_is_a_roller() {
         contacts,
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     };
     let loose = Solver::new(model.clone()).err();
     assert!(
@@ -624,6 +630,7 @@ fn a_roller_spins_as_anything_else_once_it_moves() {
             contacts: vec![],
             rollers,
             bonds: vec![],
+            cables: vec![],
         };
         let mut off_centre = Loads::new(&model);
         (off_centre.point(

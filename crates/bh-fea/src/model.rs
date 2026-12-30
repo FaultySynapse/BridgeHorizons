@@ -76,6 +76,15 @@ impl Stiffness {
     }
 }
 
+/// A stretch of elements that only pull, such as a cable from one joint to the next. Pushed, they go
+/// slack. Give each stretch between things that hold it its own, because a [`crate::Solver`] has it
+/// all go slack at once.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Cable {
+    /// Each with the direction in which it pulls, of any length.
+    pub elements: Vec<(usize, Vec2)>,
+}
+
 /// Everything about a structure except its loads.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Model {
@@ -91,6 +100,8 @@ pub struct Model {
     pub rollers: Vec<usize>,
     /// Ties that only hold so much.
     pub bonds: Vec<Bond>,
+    /// No element is in more than one.
+    pub cables: Vec<Cable>,
 }
 
 impl Model {
@@ -146,8 +157,28 @@ impl Model {
         {
             return Err(FeaError::MissingReference);
         }
+        self.check_cables()?;
         self.check_bonds()?;
         self.contacts.iter().try_for_each(|c| c.validate(self))
+    }
+
+    fn check_cables(&self) -> Result<(), FeaError> {
+        // An empty one has no stiffness to go slack with.
+        if self.cables.iter().any(|cable| cable.elements.is_empty()) {
+            return Err(FeaError::MissingReference);
+        }
+        let mut is_cable = vec![false; self.mesh.elements.len()];
+        for &(element, [x, y]) in self.cables.iter().flat_map(|cable| &cable.elements) {
+            let length = x.hypot(y);
+            if !(length.is_finite() && length > 0.0) {
+                return Err(FeaError::InvalidNumber);
+            }
+            let known = is_cable.get_mut(element);
+            if std::mem::replace(known.ok_or(FeaError::MissingReference)?, true) {
+                return Err(FeaError::InvalidNumber);
+            }
+        }
+        Ok(())
     }
 
     /// How much an element turns for each movement of its nodes, x and y in turn, and the newton

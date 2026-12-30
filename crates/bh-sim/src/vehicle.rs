@@ -469,6 +469,7 @@ mod tests {
             contacts: vec![],
             rollers: vec![],
             bonds: vec![],
+            cables: vec![],
             mesh: Mesh::mapped(along, 2, 0, |s, t| [span * s, height * (t - 1.0)]),
             ..Model::default()
         };
