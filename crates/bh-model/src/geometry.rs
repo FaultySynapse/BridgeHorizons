@@ -178,6 +178,8 @@ pub(crate) enum Combine {
     Either,
     /// What is in both.
     Both,
+    /// What is in the first and not in the second.
+    Without,
 }
 
 /// Puts two sets of shapes together. Each shape is a list of rings, and those of one set must not
@@ -198,12 +200,39 @@ pub(crate) fn combine(
     let rule = match how {
         Combine::Either => OverlayRule::Union,
         Combine::Both => OverlayRule::Intersect,
+        Combine::Without => OverlayRule::Difference,
     };
     Overlay::<i64>::from_subj_and_clip(&a, &b)
         .overlay(rule, FillRule::EvenOdd)
         .into_iter()
         .map(|shape| snap.restore(shape))
         .collect()
+}
+
+/// The same shapes with a rim of this width around their edges, inside and out, so that they reach a
+/// little further.
+///
+/// Two edges along each other rarely round to the same steps. Cutting with a shape that is a little
+/// larger leaves no thin strips between them, which would hold together what was cut apart.
+pub(crate) fn with_rim(shapes: &[Vec<Vec<Point>>], width: f64) -> Vec<Vec<Vec<Point>>> {
+    let Some(snap) = Snap::around(shapes.iter().flatten().flatten()) else {
+        return Vec::new();
+    };
+    // All run the same way, or they would cancel out where they overlap.
+    let rim: IntShapes<i64> = (shapes.iter().flatten().flat_map(|ring| edges(ring)))
+        .filter_map(|(a, b)| {
+            let along = (b - a).unit()? * width;
+            let (a, b, out) = (a - along, b + along, along.left());
+            let corners = [a - out, b - out, b + out, a + out];
+            Some(snap.shape(std::iter::once(&corners[..])))
+        })
+        .collect();
+    let rim: Vec<Vec<Vec<Point>>> = Overlay::<i64>::from_subj(&rim)
+        .overlay(OverlayRule::Subject, FillRule::NonZero)
+        .into_iter()
+        .map(|shape| snap.restore(shape))
+        .collect();
+    combine(shapes, &rim, Combine::Either)
 }
 
 /// Rounds positions to whole steps for merging, and back.
@@ -397,6 +426,23 @@ mod tests {
         assert!((area(&framed, &other, Combine::Both) - 4.0).abs() < 1e-9);
         assert!((area(&framed, &[], Combine::Either) - 8.0).abs() < 1e-9);
         assert_eq!(area(&framed, &[], Combine::Both), 0.0);
+        assert!((area(&framed, &other, Combine::Without) - 4.0).abs() < 1e-9);
+        assert!((area(&framed, &[], Combine::Without) - 8.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_rim_makes_shapes_larger_and_holes_smaller() {
+        let square =
+            |from: f64, to: f64| polygon(&[(from, from), (to, from), (to, to), (from, to)]);
+        let mut hole = square(1.0, 2.0);
+        for _ in 0..2 {
+            let grown = with_rim(&[vec![square(0.0, 3.0), hole.clone()]], 0.1);
+            let areas: Vec<f64> = grown[0].iter().map(|ring| polygon_area(ring)).collect();
+            assert!((areas[0] - 3.2 * 3.2).abs() < 1e-9 && (areas[1] - 0.8 * 0.8).abs() < 1e-9);
+            assert_eq!((grown.len(), areas.len()), (1, 2));
+            hole.reverse();
+        }
+        assert!(with_rim(&[], 0.1).is_empty());
     }
 
     #[test]

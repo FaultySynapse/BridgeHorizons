@@ -7,7 +7,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bh_fea::{Mesh, Side, Vec2};
-use bh_model::{Joint, Outline, PartId, Point, cut_back};
+use bh_model::{Joint, Outline, PartId, Point, Trimmed, cut_back};
 
 /// A node moves onto the edge from up to this share of the shortest side at it, and a little more
 /// for rounding. From further away, a neighbour is nearer.
@@ -45,6 +45,16 @@ impl Cut {
                 .collect(),
         }
     }
+}
+
+/// Takes out what the player has trimmed from a part. What is left is meshed as if it had been drawn
+/// so. Nodes that are left without an element stay. Tells which elements did.
+pub(crate) fn trim(mesh: &mut Mesh, trimmed: &Trimmed) -> Vec<bool> {
+    let Trimmed { regions, edge } = trimmed.clone();
+    let kept = carve(mesh, &Cut { regions, edge });
+    let mut keeps = kept.iter();
+    (mesh.elements).retain(|_| *keeps.next().expect("one each"));
+    kept
 }
 
 /// Fits the mesh to the cut, and tells which elements stay.

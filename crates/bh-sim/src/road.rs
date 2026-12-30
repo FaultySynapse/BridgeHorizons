@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use bh_fea::{Mesh, Vec2};
 use bh_model::{
-    Member, ModelError, Outline, PartId, Point, ROAD_MASS, Route, Site, Structure, joints,
+    Member, ModelError, Outline, PartId, Point, ROAD_MASS, Route, Site, Structure, joints, trimmed,
 };
 
 use crate::carve::carve;
@@ -84,13 +84,15 @@ impl Built {
     fn new(structure: &Structure, site: &Site, order: &[usize]) -> Result<Self, ModelError> {
         let count = order.len();
         let joints = joints(structure, site).map_err(|error| error.reason)?;
+        let trimmed = trimmed(structure, site).map_err(|error| error.reason)?;
         let members = order.iter().map(|&member| PartId::Member(member));
         let anchors = (0..site.anchors.len()).map(PartId::Anchor);
         let mut mesh = Mesh::default();
         let mut elements = Vec::new();
         for part in members.chain(anchors) {
             let first = mesh.elements.len();
-            let (Swept { mesh: mut body, .. }, cut) = mesh_shape(structure, site, &joints, part)?;
+            let (Swept { mesh: mut body, .. }, cut) =
+                mesh_shape(structure, site, &joints, &trimmed, part)?;
             let mut kept = carve(&mut body, &cut).into_iter();
             (body.elements).retain(|_| kept.next().expect("one each"));
             mesh.append(&body);
