@@ -4,6 +4,16 @@ import type { Page } from '@playwright/test';
 export const press = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
 
+/** Fills up with what the page reports as errors, such as shaders that do not compile. */
+export function watchForProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(message.text());
+  });
+  return problems;
+}
+
 /** Draws a level member between two places, given as fractions of the view, and lets go of it. */
 export async function draw(page: Page, from: number, to: number, y: number): Promise<void> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };

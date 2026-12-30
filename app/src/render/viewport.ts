@@ -141,8 +141,8 @@ export class Viewport {
 
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
-   * `site` is what to show when there is nothing to frame, and
-   * `surroundings` whether to draw what is around the bridge, its shadows, and what it reflects. `onReading` is told what is read out
+   * `site` is what to show when there is nothing to frame, and `surroundings` whether to draw what
+   * is around the bridge, its shadows, and what it reflects. `onReading` is told what is read out
    * whenever a frame is drawn.
    */
   constructor(

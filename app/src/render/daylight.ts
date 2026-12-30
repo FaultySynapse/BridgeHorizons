@@ -71,7 +71,7 @@ export function skyLight(): DataTexture {
   return sky;
 }
 
-/** Stands in for the light of the sky where shiny things need not reflect it. Far quicker to set up. */
+/** Stands in for the light of the sky where nothing has to reflect it. Far quicker to set up. */
 export const evenLight = () => new HemisphereLight(0xb8d0ff, 0xa8a498, 3);
 
 const HORIZON = [0.95, 1, 1.05] as const;
