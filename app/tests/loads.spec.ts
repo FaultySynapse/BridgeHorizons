@@ -118,7 +118,7 @@ test('loads are only seen in Check, and are still there on return', async ({ pag
   await press(page, 'Check');
   await addLoad(page, 0.5, 0.45);
   await expect(removeLoad(page)).toBeVisible();
-  await press(page, 'Build');
+  await press(page, 'Design');
   await expect(removeLoad(page)).toBeHidden();
   await expect.poll(async () => (await picture(page)).equals(built)).toBe(true);
   await press(page, 'Check');
@@ -186,4 +186,20 @@ test('the scale of the movement does not depend on loads placed before an edit',
   await expect.poll(() => enlargement(page)).not.toBe(scale);
   for (let i = 0; i < 3; i++) await press(page, 'Higher');
   await expect.poll(() => enlargement(page)).toBe(scale);
+});
+
+test('with a tool, presses leave loads alone', async ({ page }) => {
+  await drawBridge(page);
+  await press(page, 'Check');
+  await addLoad(page, 0.5, 0.45);
+  await expect(removeLoad(page)).toBeVisible();
+  await press(page, 'Joint');
+  await expect(removeLoad(page)).toBeHidden();
+  await page.mouse.click(...place(page, 0.5, 0.47));
+  await expect(hint(page)).toHaveText(/Press a joint/);
+  await expect(removeLoad(page)).toBeHidden();
+  // Without the tool, the same press selects it.
+  await press(page, 'Joint');
+  await page.mouse.click(...place(page, 0.5, 0.47));
+  await expect(removeLoad(page)).toBeVisible();
 });

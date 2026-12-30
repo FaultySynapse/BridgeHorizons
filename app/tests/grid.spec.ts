@@ -26,6 +26,6 @@ test('shows the grid while the design can change, and hides it in Test', async (
   await expect.poll(() => shades(page)).toBeGreaterThan(1);
   await press(page, 'Test');
   await expect.poll(() => shades(page)).toBe(1);
-  await press(page, 'Build');
+  await press(page, 'Design');
   await expect.poll(() => shades(page)).toBeGreaterThan(1);
 });

@@ -51,7 +51,7 @@ test.beforeEach(async ({ page }) => {
 
 test('draws a member, then undoes and redoes it', async ({ page, hasTouch }) => {
   const empty = await centreColour(page);
-  await press(page, 'Draw');
+  await press(page, 'Build');
   await expect(page.getByRole('button', { name: 'Done' })).toBeDisabled();
   await tap(page, hasTouch, 0.2, 0.5);
   await expect(hint(page)).toHaveText('Add the next point');
@@ -59,7 +59,7 @@ test('draws a member, then undoes and redoes it', async ({ page, hasTouch }) => 
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   await press(page, 'Done');
 
-  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
   await expect.poll(() => centreColour(page)).not.toBe(empty);
   const finished = await cost(page).textContent();
 
@@ -75,7 +75,7 @@ test('a point follows the press and lands where it lifts', async ({
   hasTouch,
 }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
-  await press(page, 'Draw');
+  await press(page, 'Build');
   await tap(page, hasTouch, 0.3, 0.5);
   // Pressing on the first point alone would add nothing.
   const drag = await startDrag(page, hasTouch, 0.3, 0.5);
@@ -86,7 +86,7 @@ test('a point follows the press and lands where it lifts', async ({
 
 test('dragging moves the view when not drawing', async ({ page, browserName, hasTouch }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
-  await press(page, 'Draw');
+  await press(page, 'Build');
   await tap(page, hasTouch, 0.4, 0.5);
   await tap(page, hasTouch, 0.6, 0.5);
   await press(page, 'Done');
@@ -99,14 +99,14 @@ test('dragging moves the view when not drawing', async ({ page, browserName, has
   await drag.lift();
   await expect.poll(() => centreColour(page)).not.toBe(drawn);
   await expect(cost(page)).toHaveText(finished ?? '');
-  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
 });
 
 /** Draws a level member across the middle of the view, which leaves it selected. */
 async function drawAcross(page: Page, hasTouch: boolean): Promise<void> {
   // Makes the grid fine enough that a point is always within reach of where it was placed.
   await zoomOut(page, 2);
-  await press(page, 'Draw');
+  await press(page, 'Build');
   await tap(page, hasTouch, 0.2, 0.4);
   await tap(page, hasTouch, 0.8, 0.4);
   await press(page, 'Done');
@@ -190,7 +190,7 @@ test('drags small dots to bend a member and to extend it', async ({
   hasTouch,
 }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
-  await press(page, 'Draw');
+  await press(page, 'Build');
   // At first, 33.6 m fit across the middle of the view, and the ground is level with it.
   const across = (x: number) => 0.5 + x / 33.6;
   for (const x of [-8, 8]) await tap(page, hasTouch, across(x), 0.5);
@@ -234,7 +234,7 @@ test('pinching while drawing zooms without placing a point', async ({
       type,
       touchPoints: gaps.map((gap, id) => ({ x: width / 2 + gap, y: height / 2, id })),
     });
-  await press(page, 'Draw');
+  await press(page, 'Build');
   const before = await screenshot(page);
   await send('touchStart', [-30]);
   await send('touchStart', [-30, 30]);
@@ -246,7 +246,7 @@ test('pinching while drawing zooms without placing a point', async ({
 
 test('fit keeps the member being drawn in view', async ({ page, hasTouch }) => {
   const nothing = await centreColour(page);
-  await press(page, 'Draw');
+  await press(page, 'Build');
   // Zoom out, so that the points land outside the area shown when there is nothing to fit.
   await zoomOut(page, 4);
   await tap(page, hasTouch, 0.75, 0.2);
@@ -261,17 +261,17 @@ test('fit keeps the member being drawn in view', async ({ page, hasTouch }) => {
 
 test('enter finishes the member after a button was clicked', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Needs a keyboard.');
-  await press(page, 'Draw');
+  await press(page, 'Build');
   for (const x of [0.3, 0.5, 0.7]) await tap(page, false, x, 0.5);
   await press(page, 'Undo');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
 });
 
 test('a member can cross itself, and leaves a hole where it loops', async ({ page, hasTouch }) => {
   await zoomOut(page, 2);
   const ground = await centreColour(page);
-  await press(page, 'Draw');
+  await press(page, 'Build');
   for (const [x, y] of [
     [0.1, 0.65],
     [0.8, 0.65],
@@ -294,8 +294,8 @@ test('a curve that turns straight back cannot be finished until it is fixed', as
   page,
   hasTouch,
 }) => {
+  await press(page, 'Build');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
-  await press(page, 'Draw');
   await tap(page, hasTouch, 0.2, 0.5);
   await tap(page, hasTouch, 0.8, 0.5);
   await expect(hint(page)).toHaveText('Add more points, or press Done');
@@ -307,7 +307,7 @@ test('a curve that turns straight back cannot be finished until it is fixed', as
   await press(page, 'Undo');
   await expect(hint(page)).toHaveText('Add more points, or press Done');
   await press(page, 'Done');
-  await expect(page.getByRole('button', { name: 'Draw' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
 });
 
