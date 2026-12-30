@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { dragMouse, screenshot, startDrag } from './drawing';
+import { dragMouse, screenshot, settledCost, startDrag } from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
 const hint = (page: Page) => page.locator('.hint');
@@ -59,7 +59,7 @@ test('a cable is offered, and is thinner and cheaper than steel', async ({ page 
   await dragMouse(page, [0.1, 0.5], [0.9, 0.5]);
   const height = page.locator('output.heights:visible');
   await expect(height).toHaveText('Height 1 m');
-  const paid = async () => Number((await cost(page).textContent())?.replace(/\D/g, ''));
+  const paid = async () => Number((await settledCost(page)).replace(/\D/g, ''));
   await expect.poll(paid).toBeGreaterThan(0);
   const steel = await paid();
   await material.selectOption('cable');
@@ -81,12 +81,12 @@ test('draws a member by its two ends, then undoes and redoes it', async ({ page,
   await done(page).click();
   await expect(done(page)).toBeHidden();
   await expect.poll(() => centreColour(page)).not.toBe(empty);
-  const finished = await cost(page).textContent();
+  const finished = await settledCost(page);
 
   for (let i = 0; i < 2; i++) await press(page, 'Undo');
   await expect(cost(page)).toHaveText('Cost $0');
   for (let i = 0; i < 2; i++) await press(page, 'Redo');
-  await expect(cost(page)).toHaveText(finished ?? '');
+  await expect(cost(page)).toHaveText(finished);
 });
 
 test('one drag draws a member, a second bends it, and a third draws the next', async ({
@@ -103,7 +103,7 @@ test('one drag draws a member, a second bends it, and a third draws the next', a
   await drag.lift();
   await expect(label).toBeHidden();
   await expect(done(page)).toBeVisible();
-  const straight = await cost(page).textContent();
+  const straight = await settledCost(page);
 
   // Away from the middle, which has a dot.
   const bend = await startDrag(page, hasTouch, 0.36, 0.5);
@@ -111,21 +111,21 @@ test('one drag draws a member, a second bends it, and a third draws the next', a
   await expect(label).toHaveText(/ across, \d+ m up$/);
   await expect(page.getByText(/^Point height/)).toBeVisible();
   await bend.lift();
-  await expect(cost(page)).not.toHaveText(straight ?? '');
+  await expect(cost(page)).not.toHaveText(straight);
   await expect(page.getByRole('button', { name: 'Delete point' })).toBeEnabled();
-  const bent = await cost(page).textContent();
+  const bent = await settledCost(page);
 
   const next = await startDrag(page, hasTouch, 0.2, 0.25);
   await next.to(0.8, 0.25);
   await next.lift();
-  await expect(cost(page)).not.toHaveText(bent ?? '');
+  await expect(cost(page)).not.toHaveText(bent);
   // Cancel takes back only the new one, and then puts the tool down.
   await press(page, 'Cancel');
-  await expect(cost(page)).toHaveText(bent ?? '');
+  await expect(cost(page)).toHaveText(bent);
   await expect(done(page)).toBeHidden();
   await press(page, 'Cancel');
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeHidden();
-  await expect(cost(page)).toHaveText(bent ?? '');
+  await expect(cost(page)).toHaveText(bent);
 });
 
 test('material and curve stay in view, and can change before, during and after drawing', async ({
@@ -140,9 +140,9 @@ test('material and curve stay in view, and can change before, during and after d
   await material.selectOption('timber');
   await tap(page, hasTouch, 0.8, 0.5);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  const timber = await cost(page).textContent();
+  const timber = await settledCost(page);
   await material.selectOption('steel');
-  await expect(cost(page)).not.toHaveText(timber ?? '');
+  await expect(cost(page)).not.toHaveText(timber);
   await done(page).click();
   // The next one starts out the same.
   await expect(material).toHaveValue('steel');
@@ -164,13 +164,13 @@ test('dragging moves the view when not drawing', async ({ page, browserName, has
   await tap(page, hasTouch, 0.6, 0.5);
   await press(page, 'Build');
   const drawn = await centreColour(page);
-  const finished = await cost(page).textContent();
+  const finished = await settledCost(page);
   // Away from the member, which would bend.
   const drag = await startDrag(page, hasTouch, 0.5, 0.3);
   await drag.to(0.5, 0.55);
   await drag.lift();
   await expect.poll(() => centreColour(page)).not.toBe(drawn);
-  await expect(cost(page)).toHaveText(finished ?? '');
+  await expect(cost(page)).toHaveText(finished);
   await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
 });
 
@@ -188,36 +188,36 @@ async function drawAcross(page: Page, hasTouch: boolean): Promise<void> {
 test('adjusts the heights of a member and of one point', async ({ page, hasTouch }) => {
   await drawAcross(page, hasTouch);
   await expect(page.getByText('Height 1 m', { exact: true })).toBeVisible();
-  const before = await cost(page).textContent();
+  const before = await settledCost(page);
   await press(page, 'Higher');
   await press(page, 'Higher');
   await expect(page.getByText('Height 1.5 m', { exact: true })).toBeVisible();
-  await expect(cost(page)).not.toHaveText(before ?? '');
+  await expect(cost(page)).not.toHaveText(before);
 
   await tap(page, hasTouch, 0.8, 0.4);
   await press(page, 'Lower');
   await expect(page.getByText('Point height 1.25 m')).toBeVisible();
   for (let i = 0; i < 3; i++) await press(page, 'Undo');
-  await expect(cost(page)).toHaveText(before ?? '');
+  await expect(cost(page)).toHaveText(before);
 });
 
 test('fills in the heights from a profile', async ({ page, hasTouch }) => {
   await drawAcross(page, hasTouch);
-  const constant = await cost(page).textContent();
+  const constant = await settledCost(page);
   const profile = page.getByRole('combobox', { name: 'Height profile' });
   await profile.selectOption('Arched');
   await expect(page.getByText('Height 0.5 to 1 m', { exact: true })).toBeVisible();
-  await expect(cost(page)).not.toHaveText(constant ?? '');
+  await expect(cost(page)).not.toHaveText(constant);
   await expect(profile).toHaveValue('arched');
   // An arch gave the member a point in the middle, where it is slender.
   await tap(page, hasTouch, 0.5, 0.4);
   await expect(page.getByText('Point height 0.5 m')).toBeVisible();
 
   await profile.selectOption('Constant');
-  await expect(cost(page)).toHaveText(constant ?? '');
+  await expect(cost(page)).toHaveText(constant);
   await press(page, 'Undo');
   await press(page, 'Undo');
-  await expect(cost(page)).toHaveText(constant ?? '');
+  await expect(cost(page)).toHaveText(constant);
   await expect(page.getByText('Height 1 m', { exact: true })).toBeVisible();
 });
 
@@ -237,9 +237,9 @@ test('selects a member again to restyle or delete it', async ({ page, hasTouch }
   await tap(page, hasTouch, 0.5, 0.15);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
   await tap(page, hasTouch, 0.5, 0.4);
-  const concrete = await cost(page).textContent();
+  const concrete = await settledCost(page);
   await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
-  await expect(cost(page)).not.toHaveText(concrete ?? '');
+  await expect(cost(page)).not.toHaveText(concrete);
   await press(page, 'Delete member');
   await expect(cost(page)).toHaveText('Cost $0');
 });
@@ -247,13 +247,13 @@ test('selects a member again to restyle or delete it', async ({ page, hasTouch }
 test('drags a point of the selected member', async ({ page, browserName, hasTouch }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await drawAcross(page, hasTouch);
-  const before = await cost(page).textContent();
+  const before = await settledCost(page);
   const drag = await startDrag(page, hasTouch, 0.8, 0.4);
   await drag.to(0.6, 0.4);
   await drag.lift();
-  await expect(cost(page)).not.toHaveText(before ?? '');
+  await expect(cost(page)).not.toHaveText(before);
   await press(page, 'Undo');
-  await expect(cost(page)).toHaveText(before ?? '');
+  await expect(cost(page)).toHaveText(before);
 });
 
 test('bends a selected member by the dot in its middle, and drags its end to make it longer', async ({
@@ -270,25 +270,25 @@ test('bends a selected member by the dot in its middle, and drags its end to mak
   await seeDot(page, across(0), 0.5);
   const remove = page.getByRole('button', { name: 'Delete point' });
   await expect(remove).toBeDisabled();
-  const straight = await cost(page).textContent();
+  const straight = await settledCost(page);
   const drag = await startDrag(page, hasTouch, across(0), 0.5);
   await drag.to(across(0), 0.35);
   await expect(page.getByText(/^Point height/)).toBeVisible();
   await drag.lift();
-  await expect(cost(page)).not.toHaveText(straight ?? '');
+  await expect(cost(page)).not.toHaveText(straight);
   await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
   await expect(page.getByText(/^Point height/)).toBeVisible();
   // The new point is selected, so one press takes it away again.
   await remove.click();
-  await expect(cost(page)).toHaveText(straight ?? '');
+  await expect(cost(page)).toHaveText(straight);
 
   const longer = await startDrag(page, hasTouch, across(8), 0.5);
   await longer.to(across(13), 0.5);
   await longer.lift();
-  await expect(cost(page)).not.toHaveText(straight ?? '');
+  await expect(cost(page)).not.toHaveText(straight);
   await expect(remove).toBeDisabled();
   await press(page, 'Undo');
-  await expect(cost(page)).toHaveText(straight ?? '');
+  await expect(cost(page)).toHaveText(straight);
 });
 
 test('pinching while drawing zooms without placing a point', async ({
@@ -364,7 +364,7 @@ test('a bend that turns straight back is taken back, and the player is told why'
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   await dragMouse(page, [0.2, 0.5], [0.8, 0.5]);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  const straight = await cost(page).textContent();
+  const straight = await settledCost(page);
   await dragMouse(page, [0.35, 0.5], [0.95, 0.5]);
   await expect(hint(page)).toHaveText(/turns back too sharply/);
   // Moving on does not take the reason away.
@@ -372,7 +372,7 @@ test('a bend that turns straight back is taken back, and the player is told why'
   await page.mouse.move(0.4 * width, 0.25 * height, { steps: 4 });
   await page.waitForTimeout(300);
   await expect(hint(page)).toHaveText(/turns back too sharply/);
-  await expect(cost(page)).toHaveText(straight ?? '');
+  await expect(cost(page)).toHaveText(straight);
   await expect(done(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();
 });
