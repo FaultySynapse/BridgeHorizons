@@ -2,6 +2,7 @@ import { Group, InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { JointShape, MaterialId, MemberShape, Road, Station } from '../engine';
 import { barMesh } from './bar-mesh';
+import { type Bolt, boltMesh, boltsOf } from './bolts';
 import { brace, type Tie } from './bracing';
 import { BRACING_COLOR } from './colours';
 import { castShadows } from './daylight';
@@ -31,6 +32,7 @@ export interface Form {
   /** The middle line of each member, which its grain follows. */
   readonly grains: readonly (readonly Station[])[];
   readonly ties: readonly Tie[];
+  readonly bolts: readonly Bolt[];
 }
 
 const DRAFT_OPACITY = 0.7;
@@ -57,7 +59,7 @@ export class BridgeView {
   private ground: readonly MemberShape[] = [];
   private shown: Bridge | null = null;
   private faulty: number | null = null;
-  private builtForm: Form = { places: [], materials: [], grains: [], ties: [] };
+  private builtForm: Form = { places: [], materials: [], grains: [], ties: [], bolts: [] };
 
   constructor(room: Room) {
     this.room = room;
@@ -97,12 +99,15 @@ export class BridgeView {
     const solids = [...this.ground, ...decks];
     const ties = brace(braced, { roads: solids.flatMap(topsOf), solids });
     if (ties.length > 0) this.bracing.add(barMesh(ties, this.steel));
+    const bolts = boltsOf(joints, places.slice(0, members.length));
+    if (bolts.length > 0) this.bracing.add(boltMesh(bolts));
     this.builtForm = {
       // A deck is solid there, so that all of its road is seen to move.
       places: places.map((place, index) => (isRoad(index) ? { ...place, back: 0 } : place)),
       materials: all.map(({ material }) => material),
       grains: all.map(({ axis }) => axis),
       ties,
+      bolts,
     };
     this.colourFaulty();
     this.object.traverse(castShadows);

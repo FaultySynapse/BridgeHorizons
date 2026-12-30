@@ -38,7 +38,13 @@ function draw({ width, height, mesh, stress, members, load, ground }: Picture): 
   const nodes: AnalysisMesh['nodes'] = new Float64Array(mesh.nodes);
   if (members) {
     const places = members.map((_, i) => ({ back: 0.4 - 0.1 * i, front: 0.5 - 0.1 * i }));
-    view.setForm({ places, materials: members.map(() => 'steel' as const), grains: [], ties: [] });
+    view.setForm({
+      places,
+      materials: members.map(() => 'steel' as const),
+      grains: [],
+      ties: [],
+      bolts: [],
+    });
   }
   view.setMesh({
     nodes,

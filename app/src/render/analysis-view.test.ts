@@ -1,5 +1,6 @@
 import {
   type BufferAttribute,
+  InstancedMesh,
   type LineSegments,
   type Material,
   type Mesh,
@@ -206,6 +207,7 @@ const form = {
   materials: ['steel', 'timber'] as const,
   grains: [],
   ties: [],
+  bolts: [],
 };
 
 /** The depths of the faces that a ray from the front goes in at, nearest first. */
@@ -234,6 +236,23 @@ test('has two sides with layers, which come to the front while colours stand for
   }
   v.setLayers(layers);
   expect(depths(surface)).toEqual([2, 1.5, -1, -1.5]);
+});
+
+test('shows bolts only while colours do not stand for values', () => {
+  const { view: v } = view();
+  v.setForm({ ...form, bolts: [{ member: 1, at: { x: 1, y: 0.25 }, z: 2 }] });
+  v.setMesh(pair);
+  v.setResult(still);
+  const bolts = () => {
+    const shown: InstancedMesh[] = [];
+    v.object.traverseVisible((o) => void (o instanceof InstancedMesh && shown.push(o)));
+    return shown.map(({ count }) => count);
+  };
+  const layers = { stress: false, strain: false, exaggeration: 1, outline: false, forces: false };
+  v.setLayers(layers);
+  expect(bolts()).toEqual([2]);
+  v.setLayers({ ...layers, stress: true });
+  expect(bolts()).toEqual([]);
 });
 
 test('gives every copy of a node its stress, and every face the surface of its material', () => {
