@@ -24,7 +24,7 @@ Among several road members, `find_road` picks the way by the same rule. It can p
 
 Wheels roll over gaps in the road of up to 0.6 m, which members that meet at an angle leave between their square ends. Over a wider hole a wheel drops, and then gets back only onto an edge up to 0.3 m above it, which is about what a wheel can roll over. So on a level road away from the banks, the app's truck clears 1 m at 4 m/s but falls into it at 2 m/s, and falls into 2 m at up to 6 m/s. On a slope or right at a bank it can fall into 1 m at 4 m/s. The end of a member counts as a step, not as a slope.
 
-Fixed, level road lies beyond both ends of the route.
+Fixed, level road lies beyond both ends of the route. Members that lie on it there can be road too, up to 10 m out.
 
 ## Use
 
@@ -57,4 +57,5 @@ In the app, `TestFrame` can carry the vehicle, playback blends it, and [`vehicle
 - It slows down for bends in the road, but only as the road was before the test. The app's truck gets over a peak where straight members rise by 25°, or an arch that rises 4 m over 12 m. On steeper ones it tips over backwards ([#72](https://github.com/FaultySynapse/BridgeHorizons/issues/72)).
 - A vehicle that has tipped too far falls through everything, even the ground.
 - Only wheels touch anything. The body passes through the structure, and there is no check for headroom.
+- It starts about 4 m before the route, at the height of the fixed road. If a deck or ramp already lies there, it begins with a jolt.
 - One stiff body, so a train needs couplings first. It drives from left to right only.

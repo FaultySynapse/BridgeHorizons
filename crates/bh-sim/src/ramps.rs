@@ -115,15 +115,21 @@ impl Ramps {
         if rises == [0.0; 2] {
             return rises;
         }
-        let mut on_it = [i, i + 1].map(|i| self.places[i].on == on);
+        let on_it = [i, i + 1].map(|i| self.places[i].on == on);
         if self.steps[i] && on_it == [false; 2] {
-            // The last bit before the step can belong to another element.
-            let far = [i, i + 1].map(|i| (self.places[i].height - y).abs());
-            let near = |far: f64| far < FACE * LOOK;
-            on_it = [
-                near(far[0]) && far[0] < far[1],
-                near(far[1]) && far[1] <= far[0],
-            ];
+            // The step can take a few places if it leans, and what lies on either side of it can go
+            // on for a bit as another element.
+            let before = self.steps[..i]
+                .iter()
+                .rev()
+                .take_while(|&&step| step)
+                .count();
+            let after = self.steps[i..].iter().take_while(|&&step| step).count();
+            let far = |i: usize| (self.places[i].height - y).abs();
+            let (a, b) = (i - before, i + after);
+            let nearest = if far(a) < far(b) { a } else { b };
+            let is_near = far(nearest) < FACE * LOOK;
+            return [if is_near { self.rises[nearest] } else { 0.0 }, 0.0];
         }
         match (on_it[0], on_it[1]) {
             (false, false) => [0.0; 2],
@@ -347,6 +353,26 @@ mod tests {
         });
         assert!((ramps.on(next, [8.03, 0.0])[0] - ramps.on(LOWER, [8.0, 0.0])[0]).abs() < 0.02);
         assert_eq!(ramps.on(next, [9.0, 0.0]), [0.0; 2]);
+    }
+
+    #[test]
+    fn a_ramp_reaches_up_to_an_end_that_leans() {
+        // The end takes two places, of which the middle one is on the end itself.
+        let end = On::Side(Side {
+            element: 5,
+            number: 1,
+        });
+        let ramps = along(20.0, |x| match x {
+            ..9.99 => (UPPER, 1.0),
+            9.99..10.01 => (end, 0.6),
+            _ => (LOWER, 0.0),
+        });
+        for x in [9.96, 9.99, 10.01, 10.04] {
+            let [rise, _] = ramps.on(LOWER, [x, 0.0]);
+            assert!((rise - 1.0).abs() < 0.02, "{rise} at {x}");
+            let [rise, _] = ramps.on(UPPER, [x, 1.0]);
+            assert!(rise < 0.01, "{rise} at {x}");
+        }
     }
 
     #[test]

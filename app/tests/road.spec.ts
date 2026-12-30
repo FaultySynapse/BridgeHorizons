@@ -46,8 +46,14 @@ test('a ramp leads up to the deck in every mode', async ({ page }) => {
   await deselect(page);
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   // On the ground to the left of the deck, which is half a metre high.
-  const isRamp = async () =>
-    Math.max(...(await colourAt(page, 0.05 * width, 0.495 * height))) < 170;
+  const isRamp = async () => {
+    for (let y = 0.46; y < 0.5; y += 0.005) {
+      const [red, green, blue] = await colourAt(page, 0.05 * width, y * height);
+      // Dark, and not green like the ground.
+      if (Math.max(red, green, blue) < 170 && blue > green) return true;
+    }
+    return false;
+  };
   await expect.poll(isRamp).toBe(true);
   for (const mode of ['Check', 'Test']) {
     await press(page, mode);

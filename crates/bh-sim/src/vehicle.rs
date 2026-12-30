@@ -514,6 +514,22 @@ mod tests {
     }
 
     #[test]
+    fn the_fixed_road_slopes_where_a_ramp_lies_on_it() {
+        // The deck begins with the route, half a metre above it.
+        let mut model = beam(12.0, 1.0, 2e11);
+        model.mesh.nodes.iter_mut().for_each(|node| node[1] += 0.5);
+        let motion = Motion::new(model, &[1000.0], 0.0).unwrap();
+        let route = level(0.0, 12.0);
+        let surface = Surface::new(&motion, &Ways::default(), &route);
+        let look = |x| fixed_road(&surface, &route, x, [-1.0, 1.0]).unwrap();
+        for (x, slope) in [(-1.5, 0.25), (13.5, -0.25)] {
+            assert!((look(x).slope - slope).abs() < 1e-6, "{:?}", look(x));
+            assert!((look(x).height - 0.25).abs() < 0.03, "{:?}", look(x));
+        }
+        assert_eq!((look(-5.0).slope, look(-5.0).height), (0.0, 0.0));
+    }
+
+    #[test]
     fn reactions_and_moment_follow_the_influence_lines() {
         const SPAN: f64 = 12.0;
         const HEIGHT: f64 = 1.0;
