@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Combine, combine, distance_to_ring, edges, intersection};
+use crate::trim::trim;
 use crate::{Bond, Material, MaterialId, Member, ModelError, Outline, Point, Site, Structure};
 
 /// Overlaps thinner than this share of the thinner part's height only touch. Curves are drawn as
 /// short straight edges, so two that run along each other would otherwise be joined in many slivers.
-const TOUCHING: f64 = 0.02;
+pub(crate) const TOUCHING: f64 = 0.02;
 /// A place this close to the edge of a region counts as inside it. In metres.
-const ON_THE_EDGE: f64 = 1e-6;
+pub(crate) const ON_THE_EDGE: f64 = 1e-6;
 
 /// Something that can be joined, by its index in the structure or on the site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,14 +243,10 @@ impl From<PartError> for ModelError {
 /// Every joint of a structure, with itself and with the ground. Anchors are not joined to each
 /// other.
 pub fn joints(structure: &Structure, site: &Site) -> Result<Vec<Joint>, PartError> {
-    let members = (structure.members.iter().enumerate()).map(|(i, m)| (PartId::Member(i), m));
-    let anchors = (site.anchors.iter().enumerate()).map(|(i, a)| (PartId::Anchor(i), &a.body));
-    let parts = members
-        .chain(anchors)
-        .map(|(id, body)| Part::new(id, body).map_err(|reason| PartError { part: id, reason }))
-        .collect::<Result<Vec<Part>, PartError>>()?;
-    let circles: Vec<Point> = (structure.members.iter())
-        .filter_map(|member| Some(member.as_circle()?.0))
+    let parts = bodies(structure, site)?;
+    let circles: Vec<Point> = (structure.members.iter().zip(&parts))
+        .filter(|(_, part)| !part.is_empty())
+        .filter_map(|(member, _)| Some(member.as_circle()?.0))
         .collect();
     let mut joints = Vec::new();
     for (i, a) in parts[..structure.members.len()].iter().enumerate() {
@@ -260,13 +257,32 @@ pub fn joints(structure: &Structure, site: &Site) -> Result<Vec<Joint>, PartErro
     Ok(joints)
 }
 
-struct Part {
-    id: PartId,
-    material: MaterialId,
+/// Every member with what is trimmed left out, and then every anchor.
+pub(crate) fn bodies(structure: &Structure, site: &Site) -> Result<Vec<Part>, PartError> {
+    let mut parts = whole_bodies(structure, site)?;
+    trim(&mut parts, &structure.trims);
+    Ok(parts)
+}
+
+/// The same, as if nothing were trimmed.
+pub(crate) fn whole_bodies(structure: &Structure, site: &Site) -> Result<Vec<Part>, PartError> {
+    let members = (structure.members.iter().enumerate()).map(|(i, m)| (PartId::Member(i), m));
+    let anchors = (site.anchors.iter().enumerate()).map(|(i, a)| (PartId::Anchor(i), &a.body));
+    members
+        .chain(anchors)
+        .map(|(id, body)| Part::new(id, body).map_err(|reason| PartError { part: id, reason }))
+        .collect()
+}
+
+/// The shape of a member or an anchor.
+pub(crate) struct Part {
+    pub id: PartId,
+    pub material: MaterialId,
     is_circle: bool,
-    outline: Outline,
+    /// One, unless trimming has left several or none. They do not overlap.
+    pub outlines: Vec<Outline>,
     /// Positions along the middle, and the height at each.
-    centreline: Vec<(Point, f64)>,
+    pub centreline: Vec<(Point, f64)>,
     low: Point,
     high: Point,
 }
@@ -282,8 +298,40 @@ impl Part {
             centreline: body.centreline(),
             low,
             high,
-            outline,
+            outlines: vec![outline],
         })
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.outlines.is_empty()
+    }
+
+    pub fn area(&self) -> f64 {
+        self.outlines.iter().map(Outline::area).sum()
+    }
+
+    pub fn rings(&self) -> impl Iterator<Item = &[Point]> + Clone {
+        self.outlines.iter().flat_map(Outline::rings)
+    }
+
+    /// Whether a piece of it is more than a sliver.
+    pub fn is_substantial(&self, piece: &Outline) -> bool {
+        is_thicker(piece, self.height_near(piece.centroid()))
+    }
+
+    /// Each place where it overlaps another part and does not only touch it.
+    pub fn overlaps(&self, other: &Self) -> Vec<Outline> {
+        if self.is_empty() || other.is_empty() || !self.may_reach(other) {
+            return Vec::new();
+        }
+        (intersection(self.rings(), other.rings()).into_iter())
+            .map(Outline::from_rings)
+            .filter(|region| {
+                let middle = region.centroid();
+                let height = self.height_near(middle).min(other.height_near(middle));
+                is_thicker(region, height)
+            })
+            .collect()
     }
 
     /// The height at the place along it nearest to a point.
@@ -302,15 +350,13 @@ impl Part {
     }
 }
 
+/// Whether a region is more than a sliver next to something of this height.
+fn is_thicker(region: &Outline, height: f64) -> bool {
+    region.area() > TOUCHING * height * region.length()
+}
+
 /// `circles` are the centres of all circles.
 fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSetting]) -> Vec<Joint> {
-    if !a.may_reach(b) {
-        return Vec::new();
-    }
-    let height_at = |region: &Outline| {
-        let middle = region.centroid();
-        a.height_near(middle).min(b.height_near(middle))
-    };
     let choices = JointType::choices(a.material, b.material);
     // What a circle goes through slides around it, and only the circle holds it together.
     let default = |region: &Outline| {
@@ -334,10 +380,7 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
         _ if stiffness(b) > stiffness(a) => b,
         _ => a,
     };
-    let mut joints: Vec<Joint> = intersection(a.outline.rings(), b.outline.rings())
-        .into_iter()
-        .map(Outline::from_rings)
-        .filter(|region| region.area() > TOUCHING * height_at(region) * region.length())
+    let mut joints: Vec<Joint> = (a.overlaps(b).into_iter())
         .map(|region| Joint {
             between: [a.id, b.id],
             near: region.centroid(),
@@ -382,22 +425,24 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
             let (mut keeps, mut cut) = if joint.kept == a.id { (a, b) } else { (b, a) };
             // Nothing would be left of a part inside the other, so that one makes room instead.
             // Of two that are the same, the player's choice stays.
-            let is_inside =
-                |part: &Part| joint.region.area() > (1.0 - TOUCHING) * part.outline.area();
+            let is_inside = |part: &Part| joint.region.area() > (1.0 - TOUCHING) * part.area();
             if is_inside(cut) && !is_inside(keeps) {
                 (keeps, cut) = (cut, keeps);
             }
             joint.kept = keeps.id;
-            joint.edge = edge_inside(&joint.region, &cut.outline);
+            joint.edge = edge_inside(&joint.region, cut.rings());
         }
     }
     joints
 }
 
 /// The pieces of the edge of a region that run through a shape, and not along its own edge.
-fn edge_inside(region: &Outline, shape: &Outline) -> Vec<[Point; 2]> {
+pub(crate) fn edge_inside<'a>(
+    region: &Outline,
+    shape: impl Iterator<Item = &'a [Point]> + Clone,
+) -> Vec<[Point; 2]> {
     let on_the_edge = |p: Point| {
-        (shape.rings())
+        (shape.clone())
             .map(|ring| distance_to_ring(ring, p))
             .any(|distance| distance < ON_THE_EDGE)
     };
@@ -438,6 +483,7 @@ mod tests {
         let structure = Structure {
             members,
             joints: settings,
+            ..Structure::default()
         };
         joints(&structure, &Site::default()).unwrap()
     }

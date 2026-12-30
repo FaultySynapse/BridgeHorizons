@@ -700,6 +700,11 @@ body {
     font-size: 0.6875rem;
   }
 
+  /* Some devices have wide letters. */
+  .switches > * {
+    padding: 0;
+  }
+
   .switches > .close {
     min-width: 1.75rem;
   }

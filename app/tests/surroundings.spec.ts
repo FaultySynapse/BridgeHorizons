@@ -1,9 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, showStress } from './drawing';
+import { drawStrongBridge, press, showStress, watchForProblems } from './drawing';
 
-// The other tests leave the surroundings out, because they take long to draw without a graphics
-// card.
+// The other tests leave out the surroundings, shadows and reflections, because they take long to
+// draw without a graphics card.
 test.use({ storageState: { cookies: [], origins: [] } });
+const slowly = expect.configure({ timeout: 30_000 });
 
 /** The average colour of a patch at a fraction of the view. */
 async function colourAt(page: Page, x: number, y: number) {
@@ -29,12 +30,21 @@ const grass = async (page: Page) => {
 };
 
 test('shows the land, which turns pale while stress is shown', async ({ page }) => {
+  test.slow();
+  const problems = watchForProblems(page);
   await page.goto('./');
-  await expect.poll(() => grass(page)).toBeGreaterThan(30);
+  await slowly.poll(() => grass(page)).toBeGreaterThan(30);
   await drawStrongBridge(page);
   await showStress(page);
-  await expect(page.locator('.layers')).toBeVisible();
-  await expect.poll(() => grass(page)).toBeLessThan(15);
+  await slowly(page.locator('.layers')).toBeVisible();
+  await slowly.poll(() => grass(page)).toBeLessThan(15);
   await press(page, 'Stress');
-  await expect.poll(() => grass(page)).toBeGreaterThan(30);
+  await slowly.poll(() => grass(page)).toBeGreaterThan(30);
+
+  // The truck has materials of its own.
+  await page.keyboard.press('Escape');
+  await press(page, 'Test');
+  await slowly(page.getByRole('region', { name: 'Playback' })).toBeVisible();
+  await page.screenshot();
+  expect(problems).toEqual([]);
 });

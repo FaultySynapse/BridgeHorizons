@@ -237,6 +237,8 @@ test('the row of controls that scrolls shows the one in focus, and starts at the
 test('nothing covers anything else with stress and a member selected, at any phone size', async ({
   page,
 }) => {
+  // It tries every phone seven times.
+  test.slow();
   await showStress(page);
   await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
   await pressBridge(page, 0.3);

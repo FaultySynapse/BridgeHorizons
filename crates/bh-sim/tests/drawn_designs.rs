@@ -578,7 +578,15 @@ fn analyse_joined(
     joints: Vec<JointSetting>,
     anchors: Vec<Anchor>,
 ) -> Result<Analysis, SimError> {
-    Analysis::new(&Structure { members, joints }, &Site { anchors }, WIDTH)
+    Analysis::new(
+        &Structure {
+            members,
+            joints,
+            ..Structure::default()
+        },
+        &Site { anchors },
+        WIDTH,
+    )
 }
 
 #[test]
@@ -1335,7 +1343,16 @@ fn strength_of_glue(members: Vec<Member>, joints: Vec<JointSetting>, bank: Ancho
     let site = Site {
         anchors: vec![bank],
     };
-    let run = TestRun::new(&Structure { members, joints }, &site, WIDTH).unwrap();
+    let run = TestRun::new(
+        &Structure {
+            members,
+            joints,
+            ..Structure::default()
+        },
+        &site,
+        WIDTH,
+    )
+    .unwrap();
     let [bond] = &run.structure().model().bonds[..] else {
         panic!("one bond");
     };
@@ -1413,7 +1430,16 @@ fn glue_on_what_is_let_into_the_ground_is_not_glue_on_the_ground() {
                 anchors: vec![ground],
             };
             let members = vec![lying, standing];
-            let run = TestRun::new(&Structure { members, joints }, &site, WIDTH).unwrap();
+            let run = TestRun::new(
+                &Structure {
+                    members,
+                    joints,
+                    ..Structure::default()
+                },
+                &site,
+                WIDTH,
+            )
+            .unwrap();
             // Bolts come first, then glue in the order of the joints.
             let [_, bond, _] = &run.structure().model().bonds[..] else {
                 panic!("three bonds");

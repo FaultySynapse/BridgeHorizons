@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { colourAt, draw, drawStrongBridge, press, showStress } from './drawing';
+import { coloursDown, draw, drawStrongBridge, press, showStress } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const road = (page: Page) => page.getByRole('button', { name: 'Road', exact: true });
@@ -47,13 +47,12 @@ test('a ramp leads up to the deck in every mode', async ({ page }) => {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   // On the ground to the left of the deck, which is half a metre high.
   const isRamp = async () => {
-    for (let y = 0.46; y < 0.5; y += 0.005) {
-      const colour = await colourAt(page, 0.05 * width, y * height);
+    const colours = await coloursDown(page, 0.05 * width, 0.46 * height, 0.04 * height);
+    return colours.some((colour) => {
       // Dark, and grey, which the ground is not.
       const [least, most] = [Math.min(...colour), Math.max(...colour)];
-      if (most < 170 && most - least < 25) return true;
-    }
-    return false;
+      return most < 170 && most - least < 25;
+    });
   };
   await expect.poll(isRamp).toBe(true);
   for (const show of [showStress, (page: Page) => press(page, 'Test')]) {

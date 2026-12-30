@@ -144,7 +144,7 @@ test('a joint that is pulled too hard is marked while stress shows', async ({ pa
   await pressLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/It gives way here: \d{3,}%/);
   await expect.poll(() => isPurple(page)).toBe(true);
-  await page.mouse.click(0.45 * width, 0.3 * height);
+  await page.mouse.click(0.45 * width, 0.38 * height);
   await expect(hint(page)).toHaveText('A joint marked purple is pulled harder than it can take');
   expect(await isPurple(page)).toBe(true);
   // A member that is being drawn has joints too, and does not take the mark away.
