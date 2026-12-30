@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::contact::{Follower, Push, Touch};
+use crate::contact::{Follower, Push, Touch, TurningPush};
 use crate::crack::Seams;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation};
 use crate::large_movement::{
@@ -654,9 +654,22 @@ impl Motion {
         let mut u = guess.clone();
         let mut factors_left = MAX_FACTORS;
         let mut last_size: Option<f64> = None;
-        let mut unbalanced = self.unbalanced(step, &u);
+        // The guess is off by more than most points are pressed in, so which of them press comes from
+        // the last step first. Until that has led to a first answer, they also pull.
+        let mut is_guess = step.rate > 0.0 && !self.followers.is_empty();
+        let mut unbalanced = if is_guess {
+            // Even a small turn since then would leave the pulls far from balance.
+            self.factor = None;
+            self.unbalanced_if(step, &u, Some(&self.pressing))
+        } else {
+            self.unbalanced(step, &u)
+        };
         loop {
-            let pressing = self.pressing(&u);
+            let pressing = if is_guess {
+                self.pressing.clone()
+            } else {
+                self.pressing(&u)
+            };
             if pressing != self.pressing {
                 // What comes to rest on something is suddenly far stiffer, and the other way round.
                 self.pressing = pressing;
@@ -669,7 +682,8 @@ impl Motion {
                     last_size = None;
                     if self.make_room_at(&u) {
                         // The equations have a new order.
-                        unbalanced = self.unbalanced(step, &u);
+                        let pressing = is_guess.then_some(&self.pressing[..]);
+                        unbalanced = self.unbalanced_if(step, &u, pressing);
                     }
                     let ldl = Ldl::new(&self.matrix(step, &u, false))
                         .or_else(|_| Ldl::new(&self.matrix(step, &u, true)))
@@ -685,6 +699,11 @@ impl Motion {
             factor.ldl.solve_in_place(&mut change);
             self.work.iterations += 1;
             let size = self.apply(&change, &mut u);
+            if std::mem::take(&mut is_guess) && size.is_finite() {
+                unbalanced = self.unbalanced(step, &u);
+                self.factor = Some(factor);
+                continue;
+            }
             let shrink = last_size.map(|last| size / last);
             if !size.is_finite() || shrink.is_some_and(|s| s >= 1.0) {
                 if factors_left == MAX_FACTORS {
@@ -797,6 +816,11 @@ impl Motion {
 
     /// Loads, less what is needed to hold the shape and to speed it up.
     fn unbalanced(&self, step: &Step, u: &[Vec2]) -> Vec<f64> {
+        self.unbalanced_if(step, u, None)
+    }
+
+    /// The same if as many sides press as `pressing` says, even if they would have to pull.
+    fn unbalanced_if(&self, step: &Step, u: &[Vec2], pressing: Option<&[usize]>) -> Vec<f64> {
         let mut force = step.loads.nodal.clone();
         let square = step.rate * step.rate;
         for (i, (element, e)) in (self.elements.iter())
@@ -837,7 +861,12 @@ impl Motion {
                 force[node][1] -= weight * pull[1];
             }
         }
-        for push in (self.followers.iter()).flat_map(|f| f.pushes(&self.model, u)) {
+        let pushes = (self.followers.iter().enumerate()).flat_map(|(i, follower)| {
+            let stiffness = follower.stiffness(&self.model);
+            self.touches_if(i, u, pressing)
+                .map(move |touch| touch.push(stiffness))
+        });
+        for push in pushes {
             for (node, weight) in tie_weights(&self.model, push.at[0], push.at[1]) {
                 for c in [0, 1] {
                     force[node][c] += weight * push.force[c];
@@ -885,24 +914,49 @@ impl Motion {
                 }
             }
         }
-        let touches = (self.followers.iter()).flat_map(|follower| {
+        let touches = (self.followers.iter().enumerate()).flat_map(|(i, follower)| {
             let stiffness = follower.stiffness(&self.model);
-            let touches = follower.touches(&self.model, u).filter(presses);
-            touches.map(move |touch| (touch, stiffness))
+            self.touches_if(i, u, Some(&self.pressing))
+                .map(move |touch| (touch, stiffness))
         });
         for (touch, stiffness) in touches {
             let pair = (touch.point.element, touch.on.element);
             let places = &self.equations.contacts[&pair];
             let weights = tie_weights(&self.model, touch.point, touch.on);
+            let push = -touch.gap * stiffness;
+            let turning = (touch.turning_push(&weights)).filter(|_| !only_stiffening && push > 0.0);
             let stiffness = Stiffness::along(touch.normal, stiffness).rows();
             for (&place, (p, q)) in places.iter().zip(tied_pairs()) {
                 if place != HELD {
                     matrix.values[place as usize] +=
                         weights[p / 2].1 * weights[q / 2].1 * stiffness[p % 2][q % 2];
+                    if let Some(TurningPush {
+                        slides,
+                        turns,
+                        bend,
+                    }) = &turning
+                    {
+                        let turned = slides[p] * turns[q] + turns[p] * slides[q];
+                        matrix.values[place as usize] +=
+                            push * (turned + bend * slides[p] * slides[q]);
+                    }
                 }
             }
         }
         matrix
+    }
+
+    /// Where a follower touches: on as many sides as `pressing` says, or else where it presses.
+    fn touches_if(
+        &self,
+        follower: usize,
+        u: &[Vec2],
+        pressing: Option<&[usize]>,
+    ) -> impl Iterator<Item = Touch> + use<> {
+        let count = pressing.map(|pressing| pressing[follower]);
+        (self.followers[follower].touches(&self.model, u))
+            .filter(move |touch| count.is_some() || presses(touch))
+            .take(count.unwrap_or(usize::MAX))
     }
 
     /// On how many sides each follower presses, or is just about to.

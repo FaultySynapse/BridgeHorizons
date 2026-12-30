@@ -317,8 +317,8 @@ impl Patch {
     /// Where rings end, as shares of the way in. They get thinner towards the circle.
     fn shares(&self, sides: &[[Vec2; 3]]) -> Vec<f64> {
         /// Thickness of the last ring, in radii.
-        const FINEST: f64 = 0.25;
-        const GROWTH: f64 = 1.7;
+        const FINEST: f64 = 0.3;
+        const GROWTH: f64 = 2.5;
         let Circle { radius, .. } = self.circle;
         let mean = sides
             .iter()
