@@ -6,7 +6,7 @@ use std::ops::Range;
 use bh_fea::{Axis, Contact, FeaError, IsotropicElastic, Loads, Mesh, Model, Section};
 use bh_model::{
     Joint, JointType, Material, Member, ModelError, Outline, PartError, PartId, Site, Structure,
-    cut_back, displaced, joints,
+    displaced, joints,
 };
 
 use crate::SimError;
@@ -14,7 +14,10 @@ use crate::carve::{Cut, area, carve, share_inside};
 use crate::contact::{Touching, touch};
 use crate::join::{Body, close, connect, fuse};
 use crate::overlaps::Overlaps;
-use crate::sweep::{ACROSS, Swept, sweep};
+use crate::road::{paved, surfacing};
+use crate::round::mesh_shape;
+use crate::surface::{Side, Ways};
+use crate::sweep::{ACROSS, Swept};
 
 /// m/s²
 pub(crate) const GRAVITY: f64 = 9.81;
@@ -33,6 +36,10 @@ pub(crate) struct Part {
     pub elements: Range<usize>,
     /// More than one if the member lies over itself or makes room for others.
     pub sections: Range<usize>,
+    /// What each of its sections weighs, in kg/m³, with the road surface that lies on it.
+    pub densities: Vec<f64>,
+    /// Whether vehicles drive on it.
+    pub road: bool,
 }
 
 /// What the parts of a model are. The model itself goes to a solver.
@@ -41,6 +48,8 @@ pub(crate) struct Parts {
     all: Vec<Part>,
     member_count: usize,
     overlaps: Overlaps,
+    /// The sides of members that a road surface lies on.
+    paved: Vec<Side>,
 }
 
 /// `width` is the out-of-plane size of the structure in metres.
@@ -66,27 +75,26 @@ pub(crate) fn build(
     // The elements that are not cut away.
     let mut sizes = Vec::new();
     let mut kept: Vec<bool> = Vec::new();
+    let mut paved: Vec<Side> = Vec::new();
     for (index, shape) in shapes.enumerate() {
         let first_section = model.sections.len();
         // Anchors never make room.
         let gone = gone.get(index).map_or(&[][..], Vec::as_slice);
         let part = part_id(index);
-        let cut = Cut {
-            regions: cut_back(&joints, part),
-            edge: (joints.iter())
-                .filter(|joint| joint.between.contains(&part) && joint.kept != part)
-                .flat_map(|joint| joint.edge.iter().copied())
-                .collect(),
-        };
-        let meshed = mesh_body(shape, gone, &cut, &mut model, width);
+        let meshed = mesh_shape(structure, site, &joints, part)
+            .and_then(|(swept, cut)| mesh_body(shape, swept, gone, &cut, &mut model, width));
         let Meshed {
             body,
             laps,
             kept: kept_here,
+            densities,
+            paved: paved_here,
             sizes: sizes_here,
+            right,
         } = meshed.map_err(|reason| blame(PartError { part, reason }))?;
         kept.extend(kept_here);
         sizes.extend(sizes_here);
+        paved.extend(paved_here);
         // An anchor is held along one edge, which must be in one piece.
         if let (true, Some(anchor)) = (laps, index.checked_sub(member_count)) {
             return Err(SimError::Anchor { anchor });
@@ -100,20 +108,26 @@ pub(crate) fn build(
             }
         }
         let (nodes, elements) = (model.mesh.nodes.len(), model.mesh.elements.len());
+        if index >= member_count {
+            let first = nodes - body.mesh.nodes.len();
+            let held = right.iter().map(|node| first + node);
+            (model.supports).extend(held.flat_map(|node| [(node, Axis::X), (node, Axis::Y)]));
+        } else if shape.as_circle().is_some() && is_free_to_turn(part, &joints) {
+            model.rollers.push(body.first_element);
+        }
         parts.push(Part {
             material: shape.material.properties(),
             nodes: nodes - body.mesh.nodes.len()..nodes,
             elements: elements - body.mesh.elements.len()..elements,
             sections: first_section..model.sections.len(),
+            densities,
+            road: shape.road,
         });
         bodies.push(body);
     }
-    for anchor in &parts[member_count..] {
-        model.supports.extend(hold_right_edge(&model.mesh, anchor));
-    }
     drop_offcuts(&model, &parts, member_count, &sizes, &mut kept);
     model.contacts = contacts(&model, &bodies, &joints, member_count, &kept, width);
-    remove_elements(&mut model, &mut parts, &kept);
+    remove_elements(&mut model, &mut parts, &mut paved, &kept);
     let index = |part: PartId| match part {
         PartId::Member(member) => member,
         PartId::Anchor(anchor) => member_count + anchor,
@@ -124,8 +138,16 @@ pub(crate) fn build(
         all: parts,
         member_count,
         overlaps,
+        paved,
     };
     Ok((model, parts))
+}
+
+/// Whether nothing holds a circle to what it goes through.
+fn is_free_to_turn(circle: PartId, joints: &[Joint]) -> bool {
+    let around = joints.iter().filter(|j| j.between.contains(&circle));
+    (around.map(|joint| joint.joint))
+        .all(|joint| matches!(joint, JointType::Slide { .. } | JointType::Separate))
 }
 
 /// What the parts of each sliding joint do to each other.
@@ -224,11 +246,8 @@ fn pieces(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Vec<Vec<usize>>
     pieces
 }
 
-/// Takes elements out of a model, with the nodes that only they have.
-fn remove_elements(model: &mut Model, parts: &mut [Part], kept: &[bool]) {
-    if kept.iter().all(|&kept| kept) {
-        return;
-    }
+/// Takes elements out of a model, with every node that is left without one.
+fn remove_elements(model: &mut Model, parts: &mut [Part], paved: &mut Vec<Side>, kept: &[bool]) {
     // How many are left before each, so also the new number of each that is left.
     let count = |flags: &[bool]| -> Vec<usize> {
         let mut next = 0;
@@ -243,6 +262,7 @@ fn remove_elements(model: &mut Model, parts: &mut [Part], kept: &[bool]) {
         before
     };
     let mut is_used = vec![false; model.mesh.nodes.len()];
+    model.rollers.retain(|&element| kept[element]);
     for (element, _) in model
         .mesh
         .elements
@@ -271,12 +291,19 @@ fn remove_elements(model: &mut Model, parts: &mut [Part], kept: &[bool]) {
     for (node, _) in &mut model.supports {
         *node = new_node[*node];
     }
+    paved.retain(|side| kept[side.element]);
+    for side in paved {
+        side.element = new_element[side.element];
+    }
     model
         .ties
         .retain(|tie| kept[tie.a.element] && kept[tie.b.element]);
     for tie in &mut model.ties {
         tie.a.element = new_element[tie.a.element];
         tie.b.element = new_element[tie.b.element];
+    }
+    for roller in &mut model.rollers {
+        *roller = new_element[*roller];
     }
     for contact in &mut model.contacts {
         for point in &mut contact.points {
@@ -300,6 +327,13 @@ impl Parts {
             .collect()
     }
 
+    /// What each of the model's sections weighs, in kg/m³.
+    pub fn section_densities(&self) -> Vec<f64> {
+        (self.all.iter())
+            .flat_map(|part| part.densities.iter().copied())
+            .collect()
+    }
+
     /// The model's sections that members use. Those of anchors come after.
     pub fn member_sections(&self) -> Range<usize> {
         0..self.members().last().map_or(0, |part| part.sections.end)
@@ -314,6 +348,28 @@ impl Parts {
         &self.all[..self.member_count]
     }
 
+    /// What vehicles can drive on: members that are road, and the ground.
+    pub fn ways(&self) -> Ways {
+        Ways {
+            overlaps: self.overlaps.clone(),
+            ignored: (self.members().iter())
+                .filter(|part| !part.road)
+                .map(|part| part.elements.clone())
+                .collect(),
+        }
+    }
+
+    /// The nodes along the road surface, in pairs that lie next to each other. The mesh must be that
+    /// of the model built with these parts, though it may have broken since.
+    pub fn along_road(&self, mesh: &Mesh) -> Vec<[usize; 2]> {
+        (self.paved.iter())
+            .flat_map(|side| {
+                let [a, middle, b] = side.nodes(mesh);
+                [[a, middle], [middle, b]]
+            })
+            .collect()
+    }
+
     /// Which of them pass each other.
     pub fn overlaps(&self) -> &Overlaps {
         &self.overlaps
@@ -322,11 +378,11 @@ impl Parts {
     /// The weight of everything. The model must be the one built with these parts,
     /// though it may have broken since.
     pub fn weight(&self, model: &Model) -> Loads {
-        let materials = self.section_materials();
+        let densities = self.section_densities();
         let mut weight = Loads::new(model);
         weight
             .body(model, |e| {
-                let density = materials[model.mesh.elements[e].section].density;
+                let density = densities[model.mesh.elements[e].section];
                 [0.0, -density * GRAVITY]
             })
             .expect("densities are finite and the loads belong to this model");
@@ -367,14 +423,21 @@ struct Meshed {
     laps: bool,
     /// Which of its elements a cut leaves. All are still there.
     kept: Vec<bool>,
+    /// What each of its sections weighs, in kg/m³.
+    densities: Vec<f64>,
+    /// The sides that a road surface lies on.
+    paved: Vec<Side>,
     /// The areas that its elements had before the cut.
     sizes: Vec<f64>,
+    /// The nodes along its right edge.
+    right: Vec<usize>,
 }
 
 /// Meshes a member or anchor and adds it to the model, not yet joined to any other. Its material is
 /// left out in `gone`, where another's takes its place.
 fn mesh_body(
     shape: &Member,
+    swept: Swept,
     gone: &[Outline],
     cut: &Cut,
     model: &mut Model,
@@ -385,13 +448,21 @@ fn mesh_body(
         mut mesh,
         laps,
         ends_touch,
-    } = sweep(shape, 0)?;
+        right,
+    } = swept;
+    let first_element = model.mesh.elements.len();
+    // No road lies inside what keeps the space, nor on the side that a cut makes.
+    let mut paved = if shape.road {
+        paved(&mesh, &cut.regions)
+    } else {
+        Vec::new()
+    };
     let sizes = (0..mesh.elements.len()).map(|e| area(&mesh, e)).collect();
     let kept = carve(&mut mesh, cut);
     let mut body = Body {
         shares: vec![1.0; mesh.elements.len()],
         mesh,
-        first_element: model.mesh.elements.len(),
+        first_element,
         youngs_modulus: material.youngs_modulus,
     };
     // The solver refuses a folded mesh, so do not spend time on one.
@@ -404,41 +475,41 @@ fn mesh_body(
         }
     }
     let first_section = model.sections.len();
-    let mut shares: Vec<f64> = Vec::new();
+    let surfacing = surfacing(&body.mesh, &paved);
+    for side in &mut paved {
+        side.element += first_element;
+    }
+    // The share of the thickness and the density of each section.
+    let mut sections: Vec<(f64, f64)> = Vec::new();
     for e in 0..body.mesh.elements.len() {
         let share = body.shares[e] * (1.0 - share_inside(&body.mesh, e, gone)).max(LEFT_OVER);
-        let section = shares.iter().position(|s| *s == share).unwrap_or_else(|| {
-            shares.push(share);
-            shares.len() - 1
+        // The surface is spread over the element below it, so that it moves and falls with it.
+        let density = material.density + surfacing[e] / (share * area(&body.mesh, e));
+        let found = (sections.iter()).position(|section| *section == (share, density));
+        let section = found.unwrap_or_else(|| {
+            sections.push((share, density));
+            sections.len() - 1
         });
         body.mesh.elements[e].section = first_section + section;
     }
     let elastic = IsotropicElastic::new(material.youngs_modulus, material.poisson_ratio)
         .expect("every material has usable constants");
-    model.sections.extend(shares.iter().map(|share| Section {
-        material: elastic,
-        thickness: width * share,
-    }));
+    model
+        .sections
+        .extend(sections.iter().map(|(share, _)| Section {
+            material: elastic,
+            thickness: width * share,
+        }));
     model.mesh.append(&body.mesh);
     Ok(Meshed {
         body,
         laps,
         kept,
+        densities: sections.into_iter().map(|(_, density)| density).collect(),
+        paved,
         sizes,
+        right,
     })
-}
-
-/// Holds every node along the right edge of a swept mesh.
-fn hold_right_edge(mesh: &Mesh, part: &Part) -> Vec<(usize, Axis)> {
-    let edge: BTreeSet<usize> = mesh.elements[part.elements.clone()]
-        .iter()
-        .step_by(ACROSS)
-        // The bottom side's corners and the node between them.
-        .flat_map(|e| [e.nodes[0], e.nodes[1], e.nodes[4]])
-        .collect();
-    edge.into_iter()
-        .flat_map(|node| [(node, Axis::X), (node, Axis::Y)])
-        .collect()
 }
 
 fn blame(PartError { part, reason }: PartError) -> SimError {
@@ -450,6 +521,7 @@ fn blame(PartError { part, reason }: PartError) -> SimError {
 
 #[cfg(test)]
 mod tests {
+    use crate::sweep::sweep;
     use bh_model::{CurveType, MaterialId, Point, Station};
 
     use super::*;
@@ -457,6 +529,7 @@ mod tests {
     #[test]
     fn material_a_member_shares_with_itself_weighs_once() {
         let shape = |curve, height: f64, points: &[(f64, f64)]| Member {
+            road: false,
             material: MaterialId::Timber,
             curve,
             stations: (points.iter())
@@ -485,7 +558,9 @@ mod tests {
             shape(Smooth, 1.0, &coil),
         ] {
             let mut model = Model::default();
-            let meshed = mesh_body(&member, &[], &Cut::default(), &mut model, 2.0).unwrap();
+            let swept = sweep(&member, 0).unwrap();
+            let cut = Cut::default();
+            let meshed = mesh_body(&member, swept, &[], &cut, &mut model, 2.0).unwrap();
             assert!(meshed.laps);
             let volume: f64 = (model.mesh.elements.iter())
                 .map(|e| {

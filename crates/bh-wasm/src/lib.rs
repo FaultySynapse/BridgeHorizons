@@ -3,12 +3,12 @@
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
 use bh_model::{
-    Achievement, Challenge, Design, HeightProfile, JointType, Member, PartId, Point, Site,
+    Achievement, Challenge, Design, HeightProfile, JointType, Member, PartId, Point, Route, Site,
     Structure, TestLoad,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, OutsideForce, Share, Stretch, Trial,
-    VehicleState,
+    VehicleState, with_road,
 };
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::Serialize;
@@ -97,6 +97,21 @@ pub fn structure_cost(structure: JsValue, site: JsValue, width: f64) -> Result<f
     )?)
 }
 
+/// The indices of the members that vehicles on a route would drive on. If none is marked as road, the
+/// game picks.
+#[wasm_bindgen(js_name = structureRoad)]
+pub fn structure_road(
+    structure: JsValue,
+    site: JsValue,
+    route: JsValue,
+) -> Result<Vec<usize>, JsError> {
+    let structure = with_road(&read(structure)?, &read(site)?, &read(route)?)?;
+    Ok((structure.members.iter().enumerate())
+        .filter(|(_, member)| member.road)
+        .map(|(index, _)| index)
+        .collect())
+}
+
 /// How each achievement stands before any test, as `Standing` in `app/src/engine/types.ts`.
 #[wasm_bindgen(js_name = achievementsWithinReach)]
 pub fn achievements_within_reach(
@@ -146,8 +161,11 @@ impl LoadableStructure {
         structure: JsValue,
         site: JsValue,
         width: f64,
+        route: JsValue,
     ) -> Result<LoadableStructure, JsValue> {
         let (structure, site): (Structure, Site) = (read(structure)?, read(site)?);
+        // Without a possible shape there is no road, and the analysis says which member is at fault.
+        let structure = with_road(&structure, &site, &read::<Route>(route)?).unwrap_or(structure);
         let analysis = Analysis::new(&structure, &site, width).map_err(AnalysisProblem)?;
         let mesh = analysis.mesh();
         let sag = analysis.sag();
@@ -179,6 +197,11 @@ impl LoadableStructure {
     #[wasm_bindgen(getter)]
     pub fn triangles(&self) -> Uint32Array {
         triangles(&self.mesh)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn road(&self) -> Uint32Array {
+        road(&self.mesh)
     }
 }
 
@@ -261,6 +284,7 @@ impl RecordedTest {
                     Float64Array::from(mesh.nodes.as_flattened()).into(),
                 ),
                 ("triangles", triangles(mesh).into()),
+                ("road", road(mesh).into()),
             ])
         });
         let frames = (part.structure.frames.iter().zip(&part.vehicle))
@@ -365,10 +389,16 @@ fn rounded(values: &[f64]) -> Float32Array {
 }
 
 fn triangles(mesh: &AnalysisMesh) -> Uint32Array {
-    let indices: Vec<u32> = (mesh.triangles.as_flattened().iter())
-        .map(|&node| node as u32)
-        .collect();
-    Uint32Array::from(indices.as_slice())
+    indices(mesh.triangles.as_flattened())
+}
+
+fn road(mesh: &AnalysisMesh) -> Uint32Array {
+    indices(mesh.road.as_flattened())
+}
+
+fn indices(nodes: &[usize]) -> Uint32Array {
+    let nodes: Vec<u32> = nodes.iter().map(|&node| node as u32).collect();
+    Uint32Array::from(nodes.as_slice())
 }
 
 #[cfg(test)]

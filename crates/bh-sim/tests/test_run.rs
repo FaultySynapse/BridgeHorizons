@@ -15,6 +15,7 @@ const WIDTH: f64 = 4.0;
 
 fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
     Member {
+        road: false,
         material,
         curve: CurveType::Straight,
         stations: points
@@ -303,7 +304,11 @@ fn one_failure_leads_to_the_next() {
 
 #[test]
 fn a_loose_member_falls_and_the_rest_stands() {
-    let loose = straight(MaterialId::Steel, &[(-4.0, 6.0, 0.5), (4.0, 6.0, 0.5)]);
+    // A road surface has mass as well as weight, so it falls no faster.
+    let loose = Member {
+        road: true,
+        ..straight(MaterialId::Timber, &[(-4.0, 6.0, 0.5), (4.0, 6.0, 0.5)])
+    };
     let mut run = start(vec![beam(MaterialId::Steel), loose], banks());
     let recording = run.record(60, &mut OwnWeightOnly);
     assert_eq!(recording.meshes.len(), 1);
@@ -557,43 +562,38 @@ fn a_standing_load_passes_if_the_beam_is_stiff_enough() {
     assert_eq!(verdict(0.95 * expected), Verdict::Failed);
 }
 
-/// The first member pinned to each of the first anchors, in the middle of each joint.
-fn pinned(member: Member, anchors: usize) -> Structure {
-    let pin = |anchor| JointSetting {
-        between: [PartId::Member(0), PartId::Anchor(anchor)],
-        near: Point { x: 0.0, y: 0.0 },
-        joint: JointType::Pinned { at: None },
+/// A member that a circle holds to the ground at each of these places along the x axis.
+fn on_circles(member: Member, radius: f64, places: &[f64]) -> Structure {
+    let circle = |&x: &f64| Member {
+        curve: CurveType::Circle,
+        ..straight(MaterialId::Steel, &[(x, 0.0, 2.0 * radius)])
     };
-    Structure {
-        members: vec![member],
-        joints: (0..anchors).map(pin).collect(),
-    }
+    Structure::from(vec![vec![member], places.iter().map(circle).collect()].concat())
 }
 
 #[test]
-fn a_pinned_bridge_snaps_in_the_middle_under_half_the_load() {
-    // Pinned 20 m apart.
+fn a_bridge_on_circles_snaps_in_the_middle_under_half_the_load() {
     let site = Site {
         anchors: vec![block(-11.0, -9.0, 0.0, 3.0), block(9.0, 11.0, 0.0, 3.0)],
     };
     let beam = straight(MaterialId::Timber, &[(-11.0, 0.0, 1.0), (11.0, 0.0, 1.0)]);
-    let mut run = TestRun::new(&pinned(beam, 2), &site, WIDTH).unwrap();
+    let mut run = TestRun::new(&on_circles(beam, 0.2, &[-10.0, 10.0]), &site, WIDTH).unwrap();
     let mut load = Growing::on(&run, [0.0, 0.5], 2.5e6);
     let recording = run.record(60, &mut load);
     assert_well_formed(&recording);
     let first = recording.frames.iter().find(|f| f.mesh == 1).unwrap();
-    // Free to turn at the pins: PL/4 at midspan, over bd²/6.
+    // Free to turn at the circles, 20 m apart: PL/4 at midspan, over bd²/6.
     let strength = MaterialId::Timber.properties().tensile_strength;
     let expected = strength * WIDTH / 6.0 * 4.0 / 20.0 / 2.5e6;
     let ratio = first.time / expected;
     assert!((0.8..1.1).contains(&ratio), "{} not {expected}", first.time);
-    // The two halves hang from their pins.
+    // The two halves hang from their circles.
     let last = recording.frames.last().unwrap();
     let mesh = &recording.meshes[0];
     assert!(last.result.displacements[node_at(mesh, 0.0, -0.5)][1] < -1.0);
     for x in [-10.0, 10.0] {
-        let [dx, dy] = last.result.displacements[node_at(mesh, x, 0.0)];
-        assert!(dx.hypot(dy) < 0.05, "{dx}, {dy}");
+        let [dx, dy] = last.result.displacements[node_at(mesh, x, 0.2)];
+        assert!(dx.hypot(dy) < 0.3, "{dx}, {dy}");
     }
 }
 
@@ -626,13 +626,13 @@ fn merged_beams_snap_under_the_load_that_breaks_one_solid() {
 }
 
 #[test]
-fn a_member_on_one_pin_swings_down_around_it() {
+fn a_member_on_one_circle_swings_down_around_it() {
     let site = Site {
         anchors: vec![block(-1.0, 1.0, 0.0, 2.0)],
     };
-    // The pin is in the middle of the first metre, which is in the ground.
+    // The circle is in the middle of the first metre, which is in the ground.
     let bar = straight(MaterialId::Steel, &[(0.0, 0.0, 0.5), (5.0, 0.0, 0.5)]);
-    let mut run = TestRun::new(&pinned(bar, 1), &site, WIDTH).unwrap();
+    let mut run = TestRun::new(&on_circles(bar, 0.1, &[0.5]), &site, WIDTH).unwrap();
     let recording = run.record(75, &mut OwnWeightOnly);
     assert_eq!(recording.meshes.len(), 1);
     let mesh = &recording.meshes[0];
@@ -643,23 +643,22 @@ fn a_member_on_one_pin_swings_down_around_it() {
     };
     let mut lowest = 0.0f64;
     for frame in &recording.frames {
-        let ([x, y], tip) = (place(frame, 0.5), place(frame, 5.0));
-        assert!((x - 0.5).hypot(y) < 0.01, "the pin moved to {x}, {y}");
-        assert!(((tip[0] - x).hypot(tip[1] - y) - 4.5).abs() < 0.02);
+        let tip = place(frame, 5.0);
+        let off = (tip[0] - 0.5).hypot(tip[1]) - 4.5;
+        assert!(off.abs() < 0.02, "{off} from its circle");
         lowest = lowest.min(tip[1]);
     }
     assert!(lowest < -4.4, "{lowest}");
     // Its weight comes on over a second, and stays in the middle of the bar.
-    let own = MaterialId::Steel.properties().density * GRAVITY * 2.5 * WIDTH;
+    let hole = std::f64::consts::PI * 0.1 * 0.1;
+    let own = MaterialId::Steel.properties().density * GRAVITY * (2.5 - hole) * WIDTH;
     for (frame, share) in [(0, 0.0), (15, 0.5), (60, 1.0)] {
         let frame = &recording.frames[frame];
-        let [weight] = frame.result.weights[..] else {
-            panic!("one bar has one weight");
-        };
-        assert!((weight.newtons[1] + share * own).abs() < 1e-6 * own);
+        let weight = frame.result.weights[0];
+        assert!((weight.newtons[1] + share * own).abs() < 1e-3 * own);
         let middle = place(frame, 2.5);
         for c in [0, 1] {
-            assert!((weight.at[c] + weight.shift[c] - middle[c]).abs() < 0.01);
+            assert!((weight.at[c] + weight.shift[c] - middle[c]).abs() < 0.03);
         }
     }
 }

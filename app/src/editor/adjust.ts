@@ -84,6 +84,13 @@ export function restyle(design: Design, { material, curve }: MemberStyle): Desig
   return change(design, { material, curve });
 }
 
+/** Says whether vehicles drive on the selected member. */
+export function setRoad(design: Design, road: boolean): Design {
+  const member = selectedMember(design);
+  if (!member || (member.road ?? false) === road) return design;
+  return change(design, { road });
+}
+
 export type ProfileType = HeightProfile['type'];
 
 /**

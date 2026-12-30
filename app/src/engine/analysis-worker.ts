@@ -15,10 +15,10 @@ const kept = new Kept<LoadableStructure>();
 /** The structure whose mesh the app already has. */
 let sent: LoadableStructure | null = null;
 
-function analyse({ structure, loads, site, width }: AnalysisRequest): AnalysisReply {
+function analyse({ structure, loads, site, width, route }: AnalysisRequest): AnalysisReply {
   try {
-    const key = JSON.stringify([structure, site, width]);
-    const loadable = kept.get(key, () => new LoadableStructure(structure, site, width));
+    const key = JSON.stringify([structure, site, width, route]);
+    const loadable = kept.get(key, () => new LoadableStructure(structure, site, width, route));
     const answer = loadable.under(loads);
     // The core copies each array into its own buffer, which is never shared.
     const result = {
@@ -32,7 +32,8 @@ function analyse({ structure, loads, site, width }: AnalysisRequest): AnalysisRe
     answer.free();
     let mesh: AnalysisMesh | null = null;
     if (sent !== loadable) {
-      mesh = { nodes: loadable.nodes, triangles: loadable.triangles } as AnalysisMesh;
+      const { nodes, triangles, road } = loadable;
+      mesh = { nodes, triangles, road } as AnalysisMesh;
       sent = loadable;
     }
     return { possible: true, mesh, result, sag: loadable.sag, standing };
@@ -65,7 +66,7 @@ function readStanding(
 serve(analyse, (analysis) => {
   if (!analysis.possible) return [];
   const { mesh, result } = analysis;
-  const arrays = mesh ? [mesh.nodes, mesh.triangles] : [];
+  const arrays = mesh ? [mesh.nodes, mesh.triangles, ...(mesh.road ? [mesh.road] : [])] : [];
   const { stress, strain, displacements, weights, ground } = result;
   return [...arrays, stress, strain, displacements, weights, ground].map(({ buffer }) => buffer);
 });

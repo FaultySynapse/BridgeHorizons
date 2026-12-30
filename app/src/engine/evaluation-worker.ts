@@ -4,6 +4,7 @@ import {
   memberOutline,
   structureCost,
   structureJoints,
+  structureRoad,
 } from './pkg/bh_wasm.js';
 import { serve } from './serve';
 import type { Evaluation, EvaluationRequest, JointShape, Outline } from './types';
@@ -11,7 +12,7 @@ import type { Evaluation, EvaluationRequest, JointShape, Outline } from './types
 type PlainJoint = Omit<JointShape, 'region'> & { rings: number[][] };
 
 serve(
-  ({ structure, site, width, achievements }: EvaluationRequest): Evaluation => {
+  ({ structure, site, width, achievements, route }: EvaluationRequest): Evaluation => {
     const cost = structureCost(structure, site, width);
     return {
       members: structure.members.map((member) => {
@@ -31,6 +32,12 @@ serve(
       ),
       cost,
       achievements: achievementsWithinReach(achievements, structure, site, cost),
+      road: route
+        ? {
+            members: [...structureRoad(structure, site, route)],
+            picked: !structure.members.some(({ road }) => road),
+          }
+        : null,
     };
   },
   ({ members, joints }) =>

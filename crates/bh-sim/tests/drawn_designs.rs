@@ -2,7 +2,7 @@
 
 use bh_model::{
     Anchor, CurveType, JointSetting, JointType, MaterialId, Member, ModelError, PartId, Point,
-    Site, Station, Structure, TestLoad,
+    ROAD_MASS, Site, Station, Structure, TestLoad,
 };
 use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, OutsideForce, SimError};
 
@@ -11,6 +11,7 @@ const WIDTH: f64 = 4.0;
 
 fn member(material: MaterialId, curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
     Member {
+        road: false,
         material,
         curve,
         stations: points
@@ -758,6 +759,72 @@ fn a_load_stands_on_a_deck_that_the_ground_passes() {
 }
 
 #[test]
+fn a_road_surface_adds_its_weight_along_the_top() {
+    // Up a slope, then down a curve on the other side, with an end that faces up.
+    let slope = straight(MaterialId::Timber, &[(-13.0, 0.0, 0.5), (0.0, 5.0, 1.5)]);
+    let curve = member(
+        MaterialId::Timber,
+        CurveType::Smooth,
+        &[(-12.0, 0.0, 1.0), (0.0, 3.0, 1.0), (12.0, 0.0, 1.0)],
+    );
+    let blocks = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    let weight = |member: &Member, road| {
+        let member = Member {
+            road,
+            ..member.clone()
+        };
+        let analysis = analyse(vec![member], blocks()).unwrap();
+        let [weight] = analysis.under_own_weight().weights[..] else {
+            panic!("one member has one weight");
+        };
+        (-weight.newtons[1] / GRAVITY, analysis.mesh())
+    };
+    // The top of the slope spreads away from its middle line by half the change in height.
+    let along = 13f64.hypot(5.0);
+    // A circle through the three points has a radius of 25.5 m. Its top is half a metre further out.
+    let arc = 2.0 * (12.0f64 / 25.5).asin() * 26.0;
+    for (member, top) in [(slope, along.hypot(0.5)), (curve, arc)] {
+        let (bare, mesh) = weight(&member, false);
+        assert!(mesh.road.is_empty());
+        let (paved, mesh) = weight(&member, true);
+        assert_within(paved - bare, ROAD_MASS * top * WIDTH, 0.005);
+        let length: f64 = (mesh.road.iter())
+            .map(|&[a, b]| {
+                let [a, b] = [mesh.nodes[a], mesh.nodes[b]];
+                (a[0] - b[0]).hypot(a[1] - b[1])
+            })
+            .sum();
+        assert_within(length, top, 0.005);
+    }
+}
+
+#[test]
+fn a_road_surface_is_not_counted_twice() {
+    let ends = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    let weight = |members: Vec<Member>| {
+        let analysis = analyse(members, ends()).unwrap();
+        let weights = analysis.under_own_weight().weights;
+        -weights.iter().map(|w| w.newtons[1]).sum::<f64>() / GRAVITY
+    };
+    let added = |mut members: Vec<Member>| {
+        let bare = weight(members.clone());
+        members[0].road = true;
+        weight(members) - bare
+    };
+    // On a member that shares its material with another in the same place.
+    let beam = straight(MaterialId::Steel, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let full = ROAD_MASS * 26.0 * WIDTH;
+    assert_within(added(vec![beam.clone(), beam.clone()]), full, 0.005);
+    // Where a member folds back over itself, only its outside has a surface: the upper arm is on top.
+    let folded = straight(
+        MaterialId::Steel,
+        &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0), (-13.0, 0.4, 1.0)],
+    );
+    let top = added(vec![folded]) / (ROAD_MASS * WIDTH);
+    assert!((25.5..27.5).contains(&top), "{top}");
+}
+
+#[test]
 fn a_member_that_can_turn_on_its_only_pin_is_not_held() {
     let beam = straight(MaterialId::Steel, &[(-4.0, 0.0, 1.0), (8.0, 0.0, 1.0)]);
     let ground = vec![block(-6.0, -2.0, 0.0, 3.0)];
@@ -1016,6 +1083,56 @@ fn what_slides_is_held_up_by_as_much_as_it_weighs() {
     assert!(held > 20, "only {held} stand");
 }
 
+#[test]
+fn the_edge_of_a_cut_is_not_road() {
+    // The post stands in a notch in the underside of the deck, on ground of its own.
+    let deck = Member {
+        road: true,
+        ..straight(MaterialId::Timber, &[(-13.0, 0.0, 2.0), (13.0, 0.0, 2.0)])
+    };
+    let post = straight(MaterialId::Timber, &[(0.0, -6.0, 2.0), (0.0, 0.0, 2.0)]);
+    let blocks = vec![
+        block(-16.0, -10.0, 0.0, 4.0),
+        block(10.0, 16.0, 0.0, 4.0),
+        block(-3.0, 3.0, -7.0, 3.0),
+    ];
+    let notch = slide(PartId::Member(0), PartId::Member(1), PartId::Member(1));
+    let analysis = analyse_joined(vec![deck, post], vec![notch], blocks).unwrap();
+    let mesh = analysis.mesh();
+    assert!(!mesh.road.is_empty());
+    for &node in mesh.road.iter().flatten() {
+        assert_within(mesh.nodes[node][1], 1.0, 1e-9);
+    }
+    let length: f64 = (mesh.road.iter())
+        .map(|&[a, b]| (mesh.nodes[a][0] - mesh.nodes[b][0]).abs())
+        .sum();
+    assert_within(length, 26.0, 1e-9);
+}
+
+#[test]
+fn no_road_lies_under_what_is_let_into_it() {
+    let deck = |road| Member {
+        road,
+        ..straight(MaterialId::Timber, &[(-13.0, 0.0, 2.0), (13.0, 0.0, 2.0)])
+    };
+    let ends = || vec![block(-16.0, -10.0, 0.0, 4.0), block(10.0, 16.0, 0.0, 4.0)];
+    // A block of 10 m that lies a little, or deeper, in the top of the deck.
+    for deep in [0.1, 0.5] {
+        let y = 1.5 - deep;
+        let on_top = straight(MaterialId::Timber, &[(-5.0, y, 1.0), (5.0, y, 1.0)]);
+        let weight = |road| {
+            let slide = slide(PartId::Member(0), PartId::Member(1), PartId::Member(1));
+            let members = vec![deck(road), on_top.clone()];
+            let analysis = analyse_joined(members, vec![slide], ends()).unwrap();
+            let weights = analysis.under_own_weight().weights;
+            -weights.iter().map(|w| w.newtons[1]).sum::<f64>() / GRAVITY
+        };
+        // To within a quarter of an element at each end of the block.
+        let added = weight(true) - weight(false);
+        assert_within(added, ROAD_MASS * 16.0 * WIDTH, 0.03);
+    }
+}
+
 /// However deep it lies in the other bank, one bank alone holds the beam.
 #[test]
 fn a_beam_that_one_bank_holds_never_falls_off_the_other() {
@@ -1074,5 +1191,87 @@ fn of_two_that_are_the_same_the_chosen_one_is_kept() {
         let analysis = analyse_joined(beams, vec![slides], banks.clone()).unwrap();
         assert!(!analysis.mesh().members[kept].is_empty());
         assert!(analysis.mesh().members[1 - kept].is_empty());
+    }
+}
+
+fn circle(x: f64, y: f64, radius: f64) -> Member {
+    member(
+        MaterialId::Steel,
+        CurveType::Circle,
+        &[(x, y, 2.0 * radius)],
+    )
+}
+
+#[test]
+fn beam_on_two_circles_turns_freely_at_its_ends() {
+    let blocks = || vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)];
+    let timber = MaterialId::Timber.properties();
+    for radius in [0.1, 0.2, 0.35] {
+        let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+        let members = vec![beam, circle(-12.0, 0.0, radius), circle(12.0, 0.0, radius)];
+        let analysis = analyse(members, blocks()).unwrap();
+        let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+        // As if hung from the middle of each circle.
+        let weight = timber.density * GRAVITY;
+        let moment = weight * (24.0f64.powi(2) / 8.0 - 0.5);
+        let bottom = node_at(&mesh, 0, 0.0, -0.5);
+        let stress = result.stress[bottom].signed() * timber.tensile_strength;
+        assert_within(stress, moment * 6.0, 0.02);
+        let ([_, weighs], [aside, up]) = (total(&result.weights), total(&result.ground));
+        assert_within(up, -weighs, 1e-4);
+        assert!(aside.abs() < 1e-4 * up);
+    }
+}
+
+#[test]
+fn a_smaller_circle_presses_harder() {
+    // A bar hangs from a circle in the ground.
+    let timber = MaterialId::Timber.properties();
+    for radius in [0.1, 0.2, 0.3] {
+        let bar = straight(MaterialId::Timber, &[(0.0, 1.0, 1.4), (0.0, -9.0, 1.4)]);
+        let hung = 14.0 * WIDTH * timber.density * GRAVITY;
+        let ground = vec![block(-3.0, 3.0, 0.5, 3.0)];
+        let analysis = analyse(vec![bar, circle(0.0, 0.0, radius)], ground).unwrap();
+        let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
+        // The bar rests on the top of the circle. In a hole that fits, without friction, the push
+        // goes with the cosine of the angle from there.
+        let top = node_at(&mesh, 0, 0.0, radius);
+        let pressed = -result.stress[top].signed() * timber.compressive_strength;
+        // Steel presses a little less than that in the middle, as it does not give way with the wood.
+        let expected = 4.0 * hung / (std::f64::consts::PI * 2.0 * radius * WIDTH);
+        assert_within(pressed, 0.85 * expected, 0.05);
+        // Next to the circle the bar is pulled well above its mean there.
+        let side = result.stress[node_at(&mesh, 0, radius, 0.0)].signed();
+        let mean = hung / ((1.4 - 2.0 * radius) * WIDTH);
+        assert!(side * timber.tensile_strength > 2.0 * mean);
+    }
+}
+
+#[test]
+fn members_that_share_a_circle_turn_about_it() {
+    // Two bars that lean on each other at a circle, with another circle in each foot.
+    let bar = |side: f64| {
+        straight(
+            MaterialId::Timber,
+            &[(side * 6.6, -0.6, 0.6), (-side * 0.6, 6.6, 0.6)],
+        )
+    };
+    let members = vec![
+        bar(-1.0),
+        bar(1.0),
+        circle(-6.0, 0.0, 0.15),
+        circle(6.0, 0.0, 0.15),
+        circle(0.0, 6.0, 0.15),
+    ];
+    let feet = vec![block(-8.0, -5.0, 0.8, 3.0), block(5.0, 8.0, 0.8, 3.0)];
+    let analysis = analyse(members, feet).unwrap();
+    let result = analysis.under_own_weight();
+    // Each bar leans on the other with half its weight, and carries half of the circle at the top.
+    let weights: Vec<f64> = result.weights.iter().map(|w| -w.newtons[1]).collect();
+    let push = (weights[0] + weights[4]) / 2.0;
+    let up = (weights.iter().sum::<f64>()) / 2.0;
+    for (foot, side) in result.ground.iter().zip([1.0, -1.0]) {
+        assert_within(side * foot.newtons[0], push, 1e-3);
+        assert_within(foot.newtons[1], up, 5e-3);
     }
 }

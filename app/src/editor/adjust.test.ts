@@ -16,6 +16,7 @@ import {
   restyle,
   select,
   selectedHeights,
+  setRoad,
 } from '.';
 
 const at = (x: number, y = 0) => ({ x, y });
@@ -169,4 +170,16 @@ test('a new version replaces only the member it was made from', () => {
   expect(replaceMember(edited, second, arched)).toBe(edited);
   // The same heights leave no undo step.
   expect(replaceMember(before, second, structuredClone(second))).toBe(before);
+});
+
+test('marks a member as road and back, and leaves no undo step when nothing changes', () => {
+  const plain = design(1);
+  expect(setRoad(plain, false)).toBe(plain);
+  const road = setRoad(plain, true);
+  expect(road.structure.members.map((member) => member.road ?? false)).toEqual([false, true]);
+  expect(setRoad(road, true)).toBe(road);
+  expect(setRoad(road, false).structure.members[1]?.road).toBe(false);
+  // It stays road when something else about it changes.
+  expect(changeHeight(road, 1, 0.25).structure.members[1]?.road).toBe(true);
+  expect(setRoad(EMPTY_DESIGN, true)).toBe(EMPTY_DESIGN);
 });

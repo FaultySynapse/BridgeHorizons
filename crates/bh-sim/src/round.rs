@@ -7,9 +7,10 @@
 use std::f64::consts::TAU;
 
 use bh_fea::{Element, Mesh, Vec2};
-use bh_model::Point;
+use bh_model::{Joint, JointType, ModelError, PartId, Point, Site, Structure};
 
-use crate::sweep::ACROSS;
+use crate::carve::Cut;
+use crate::sweep::{ACROSS, Swept, sweep};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Circle {
@@ -40,6 +41,56 @@ impl Circle {
     fn distance_to(self, p: Vec2) -> f64 {
         (p[0] - self.centre[0]).hypot(p[1] - self.centre[1])
     }
+}
+
+/// The mesh of a part with fine elements around the circles that slide in it, and what is still to be
+/// cut from it.
+pub(crate) fn mesh_shape(
+    structure: &Structure,
+    site: &Site,
+    joints: &[Joint],
+    part: PartId,
+) -> Result<(Swept, Cut), ModelError> {
+    let shape = match part {
+        PartId::Member(member) => &structure.members[member],
+        PartId::Anchor(anchor) => &site.anchors[anchor].body,
+    };
+    if let Some(circle) = shape.as_circle() {
+        shape.outline()?;
+        let mesh = disc(Circle::new(circle));
+        let swept = Swept {
+            mesh,
+            laps: false,
+            ends_touch: false,
+            right: Vec::new(),
+        };
+        return Ok((swept, Cut::new(joints, part)));
+    }
+    let mut swept = sweep(shape, 0)?;
+    let around = |joint: &Joint| -> Option<Circle> {
+        let slides = matches!(joint.joint, JointType::Slide { .. });
+        let PartId::Member(kept) = joint.kept else {
+            return None;
+        };
+        (slides && joint.between.contains(&part) && joint.kept != part)
+            .then(|| structure.members[kept].as_circle().map(Circle::new))
+            .flatten()
+    };
+    let circles: Vec<Circle> = joints.iter().filter_map(around).collect();
+    if circles.is_empty()
+        || swept.laps
+        || swept.ends_touch
+        || swept.mesh.inverted_element().is_some()
+    {
+        return Ok((swept, Cut::new(joints, part)));
+    }
+    let done = surround(&mut swept.mesh, &circles);
+    let left: Vec<Joint> = (joints.iter())
+        .filter(|joint| joint.between.contains(&part))
+        .filter(|joint| around(joint).is_none_or(|circle| !done.contains(&circle)))
+        .cloned()
+        .collect();
+    Ok((swept, Cut::new(&left, part)))
 }
 
 /// A square in the middle with a ring around it.
@@ -326,7 +377,6 @@ mod tests {
     use bh_model::{CurveType, MaterialId, Member, Station};
 
     use super::*;
-    use crate::sweep::sweep;
 
     fn total(mesh: &Mesh) -> f64 {
         // Sides curve, so go along each in many steps.
@@ -370,6 +420,7 @@ mod tests {
             material: MaterialId::Steel,
             curve: CurveType::Smooth,
             stations: points.iter().map(station).collect(),
+            road: false,
         }
     }
 

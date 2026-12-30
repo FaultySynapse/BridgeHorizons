@@ -6,6 +6,7 @@ const structure = (): Structure => ({
   members: [{ material: 'steel', curve: 'straight', stations: [] }],
   joints: [],
 });
+const ROUTE = { from: { x: 0, y: 0 }, to: { x: 9, y: 0 } };
 const NONE: TestLoad[] = [];
 const load = (x: number): TestLoad[] => [{ id: 0, position: { x, y: 0 }, mass: 1 }];
 const refusal = (reason: string): Analysis => ({ possible: false, reason, member: 0 });
@@ -24,7 +25,7 @@ function setUp() {
   );
   const engine = { analyse };
   const onChange = vi.fn();
-  const ownWeight = new OwnWeight(engine, { anchors: [] }, 4, onChange);
+  const ownWeight = new OwnWeight(engine, { anchors: [] }, 4, ROUTE, onChange);
   return { ownWeight, answers, analyse, onChange };
 }
 

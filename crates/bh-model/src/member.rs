@@ -18,7 +18,15 @@ pub struct Member {
     pub material: MaterialId,
     pub curve: CurveType,
     pub stations: Vec<Station>,
+    /// Whether vehicles drive on top of it. The surface for that weighs [`ROAD_MASS`].
+    #[serde(default)]
+    pub road: bool,
 }
+
+/// What a road surface weighs, in kilograms for each square metre.
+///
+/// PLACEHOLDER: about 10 cm of asphalt. It costs nothing yet (#112).
+pub const ROAD_MASS: f64 = 250.0;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Structure {
@@ -188,6 +196,7 @@ mod tests {
 
     fn member(curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
         Member {
+            road: false,
             material: MaterialId::Steel,
             curve,
             stations: points

@@ -6,6 +6,8 @@ import type {
   JointShape,
   Member,
   MemberShape,
+  Road,
+  Route,
   Site,
   Structure,
 } from '../engine';
@@ -33,6 +35,14 @@ export interface Shapes {
   cost: number;
   /** One for each achievement: whether what is shown could still earn it. */
   achievements: AchievementStanding[];
+  /** What vehicles would drive on. The active member counts as the one after the last. */
+  road: Road;
+}
+
+/** What a design is for. */
+export interface LiveSetting {
+  achievements: Achievement[];
+  route: Route;
 }
 
 /**
@@ -49,7 +59,7 @@ export class LiveShapes {
   private readonly editor: Editor;
   private readonly site: Site;
   private readonly width: number;
-  private readonly achievements: Achievement[];
+  private readonly setting: LiveSetting;
   private readonly onShapes: (shapes: Shapes) => void;
   private readonly accepted: WeakSet<Structure>;
   private subject: Subject = { members: [], active: null, joints: [] };
@@ -64,14 +74,14 @@ export class LiveShapes {
     editor: Editor,
     site: Site,
     width: number,
-    achievements: Achievement[],
+    setting: LiveSetting,
     onShapes: (shapes: Shapes) => void,
   ) {
     this.engine = engine;
     this.editor = editor;
     this.site = site;
     this.width = width;
-    this.achievements = achievements;
+    this.setting = setting;
     this.onShapes = onShapes;
     this.accepted = new WeakSet([editor.design.structure]);
   }
@@ -141,11 +151,13 @@ export class LiveShapes {
       problem,
       cost: evaluation.cost,
       achievements: evaluation.achievements,
+      road: evaluation.road ?? { members: [], picked: false },
     });
   }
 
   private evaluate(structure: Structure) {
-    return this.engine.evaluate(structure, this.site, this.width, this.achievements);
+    const { achievements, route } = this.setting;
+    return this.engine.evaluate(structure, this.site, this.width, achievements, route);
   }
 }
 
