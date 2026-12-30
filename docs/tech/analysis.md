@@ -104,6 +104,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - Members that ignore each other have no ties.
    - Where parts slide or are glued, one is [cut back](../../crates/bh-sim/src/carve.rs) to the edge of the other. Its nodes near the edge move onto it, and each element is then kept or left out whole. So the edge is smooth, though a corner in it is cut off by up to half an element, and a layer thinner than about a third of an element can be lost. The two [push](../../crates/bh-sim/src/contact.rs), as if a thin layer of the softer one lay between them, and glue is a bond at the same places. Where the mesh misses a corner, the glue beside it holds up to three times as much instead.
    - A circle gets its own round mesh, and [finer elements](../../crates/bh-sim/src/round.rs) in rings around it in what it goes through, because stress there changes over a distance that goes with its size. They share the nodes of the coarser ones further out. A circle without room for them, at an edge or end or close to another one, only cuts the coarse mesh as any other part would.
+   - A [preset shape](../../crates/bh-model/src/shape.rs) more than twice as long as it is wide, or as wide as it is long, is swept like other members, with its points made a little blunt. Others get [their own mesh](../../crates/bh-sim/src/shapes.rs): an oval that of a stretched circle, and a polygon a small grid at each corner.
    - A circle that nothing else holds is free to spin where it lies, which would count as loose. A slight resistance to turning holds it while everything is at rest.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
@@ -136,6 +137,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Beam on two circles: midspan strain, along and across | 1%, 2% |
 | Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
 
+[`shapes.rs`](../../crates/bh-sim/tests/shapes.rs) checks preset shapes. Ovals, hexagons and octagons on two circles, 4 to 16 times as long as they are deep, have the midspan stress of theory within 3%. A slender triangle out of a wall sinks within 6% of a wedge. Hexagons and triangles on two posts sag as almost the same ones drawn point by point, within 15%. The slender ends of those differ a little.
+
 [`trimming.rs`](../../crates/bh-sim/tests/trimming.rs) compares trimmed designs with others. A cantilever trimmed where a post crosses it sinks within 1% of one drawn that long.
 
 ## How it extends
@@ -156,7 +159,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Tie stiffness is a compromise.** For merged parts, use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
 - **On a curve tighter than half the depth**, the inner edge stops just short of the centre of the curve, so elements there are thin wedges. Do not judge failure on their stress alone. Lines across the member are shortened where they would run into each other, and a few such curves are still refused.
 - **Parts that can move freely are an error**, with a node on the loose part, so the game can show it. The check treats each member as rigid.
-- **Around a circle without room for fine elements**, the coarse mesh hides much of the stress. This is so for one at the very edge or end of a member, or one that almost touches another circle.
+- **Around a circle without room for fine elements**, the coarse mesh hides much of the stress. This is so for one at the very edge or end of a member, or one that almost touches another circle. Circles through a preset shape that is not swept never get them, and a small one can be lost there ([#184](https://github.com/FaultySynapse/BridgeHorizons/issues/184)).
 - **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
 - **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member. About 1 in 40 random members that lie over themselves are refused, for this or for a tight curve.
 - **Many members on top of each other are refused**, to limit memory.
