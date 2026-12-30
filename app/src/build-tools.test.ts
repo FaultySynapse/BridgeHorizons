@@ -582,6 +582,9 @@ describe('circles', () => {
     // The side is 0.25 m from its centre, and 40 pixels are a metre.
     tools.tap(pixel(3.45, 5));
     expect(editor.design.selection?.member).toBe(0);
+    tools.tap(pixel(3.6, 5));
+    expect(editor.design.selection?.member).toBe(2);
+    // Not because the circle was selected already.
     const other = setup(withCircle(circleAt(3, 5), false));
     other.tools.tap(pixel(3.6, 5));
     expect(other.editor.design.selection?.member).toBe(2);

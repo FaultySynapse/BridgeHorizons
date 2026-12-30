@@ -83,7 +83,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - A merged joint has stiff ties all over. A bolted one has softer ones that are a bond, with the [strength](../../crates/bh-model/src/bond.rs) of the softer material.
    - Where members merge, only the first of them keeps its material. Each later one makes room: its elements there keep a thousandth of their thickness, and one partly inside keeps the part that is outside. Its stress there is still that of the solid, because it stretches along.
    - Members that ignore each other have no ties.
-   - Where parts slide or are glued, one is [cut back](../../crates/bh-sim/src/carve.rs) to the edge of the other. Its nodes near the edge move onto it, and each element is then kept or left out whole. So the edge is smooth, though a corner in it is cut off by up to half an element, and a layer thinner than about a third of an element can be lost. The two [push](../../crates/bh-sim/src/contact.rs), as if a thin layer of the softer one lay between them, and glue is a bond at the same places.
+   - Where parts slide or are glued, one is [cut back](../../crates/bh-sim/src/carve.rs) to the edge of the other. Its nodes near the edge move onto it, and each element is then kept or left out whole. So the edge is smooth, though a corner in it is cut off by up to half an element, and a layer thinner than about a third of an element can be lost. The two [push](../../crates/bh-sim/src/contact.rs), as if a thin layer of the softer one lay between them, and glue is a bond at the same places. Where the mesh misses a corner, the glue beside it holds up to three times as much instead.
    - A circle gets its own round mesh, and [finer elements](../../crates/bh-sim/src/round.rs) in rings around it in what it goes through, because stress there changes over a distance that goes with its size. They share the nodes of the coarser ones further out. A circle without room for them, at an edge or end or close to another one, only cuts the coarse mesh as any other part would.
    - A circle that nothing else holds is free to spin where it lies, which would count as loose. A slight resistance to turning holds it while everything is at rest.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
@@ -94,14 +94,14 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 6. Report strain in the directions where the material becomes longest and shortest. It is measured against the shape as built, with what has given way.
 7. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground, bonds included. A merged or bolted joint also twists the member, which is not reported.
 
-[`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
+[`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks. The first three are of steel too, so most of their error is that the blocks give a little:
 
 | Check | Error |
 | --- | --- |
-| Beam built in at both ends: midspan stress, deflection | 1%, 1% |
-| Cantilever: tip deflection | 1% |
+| Beam built in at both ends: midspan stress, deflection | 5%, 7% |
+| Cantilever: tip deflection | 4% |
 | Beam on two circles with a load near one: what each holds | 0.1% |
-| Test load on the first beam at midspan: added stress, deflection | 1%, 1% |
+| Test load on the first beam at midspan: added stress, deflection | 2%, 5% |
 | Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |
 | Beam on two circles, 0.1 to 0.35 m in radius: midspan stress | 2% |

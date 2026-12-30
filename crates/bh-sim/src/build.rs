@@ -145,6 +145,10 @@ pub(crate) fn build(
         }
     }
     remove_elements(&mut model, &mut parts, &mut paved, &kept);
+    // Bolts through a part that is cut away there hold nothing, and never did.
+    let mut has_spots = model.bonds.iter().map(|bond| !bond.spots.is_empty());
+    bonded.retain(|_| has_spots.next().expect("one for each bond"));
+    model.bonds.retain(|bond| !bond.spots.is_empty());
     let index = |part: PartId| match part {
         PartId::Member(member) => member,
         PartId::Anchor(anchor) => member_count + anchor,
@@ -402,8 +406,7 @@ impl Parts {
             .map(|((&(joint, spots), bond), &used)| BondState {
                 joint,
                 used,
-                // One that a cut left nothing of holds nothing.
-                left: bond.spots.len() as f64 / spots.max(1) as f64,
+                left: bond.spots.len() as f64 / spots as f64,
             })
             .collect()
     }

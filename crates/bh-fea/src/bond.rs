@@ -81,6 +81,13 @@ impl Spot {
     }
 }
 
+/// Which spots let go, given how much each takes.
+fn overpulled(uses: &[f64]) -> Vec<bool> {
+    let worst = uses.iter().copied().fold(0.0, f64::max);
+    let limit = (TOGETHER * worst).max(1.0);
+    uses.iter().map(|&used| used >= limit).collect()
+}
+
 /// That of each of the model's bonds.
 pub(crate) fn most_used(model: &Model, displacements: &[Vec2]) -> Vec<f64> {
     (model.bonds.iter())
@@ -110,9 +117,7 @@ impl Motion {
         let failed: Vec<Vec<bool>> = (model.bonds.iter())
             .map(|bond| {
                 let uses: Vec<f64> = bond.uses(&model.mesh, self.displacements()).collect();
-                let worst = uses.iter().copied().fold(0.0, f64::max);
-                let limit = (TOGETHER * worst).max(1.0);
-                uses.into_iter().map(|used| used >= limit).collect()
+                overpulled(&uses)
             })
             .collect();
         let count = failed.iter().flatten().filter(|&&fails| fails).count();
@@ -129,6 +134,70 @@ impl Model {
             Ok(())
         } else {
             Err(FeaError::InvalidNumber)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{MaterialPoint, Stiffness};
+
+    use super::*;
+
+    #[test]
+    fn only_the_worst_spots_let_go_together() {
+        assert_eq!(overpulled(&[0.5, 0.99]), [false, false]);
+        assert_eq!(overpulled(&[0.95, 1.01]), [false, true]);
+        assert_eq!(
+            overpulled(&[1.5, 1.1, 2.0, 1.9]),
+            [false, false, true, true]
+        );
+        assert_eq!(overpulled(&[]), [false; 0]);
+    }
+
+    #[test]
+    fn a_push_is_told_from_a_pull_however_far_the_parts_have_turned() {
+        // One square on top of another, both moved rigidly, then the upper one a little more.
+        let mut mesh = Mesh::mapped(1, 1, 0, |s, t| [s, t - 1.0]);
+        let (upper, _) = mesh.append(&Mesh::mapped(1, 1, 0, |s, t| [s, t]));
+        let at = |element, across| MaterialPoint {
+            element,
+            local: [0.3, across],
+        };
+        let spot = Spot {
+            tie: Tie {
+                a: at(1, -1.0),
+                b: at(0, 1.0),
+                stiffness: Stiffness::uniform(1.0),
+            },
+            facing: Some([0.0, 1.0]),
+        };
+        for angle in [0.0f64, 0.7, 1.6, 3.1, -2.0] {
+            let (sin, cos) = angle.sin_cos();
+            for ([along, away], expected) in [
+                ([0.0, 0.01], 0.01),
+                ([0.0, -0.01], 0.0),
+                ([-0.02, 0.0], 0.02),
+                ([0.03, 0.04], 0.05),
+                ([0.03, -0.04], 0.03),
+            ] {
+                let moved: Vec<Vec2> = (mesh.nodes.iter().enumerate())
+                    .map(|(node, &[x, y])| {
+                        let extra = if node < upper {
+                            [0.0; 2]
+                        } else {
+                            [along, away]
+                        };
+                        let (u, v) = (x + extra[0], y + extra[1]);
+                        [u * cos - v * sin - x + 3.0, u * sin + v * cos - y - 5.0]
+                    })
+                    .collect();
+                let opening = spot.opening(&mesh, &moved);
+                assert!(
+                    (opening - expected).abs() < 1e-9,
+                    "{opening} not {expected}"
+                );
+            }
         }
     }
 }

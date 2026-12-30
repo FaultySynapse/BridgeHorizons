@@ -18,6 +18,8 @@ const POINTS: f64 = 3.0;
 const FEWEST: f64 = 3.0;
 /// For a whole joint, about.
 const MOST: f64 = 80.0;
+/// A spot of glue stands for at most this many of them, where the mesh misses others.
+const MOST_SHARED: f64 = 3.0;
 
 /// A part in the whole mesh, for finding what touches.
 pub(crate) struct Touching {
@@ -87,6 +89,7 @@ pub(crate) fn touch(
         let count = (length / widest).ceil().max(FEWEST);
         let spacing = length / count;
         let mut points: Vec<Vec<MaterialPoint>> = vec![Vec::new(); kept.outside.len()];
+        let mut glued = Vec::new();
         for (at, normal) in spread(run, spacing) {
             let outwards = [normal, normal.map(|c| -c)].into_iter().find(|&[x, y]| {
                 let [x, y] = [at[0] + step * x, at[1] + step * y];
@@ -98,15 +101,19 @@ pub(crate) fn touch(
                 points[line].push(point);
             }
             // Both at the very same place, or the two would seem to come apart when they turn.
-            if let (Some(glue), Some(a), Some(b)) =
-                (glue, find(mesh, cut, at), find(mesh, kept, at))
-            {
-                let stiffness = Stiffness::uniform(glue.stiffness * spacing * width);
-                spots.push(Spot {
-                    tie: Tie { a, b, stiffness },
-                    facing: outwards,
-                });
+            if let (Some(a), Some(b)) = (find(mesh, cut, at), find(mesh, kept, at)) {
+                glued.push((a, b, outwards));
             }
+        }
+        if let Some(glue) = glue {
+            // The mesh can miss a corner of the part that is cut back. The rest holds as much more,
+            // so that a small move does not change how much the joint can take.
+            let share = (length / glued.len() as f64).min(MOST_SHARED * spacing);
+            let stiffness = Stiffness::uniform(glue.stiffness * share * width);
+            spots.extend(glued.into_iter().map(|(a, b, facing)| Spot {
+                tie: Tie { a, b, stiffness },
+                facing,
+            }));
         }
         let touching = points.into_iter().zip(&kept.outside);
         contacts.extend(touching.filter(|(points, _)| !points.is_empty()).map(

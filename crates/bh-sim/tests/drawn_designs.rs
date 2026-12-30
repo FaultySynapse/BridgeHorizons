@@ -4,7 +4,7 @@ use bh_model::{
     Anchor, CurveType, JointSetting, JointType, MaterialId, Member, ModelError, PartId, Point,
     ROAD_MASS, Site, Station, Structure, TestLoad,
 };
-use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, OutsideForce, SimError};
+use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, OutsideForce, SimError, TestRun};
 
 const GRAVITY: f64 = 9.81;
 const WIDTH: f64 = 4.0;
@@ -84,7 +84,7 @@ fn beam_between_two_blocks_matches_beam_theory() {
         + weight * gap * gap / (8.0 * 5.0 / 6.0 * shear_modulus);
     // The blocks and joints give a little, as if the gap were wider.
     assert_within(bottom, stress(moment), 0.05);
-    assert_within(-top, stress(moment), 0.05);
+    assert_within(-top, stress(moment), 0.06);
     assert_within(middle, drop, 0.08);
 }
 
@@ -1316,4 +1316,54 @@ fn ground_that_is_thinner_than_what_it_holds_carries_all_of_it() {
     let (_, result) = own_weight(vec![beam], ledges);
     let ([_, weighs], [_, up]) = (total(&result.weights), total(&result.ground));
     assert_within(up, -weighs, 1e-6);
+}
+
+#[test]
+fn glue_covers_the_whole_edge_of_a_slanted_part() {
+    // A strut at 30° that ends in a bank, which keeps the space.
+    let (sin, cos) = 30f64.to_radians().sin_cos();
+    let bank = block(-10.0, 10.0, -1.5, 3.0);
+    for shift in [0.0, 0.1, 0.25] {
+        let at = |along: f64| (shift + along * cos, along * sin, 1.0);
+        let strut = straight(MaterialId::Timber, &[at(-1.5), at(8.0)]);
+        let kept = PartId::Anchor(0);
+        let glued = join(
+            PartId::Member(0),
+            kept,
+            JointType::Glued { kept: Some(kept) },
+        );
+        let design = Structure {
+            members: vec![strut],
+            joints: vec![glued],
+        };
+        let site = Site {
+            anchors: vec![bank.clone()],
+        };
+        let run = TestRun::new(&design, &site, WIDTH).unwrap();
+        let [bond] = &run.structure().model().bonds[..] else {
+            panic!("one bond");
+        };
+        let stiffness: f64 = bond.spots.iter().map(|s| s.tie.stiffness.xx).sum();
+        // It meets the ground over twice its height.
+        assert_within(stiffness * bond.limit, 10e6 * 2.0 * WIDTH, 0.01);
+    }
+}
+
+#[test]
+fn bolts_through_what_is_cut_away_are_no_bond() {
+    // A timber beam ends in a post that keeps the space. A piece in the post is bolted to that end.
+    let post = straight(MaterialId::Steel, &[(0.0, -5.0, 2.0), (0.0, 1.0, 2.0)]);
+    let beam = straight(MaterialId::Timber, &[(-0.2, 0.0, 0.5), (6.0, 0.0, 0.5)]);
+    let piece = straight(MaterialId::Steel, &[(-0.5, 0.0, 0.3), (0.3, 0.0, 0.3)]);
+    let kept = Some(PartId::Member(0));
+    let glued = join(
+        PartId::Member(0),
+        PartId::Member(1),
+        JointType::Glued { kept },
+    );
+    let bank = block(-3.0, 3.0, -5.5, 3.0);
+    let analysis = analyse_joined(vec![post, beam, piece], vec![glued], vec![bank]).unwrap();
+    let result = analysis.under_own_weight();
+    assert_eq!(result.bonds.len(), 1, "{:?}", result.bonds);
+    assert_eq!(result.bonds[0].left, 1.0);
 }

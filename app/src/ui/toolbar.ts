@@ -96,7 +96,7 @@ const JOINT_NAMES: Record<JointType['type'], string> = {
 
 const JOINT_HINTS: Record<JointType['type'], string> = {
   merged: 'They are one solid piece here',
-  bolted: 'Both are kept whole and held together',
+  bolted: 'Both are kept whole and bolted together, and the bolts can fail',
   glued: 'They are glued along the marked edge, and it can come off',
   slide: 'They slide along the marked edge and can lift off',
   separate: 'They pass each other without touching',
