@@ -10,10 +10,12 @@ import {
   Editor,
   EMPTY_DESIGN,
   finishMember,
+  isCircle,
   notKept,
   removeMember,
   removePoint,
   removeSelected,
+  resizeCircle,
   restyle,
   select,
   selectedHeights,
@@ -38,6 +40,7 @@ import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
   CHALLENGE,
+  CIRCLE,
   DEFAULT_HEIGHT,
   EXTENSION,
   FIRST_LOAD,
@@ -142,6 +145,7 @@ const tools = new BuildTools({
   gridStep: GRID_STEP,
   pinStep: PIN_STEP,
   height: DEFAULT_HEIGHT,
+  circle: CIRCLE,
   extension: EXTENSION,
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
@@ -257,7 +261,12 @@ const toolbar = new Toolbar(dock, FIRST_STYLE, {
   draw: (style) => editor.apply((design) => beginMember(design, style)),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
-    editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
+    editor.apply((design) => {
+      const member = selectedMember(design);
+      const size = isCircle(member) ? member?.stations[0]?.height : undefined;
+      if (size === undefined) return changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT);
+      return resizeCircle(design, size + direction * CIRCLE.sizeStep, CIRCLE);
+    }),
   toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
@@ -428,6 +437,7 @@ function showToolbar(): void {
     editing: modes.rules.edit,
     note: modes.rules.results === 'test' ? testNote() : roadNote(),
     pointsPlaced: design.draft?.stations.length ?? null,
+    placingCircle: isCircle(design.draft),
     canFinish: canFinish(design),
     selected: selectedState(),
     joint: joint && { type: joint.joint.type, choices: joint.choices.map(({ type }) => type) },
@@ -455,7 +465,8 @@ function loadsState(): LoadsState | null {
 function selectedState(): SelectedState | null {
   const { design } = editor;
   const member = selectedMember(design);
-  const heights = selectedHeights(design);
+  // While one is dragged, as it would be if that ended here.
+  const heights = selectedHeights(tools.dragged);
   if (!member || !heights) return null;
   return {
     material: member.material,

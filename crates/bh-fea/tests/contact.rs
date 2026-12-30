@@ -346,6 +346,9 @@ fn a_bar_around_a_peg_swings_as_from_a_hinge() {
     }
     // It has gone through the bottom and up the other side.
     assert!(angle > 2.0 && furthest < 0.05, "{furthest} off at {angle}");
+    // A factorisation from before it turned would only be in the way.
+    let work = motion.work().factorisations;
+    assert!(work <= 2 * 240, "{work} factorisations");
 }
 
 #[test]

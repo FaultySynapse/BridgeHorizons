@@ -1,5 +1,5 @@
 import type { HeightProfile, Member, Point, Station } from '../engine';
-import { type Design, type MemberStyle, samePoint, selectedMember } from './design';
+import { type Design, isCircle, type MemberStyle, samePoint, selectedMember } from './design';
 import { renumberJoints } from './joints';
 
 // Edits for the selected member.
@@ -71,6 +71,37 @@ export function changeHeight(design: Design, by: number, lowest: number): Design
     : change(design, { stations: next });
 }
 
+/** Where to take hold of the selected circle to change its size: `beyond` metres past its right side. */
+export function sizeHandle(design: Design, beyond: number): Point | null {
+  const member = selectedMember(design);
+  const [station] = member?.stations ?? [];
+  if (!station || !isCircle(member)) return null;
+  const { position, height } = station;
+  return { x: position.x + height / 2 + beyond, y: position.y };
+}
+
+/** The steps that the diameter of a circle goes in, and the least. */
+export interface CircleSteps {
+  readonly sizeStep: number;
+  readonly least: number;
+}
+
+/** Gives the selected circle about this diameter. */
+export function resizeCircle(
+  design: Design,
+  about: number,
+  { sizeStep, least }: CircleSteps,
+): Design {
+  const member = selectedMember(design);
+  const [station] = member?.stations ?? [];
+  if (!station || !isCircle(member)) return design;
+  // Without the rounding errors of decimal steps, which would count as a change.
+  const rounded = Number((Math.round(about / sizeStep) * sizeStep).toFixed(6));
+  const diameter = Math.max(least, rounded);
+  if (station.height === diameter) return design;
+  return change(design, { stations: [{ ...station, height: diameter }] });
+}
+
 /** The lowest and highest of the heights that `changeHeight` would change. */
 export function selectedHeights(design: Design): [number, number] | null {
   const stations = selectedMember(design)?.stations;
@@ -78,9 +109,13 @@ export function selectedHeights(design: Design): [number, number] | null {
   return heights?.length ? [Math.min(...heights), Math.max(...heights)] : null;
 }
 
-export function restyle(design: Design, { material, curve }: MemberStyle): Design {
+/** A circle stays one, whatever the curve. */
+export function restyle(design: Design, style: MemberStyle): Design {
   const member = selectedMember(design);
-  if (!member || (member.material === material && member.curve === curve)) return design;
+  if (!member) return design;
+  const { material } = style;
+  const curve = isCircle(member) ? member.curve : style.curve;
+  if (member.material === material && member.curve === curve) return design;
   return change(design, { material, curve });
 }
 
