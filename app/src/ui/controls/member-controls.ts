@@ -86,5 +86,5 @@ export class MemberControls {
 
 export function memberHint({ curve, isNew }: SelectedState): string {
   if (curve === 'circle') return 'Drag its centre to move it, or the dot to resize it';
-  return isNew ? 'Drag it to bend it, or draw the next one' : 'Drag it anywhere to bend it';
+  return isNew ? 'Bend it, or draw the next one' : 'Drag it anywhere to bend it';
 }
