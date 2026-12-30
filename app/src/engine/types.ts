@@ -362,6 +362,11 @@ export type Analysis =
       sag: number;
       /** By the load's `id`, or null if nothing is under it. Such a load is left out. */
       standing: Map<number, Standing | null>;
+      /**
+       * How much of what its bolts or glue can take is used where they are pulled hardest, by the
+       * index of the joint. 1 is the limit. Joints that cannot give way are left out.
+       */
+      bonds: Map<number, number>;
     }
   | {
       possible: false;

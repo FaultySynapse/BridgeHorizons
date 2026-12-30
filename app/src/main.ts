@@ -33,7 +33,7 @@ import {
   startEngine,
   type TestLoad,
 } from './engine';
-
+import { givesWay, usedByJoint } from './joint-use';
 import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
 import { Modes } from './modes';
@@ -74,7 +74,7 @@ import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
 import { ReadingLabel } from './ui/reading-label';
 import { listenToShortcuts } from './ui/shortcuts';
-import { type LoadsState, type SelectedState, Toolbar } from './ui/toolbar';
+import { type JointState, type LoadsState, type SelectedState, Toolbar } from './ui/toolbar';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -329,6 +329,7 @@ function showAnalysis(): void {
   showLoads();
   if (testing) designTest.show(editor.design.structure);
   showScore();
+  showJoints();
 }
 
 /** How the test stands at the moment on screen, or else what the design could still earn. */
@@ -425,21 +426,53 @@ function show(): void {
 function showHandles(): void {
   const { points, current, additions } = tools.handles;
   viewport.setPoints(points, current, additions);
-  viewport.setJoints(modes.rules.edit ? drawn.joints : NO_JOINTS, tools.drawnJoint);
+  showJoints();
+}
+
+function showJoints(): void {
+  const joints = modes.rules.edit ? drawn.joints : NO_JOINTS;
+  viewport.setJoints(joints, tools.drawnJoint, failingJoints());
+}
+
+/** How much of what it can take each joint on screen takes, as far as that is known and shown. */
+function usedJoints(): Map<JointShape, number> {
+  const analysis = currentAnalysis();
+  if (!analysis?.possible) return new Map();
+  return usedByJoint(drawn.joints, drawn.members.length, analysis.bonds);
+}
+
+/** The joints that are pulled harder than they can take. */
+function failingJoints(): Set<JointShape> {
+  return new Set([...usedJoints()].filter(([, used]) => givesWay(used)).map(([joint]) => joint));
+}
+
+function jointState(): JointState | null {
+  const { joint, drawnJoint } = tools;
+  if (!joint || !drawnJoint) return null;
+  return {
+    type: joint.joint.type,
+    choices: joint.choices.map(({ type }) => type),
+    used: usedJoints().get(drawnJoint) ?? null,
+  };
+}
+
+/** What to say in Build and Check when nothing is selected. */
+function designNote(): string {
+  if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
+  return roadNote();
 }
 
 function showToolbar(): void {
   const { design, canUndo, canRedo } = editor;
   const analysis = currentAnalysis();
-  const { joint } = tools;
   toolbar.update({
     editing: modes.rules.edit,
-    note: modes.rules.results === 'test' ? testNote() : roadNote(),
+    note: modes.rules.results === 'test' ? testNote() : designNote(),
     pointsPlaced: design.draft?.stations.length ?? null,
     placingCircle: isCircle(design.draft),
     canFinish: canFinish(design),
     selected: selectedState(),
-    joint: joint && { type: joint.joint.type, choices: joint.choices.map(({ type }) => type) },
+    joint: jointState(),
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),

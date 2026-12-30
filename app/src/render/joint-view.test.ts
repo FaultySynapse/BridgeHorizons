@@ -37,3 +37,23 @@ test('draws only the edge that parts slide along', () => {
   expect((lines[0] as LineSegments).geometry.getAttribute('position').count).toBe(2);
   expect(view.object.children.some((child) => child instanceof LineLoop)).toBe(false);
 });
+
+test('joints that fail are marked even while colours underneath matter', () => {
+  const view = new JointView();
+  const joints = [joint(0), joint(5)];
+  view.setFilled(false);
+  const fills = () =>
+    view.object.children
+      .map((child) => (child as Mesh).material)
+      .filter((material) => material instanceof MeshBasicMaterial)
+      .map((material) => material.visible);
+  view.set(joints, null);
+  expect(fills()).toEqual([false, false]);
+  view.set(joints, null, new Set(joints.slice(1)));
+  expect(fills()).toEqual([false, true]);
+  // Also while it is selected.
+  view.set(joints, joints[1] ?? null, new Set(joints.slice(1)));
+  expect(fills()).toEqual([false, true]);
+  view.set(joints, null, new Set());
+  expect(fills()).toEqual([false, false]);
+});

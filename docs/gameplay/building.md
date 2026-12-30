@@ -69,7 +69,7 @@ Joints so far, as a placeholder:
 - In a **glued** or **sliding** joint a button changes which of the two keeps the space. The edge between them is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - **Glue** is as strong on every material. It outlasts concrete, holds half of what timber takes, and is far weaker than steel. Pressing glued parts together does it no harm. Where it has let go, they are as in a sliding joint.
 - **Bolts** hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
-- Both give way first where they are pulled hardest. The rest takes over, or follows. How near a joint is to that is not shown yet.
+- Both give way first where they are pulled hardest. The rest takes over, or follows. [Check](testing.md) shows how near a joint is to that.
 - What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
 - Two members that ignore each other show in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.

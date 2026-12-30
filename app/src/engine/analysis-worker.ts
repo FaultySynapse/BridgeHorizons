@@ -29,6 +29,7 @@ function analyse({ structure, loads, site, width, route }: AnalysisRequest): Ana
       ground: answer.ground,
     } as AnalysisResult;
     const standing = readStanding(loads, answer.standing);
+    const bonds = readBonds(answer.bonds);
     answer.free();
     let mesh: AnalysisMesh | null = null;
     if (sent !== loadable) {
@@ -36,7 +37,7 @@ function analyse({ structure, loads, site, width, route }: AnalysisRequest): Ana
       mesh = { nodes, triangles, road } as AnalysisMesh;
       sent = loadable;
     }
-    return { possible: true, mesh, result, sag: loadable.sag, standing };
+    return { possible: true, mesh, result, sag: loadable.sag, standing, bonds };
   } catch (error) {
     if (!(error instanceof AnalysisProblem)) {
       // The core may have crashed halfway, so start afresh next time.
@@ -47,6 +48,16 @@ function analyse({ structure, loads, site, width, route }: AnalysisRequest): Ana
     error.free();
     return { possible: false, reason, member: member ?? null };
   }
+}
+
+/** `values` has two numbers for each joint that can give way. */
+function readBonds(values: Float64Array): Map<number, number> {
+  return new Map(
+    Array.from({ length: values.length / 2 }, (_, i) => [
+      values[2 * i] as number,
+      values[2 * i + 1] as number,
+    ]),
+  );
 }
 
 /** `values` has four numbers for each load. */

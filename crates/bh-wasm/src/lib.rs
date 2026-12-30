@@ -234,6 +234,15 @@ impl LoadedStructure {
         outside_forces(&self.0.result.ground)
     }
 
+    /// For each joint that can give way, its index among all joints, and how much of what it can take
+    /// is used, where 1 is the limit.
+    #[wasm_bindgen(getter)]
+    pub fn bonds(&self) -> Vec<f64> {
+        (self.0.result.bonds.iter())
+            .flat_map(|bond| [bond.joint as f64, bond.used])
+            .collect()
+    }
+
     /// For each load `x, y` and how far the surface moves in each, or four NaN if nothing is
     /// under it.
     #[wasm_bindgen(getter)]
