@@ -68,6 +68,7 @@ impl Lap {
                 spots,
                 limit: LIMIT,
             }],
+            cables: vec![],
         };
         Self { model, lap, second }
     }
@@ -197,6 +198,7 @@ fn glued(angle: f64) -> Model {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![Bond { spots, limit: 1e-3 }],
+        cables: vec![],
     }
 }
 
