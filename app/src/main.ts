@@ -56,6 +56,7 @@ import {
   TEST_MEMORY,
   TEST_SPEEDS,
 } from './placeholders';
+import { ProgressStore } from './progress';
 import { exaggerationUnderLoads } from './render/deformation';
 import { FORCE_COLOURS } from './render/force-view';
 import { fullForce, weightOf } from './render/forces';
@@ -90,6 +91,7 @@ const LOAD_REACH = 22;
 const scenario = FIRST_CROSSING;
 const challenge = challengeOf(scenario);
 const { site } = scenario;
+const progress = new ProgressStore(() => window.localStorage);
 
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
@@ -105,6 +107,7 @@ const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
 const goals = new GoalPanel(ui, header, dock, challenge.goal, challenge.achievements);
+showKept();
 
 const engine = startEngine();
 const editor = new Editor(EMPTY_DESIGN, () => {
@@ -359,11 +362,28 @@ function showFailedJoints(): void {
 /** How the test stands at the moment on screen, or else what the design could still earn. */
 function showScore(time = player.active ? player.time : 0): void {
   const { status } = designTest;
-  goals.update(
+  const score =
     status.state === 'playing'
       ? scoreAt(status.report, time)
-      : scoreOfDesign(challenge.goal.length, withinReach),
-  );
+      : scoreOfDesign(challenge.goal.length, withinReach);
+  goals.update(score);
+  if (score.verdict === 'passed') keep(score.achievements);
+}
+
+/** Saves a pass. Only once playback shows it, so that the list does not give it away. */
+function keep(standings: AchievementStanding[]): void {
+  const earned = Object.keys(scenario.achievements).filter((_, i) => standings[i] === 'earned');
+  if (progress.addPass(scenario.id, earned)) showKept();
+}
+
+function showKept(): void {
+  const result = progress.of(scenario.id);
+  goals.showKept({
+    passed: result !== null,
+    achievements: Object.keys(scenario.achievements).map(
+      (key) => result?.achievements.includes(key) ?? false,
+    ),
+  });
 }
 
 function showOwnWeight(): void {
