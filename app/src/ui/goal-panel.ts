@@ -7,6 +7,13 @@ export interface GoalState {
   achievements: AchievementStanding[];
 }
 
+/** What the player has done here before, with any design. */
+export interface Kept {
+  passed: boolean;
+  /** One for each achievement, in the same order. */
+  achievements: readonly boolean[];
+}
+
 type Mark = 'open' | 'done' | 'missed';
 
 /** Each mark has a shape of its own, so that colour is not needed to tell them apart. */
@@ -70,6 +77,14 @@ export class GoalPanel {
     dock.append(this.verdict);
   }
 
+  /** Points out what the player already has, whatever becomes of the present design. */
+  showKept({ passed, achievements }: Kept): void {
+    for (const part of this.goalParts) tag(part, passed ? 'Passed' : '');
+    achievements.forEach((earned, i) => {
+      tag(this.achievements[i], earned ? 'Earned' : '');
+    });
+  }
+
   /** Cheap to call for every frame of a test. */
   update(state: GoalState): void {
     const key = JSON.stringify(state);
@@ -112,11 +127,18 @@ function mark(item: HTMLLIElement | undefined, to: Mark): void {
   sign.setAttribute('aria-label', MARKS[to].name);
 }
 
+function tag(item: HTMLLIElement | undefined, text: string): void {
+  const element = item?.querySelector('b');
+  if (element) element.textContent = text;
+}
+
 function item(text: string): HTMLLIElement {
   const element = document.createElement('li');
   const sign = document.createElement('i');
   sign.setAttribute('role', 'img');
-  element.append(sign, text);
+  const words = document.createElement('span');
+  words.textContent = text;
+  element.append(sign, words, document.createElement('b'));
   mark(element, 'open');
   return element;
 }

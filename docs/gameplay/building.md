@@ -13,7 +13,7 @@ The player should feel they are shaping material, not assembling sticks.
 - A pin is not a joint of its own. A tool makes it easy to add a circle that slides against what is around it. Its size spreads the load, and its centre is what things turn about.
 - The player should not have to draw matching edges, or waste material, to make parts slide.
 - A member that crosses itself, or is too thick for its bends, becomes one solid shape. Nothing is counted twice where it meets itself. Some limits are fine.
-- The player selects which members are road. Every bridge needs a road. Its surface adds weight, and is free. Small steps on the road get ramps by themselves, which are free and weigh nothing. It should be predictable where vehicles drive, though the game may pick a deck if the player marks none. Road will also change how the bridge looks later.
+- The player selects which members are road. Every bridge needs a road. Its surface adds weight, and is free. Small steps on the road get ramps by themselves, which are free and weigh nothing. It should be predictable where vehicles drive, though the game may pick a deck if the player marks none. Road also changes [how the bridge looks](vision.md).
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
@@ -72,7 +72,7 @@ Joints so far, as a placeholder:
 - **Bolts** hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
 - Both give way first where they are pulled hardest. The rest takes over, or follows. [Check](testing.md) shows how near a joint is to that.
 - What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
-- Two members that ignore each other show in the same place. A member that nothing holds is reported, as before.
+- Two members that ignore each other show side by side in Build, and in the same place in Check and Test. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
@@ -90,6 +90,5 @@ Joints so far, as a placeholder:
 - [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
-- [Does the player control how wide the structure is?](https://github.com/FaultySynapse/BridgeHorizons/issues/15)
 
 Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.

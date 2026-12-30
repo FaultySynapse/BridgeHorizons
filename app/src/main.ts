@@ -39,30 +39,31 @@ import { LoadTools } from './load-tools';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
-  CHALLENGE,
   CIRCLE,
   DEFAULT_HEIGHT,
+  DRAWN_ROOM,
   EXTENSION,
+  FIRST_CURVE,
   FIRST_LOAD,
-  FIRST_STYLE,
   GRID_STEP,
   HEIGHT_STEP,
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
-  SITE,
   SLENDER_SHARE,
   STRUCTURE_WIDTH,
   TEST_MEMORY,
   TEST_SPEEDS,
 } from './placeholders';
+import { ProgressStore } from './progress';
 import { exaggerationUnderLoads } from './render/deformation';
 import { FORCE_COLOURS } from './render/force-view';
 import { fullForce, weightOf } from './render/forces';
 import { fullStrain, largestStrain } from './render/strain-scale';
 import { stressSwatches } from './render/stress-scale';
 import { Viewport } from './render/viewport';
+import { challengeOf, FIRST_CROSSING } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
@@ -87,10 +88,15 @@ const NO_JOINTS: JointShape[] = [];
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
 
+const scenario = FIRST_CROSSING;
+const challenge = challengeOf(scenario);
+const { site } = scenario;
+const progress = new ProgressStore(() => window.localStorage);
+
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const label = new ReadingLabel(ui);
-const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP, (reading) => label.show(reading));
+const viewport = new Viewport(canvas, DRAWN_ROOM, GRID_STEP, (reading) => label.show(reading));
 const header = document.createElement('header');
 ui.append(header);
 const modes = new Modes(modeChanged);
@@ -100,7 +106,8 @@ const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const goals = new GoalPanel(ui, header, dock, CHALLENGE.goal, CHALLENGE.achievements);
+const goals = new GoalPanel(ui, header, dock, challenge.goal, challenge.achievements);
+showKept();
 
 const engine = startEngine();
 const editor = new Editor(EMPTY_DESIGN, () => {
@@ -118,18 +125,21 @@ let problem: string | null = null;
 /** Whether the game picked the road, because the player marked none. */
 let roadPicked = false;
 /** What the design could still earn. */
-let withinReach: AchievementStanding[] = CHALLENGE.achievements.map(() => 'possible');
-const shapes = new LiveShapes(engine, editor, SITE, STRUCTURE_WIDTH, CHALLENGE, (latest) => {
+let withinReach: AchievementStanding[] = challenge.achievements.map(() => 'possible');
+const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, (latest) => {
   drawn = {
     members: latest.subject.members,
     shapes: latest.members,
     joints: latest.joints,
   };
   problem = latest.problem;
-  viewport.setMembers(latest.members);
-  viewport.setDraft(latest.active);
   roadPicked = latest.road.picked && latest.road.members.length > 0;
-  viewport.setRoad(latest.road);
+  viewport.setBridge({
+    members: latest.members,
+    draft: latest.active,
+    joints: latest.joints,
+    road: latest.road,
+  });
   showHandles();
   showAnalysis();
   hud.setCost(latest.cost);
@@ -206,7 +216,7 @@ const player: TestPlayer = new TestPlayer({
   }),
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,
-  vehicleWeight: weightOf(CHALLENGE.vehicle),
+  vehicleWeight: weightOf(challenge.vehicle),
   onScales: (scales) => layers.show(scales),
   onTime: (time) => {
     showScore(time);
@@ -216,7 +226,7 @@ const player: TestPlayer = new TestPlayer({
 let failedJoints: JointShape[] = [];
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
-const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, CHALLENGE.route, () => {
+const ownWeight = new OwnWeight(engine, site, STRUCTURE_WIDTH, challenge.route, () => {
   // Not `show`, because no shapes have changed, and asking again would clear a message about them.
   showAnalysis();
   showToolbar();
@@ -224,7 +234,7 @@ const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, CHALLENGE.route, 
 
 const designTest = new DesignTest(
   engine,
-  { site: SITE, width: STRUCTURE_WIDTH, challenge: CHALLENGE },
+  { site, width: STRUCTURE_WIDTH, challenge },
   ({ part, complete }, first) => {
     if (first) player.start(part, complete);
     else player.add(part, complete);
@@ -258,7 +268,7 @@ const commands = {
     if (player.active) player.playPause();
   },
 };
-const toolbar = new Toolbar(dock, FIRST_STYLE, {
+const toolbar = new Toolbar(dock, scenario.materials, FIRST_CURVE, {
   ...commands,
   draw: (style) => editor.apply((design) => beginMember(design, style)),
   restyle: (style) => editor.apply((design) => restyle(design, style)),
@@ -301,7 +311,7 @@ void showGround();
 show();
 
 async function showGround(): Promise<void> {
-  const members = SITE.anchors.map(({ body }) => body);
+  const members = site.anchors.map(({ body }) => body);
   const nowhere = { anchors: [] };
   const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
   if (ground) viewport.setGround(ground.members);
@@ -352,11 +362,28 @@ function showFailedJoints(): void {
 /** How the test stands at the moment on screen, or else what the design could still earn. */
 function showScore(time = player.active ? player.time : 0): void {
   const { status } = designTest;
-  goals.update(
+  const score =
     status.state === 'playing'
       ? scoreAt(status.report, time)
-      : scoreOfDesign(CHALLENGE.goal.length, withinReach),
-  );
+      : scoreOfDesign(challenge.goal.length, withinReach);
+  goals.update(score);
+  if (score.verdict === 'passed') keep(score.achievements);
+}
+
+/** Saves a pass. Only once playback shows it, so that the list does not give it away. */
+function keep(standings: AchievementStanding[]): void {
+  const earned = Object.keys(scenario.achievements).filter((_, i) => standings[i] === 'earned');
+  if (progress.addPass(scenario.id, earned)) showKept();
+}
+
+function showKept(): void {
+  const result = progress.of(scenario.id);
+  goals.showKept({
+    passed: result !== null,
+    achievements: Object.keys(scenario.achievements).map(
+      (key) => result?.achievements.includes(key) ?? false,
+    ),
+  });
 }
 
 function showOwnWeight(): void {

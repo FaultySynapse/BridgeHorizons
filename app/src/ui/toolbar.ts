@@ -133,7 +133,7 @@ export class Toolbar {
   private readonly joints = row();
   private readonly joint = picker('Joint type', JOINT_NAMES);
   private readonly keepOther: HTMLButtonElement;
-  private readonly material = picker('Material', MATERIAL_NAMES);
+  private readonly material: HTMLSelectElement;
   private readonly draw: HTMLButtonElement;
   private readonly circle: HTMLButtonElement;
   private readonly finish: HTMLButtonElement;
@@ -141,8 +141,15 @@ export class Toolbar {
   private readonly undo: HTMLButtonElement;
   private readonly redo: HTMLButtonElement;
 
-  constructor(root: HTMLElement, style: Style, actions: ToolbarActions) {
-    this.showStyle(style);
+  /** Offers only these materials. The first of them, and `curve`, are selected at the start. */
+  constructor(
+    root: HTMLElement,
+    materials: readonly [MaterialId, ...MaterialId[]],
+    curve: CurveType,
+    actions: ToolbarActions,
+  ) {
+    this.material = picker('Material', offeredMaterials(materials));
+    this.showStyle({ material: materials[0], curve });
     for (const element of [this.curve, this.material]) {
       element.addEventListener('change', () => actions.restyle(this.style));
     }
@@ -278,6 +285,12 @@ export class Toolbar {
     if (curve !== 'circle') this.curve.value = curve;
     this.material.value = material;
   }
+}
+
+/** The names of these materials by id, always in the same order. */
+export function offeredMaterials(materials: readonly MaterialId[]): Record<string, string> {
+  const names = Object.entries(MATERIAL_NAMES);
+  return Object.fromEntries(names.filter(([id]) => materials.includes(id as MaterialId)));
 }
 
 /** How near a joint is to giving way. */

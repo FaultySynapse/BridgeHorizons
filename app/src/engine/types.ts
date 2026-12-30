@@ -186,6 +186,8 @@ export interface MemberShape extends MemberArea {
   material: MaterialId;
   /** Halfway between each two neighbouring points, on the member, with its height there. */
   middles: Station[];
+  /** Points along its middle, close enough to join with straight lines. A circle has only one. */
+  axis: Station[];
 }
 
 /** What the core works out without an analysis. */
