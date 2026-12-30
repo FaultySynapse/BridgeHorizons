@@ -16,7 +16,7 @@ async function startWith(page: Page, progress: Record<string, string[]>): Promis
   await page.addInitScript(
     (text) => {
       // This also runs when the page moves on, which must not undo what happened since.
-      if (window.localStorage.length > 0) return;
+      if (window.localStorage.getItem('bridge-horizons.progress.1')) return;
       window.localStorage.setItem('bridge-horizons.progress.1', text);
     },
     JSON.stringify({ passed: Object.fromEntries(saved), bought: {} }),
