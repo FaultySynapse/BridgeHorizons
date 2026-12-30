@@ -18,6 +18,8 @@ const SELECTED_COLOR = 0xe0701a;
 // Not red, which stands for tension.
 const OVERLOADED_COLOR = 0x8a1fb5;
 
+export const overloadedLook = () => look(OVERLOADED_COLOR, 0.6);
+
 const NONE: ReadonlySet<JointShape> = new Set();
 
 /** Marks where members are joined, on the front face and on top of everything behind it. */
@@ -26,7 +28,7 @@ export class JointView {
   // Kept, because the renderer would have to build new ones from scratch at every change.
   private readonly plain = look(COLOR, 0.18);
   private readonly chosen = look(SELECTED_COLOR, 0.55);
-  private readonly overloaded = look(OVERLOADED_COLOR, 0.6);
+  private readonly overloaded = overloadedLook();
   private joints: readonly JointShape[] = [];
   private selected: JointShape | null = null;
   /** Whether each of the joints is pulled harder than it can take. */

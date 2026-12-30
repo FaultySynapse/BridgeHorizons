@@ -27,6 +27,7 @@ export class PlaybackPanel {
   private readonly forward: HTMLButtonElement;
   private end = 0;
   private breaks: number[] = [];
+  private failures: number[] = [];
 
   /** `speeds` are in test seconds per real second. The first is chosen at the start. */
   constructor(root: HTMLElement, speeds: readonly number[], actions: PlaybackActions) {
@@ -59,9 +60,10 @@ export class PlaybackPanel {
     root.append(this.panel);
   }
 
-  /** Marks these times on the timeline as breaks. */
-  setBreaks(breaks: number[]): void {
+  /** Marks times on the timeline: when something broke, and when a joint began to give way. */
+  setMarks(breaks: number[], failures: number[]): void {
     this.breaks = breaks;
+    this.failures = failures;
     this.placeMarks();
   }
 
@@ -84,12 +86,15 @@ export class PlaybackPanel {
   }
 
   private placeMarks(): void {
+    const place = (kind: string) => (time: number) => {
+      const mark = document.createElement('i');
+      mark.className = kind;
+      mark.style.setProperty('--at', String(this.end > 0 ? time / this.end : 0));
+      return mark;
+    };
     this.marks.replaceChildren(
-      ...this.breaks.map((time) => {
-        const mark = document.createElement('i');
-        mark.style.setProperty('--at', String(this.end > 0 ? time / this.end : 0));
-        return mark;
-      }),
+      ...this.breaks.map(place('break')),
+      ...this.failures.map(place('joint')),
     );
   }
 }

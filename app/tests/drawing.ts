@@ -21,6 +21,22 @@ export async function drawStrongBridge(page: Page): Promise<void> {
   await drawBridge(page);
 }
 
+/** Whether a pixel has the colour of joints that fail. */
+export async function isPurpleAt(page: Page, x: number, y: number): Promise<boolean> {
+  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: 1 };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  const [red = 0, green = 0, blue = 0] = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('No 2D context');
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  }, png);
+  return red > green + 40 && blue > green + 40;
+}
+
 /** One press being dragged. Places are fractions of the view. */
 export interface Drag {
   to(x: number, y: number): Promise<void>;

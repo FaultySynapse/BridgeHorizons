@@ -1,3 +1,4 @@
+import { meshArrays } from './mesh-arrays';
 import init, { AnalysisProblem, RecordedTest } from './pkg/bh_wasm.js';
 import type { TestMessage, TestRecording, TestReport, TestRequest } from './types';
 
@@ -45,11 +46,9 @@ function send(message: TestMessage, transfer: Transferable[] = []): void {
 /** The core copies each array into its own buffer, which is never shared. */
 function buffers({ meshes, frames }: TestRecording): Transferable[] {
   return [
-    ...meshes.flatMap(({ nodes, triangles, road }) =>
-      [nodes, triangles, ...(road ? [road] : [])].map(({ buffer }) => buffer),
-    ),
-    ...frames.flatMap(({ stress, strain, displacements, weights, ground }) =>
-      [stress, strain, displacements, weights, ground].map(({ buffer }) => buffer),
+    ...meshes.flatMap((mesh) => meshArrays(mesh).map(({ buffer }) => buffer)),
+    ...frames.flatMap(({ stress, strain, displacements, weights, ground, loose }) =>
+      [stress, strain, displacements, weights, ground, loose].map(({ buffer }) => buffer),
     ),
   ];
 }

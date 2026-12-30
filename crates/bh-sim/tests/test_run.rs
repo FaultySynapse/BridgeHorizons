@@ -128,6 +128,7 @@ fn assert_well_formed(recording: &Recording) {
             // Nothing has moved yet: every corner of every triangle is where it was.
             let old = &recording.meshes[last.mesh];
             assert_eq!(old.triangles.len(), mesh.triangles.len());
+            assert_eq!(old.member_triangles, mesh.member_triangles);
             for (a, b) in old.triangles.iter().zip(&mesh.triangles) {
                 for (&a, &b) in a.iter().zip(b) {
                     assert_eq!(old.nodes[a], mesh.nodes[b]);

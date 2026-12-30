@@ -41,6 +41,7 @@ function setup() {
     fullStrain: 0,
     told: 0,
     exaggeration: 0,
+    failures: [] as number[],
   };
   /** The view draws what it was given last, whenever anything changes. */
   const redraw = () => {
@@ -75,7 +76,9 @@ function setup() {
       show: (shown) => {
         seen.shown = shown;
       },
-      setBreaks: () => {},
+      setMarks: (_, failures) => {
+        seen.failures = failures;
+      },
       update: ({ time }) => {
         seen.time = time;
       },
@@ -110,6 +113,7 @@ function sinking(drop: number): TestRecording {
     displacements: new Float32Array(number === 0 ? 8 : 10).map((_, at) => (at % 2) * -moved),
     weights: new Float32Array([0, 0, 0, -moved, 0, i < 15 ? 0 : -1000]),
     ground: new Float32Array(),
+    loose: new Uint32Array(),
   });
   const last = BREAK_AT * 30;
   const frames = Array.from({ length: last + 1 }, (_, i) => frame(i, 0, (drop * i) / last));
@@ -320,4 +324,21 @@ test.each([
   expect(seen.mesh).toBe(recording.meshes[1]);
   player.seek(BREAK_AT - 0.01);
   expect(seen.mesh).toBe(recording.meshes[0]);
+});
+
+test('knows which joints have begun to give way at the moment on screen', () => {
+  const { player, seen } = setup();
+  const frames = recording.frames.map((frame) => ({
+    ...frame,
+    loose: new Uint32Array(frame.time >= 2 ? [3, 0] : frame.time >= 1 ? [3] : []),
+  }));
+  player.start({ ...recording, frames }, true);
+  expect(seen.failures).toEqual([1, 2]);
+  const at = (time: number) => {
+    player.seek(time);
+    return player.failedJoints;
+  };
+  expect([0.9, 1, 2.5, 1.5].map(at)).toEqual([[], [3], [3, 0], [3]]);
+  player.stop();
+  expect(player.failedJoints).toEqual([]);
 });

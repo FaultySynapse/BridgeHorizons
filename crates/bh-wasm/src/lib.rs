@@ -7,8 +7,8 @@ use bh_model::{
     Structure, TestLoad,
 };
 use bh_sim::{
-    Analysis, AnalysisMesh, AnalysisResult, Frame, Loaded, OutsideForce, Share, Stretch, Trial,
-    VehicleState, with_road,
+    Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, Share, Stretch,
+    Trial, VehicleState, with_road,
 };
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::Serialize;
@@ -201,6 +201,11 @@ impl LoadableStructure {
     pub fn road(&self) -> Uint32Array {
         road(&self.mesh)
     }
+
+    #[wasm_bindgen(getter)]
+    pub fn members(&self) -> Uint32Array {
+        members(&self.mesh)
+    }
 }
 
 /// `AnalysisResult` in `app/src/engine/types.ts`, and where the loads stand. Getters copy.
@@ -292,6 +297,7 @@ impl RecordedTest {
                 ),
                 ("triangles", triangles(mesh).into()),
                 ("road", road(mesh).into()),
+                ("members", members(mesh).into()),
             ])
         });
         let frames = (part.structure.frames.iter().zip(&part.vehicle))
@@ -338,7 +344,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
         displacements,
         weights,
         ground,
-        ..
+        bonds,
     } = &frame.result;
     object([
         ("time", frame.time.into()),
@@ -351,6 +357,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
         ),
         ("weights", outside_forces(weights).into()),
         ("ground", outside_forces(ground).into()),
+        ("loose", loose(bonds).into()),
         ("vehicle", vehicle),
     ])
 }
@@ -402,6 +409,21 @@ fn triangles(mesh: &AnalysisMesh) -> Uint32Array {
 
 fn road(mesh: &AnalysisMesh) -> Uint32Array {
     indices(mesh.road.as_flattened())
+}
+
+/// Where the triangles of each member end.
+fn members(mesh: &AnalysisMesh) -> Uint32Array {
+    let ends: Vec<usize> = mesh.member_triangles.iter().map(|t| t.end).collect();
+    indices(&ends)
+}
+
+/// The joints that have let go somewhere, by their index among all joints.
+fn loose(bonds: &[BondState]) -> Uint32Array {
+    let joints: Vec<usize> = (bonds.iter())
+        .filter(|bond| bond.left < 1.0)
+        .map(|bond| bond.joint)
+        .collect();
+    indices(&joints)
 }
 
 fn indices(nodes: &[usize]) -> Uint32Array {

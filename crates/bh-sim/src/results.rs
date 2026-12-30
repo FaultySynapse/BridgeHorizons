@@ -18,6 +18,8 @@ pub struct AnalysisMesh {
     /// The nodes of each member, in the order of the structure. Copies made when something
     /// breaks are not among them: they come after all of these.
     pub members: Vec<Range<usize>>,
+    /// The triangles of each member. A break leaves them as they are.
+    pub member_triangles: Vec<Range<usize>>,
     /// The nodes along every road surface, in pairs that lie next to each other. Each piece of a broken
     /// road keeps its own.
     pub road: Vec<[usize; 2]>,
@@ -124,8 +126,15 @@ pub(crate) fn read_mesh(mesh: &Mesh, parts: &Parts) -> AnalysisMesh {
             .flat_map(|e| TRIANGLES.map(|t| t.map(|i| e.nodes[i])))
             .collect(),
         members: members.iter().map(|m| m.nodes.clone()).collect(),
+        member_triangles: member_triangles(members),
         road: parts.along_road(mesh),
     }
+}
+
+pub(crate) fn member_triangles(members: &[Part]) -> Vec<Range<usize>> {
+    (members.iter())
+        .map(|m| m.elements.start * TRIANGLES.len()..m.elements.end * TRIANGLES.len())
+        .collect()
 }
 
 /// `pieces` are those of the mesh, and `weight` is what the members weigh.

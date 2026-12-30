@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, holdEngine, press as pressButton } from './drawing';
+import {
+  draw,
+  drawBridge,
+  drawStrongBridge,
+  holdEngine,
+  isPurpleAt,
+  press as pressButton,
+} from './drawing';
 
 const playback = (page: Page) => page.getByRole('region', { name: 'Playback' });
 const press = (page: Page, name: string) =>
@@ -44,6 +51,41 @@ test('a truck crosses a strong bridge, and nothing breaks', async ({ page }) => 
   const before = await picture(page);
   await timeline(page).fill('5');
   expect((await picture(page)).equals(before)).toBe(false);
+});
+
+test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }) => {
+  // It rests on the left bank by less than a metre, and reaches over the gap.
+  await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
+  await draw(page, 0.17, 0.6, 0.5);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const [x, y] = [0.19 * width, 0.505 * height];
+  // Or a finger would take hold of the point at its end.
+  await page.keyboard.press('Escape');
+  if (hasTouch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await page.getByRole('combobox', { name: 'Joint type' }).selectOption('glued');
+  await runTest(page);
+  await expect(playback(page).locator('.marks .joint')).toHaveCount(1);
+  await expect(playback(page).locator('.marks i')).toHaveCount(1);
+  // Its weight takes a moment to come on.
+  for (const [moment, said, marked] of [
+    ['0.1', false, false],
+    ['0.5', true, true],
+    // By now it has slipped off the bank.
+    ['3', true, false],
+    ['0.1', false, false],
+  ] as const) {
+    await timeline(page).fill(moment);
+    if (said) await expect(hint(page)).toHaveText(/purple has started to give way/);
+    else await expect(hint(page)).toBeHidden();
+    expect(await isPurpleAt(page, x, y)).toBe(marked);
+  }
+  // Nothing of it is left in the other modes.
+  await timeline(page).fill('0.5');
+  await pressButton(page, 'Build');
+  await expect(hint(page)).not.toHaveText(/purple/);
+  expect(await isPurpleAt(page, x, y)).toBe(false);
 });
 
 test('waits with the test until the shapes are known to be possible', async ({ page }) => {

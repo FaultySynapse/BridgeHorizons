@@ -33,7 +33,7 @@ import {
   startEngine,
   type TestLoad,
 } from './engine';
-import { givesWay, usedByJoint } from './joint-use';
+import { finishedJoints, givesWay, usedByJoint } from './joint-use';
 import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
 import { Modes } from './modes';
@@ -208,8 +208,12 @@ const player: TestPlayer = new TestPlayer({
   shownMovement: SHOWN_MOVEMENT,
   vehicleWeight: weightOf(CHALLENGE.vehicle),
   onScales: (scales) => layers.show(scales),
-  onTime: showScore,
+  onTime: (time) => {
+    showScore(time);
+    showFailedJoints();
+  },
 });
+let failedJoints: JointShape[] = [];
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
 const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, CHALLENGE.route, () => {
@@ -330,6 +334,19 @@ function showAnalysis(): void {
   if (testing) designTest.show(editor.design.structure);
   showScore();
   showJoints();
+  showFailedJoints();
+}
+
+/** Marks the joints that have begun to give way at the moment of the test on screen. */
+function showFailedJoints(): void {
+  const all = player.active ? finishedJoints(drawn.joints, drawn.members.length) : [];
+  const failed = player.failedJoints.flatMap((index) => all[index] ?? []);
+  const isSame =
+    failed.length === failedJoints.length && failed.every((joint, i) => joint === failedJoints[i]);
+  if (isSame) return;
+  failedJoints = failed;
+  viewport.setFailedJoints(failed);
+  showToolbar();
 }
 
 /** How the test stands at the moment on screen, or else what the design could still earn. */
@@ -404,7 +421,8 @@ function testNote(): string {
     case 'starting':
       return 'Starting the test';
     case 'playing':
-      return status.gaveUp ? 'The simulation could not follow this any further' : '';
+      if (status.gaveUp) return 'The simulation could not follow this any further';
+      return failedJoints.length > 0 ? 'A joint marked purple has started to give way' : '';
     case 'refused':
       return `Cannot be tested: ${status.reason}`;
   }

@@ -208,6 +208,12 @@ body {
   background: #c8362e;
 }
 
+/* A joint that begins to give way. Shorter, so that a break at the same time shows too. */
+.marks .joint {
+  top: 50%;
+  background: #8a1fb5;
+}
+
 .goals-button {
   pointer-events: auto;
 }

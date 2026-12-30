@@ -26,6 +26,7 @@ import type {
 } from '../engine';
 import { AnalysisView, type Layers } from './analysis-view';
 import { sizeOf } from './deformation';
+import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
 import { forceArrows } from './forces';
 import { Grid } from './grid';
@@ -116,6 +117,7 @@ export class Viewport {
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
   private readonly joints = new JointView();
+  private readonly failedJoints = new FailedJointView();
   private readonly cursor = new Markers(22, 0xe0701a);
   private readonly mark = new Markers(10, 0x1d2733);
   private readonly width: number;
@@ -155,6 +157,7 @@ export class Viewport {
     this.points.object.position.z = width / 2;
     this.additions.object.position.z = width / 2;
     this.joints.object.position.z = width / 2;
+    this.failedJoints.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
     this.forces.object.position.z = width / 2;
     this.scene.add(
@@ -170,6 +173,7 @@ export class Viewport {
       this.vehicle.object,
       this.forces.object,
       this.joints.object,
+      this.failedJoints.object,
       this.additions.object,
       this.points.object,
       this.cursor.object,
@@ -225,6 +229,7 @@ export class Viewport {
    */
   setAnalysisMesh(mesh: AnalysisMesh | null): void {
     this.analysis.setMesh(mesh);
+    this.failedJoints.setMesh(mesh);
     // A break leaves the triangles as they are.
     const triangles = mesh?.triangles.length ?? 0;
     if (triangles !== this.triangles) this.spot = null;
@@ -238,6 +243,7 @@ export class Viewport {
 
   setAnalysisResult(result: AnalysisResult): void {
     this.analysis.setResult(result);
+    this.failedJoints.setResult(result);
     this.result = result;
     this.showForces();
     this.showAnalysis();
@@ -267,6 +273,7 @@ export class Viewport {
     this.layers = layers;
     this.analysis.setLayers(layers);
     this.showForces();
+    this.failedJoints.setExaggeration(layers.exaggeration);
     this.loads.setExaggeration(layers.exaggeration);
     this.vehicle.setExaggeration(layers.exaggeration);
     this.showAnalysis();
@@ -279,6 +286,12 @@ export class Viewport {
     failing: ReadonlySet<JointShape>,
   ): void {
     this.joints.set(joints, selected, failing);
+    this.requestFrame();
+  }
+
+  /** Joints to mark on the structure as it moves. Must be a new list whenever it changes. */
+  setFailedJoints(joints: readonly JointShape[]): void {
+    this.failedJoints.set(joints);
     this.requestFrame();
   }
 

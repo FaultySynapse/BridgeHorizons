@@ -6,6 +6,7 @@ import type {
   TestRecording,
   VehicleState,
 } from '../engine';
+import { meshArrays } from '../engine/mesh-arrays';
 
 /** What to draw at one moment of a test. */
 export interface Moment {
@@ -30,6 +31,7 @@ export class Recording {
   private frames: TestFrame[] = [];
   /** The closest that frames may be, in seconds, apart from those at a break. */
   private spacing = 0;
+  private readonly loosened = new Map<number, number>();
   private bytes = 0;
   private readonly blended = {
     stress: new Float32Array(0),
@@ -48,11 +50,13 @@ export class Recording {
   add({ meshes, frames }: TestRecording): void {
     for (const mesh of meshes) {
       this.meshes.push(mesh);
-      this.bytes += mesh.nodes.byteLength + mesh.triangles.byteLength;
-      this.bytes += mesh.road?.byteLength ?? 0;
+      for (const { byteLength } of meshArrays(mesh)) this.bytes += byteLength;
     }
     for (const frame of frames) {
       this.check(frame);
+      for (const joint of frame.loose) {
+        if (!this.loosened.has(joint)) this.loosened.set(joint, frame.time);
+      }
       this.keep(frame);
       while (this.bytes > this.budget && this.spacing < this.end) this.thin();
     }
@@ -70,6 +74,11 @@ export class Recording {
   /** When the structure broke, in seconds, in order. */
   get breaks(): number[] {
     return this.frames.filter((frame, i) => this.beginsMesh(frame, i)).map(({ time }) => time);
+  }
+
+  /** When each joint first let go somewhere, in seconds, by its index. In order of time. */
+  get failures(): ReadonlyMap<number, number> {
+    return this.loosened;
   }
 
   /** The frames before anything broke. */
