@@ -317,4 +317,8 @@ test('finds the member under a ray where it has moved to', () => {
   expect(memberAt(1.5, -9.8)).toBe(0);
   expect(memberAt(0.5, -9.2)).toBe(1);
   expect(memberAt(1.5, 0.2)).toBeNull();
+  // Also once colours are off, and it moves on.
+  v.setLayers({ stress: false, strain: false, exaggeration: 20, outline: true, forces: false });
+  expect(memberAt(1.5, -9.8)).toBeNull();
+  expect(memberAt(1.5, -19.8)).toBe(0);
 });

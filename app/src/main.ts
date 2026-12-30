@@ -283,6 +283,8 @@ const movementScale = new MovementScale({
 let shownAnalysis: Analysis | null = null;
 /** How many members the design had at the last analysis that was shown. */
 let analysedMembers = 0;
+/** What its joints were between, in the same order as its bonds. */
+let analysedJoints = '';
 const ownWeight = new OwnWeight(engine, site, STRUCTURE_WIDTH, challenge.route, () => {
   // Not `show`, because no shapes have changed, and asking again would clear a message about them.
   showAnalysis();
@@ -505,6 +507,7 @@ function showOwnWeight(): void {
   viewport.setAnalysisResult(result);
   if (members.length !== analysedMembers) movementScale.reset();
   analysedMembers = members.length;
+  analysedJoints = pairsOf(drawn.joints);
   showScales();
 }
 
@@ -613,10 +616,15 @@ function showJoints(): void {
 
 /** How much of what it can take each joint on screen takes, as far as that is known and shown. */
 function usedJoints(): Map<JointShape, number> {
-  // So that marks do not blink during an edit.
-  const analysis = currentAnalysis() ?? lastAnalysis();
+  // So that marks do not blink during an edit. One that adds or removes a joint has to wait.
+  const isSame = pairsOf(drawn.joints) === analysedJoints;
+  const analysis = currentAnalysis() ?? (isSame ? lastAnalysis() : null);
   if (!analysis?.possible) return new Map();
   return usedByJoint(drawn.joints, drawn.members.length, analysis.bonds);
+}
+
+function pairsOf(joints: readonly JointShape[]): string {
+  return JSON.stringify(joints.map(({ between }) => between));
 }
 
 /** The joints that are pulled harder than they can take. */

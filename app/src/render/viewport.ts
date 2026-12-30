@@ -1,6 +1,5 @@
 import {
   ACESFilmicToneMapping,
-  Box3,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -432,8 +431,8 @@ export class Viewport {
 
   /** Shows everything, including the member being drawn, or a default area when there is nothing. */
   fitView(): void {
-    const bounds = new Box3();
-    for (const object of [this.bridge.object, this.points.object, this.additions.object]) {
+    const { bounds } = this.bridge;
+    for (const object of [this.points.object, this.additions.object]) {
       bounds.expandByObject(object);
     }
     const { min, max } = bounds.isEmpty() ? this.site : bounds;
@@ -507,7 +506,7 @@ export class Viewport {
   }
 
   private placeShadows(): void {
-    const bounds = new Box3().expandByObject(this.ground).expandByObject(this.bridge.object);
+    const bounds = this.bridge.bounds.expandByObject(this.ground);
     // Room for what drives on top, and for what falls.
     this.daylight.cover(bounds.isEmpty() ? bounds : bounds.expandByScalar(SHADOW_ROOM));
   }

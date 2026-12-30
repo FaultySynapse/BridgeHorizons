@@ -68,6 +68,8 @@ export class AnalysisView {
   private readonly dressed = new MovingDress();
   /** Whether that has yet to take on the newest mesh and form. */
   private isDressOld = false;
+  /** Whether the surface is out of sight, and has yet to go where the structure is. */
+  private isSurfaceOld = false;
   private form: Form | null = null;
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
@@ -97,12 +99,14 @@ export class AnalysisView {
 
   /**
    * The spot under a ray, or null. Where members overlap, it is in the one that is seen: the one
-   * closest to the end of the scale.
+   * closest to the end of the scale, or without colours the one in front.
    */
   spotUnder(raycaster: Raycaster): Spot | null {
     const { mesh, result, surface } = this;
     if (!mesh || !result || !this.object.visible) return null;
     const { geometry } = surface;
+    if (this.isSurfaceOld) moveSolid(geometry, mesh, result, this.layers.exaggeration);
+    this.isSurfaceOld = false;
     // They were for the shape before it moved.
     geometry.boundingSphere = null;
     geometry.boundingBox = null;
@@ -124,19 +128,27 @@ export class AnalysisView {
       }
       const spot = spotAt(mesh, mix, point.z);
       if (!spot) continue;
-      const { tension, compression, longer, shorter } = valuesAt(spot, mesh, result, 0);
-      const strength = this.layers.strain
-        ? Math.max(longer, shorter)
-        : Math.max(tension, compression);
+      const strength = this.prominence(spot, mesh, result);
       if (strength > strongest) [found, strongest] = [spot, strength];
     }
     return found;
   }
 
+  /** What decides which of several members at one place is seen. The highest is. */
+  private prominence(spot: Spot, mesh: AnalysisMesh, result: AnalysisResult): number {
+    if (!this.coloured) return this.form?.places[this.memberOf(spot) ?? -1]?.front ?? 0;
+    const { tension, compression, longer, shorter } = valuesAt(spot, mesh, result, 0);
+    return this.layers.strain ? Math.max(longer, shorter) : Math.max(tension, compression);
+  }
+
   /** The index of the member under a ray, where it is drawn now, or null. */
   memberUnder(raycaster: Raycaster): number | null {
     const spot = this.spotUnder(raycaster);
-    const member = this.mesh?.members?.findIndex((end) => (spot?.triangle ?? Infinity) < end) ?? -1;
+    return spot && this.memberOf(spot);
+  }
+
+  private memberOf({ triangle }: Spot): number | null {
+    const member = this.mesh?.members?.findIndex((end) => triangle < end) ?? -1;
     return member === -1 ? null : member;
   }
 
@@ -214,6 +226,7 @@ export class AnalysisView {
     this.bracing.move(result, exaggeration);
     const isColoured = stress || strain;
     this.surface.visible = isColoured;
+    this.isSurfaceOld = !isColoured;
     // Bolts and plates would cover the colours where these matter most.
     this.dressed.object.visible = !isColoured;
     if (isColoured) {

@@ -1,4 +1,12 @@
-import { Group, type InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from 'three';
+import {
+  Box3,
+  Group,
+  type InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  type Raycaster,
+  Vector3,
+} from 'three';
 import type { JointShape, MemberShape, Road } from '../engine';
 import { runsWithin } from './axis-runs';
 import { barMesh } from './bar-mesh';
@@ -121,6 +129,22 @@ export class BridgeView {
     this.dressed.set(this.builtForm.dress, this.lookOf);
     this.bracing.traverse(castShadows);
     this.applyExtent();
+  }
+
+  /** The room that all members take, on both sides, whatever shows of them. Empty without any. */
+  get bounds(): Box3 {
+    const bounds = new Box3();
+    const { members, draft } = this.shown ?? { members: [], draft: null };
+    for (const [index, { areas }] of [...members, ...(draft ? [draft] : [])].entries()) {
+      const front = this.builtForm.places[index]?.front ?? 0;
+      for (const { outline } of areas) {
+        for (let i = 0; i + 1 < outline.length; i += 2) {
+          const [x = 0, y = 0] = [outline[i], outline[i + 1]];
+          bounds.expandByPoint(new Vector3(x, y, front)).expandByPoint(new Vector3(x, y, -front));
+        }
+      }
+    }
+    return bounds;
   }
 
   /** Presses find the finished members whatever shows of them. */

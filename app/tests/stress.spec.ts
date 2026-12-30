@@ -376,3 +376,22 @@ test('strain takes the place of stress, with a scale of its own, also in Test', 
   await expect(layer(page, 'Strain')).toHaveAttribute('aria-pressed', 'false');
   await expect(layers(page).getByText('Tension')).toBeVisible();
 });
+
+test('Fit shows the same with stress as without', async ({ page }) => {
+  await drawBridge(page);
+  // Much taller than the ground, and with bracing in between.
+  await press(page, 'Build');
+  for (const x of [0.4, 0.6]) {
+    await dragMouse(page, [x, 0.5], [x, 0.25]);
+    await press(page, 'Done');
+  }
+  await page.keyboard.press('Escape');
+  await showStress(page);
+  await expect(layer(page, 'Stress')).toBeVisible();
+  await press(page, 'Fit');
+  await press(page, 'Close layers');
+  await expect(layers(page)).toBeHidden();
+  const fitted = await screenshot(page);
+  await press(page, 'Fit');
+  expect((await screenshot(page)).equals(fitted)).toBe(true);
+});

@@ -81,7 +81,8 @@ export class Targets {
 
   /**
    * Prefers what is seen there while the bridge is bent out of place, then the front face, then the
-   * other visible faces, then what is nearly under the pixel. A circle comes after what it goes through, because `circlesAt` finds those.
+   * other visible faces, then what is nearly under the pixel. A circle comes after what it goes
+   * through, because `circlesAt` finds those.
    */
   memberAt(at: ScreenPoint): number | null {
     const { camera, drawn } = this.options;

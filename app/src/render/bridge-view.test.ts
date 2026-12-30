@@ -214,6 +214,8 @@ test('leaves a ghost of the finished members, or only the draft, and presses sti
     return count;
   };
   const [whole, draft] = [looksNear(0), looksNear(5)];
+  const { bounds } = view;
+  expect([bounds.min.x, bounds.max.x, bounds.min.y, bounds.max.y]).toEqual([-10, 10, -0.5, 5.5]);
   expect(whole.every(({ opacity, shadow }) => opacity === 1 && shadow)).toBe(true);
   expect(bolts()).toBeGreaterThan(0);
 
@@ -234,6 +236,7 @@ test('leaves a ghost of the finished members, or only the draft, and presses sti
 
   view.setExtent('draft');
   expect(looksNear(0)).toEqual([]);
+  expect(view.bounds).toEqual(bounds);
   expect(looksNear(5)).toHaveLength(draft.length);
   expect(view.memberUnder(lookAt(0, 0))).not.toBeNull();
   view.setExtent('whole');
