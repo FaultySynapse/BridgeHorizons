@@ -128,6 +128,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 
 ## Limits
 
+- **Cuts finer than the mesh are lost.** An element is kept or left out whole, so a trimmed tip or a cut at a shallow angle can still be there in part, though it has no price ([#177](https://github.com/FaultySynapse/BridgeHorizons/issues/177)).
 - **Bolted overlaps count twice.** Both members are there, like lapped plates, so the joint has the stiffness and weight of both.
 - **Merging ends at an element, not exactly at an edge.** An element partly inside another member is thinner all over instead of cut. A strip a tenth as deep as the beam it merges with sags 8% less or more depending on which came first.
 - **Stress inside a joint is per member**, and at the sharp corner of a joint it grows as the mesh is refined. Do not judge failure on that single point.

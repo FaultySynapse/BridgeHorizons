@@ -126,8 +126,9 @@ pub fn trimmed(structure: &Structure, site: &Site) -> Result<Vec<Trimmed>, PartE
         let Some(left) = left_of(&whole, member, &structure.trims) else {
             return Trimmed::default();
         };
-        // Not the parts themselves, so that slivers between them are gone too.
-        let (whole, left) = (&whole[member], rings_of(&left));
+        // Not the parts themselves, so that slivers between them are gone too. What is left is taken
+        // out a little larger, or a hairline along its outside would count as cut away.
+        let (whole, left) = (&whole[member], with_rim(&rings_of(&left), CUT));
         let regions: Vec<Outline> = (pieces(&rings_of(&whole.outlines), &left, Combine::Without)
             .into_iter())
         // Where a cut runs on past a corner, it takes a shred of what is beside it.
@@ -738,5 +739,19 @@ mod tests {
         assert!((length - 1.0).abs() < 1e-6);
         assert!((trimmed[0].edge.iter().flatten()).all(|p| (p.x - 3.5).abs() < 1e-6));
         assert_eq!(trimmed[1], Trimmed::default());
+    }
+
+    #[test]
+    fn what_is_cut_away_does_not_reach_along_what_is_left() {
+        // Sizes that round to different steps before and after a cut.
+        for (from, to, x) in [(-3.0, 15.0, 6.0), (-2.0, 13.0, 5.0), (-3.7, 11.1, 4.1)] {
+            let level = straight(&[(from, 0.0), (to, 0.0)]);
+            let mut structure = Structure::from(vec![level, post(x)]);
+            press(&mut structure, 0, (x + 2.0, 0.1));
+            let regions = &trimmed(&structure, &Site::default()).unwrap()[0].regions;
+            assert_eq!(regions.len(), 1);
+            let left = regions[0].bounds().0.x;
+            assert!((left - (x + 0.5)).abs() < 1e-6, "{left}");
+        }
     }
 }

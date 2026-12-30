@@ -178,3 +178,43 @@ fn what_is_left_of_a_circle_lies_in_a_notch_and_not_in_a_hole() {
     // It fills the notch that it lies in.
     assert_within(area(&analysis), 26.0, 0.002);
 }
+
+#[test]
+fn what_lies_in_the_bank_beyond_a_trimmed_part_keeps_its_shape() {
+    let site = Site {
+        anchors: vec![block(-6.0, 0.0, -1.0, 2.0), block(12.0, 18.0, -1.0, 2.0)],
+    };
+    let beam = straight(1.0, &[(-3.0, 0.0), (15.0, 0.0)]);
+    let post = straight(1.0, &[(6.0, 3.0), (6.0, -2.0)]);
+    let mut structure = Structure::from(vec![beam, post]);
+    let at = Point { x: 9.0, y: 0.1 };
+    structure.trims = toggle_trim(&structure, &site, 0, at).unwrap();
+    let analysis = Analysis::new(&structure, &site, WIDTH).unwrap();
+    // The beam up to the post and its lower half in the far bank, and the post above and below it.
+    assert_within(area(&analysis), 9.5 + 1.5 + 4.0, 1e-3);
+}
+
+#[test]
+fn a_short_piece_beyond_a_trimmed_part_outlasts_a_cut_elsewhere() {
+    let site = Site {
+        anchors: vec![
+            block(-6.0, 0.0, -1.0, 2.0),
+            block(12.0, 18.0, -1.0, 2.0),
+            block(2.0, 10.0, -6.0, 2.0),
+        ],
+    };
+    let beam = straight(1.0, &[(-3.0, 0.0), (9.2, 0.0)]);
+    let post = |x: f64, width: f64| straight(width, &[(x, 3.0), (x, -6.0)]);
+    let mut structure = Structure::from(vec![beam, post(4.0, 1.0), post(9.0, 0.6)]);
+    let at = Point { x: 6.0, y: 0.0 };
+    structure.trims = toggle_trim(&structure, &site, 0, at).unwrap();
+    let post = PartId::Member(1);
+    structure.joints = vec![JointSetting {
+        between: [PartId::Member(0), post],
+        near: Point { x: 4.0, y: 0.0 },
+        joint: JointType::Glued { kept: Some(post) },
+    }];
+    let analysis = Analysis::new(&structure, &site, WIDTH).unwrap();
+    let mesh = analysis.mesh();
+    assert!((mesh.members[0].clone()).any(|node| mesh.nodes[node][0] > 8.0));
+}

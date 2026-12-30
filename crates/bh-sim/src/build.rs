@@ -232,10 +232,16 @@ fn drop_offcuts(
         if part.elements.clone().all(|e| kept[e]) {
             continue;
         }
-        let pieces = pieces(&model.mesh, part.elements.clone().filter(|&e| kept[e]));
         let size = |piece: &[usize]| piece.iter().map(|&e| area(&model.mesh, e)).sum::<f64>();
-        let largest = pieces.iter().map(|piece| size(piece)).fold(0.0, f64::max);
-        for piece in pieces {
+        // Trimming can have made several already, which the cut may not even reach.
+        let before = pieces(&model.mesh, part.elements.clone());
+        let after = (before.iter()).filter(|piece| piece.iter().any(|&e| !kept[e]));
+        let after = after.flat_map(|piece| {
+            let pieces = pieces(&model.mesh, piece.iter().copied().filter(|&e| kept[e]));
+            let largest = pieces.iter().map(|piece| size(piece)).fold(0.0, f64::max);
+            (pieces.into_iter()).map(move |piece| (piece, largest))
+        });
+        for (piece, largest) in after.collect::<Vec<_>>() {
             let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
             let stays = if index < member_count {
                 let before: f64 = piece.iter().map(|&e| sizes[e]).sum();
