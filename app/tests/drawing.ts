@@ -43,18 +43,33 @@ export async function colourAt(
   x: number,
   y: number,
 ): Promise<[number, number, number]> {
-  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: 1 };
+  const [colour = [0, 0, 0]] = await coloursDown(page, x, y, 1);
+  return colour;
+}
+
+/** The same for every pixel in a line down from a place. */
+export async function coloursDown(
+  page: Page,
+  x: number,
+  y: number,
+  height: number,
+): Promise<[number, number, number][]> {
+  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: Math.round(height) };
   const png = (await page.screenshot({ clip })).toString('base64');
-  const [red = 0, green = 0, blue = 0] = await page.evaluate(async (data) => {
+  return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
     await image.decode();
     const context = document.createElement('canvas').getContext('2d');
     if (!context) throw new Error('No 2D context');
     context.drawImage(image, 0, 0);
-    return [...context.getImageData(0, 0, 1, 1).data];
+    const { data: pixels } = context.getImageData(0, 0, 1, image.height);
+    return Array.from({ length: image.height }, (_, i): [number, number, number] => [
+      pixels[4 * i] ?? 0,
+      pixels[4 * i + 1] ?? 0,
+      pixels[4 * i + 2] ?? 0,
+    ]);
   }, png);
-  return [red, green, blue];
 }
 
 /** One press being dragged. Places are fractions of the view. */
