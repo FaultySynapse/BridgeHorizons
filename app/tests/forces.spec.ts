@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press } from './drawing';
+import { drawStrongBridge, press, screenshot } from './drawing';
 
 /** Below the top of the bridge, and above the buttons, as shares of the view. */
 const BELOW: readonly [number, number] = [0.48, 0.6];
@@ -11,7 +11,7 @@ async function arrows(
 ): Promise<{ ground: number; loads: number }> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const clip = { x: 0, y: from * height, width, height: (to - from) * height };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
