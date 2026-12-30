@@ -19,10 +19,16 @@ serve(
         const [outline, ...holes] = memberOutline(member) as [Outline, ...Outline[]];
         return { outline, holes, material: member.material, middles: memberMiddles(member) };
       }),
-      joints: (structureJoints(structure, site) as PlainJoint[]).map(({ rings, ...joint }) => {
-        const [outline, ...holes] = rings.map((ring) => new Float64Array(ring));
-        return { ...joint, region: { outline: outline as Outline, holes } };
-      }),
+      joints: (structureJoints(structure, site) as PlainJoint[]).map(
+        ({ rings, edge, ...joint }) => {
+          const [outline, ...holes] = rings.map((ring) => new Float64Array(ring));
+          return {
+            ...joint,
+            edge: new Float64Array(edge),
+            region: { outline: outline as Outline, holes },
+          };
+        },
+      ),
       cost,
       achievements: achievementsWithinReach(achievements, structure, site, cost),
     };

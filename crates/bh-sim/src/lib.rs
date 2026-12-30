@@ -5,6 +5,8 @@
 
 mod analysis;
 mod build;
+mod carve;
+mod contact;
 mod crossing;
 mod error;
 mod forces;

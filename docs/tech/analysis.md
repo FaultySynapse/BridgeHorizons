@@ -43,7 +43,7 @@ Use **two elements through the depth**, roughly square, and more at tight bends.
 
 ## Contacts
 
-[Contacts](../../crates/bh-fea/src/contact.rs) let parts push each other, slide without friction and come apart. Nothing in the game uses them yet. Points on one part press on a line of element edges on the other, as springs that only push.
+[Contacts](../../crates/bh-fea/src/contact.rs) let parts push each other, slide without friction and come apart. Points on one part press on a line of element edges on the other, as springs that only push.
 
 - For a still picture, everything is solved once as if the contacts also pulled. A [small system](../../crates/bh-fea/src/release.rs) then finds the points that lift off, with one unknown for each. So a load still costs little. If the parts cannot balance without a pull, one of them tips or falls, and it is reported as loose.
 - In [movement](collapse.md) a point follows the line as it slides, and drops off its ends. It only meets the line it was given, so parts that fall onto others still pass through.
@@ -77,6 +77,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - A merged or bolted joint has ties all over.
    - Where members merge, only the first of them keeps its material. Each later one makes room: its elements there keep a thousandth of their thickness, and one partly inside keeps the part that is outside. Its stress there is still that of the solid, because it stretches along.
    - Members that ignore each other have no ties.
+   - Where parts slide, one is [cut back](../../crates/bh-sim/src/carve.rs) to the edge of the other. Its nodes near the edge move onto it, and each element is then kept or left out whole. So the edge is smooth, though a corner in it is cut off by up to half an element. The two only [push](../../crates/bh-sim/src/contact.rs), as if a thin layer of the softer one lay between them.
    - A pinned joint has a single tie, so both parts can turn about it. The elements around it spread its force.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
@@ -97,6 +98,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
+| Beam that slides on two banks: midspan stress | 3% |
 | Beam on two pins: midspan stress, deflection | under 0.1% |
 | Two merged beams, against one as deep: weight, sag, edge stress | 0.1%, 2%, 2% |
 | Beam on two pins: midspan strain, along and across | 1%, 2% |

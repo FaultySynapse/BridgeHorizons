@@ -663,3 +663,48 @@ fn a_member_on_one_pin_swings_down_around_it() {
         }
     }
 }
+
+#[test]
+fn a_part_slides_down_another_and_falls_off_its_end() {
+    // A ramp of steel, at a third of its length downwards, that starts in the ground.
+    let site = Site {
+        anchors: vec![block(-3.0, 0.0, 1.0, 4.0)],
+    };
+    let ramp = straight(MaterialId::Steel, &[(-3.0, 1.0, 1.0), (9.0, -3.0, 1.0)]);
+    // Lies along the ramp with a quarter of its height in it, from 1 m to 3 m along it.
+    let (cos, sin) = (3.0 / 10f64.sqrt(), 1.0 / 10f64.sqrt());
+    let on_top = |x: f64| {
+        let up = 0.75;
+        (x + up * sin, -x / 3.0 + up * cos, 1.0)
+    };
+    let sledge = straight(MaterialId::Timber, &[on_top(1.0), on_top(3.0)]);
+    let structure = Structure {
+        members: vec![ramp, sledge],
+        joints: vec![JointSetting {
+            between: [PartId::Member(0), PartId::Member(1)],
+            near: Point { x: 2.0, y: 0.0 },
+            joint: JointType::Slide {
+                kept: Some(PartId::Member(0)),
+            },
+        }],
+    };
+    let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+    let recording = run.record(91, &mut OwnWeightOnly);
+    let mesh = &recording.meshes[0];
+    let nodes = mesh.members[1].clone();
+    let moved = |time: f64| {
+        let frame = &recording.frames[(time * FRAMES_PER_SECOND as f64) as usize];
+        let sum = (frame.result.displacements[nodes.clone()].iter())
+            .fold([0.0, 0.0], |sum, u| [sum[0] + u[0], sum[1] + u[1]]);
+        let [x, y] = sum.map(|v| v / nodes.len() as f64);
+        [x * cos - y * sin, x * sin + y * cos]
+    };
+    // The weight comes on over the first second, because nothing keeps it there.
+    let speed_up = [1.2, 1.5, 1.8].map(|time| moved(time)[0]);
+    let measured = (speed_up[2] - 2.0 * speed_up[1] + speed_up[0]) / 0.3f64.powi(2);
+    assert!((measured / (9.81 * sin) - 1.0).abs() < 0.05, "{measured}");
+    assert!(moved(1.8)[1].abs() < 0.05, "{:?}", moved(1.8));
+    // It is over the end, and falls.
+    let [along, off] = moved(3.0);
+    assert!(along > 8.0 && off < -0.3, "{along}, {off}");
+}

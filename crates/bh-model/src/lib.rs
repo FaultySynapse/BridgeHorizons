@@ -25,7 +25,7 @@ pub use curve::CurveType;
 pub use error::ModelError;
 pub use geometry::Point;
 pub use height::HeightProfile;
-pub use joint::{Joint, JointSetting, JointType, PartError, PartId, displaced, joints};
+pub use joint::{Joint, JointSetting, JointType, PartError, PartId, cut_back, displaced, joints};
 pub use load::TestLoad;
 pub use material::{Material, MaterialId};
 pub use member::{Member, Station, Structure};

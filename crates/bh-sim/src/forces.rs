@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use bh_fea::{Model, Vec2};
+use bh_fea::{MaterialPoint, Model, Push, Vec2};
 
 use crate::build::Parts;
 use crate::results::AnalysisMesh;
@@ -84,36 +84,48 @@ fn root(parents: &mut [usize], mut node: usize) -> usize {
 }
 
 /// What each anchor does to each member that is joined to it, in the order of members and then
-/// anchors. It acts in the middle of where the two are joined. A joint that cannot turn also twists
-/// the member, which is left out.
+/// anchors. It acts in the middle of where the two are joined, or of what pushes where they slide.
+/// A joint that cannot turn also twists the member, which is left out.
+///
+/// `pushes` are those of the model's contacts at these displacements.
 pub(crate) fn from_ground(
     model: &Model,
     parts: &Parts,
     displacements: &[Vec2],
+    pushes: &[Push],
 ) -> Vec<OutsideForce> {
     let member_count = parts.members().len();
     // Parts are in the order of their elements.
     let part_of = |element: usize| (parts.all()).partition_point(|p| p.elements.end <= element);
-    let mut sums: BTreeMap<(usize, usize), (OutsideForce, f64)> = BTreeMap::new();
-    for tie in &model.ties {
-        let (a, b) = (part_of(tie.a.element), part_of(tie.b.element));
-        // The later part is always `b`, and anchors come last.
+    // By member, anchor, and whether they slide.
+    let mut sums: BTreeMap<(usize, usize, bool), (OutsideForce, f64)> = BTreeMap::new();
+    let mut add = |[on_member, on_ground]: [MaterialPoint; 2], share: f64, slides, force: Vec2| {
+        let (a, b) = (part_of(on_member.element), part_of(on_ground.element));
         if a >= member_count || b < member_count {
-            continue;
+            return;
         }
-        let moved = |at| model.mesh.value_at(displacements, at);
-        let shift = moved(tie.a);
-        let pull = tie.pull(shift, moved(tie.b));
-        let place = model.mesh.position(tie.a.element, tie.a.local);
-        // Stiffer ties stand for more of the joint.
-        let share = tie.stiffness.xx + tie.stiffness.yy;
-        let (sum, shares) = sums.entry((a, b)).or_default();
+        let shift = model.mesh.value_at(displacements, on_member);
+        let place = model.mesh.position(on_member.element, on_member.local);
+        let (sum, shares) = sums.entry((a, b, slides)).or_default();
         *shares += share;
         for c in [0, 1] {
             sum.at[c] += share * place[c];
             sum.shift[c] += share * shift[c];
-            sum.newtons[c] += pull[c];
+            sum.newtons[c] += force[c];
         }
+    };
+    for tie in &model.ties {
+        let [a, b] = [tie.a, tie.b].map(|at| model.mesh.value_at(displacements, at));
+        // The later part is always `b`, and anchors come last. Stiffer ties stand for more of the
+        // joint.
+        let share = tie.stiffness.xx + tie.stiffness.yy;
+        add([tie.a, tie.b], share, false, tie.pull(a, b));
+    }
+    for &Push { at: [a, b], force } in pushes {
+        let share = force[0].hypot(force[1]);
+        // Either can be the member.
+        add([a, b], share, true, force);
+        add([b, a], share, true, force.map(|f| -f));
     }
     (sums.into_values())
         .map(|(sum, shares)| OutsideForce {

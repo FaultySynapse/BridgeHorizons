@@ -376,8 +376,12 @@ impl Motion {
 
     /// The model's ties, and what its contacts would be if they also pulled.
     fn all_ties(&self) -> Vec<Tie> {
-        let rests =
-            (self.followers.iter()).filter_map(|f| f.rest(&self.model, &self.now.displacements));
+        let rests = (self.followers.iter()).filter_map(|f| {
+            // One that has moved away holds nothing.
+            f.touch(&self.model, &self.now.displacements)
+                .filter(presses)?;
+            f.rest(&self.model, &self.now.displacements)
+        });
         (self.model.ties.iter().copied())
             .chain(rests.map(|rest| rest.tie))
             .collect()
