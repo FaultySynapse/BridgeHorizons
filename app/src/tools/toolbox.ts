@@ -211,7 +211,7 @@ export class Toolbox implements PointerInputHandlers {
   pan(from: ScreenPoint, to: ScreenPoint): void {
     this.tool.viewMoved();
     this.options.camera.pan(from, to);
-    this.options.onMarks();
+    this.showSpan();
   }
 
   pinch(from: ScreenPoint, to: ScreenPoint, scale: number): void {
@@ -222,14 +222,18 @@ export class Toolbox implements PointerInputHandlers {
   zoom(at: ScreenPoint, scale: number): void {
     this.tool.viewMoved();
     this.options.camera.zoom(at, scale);
-    // What is told beside a place moves with it.
-    this.options.onMarks();
+    this.showSpan();
   }
 
   fitView(): void {
     this.tool.viewMoved();
     this.options.camera.fitView();
-    this.options.onMarks();
+    this.showSpan();
+  }
+
+  /** What is told beside a place moves with the view. The rest is drawn in it. */
+  private showSpan(): void {
+    if (this.span) this.options.onMarks();
   }
 
   private get tool(): Tool {

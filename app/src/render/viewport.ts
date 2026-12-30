@@ -262,7 +262,7 @@ export class Viewport {
     this.points.set(points);
     this.additions.set(additions);
     this.cursor.set(cursor ? [cursor] : []);
-    this.requestFrame();
+    this.requestFrame(false);
   }
 
   /**

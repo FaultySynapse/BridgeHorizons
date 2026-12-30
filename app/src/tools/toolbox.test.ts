@@ -483,3 +483,21 @@ describe('joint tool', () => {
     expect(tools.active).toBe('modify');
   });
 });
+
+test('going back during a press with the shape tool places nothing, and keeps the tool', () => {
+  const { editor, tools } = setup();
+  tools.toggle('shape');
+  tools.grab(pixel(5, 6));
+  tools.back();
+  expect(tools.active).toBe('shape');
+  tools.drop(pixel(5, 6), false);
+  expect(editor.design.structure.members).toEqual(DESIGN.structure.members);
+});
+
+test('moving the view asks for no new marks when no size is told', () => {
+  const { tools, onMarks } = setup();
+  tools.pan(pixel(0, 0), pixel(1, 0));
+  tools.zoom(pixel(0, 0), 2);
+  tools.fitView();
+  expect(onMarks).not.toHaveBeenCalled();
+});
