@@ -17,10 +17,10 @@ interface HeldTie {
 }
 
 /**
- * PLACEHOLDER: a bar disappears once its ends have come this much further apart, as a share of its
- * length. It has no strength of its own, so it is gone once what it holds has broken apart.
+ * PLACEHOLDER: a bar disappears once its ends are this much further apart along the bridge, in
+ * metres. It has no strength of its own, so it is gone once what it holds has broken apart.
  */
-const LONGEST_STRETCH = 0.15;
+const WIDEST_GAP = 0.3;
 const GONE = new Matrix4().makeScale(0, 0, 0);
 
 /** Bracing that moves with an analysed structure. It takes no part in the analysis. */
@@ -62,16 +62,15 @@ export class MovingBracing {
     this.held.forEach(({ tie, from, to }, i) => {
       const [u0, v0, u1, v1] = [shift(from, 0), shift(from, 1), shift(to, 0), shift(to, 1)];
       const [a, b] = [tie.from, tie.to];
-      const across = a.z - b.z;
-      const built = Math.hypot(a.x - b.x, a.y - b.y, across);
+      const built = Math.hypot(a.x - b.x, a.y - b.y);
       // At its real size, so that enlarging movement takes no bar away.
-      const now = Math.hypot(a.x + u0 - b.x - u1, a.y + v0 - b.y - v1, across);
+      const now = Math.hypot(a.x + u0 - b.x - u1, a.y + v0 - b.y - v1);
       const moved = {
         from: { x: a.x + exaggeration * u0, y: a.y + exaggeration * v0, z: a.z },
         to: { x: b.x + exaggeration * u1, y: b.y + exaggeration * v1, z: b.z },
         size: tie.size,
       };
-      bars.setMatrixAt(i, now > (1 + LONGEST_STRETCH) * built ? GONE : placeOf(moved));
+      bars.setMatrixAt(i, now - built > WIDEST_GAP ? GONE : placeOf(moved));
     });
     bars.instanceMatrix.needsUpdate = true;
   }

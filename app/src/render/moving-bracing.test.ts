@@ -44,7 +44,10 @@ test('bars move with the material at both of their ends', () => {
 test('a bar goes once its ends have broken apart, and comes back in reverse', () => {
   const bracing = new MovingBracing();
   bracing.set(mesh, [tie(0, 0, 2, 0.5), tie(1, 1, 1, 5.5)]);
-  const apart = [0, 0, 3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const slightly = [0, 0, 0.2, 0, 0.2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  bracing.move(moved(slightly), 10);
+  expect(ends(bracing, 0)).not.toBeNull();
+  const apart = [0, 0, 0.4, 0, 0.4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   bracing.move(moved(apart), 1);
   expect(ends(bracing, 0)).toBeNull();
   expect(ends(bracing, 1)).not.toBeNull();

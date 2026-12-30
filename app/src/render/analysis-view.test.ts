@@ -242,3 +242,36 @@ test('gives every copy of a node the colour of its material and its stress', () 
     expect(shares.getX(i)).toBe(isFirst ? 0.25 : 0.75);
   }
 });
+
+test('takes on a new form while it shows a result', () => {
+  const { view: v, surface } = view();
+  v.setForm({ ...form, places: [form.places[1], form.places[0]].flatMap((place) => place ?? []) });
+  v.setMesh(pair);
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
+  v.setResult({ ...still, displacements: new Float32Array(16).fill(-0.1) });
+  v.setForm({ ...form, places: [{ back: 0, front: 1.2 }, form.places[1]].flatMap((p) => p ?? []) });
+  expect(v.object.visible).toBe(true);
+  expect(depths(surface)).toEqual([2, 1.2, 0, -1.5]);
+  // Still where the result moved it.
+  expect(surface.geometry.getAttribute('position').getX(1)).toBeCloseTo(1.9);
+  const { geometry } = surface;
+  v.setForm(
+    structuredClone({
+      ...form,
+      places: [{ back: 0, front: 1.2 }, form.places[1]].flatMap((p) => p ?? []),
+    }),
+  );
+  expect(surface.geometry).toBe(geometry);
+});
+
+test('reads out both sides of a bridge', () => {
+  const { view: v } = view();
+  v.setForm(form);
+  v.setMesh(pair);
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
+  v.setResult({ ...still, stress: new Float32Array(16).fill(0.6, 0, 8).fill(0.2, 8) });
+  // The first member is behind, but closer to its limit.
+  expect(v.spotUnder(rayAt(1, 0.25))).toMatchObject({ triangle: 0, z: 2 });
+  const between = new Raycaster(new Vector3(1, 0.25, 0), new Vector3(0, 0, -1));
+  expect(v.spotUnder(between)).toMatchObject({ triangle: 0, z: -1 });
+});

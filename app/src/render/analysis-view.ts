@@ -137,25 +137,38 @@ export class AnalysisView {
     return valuesAt(spot, mesh, result, this.layers.exaggeration);
   }
 
-  /** How to spread out the members of the meshes that follow. Without it, all are one block. */
+  /**
+   * How to spread out the members across. Without it, all are one block. It may change while a mesh
+   * is shown, and has to be of the same members then.
+   */
   setForm(form: Form): void {
+    const isSame = JSON.stringify(form) === JSON.stringify(this.form);
     this.form = form;
+    // Comes with every preview of a member being drawn.
+    if (isSame || !this.mesh) return;
+    this.build();
+    this.update();
   }
 
   /** Shows nothing until a result for this mesh follows. */
   setMesh(mesh: AnalysisMesh | null): void {
     this.mesh = mesh;
     this.result = null;
+    this.build();
+    this.update();
+  }
+
+  private build(): void {
+    const { mesh, form } = this;
     this.surface.geometry.dispose();
     this.outline.geometry.dispose();
     if (mesh) {
       const edges = boundaryEdges(mesh.triangles);
-      this.slabs = slabsOf(mesh, this.form, this.width);
+      this.slabs = slabsOf(mesh, form, this.width);
       this.surface.geometry = solid(mesh, edges, this.slabs);
       this.outline.geometry = frontLines(mesh, edges, this.width);
     }
-    this.bracing.set(mesh, this.form?.ties ?? []);
-    this.update();
+    this.bracing.set(mesh, form?.ties ?? []);
   }
 
   setResult(result: AnalysisResult): void {

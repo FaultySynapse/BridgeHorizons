@@ -112,8 +112,8 @@ export class BridgeView {
   }
 
   /**
-   * The index of the finished member that a ray meets first, or null. Also while the analysis is
-   * shown instead, which has members in the same places.
+   * The index of the finished member that a ray meets first, or null. While the analysis is
+   * shown instead, it still goes by the layers here, also where stress brings members forward.
    */
   memberUnder(raycaster: Raycaster): number | null {
     const { members } = this.shown ?? { members: [] };
