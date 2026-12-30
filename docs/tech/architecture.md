@@ -13,6 +13,7 @@ app/src/main.ts          wires the parts together
   load-tools.ts          what pressing on the view does to them
   test-player.ts         plays a recorded test in the view
   score.ts               what is known of the goal at the moment on screen
+  scenarios/             the places to build in, as data
   editor/                the design being edited, with undo
   playback/              saved frames of a test, and where the player is in it
   ui/                    panels and input
@@ -31,6 +32,7 @@ app/src/main.ts          wires the parts together
 | [`bh-sim`](../../crates/bh-sim/src/lib.rs) | Turning a design into a [model](analysis.md#from-a-drawing-to-a-model), running a [test](collapse.md#from-a-drawing-to-a-recording), and answers into something to draw | Rendering, UI |
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
+| [`scenarios/`](../../app/src/scenarios/index.ts) | Each scenario: its ground, materials, vehicle, main goal and achievements | The editor, rendering, UI, WebAssembly |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
 | [`playback/`](../../app/src/playback/index.ts) | Key frames of a test, time, direction, speed | The editor, rendering, UI, WebAssembly |
 | [`render/`](../../app/src/render/viewport.ts) | Drawing, camera, what is under a pixel | The editor, UI, WebAssembly |
