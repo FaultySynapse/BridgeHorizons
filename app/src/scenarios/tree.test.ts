@@ -1,0 +1,84 @@
+import { describe, expect, test } from 'vitest';
+import type { CurveType, MaterialId, Member } from '../engine';
+import { testInPlace } from '../engine/run-in-place';
+import { STRUCTURE_WIDTH } from '../placeholders';
+import { challengeOf } from './scenario';
+import { TREE } from './tree';
+
+/** A member as a player could draw it: points on the grid, with their heights. */
+function member(
+  material: MaterialId,
+  curve: CurveType,
+  ...points: [x: number, y: number, height: number][]
+): Member {
+  const stations = points.map(([x, y, height]) => ({ position: { x, y }, height }));
+  return { material, curve, stations };
+}
+
+/** For each scenario, designs that pass it and between them earn every achievement. */
+const DESIGNS: Record<string, Member[][]> = {
+  'first-crossing': [
+    [member('concrete', 'smooth', [-11, -1, 0.375], [0, 1, 0.375], [11, -1, 0.375])],
+    [member('timber', 'straight', [-13, 0, 0.5], [13, 0, 0.5])],
+  ],
+  'heavy-load': [
+    [member('concrete', 'smooth', [-11, -2, 0.75], [0, 1, 0.75], [11, -2, 0.75])],
+    [member('timber', 'straight', [-11, 0, 0.5], [11, 0, 0.5])],
+  ],
+  'middle-pier': [
+    [
+      member('concrete', 'smooth', [-19, -1, 0.5], [-9, 0, 0.5], [0, -3, 0.5]),
+      member('concrete', 'smooth', [0, -3, 0.5], [9, 0, 0.5], [19, -1, 0.5]),
+    ],
+    [
+      member('timber', 'straight', [-19, 0, 0.5], [19, 0, 0.5]),
+      member('timber', 'straight', [0, -4, 0.5], [0, 0, 0.5]),
+    ],
+  ],
+  'step-up': [
+    [member('concrete', 'smooth', [-11, -1, 0.5], [0, 2, 0.5], [11, 1, 0.5])],
+    [member('timber', 'straight', [-11, 0, 0.5], [-10, 0, 0.5], [10, 2, 0.5], [11, 2, 0.5])],
+  ],
+};
+
+describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {
+  test('can be passed, and every achievement earned, but not all by one of these', {
+    timeout: 60_000,
+  }, async () => {
+    const keys = Object.keys(scenario.achievements);
+    const setting = {
+      site: scenario.site,
+      width: STRUCTURE_WIDTH,
+      challenge: challengeOf(scenario),
+    };
+    const earned: string[][] = [];
+    for (const members of DESIGNS[scenario.id] ?? []) {
+      for (const { material } of members) expect(scenario.materials).toContain(material);
+      const { report } = await testInPlace({ members, joints: [] }, setting);
+      expect(report.verdict).toBe('passed');
+      earned.push(keys.filter((_, i) => report.achievements[i]?.standing === 'earned'));
+    }
+    expect(new Set(earned.flat())).toEqual(new Set(keys));
+    for (const some of earned) expect(some.length).toBeLessThan(keys.length);
+  });
+});
+
+test('each scenario comes after one that is listed before it, and has an id of its own', () => {
+  const before = new Set<string | null>([null]);
+  for (const { scenario, after } of TREE) {
+    expect(before).toContain(after);
+    expect(before).not.toContain(scenario.id);
+    before.add(scenario.id);
+  }
+});
+
+test('nobody gets stuck: the points for a scenario can be earned on the way to it', () => {
+  const place = (id: string | null) => TREE.find(({ scenario }) => scenario.id === id);
+  for (const stage of TREE) {
+    let points = 0;
+    for (let at = place(stage.after); at; at = place(at.after)) {
+      points += Object.keys(at.scenario.achievements).length;
+    }
+    expect(points).toBeGreaterThanOrEqual(stage.points);
+  }
+});

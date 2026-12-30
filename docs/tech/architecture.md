@@ -1,6 +1,6 @@
 # Architecture
 
-A Rust core holds everything that decides an outcome. A TypeScript app draws it and takes input.
+A Rust core holds everything that decides the outcome of a test. A TypeScript app draws it and takes input.
 
 ```
 app/src/main.ts          wires the parts together
@@ -12,6 +12,7 @@ app/src/main.ts          wires the parts together
   load-footings.ts       where to draw them, also while results are missing
   load-tools.ts          what pressing on the view does to them
   test-player.ts         plays a recorded test in the view
+  campaign.ts            which scenario is open, and the tree as the player sees it
   score.ts               what is known of the goal at the moment on screen
   scenarios/             the places to build in, as data
   progress/              what the player has passed and earned, saved on the device
@@ -34,7 +35,7 @@ app/src/main.ts          wires the parts together
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
 | [`scenarios/`](../../app/src/scenarios/index.ts) | Each scenario: its ground, materials, vehicle, main goal and achievements | The editor, rendering, UI, WebAssembly |
-| [`progress/`](../../app/src/progress/index.ts) | What the player has passed and earned, and saving it | The editor, rendering, UI, WebAssembly |
+| [`progress/`](../../app/src/progress/index.ts) | What the player has passed and earned, saving it, and what that opens | The editor, rendering, UI, WebAssembly |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
 | [`playback/`](../../app/src/playback/index.ts) | Key frames of a test, time, direction, speed | The editor, rendering, UI, WebAssembly |
 | [`render/`](../../app/src/render/viewport.ts) | Drawing, camera, what is under a pixel | The editor, UI, WebAssembly |
@@ -51,6 +52,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
 - Each test gets [a worker of its own](../../app/src/engine/run-test.ts), which sends it in parts and ends with it. Ending the worker is also how a test is cut short, and it frees all its memory.
 - One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
+- Progress is the one set of rules outside the core, because nothing in the core needs it. Moving to another scenario loads the page again with its id in the address, so nothing of the last one can stay behind.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.
 - `Structure.joints` holds only the player's choices. [`joints`](../../crates/bh-model/src/joint.rs) finds every overlap and applies them. It is the only place that decides what is joined, for cost, analysis and drawing alike.

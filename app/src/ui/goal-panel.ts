@@ -39,13 +39,18 @@ export class GoalPanel {
   private readonly verdict = document.createElement('p');
   private shown = '';
 
-  /** The list goes in `root`, the button in `header`, and the verdict in `dock`. */
+  /**
+   * The list goes in `root`, the button in `header`, and the verdict in `dock`. `name` is that of the
+   * scenario, and `onScenarios` is called when the player wants to see the others.
+   */
   constructor(
     root: HTMLElement,
     header: HTMLElement,
     dock: HTMLElement,
+    name: string,
     goal: readonly GoalPart[],
     achievements: readonly Achievement[],
+    onScenarios: () => void,
   ) {
     const list = document.createElement('section');
     list.className = 'goals';
@@ -54,7 +59,14 @@ export class GoalPanel {
     list.hidden = true;
     this.goalParts = goal.map(describeGoal).map(item);
     this.achievements = achievements.map(describeAchievement).map(item);
-    list.append(...group('Goal', this.goalParts));
+    const title = document.createElement('div');
+    title.className = 'scenario';
+    const others = document.createElement('button');
+    others.type = 'button';
+    others.textContent = 'Scenarios';
+    others.addEventListener('click', onScenarios);
+    title.append(name, others);
+    list.append(title, ...group('Goal', this.goalParts));
     if (achievements.length > 0) list.append(...group('Achievements', this.achievements));
 
     const button = document.createElement('button');

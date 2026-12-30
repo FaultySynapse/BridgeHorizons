@@ -38,7 +38,7 @@ import { movedRoad, topsOf } from './road-line';
 import { RoadView } from './road-view';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
-import { fitBounds, panView, type View, zoomView } from './view';
+import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
 
 /** A position in CSS pixels from the top left of the canvas. */
 interface Pixel {
@@ -69,9 +69,6 @@ const VIEW_DIRECTION = new Vector3(0, 0.25, 1).normalize();
 
 /** PLACEHOLDER: length of the arrow for full force, as a share of the structure's size. */
 const FORCE_LENGTH = 0.13;
-
-/** The space shown when there is nothing to frame, in metres. */
-const EMPTY_BOUNDS = new Box3(new Vector3(-14, -5, 0), new Vector3(14, 5, 0));
 
 /**
  * Draws the structure in 3D. Redraws only when something changes, to save battery.
@@ -113,6 +110,7 @@ export class Viewport {
   };
   /** The force drawn at full length, in newtons, and that length in metres. */
   private forceScale = { full: Infinity, length: 1 };
+  private readonly site: Bounds;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
@@ -131,15 +129,17 @@ export class Viewport {
 
   /**
    * `width` is the out-of-plane size of the structure and `gridStep` the grid spacing, in metres.
-   * `onReading` is told what is read out whenever a frame is drawn.
+   * `site` is what to show when there is nothing to frame. `onReading` is told what is read out whenever a frame is drawn.
    */
   constructor(
     canvas: HTMLCanvasElement,
     width: number,
     gridStep: number,
+    site: Bounds,
     onReading: (reading: SpotReading | null) => void,
   ) {
     this.onReading = onReading;
+    this.site = site;
     this.width = width;
     this.plane = new Plane(new Vector3(0, 0, 1), -width / 2);
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -362,7 +362,7 @@ export class Viewport {
     for (const object of [this.members, this.draft, this.points.object, this.additions.object]) {
       bounds.expandByObject(object);
     }
-    const { min, max } = bounds.isEmpty() ? EMPTY_BOUNDS : bounds;
+    const { min, max } = bounds.isEmpty() ? this.site : bounds;
     this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
   }
 
