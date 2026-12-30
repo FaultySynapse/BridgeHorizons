@@ -1108,3 +1108,27 @@ fn the_edge_of_a_cut_is_not_road() {
         .sum();
     assert_within(length, 26.0, 1e-9);
 }
+
+#[test]
+fn no_road_lies_under_what_is_let_into_it() {
+    let deck = |road| Member {
+        road,
+        ..straight(MaterialId::Timber, &[(-13.0, 0.0, 2.0), (13.0, 0.0, 2.0)])
+    };
+    let ends = || vec![block(-16.0, -10.0, 0.0, 4.0), block(10.0, 16.0, 0.0, 4.0)];
+    // A block of 10 m that lies a little, or deeper, in the top of the deck.
+    for deep in [0.1, 0.5] {
+        let y = 1.5 - deep;
+        let on_top = straight(MaterialId::Timber, &[(-5.0, y, 1.0), (5.0, y, 1.0)]);
+        let weight = |road| {
+            let slide = slide(PartId::Member(0), PartId::Member(1), PartId::Member(1));
+            let members = vec![deck(road), on_top.clone()];
+            let analysis = analyse_joined(members, vec![slide], ends()).unwrap();
+            let weights = analysis.under_own_weight().weights;
+            -weights.iter().map(|w| w.newtons[1]).sum::<f64>() / GRAVITY
+        };
+        // To within a quarter of an element at each end of the block.
+        let added = weight(true) - weight(false);
+        assert_within(added, ROAD_MASS * 16.0 * WIDTH, 0.03);
+    }
+}

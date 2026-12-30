@@ -73,6 +73,7 @@ pub(crate) fn build(
     let mut parts: Vec<Part> = Vec::new();
     // The elements that are not cut away.
     let mut kept: Vec<bool> = Vec::new();
+    let mut paved: Vec<Side> = Vec::new();
     for (index, shape) in shapes.enumerate() {
         let first_section = model.sections.len();
         // Anchors never make room.
@@ -84,8 +85,10 @@ pub(crate) fn build(
             laps,
             kept: kept_here,
             densities,
+            paved: paved_here,
         } = meshed.map_err(|reason| blame(PartError { part, reason }))?;
         kept.extend(kept_here);
+        paved.extend(paved_here);
         // An anchor is held along one edge, which must be in one piece.
         if let (true, Some(anchor)) = (laps, index.checked_sub(member_count)) {
             return Err(SimError::Anchor { anchor });
@@ -114,11 +117,6 @@ pub(crate) fn build(
     }
     drop_offcuts(&model, &parts, member_count, &mut kept);
     model.contacts = contacts(&model, &bodies, &joints, member_count, &kept, width);
-    // A side that a cut makes is not road, so this comes before.
-    let mut paved: Vec<Side> = (parts[..member_count].iter())
-        .filter(|part| part.road)
-        .flat_map(|part| paved(&model.mesh, part.elements.clone()))
-        .collect();
     remove_elements(&mut model, &mut parts, &mut paved, &kept);
     let index = |part: PartId| match part {
         PartId::Member(member) => member,
@@ -401,6 +399,8 @@ struct Meshed {
     kept: Vec<bool>,
     /// What each of its sections weighs, in kg/m³.
     densities: Vec<f64>,
+    /// The sides that a road surface lies on.
+    paved: Vec<Side>,
 }
 
 /// Meshes a member or anchor and adds it to the model, not yet joined to any other. Its material is
@@ -418,11 +418,18 @@ fn mesh_body(
         laps,
         ends_touch,
     } = sweep(shape, 0)?;
+    let first_element = model.mesh.elements.len();
+    // No road lies inside what keeps the space, nor on the side that a cut makes.
+    let mut paved = if shape.road {
+        paved(&mesh, &cut.regions)
+    } else {
+        Vec::new()
+    };
     let kept = carve(&mut mesh, cut);
     let mut body = Body {
         shares: vec![1.0; mesh.elements.len()],
         mesh,
-        first_element: model.mesh.elements.len(),
+        first_element,
         youngs_modulus: material.youngs_modulus,
     };
     // The solver refuses a folded mesh, so do not spend time on one.
@@ -435,11 +442,10 @@ fn mesh_body(
         }
     }
     let first_section = model.sections.len();
-    let surfacing = if shape.road {
-        surfacing(&body.mesh)
-    } else {
-        vec![0.0; body.mesh.elements.len()]
-    };
+    let surfacing = surfacing(&body.mesh, &paved);
+    for side in &mut paved {
+        side.element += first_element;
+    }
     // The share of the thickness and the density of each section.
     let mut sections: Vec<(f64, f64)> = Vec::new();
     for e in 0..body.mesh.elements.len() {
@@ -467,6 +473,7 @@ fn mesh_body(
         laps,
         kept,
         densities: sections.into_iter().map(|(_, density)| density).collect(),
+        paved,
     })
 }
 

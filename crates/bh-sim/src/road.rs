@@ -4,7 +4,9 @@ use std::cmp::Ordering;
 use std::ops::Range;
 
 use bh_fea::{Mesh, Vec2};
-use bh_model::{Member, ModelError, PartId, ROAD_MASS, Route, Site, Structure, joints};
+use bh_model::{
+    Member, ModelError, Outline, PartId, Point, ROAD_MASS, Route, Site, Structure, joints,
+};
 
 use crate::carve::{Cut, carve};
 use crate::overlaps::Overlaps;
@@ -129,10 +131,10 @@ fn pick(
     picked
 }
 
-/// The sides that a road surface lies on, among those of a part's elements as built. Where the part
-/// lies over itself, that is only the outermost.
-pub(crate) fn paved(mesh: &Mesh, elements: Range<usize>) -> Vec<Side> {
-    let boxes: Vec<[Vec2; 2]> = (mesh.elements[elements.clone()].iter())
+/// The sides of a part as built that a road surface lies on. Where the part lies over itself, that is
+/// only the outermost, and none lies in the places that it leaves to others.
+pub(crate) fn paved(mesh: &Mesh, left_to_others: &[Outline]) -> Vec<Side> {
+    let boxes: Vec<[Vec2; 2]> = (mesh.elements.iter())
         .map(|element| {
             let at = |c: usize| element.nodes.map(|node| mesh.nodes[node][c]);
             let least = |c| at(c).into_iter().fold(f64::INFINITY, f64::min);
@@ -144,23 +146,26 @@ pub(crate) fn paved(mesh: &Mesh, elements: Range<usize>) -> Vec<Side> {
         let [x, y] = mesh.nodes[side.nodes(mesh)[1]];
         // Just above it, so that it is not in the element below it or next to that.
         let above = [x, y + 1e-6];
-        (elements.clone().zip(&boxes)).any(|(element, [low, high])| {
+        // What is left to others ends at the surface.
+        let below = Point { x, y: y - 1e-3 };
+        let is_in = |(element, [low, high]): (usize, &[Vec2; 2])| {
             element != side.element
                 && (0..2).all(|c| (low[c]..=high[c]).contains(&above[c]))
                 && mesh.locate(element, above).is_some()
-        })
+        };
+        boxes.iter().enumerate().any(is_in)
+            || (left_to_others.iter()).any(|region| region.contains(below))
     };
     (open_sides(mesh).into_iter())
-        .filter(|side| elements.contains(&side.element))
         .filter(|&side| steepness(mesh, side).is_some_and(|slope| slope <= FACE))
         .filter(|&side| !is_covered(side))
         .collect()
 }
 
 /// Kilograms of road surface on each element, for each metre of the structure's width.
-pub(crate) fn surfacing(mesh: &Mesh) -> Vec<f64> {
+pub(crate) fn surfacing(mesh: &Mesh, paved: &[Side]) -> Vec<f64> {
     let mut masses = vec![0.0; mesh.elements.len()];
-    for side in paved(mesh, 0..mesh.elements.len()) {
+    for side in paved {
         let [a, _, b] = side.nodes(mesh).map(|node| mesh.nodes[node]);
         masses[side.element] += ROAD_MASS * (a[0] - b[0]).hypot(a[1] - b[1]);
     }
