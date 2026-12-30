@@ -72,7 +72,10 @@ export function brace(members: readonly Braced[], obstacles: Obstacles): Bar[] {
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const clampSize = (size: number) => Math.min(THICKEST, Math.max(THINNEST, size));
 
-/** Places at even steps along an axis, from near one end to near the other. */
+/**
+ * Places at even steps along an axis, from near one end to near the other. A short one has a single
+ * place in the middle, or none if it is all inset.
+ */
 export function stepsAlong(axis: readonly Station[], spacing = SPACING, inset = INSET): Station[] {
   const lengths = axis.map(({ position }, i) =>
     distance(position, axis[i - 1]?.position ?? position),
@@ -80,14 +83,15 @@ export function stepsAlong(axis: readonly Station[], spacing = SPACING, inset = 
   const total = lengths.reduce((sum, length) => sum + length, 0);
   const span = total - 2 * inset;
   if (span <= 0) return [];
-  const count = Math.max(1, Math.round(span / spacing));
+  const count = Math.round(span / spacing);
+  const placeAt = (step: number) => (count === 0 ? total / 2 : inset + (span * step) / count);
   const steps: Station[] = [];
   let passed = 0;
   for (let i = 1; i < axis.length; i++) {
     const [a, b, length] = [axis[i - 1], axis[i], lengths[i] ?? 0];
     if (!a || !b) break;
     while (steps.length <= count) {
-      const t = (inset + (span * steps.length) / count - passed) / length;
+      const t = (placeAt(steps.length) - passed) / length;
       // The last may come out just past the end.
       if (t > 1 && i < axis.length - 1) break;
       steps.push({

@@ -71,7 +71,7 @@ Joints so far, as a placeholder:
 - **Bolts** hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
 - Both give way first where they are pulled hardest. The rest takes over, or follows. [Check](testing.md) shows how near a joint is to that.
 - What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
-- Two members that ignore each other show in the same place. A member that nothing holds is reported, as before.
+- Two members that ignore each other show side by side in Build, and in the same place in Check and Test. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.

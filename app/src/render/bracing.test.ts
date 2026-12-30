@@ -21,6 +21,12 @@ test('steps are even around a corner, and end near both ends', () => {
   ]);
 });
 
+test('a short member has one place, in the middle', () => {
+  const [middle, ...others] = stepsAlong(line([0, 0], [1.2, 0]), 3, 0.5);
+  expect(middle?.position.x).toBeCloseTo(0.6);
+  expect(others).toEqual([]);
+});
+
 test('a member shorter than its insets gets none', () => {
   expect(stepsAlong(line([0, 0], [0.8, 0]), 3, 0.5)).toEqual([]);
 });

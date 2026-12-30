@@ -9,6 +9,7 @@ import {
   type Raycaster,
   Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { JointShape, MaterialId, MemberShape, Road } from '../engine';
 import { type Bar, brace } from './bracing';
 import { deckBetween } from './deck';
@@ -36,6 +37,8 @@ const BRACING_COLOR = 0x5d6e80;
 const FAULTY_COLOR = 0xa01808;
 const DRAFT_OPACITY = 0.7;
 
+type Look = 'plain' | 'faulty' | 'draft';
+
 /**
  * Draws the design as a bridge with two mirrored sides, a deck between them, and bracing. How it is
  * spread out across is for looks only.
@@ -46,6 +49,10 @@ export class BridgeView {
   private readonly parts = new Group();
   private readonly bracing = new Group();
   private readonly steel = new MeshStandardMaterial({ color: BRACING_COLOR });
+  /** Kept, because the renderer would have to build new ones from scratch at every change. */
+  private readonly surfaces = new Map<string, MeshStandardMaterial>();
+  /** Members across the whole width, to find those under a ray. Null until asked for. */
+  private whole: Mesh[] | null = null;
   private readonly room: Room;
   private ground: readonly MemberShape[] = [];
   private shown: Bridge | null = null;
@@ -71,11 +78,7 @@ export class BridgeView {
     all.forEach((shape, index) => {
       const place = places[index];
       if (!place) return;
-      const surface = new MeshStandardMaterial({ color: MATERIAL_COLORS[shape.material] });
-      if (shape === draft) {
-        surface.transparent = true;
-        surface.opacity = DRAFT_OPACITY;
-      }
+      const surface = this.surfaceFor(shape.material, shape === draft ? 'draft' : 'plain');
       this.parts.add(isRoad(index) ? deck(shape, place, surface) : sides(shape, place, surface));
     });
 
@@ -105,36 +108,57 @@ export class BridgeView {
     return true;
   }
 
-  /** The index of the finished member that a ray meets first, or null. */
-  memberUnder(raycaster: Raycaster): number | null {
-    const finished = this.parts.children.slice(0, this.shown?.members.length ?? 0);
+  /**
+   * The index of the finished member that a ray meets first, or null. `whole` looks for members as
+   * the analysis draws them, across the whole width.
+   */
+  memberUnder(raycaster: Raycaster, whole = false): number | null {
+    const { members } = this.shown ?? { members: [] };
+    if (whole) {
+      this.whole ??= members.map((shape) => new Mesh(memberGeometry(shape, 2 * this.room.front)));
+      const [hit] = raycaster.intersectObjects(this.whole, false);
+      return hit ? this.whole.indexOf(hit.object as Mesh) : null;
+    }
+    const finished = this.parts.children.slice(0, members.length);
     const [hit] = raycaster.intersectObjects(finished, true);
     const part = hit?.object.parent;
     return part ? finished.indexOf(part) : null;
   }
 
-  /** Glows, so that taking it away brings back the material's own colour. */
   private colourFaulty(): void {
-    this.parts.children.forEach((part, index) => {
-      surfaceOf(part as Group)?.emissive.set(index === this.faulty ? FAULTY_COLOR : 0x000000);
+    this.shown?.members.forEach(({ material }, index) => {
+      const surface = this.surfaceFor(material, index === this.faulty ? 'faulty' : 'plain');
+      for (const mesh of this.parts.children[index]?.children ?? []) {
+        (mesh as Mesh).material = surface;
+      }
     });
+  }
+
+  private surfaceFor(material: MaterialId, look: Look): MeshStandardMaterial {
+    const key = `${material} ${look}`;
+    const known = this.surfaces.get(key);
+    if (known) return known;
+    const surface = new MeshStandardMaterial({
+      color: MATERIAL_COLORS[material],
+      emissive: look === 'faulty' ? FAULTY_COLOR : 0x000000,
+      transparent: look === 'draft',
+      opacity: look === 'draft' ? DRAFT_OPACITY : 1,
+    });
+    this.surfaces.set(key, surface);
+    return surface;
   }
 
   private clear(): void {
     for (const part of this.parts.children) {
-      surfaceOf(part as Group)?.dispose();
       for (const mesh of part.children) disposeShape(mesh as Mesh);
     }
+    for (const mesh of this.whole ?? []) mesh.geometry.dispose();
+    this.whole = null;
     for (const mesh of this.bracing.children) disposeShape(mesh as Mesh);
     this.parts.clear();
     this.bracing.clear();
   }
 }
-
-/** All of a part shares one. */
-const surfaceOf = (part: Group) =>
-  (part.children[0] as Mesh<ReturnType<typeof memberGeometry>, MeshStandardMaterial> | undefined)
-    ?.material;
 
 function disposeShape(mesh: Mesh): void {
   if (mesh instanceof InstancedMesh) mesh.dispose();
@@ -155,7 +179,10 @@ function deck(shape: MemberShape, place: Place, surface: MeshStandardMaterial): 
   }
   const { plates, beams } = deckBetween(shape, place);
   const group = sides(shape, place, surface);
-  for (const plate of plates) group.add(new Mesh(memberGeometry(plate, 2 * place.back), surface));
+  if (plates.length > 0) {
+    const pieces = plates.map((plate) => memberGeometry(plate, 2 * place.back));
+    group.add(new Mesh(mergeGeometries(pieces), surface));
+  }
   if (beams.length > 0) group.add(barMesh(beams, surface));
   return group;
 }

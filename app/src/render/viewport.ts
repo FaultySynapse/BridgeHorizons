@@ -330,7 +330,7 @@ export class Viewport {
   /** The index of the member under a pixel, on any of its faces, or null. */
   memberAt(at: Pixel): number | null {
     this.aimRay(at);
-    return this.bridge.memberUnder(this.raycaster);
+    return this.bridge.memberUnder(this.raycaster, this.analysis.object.visible);
   }
 
   pan(from: Pixel, to: Pixel): void {
