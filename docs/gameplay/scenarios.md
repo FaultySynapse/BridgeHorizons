@@ -15,6 +15,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
   - The others are sillier and fit the scenario, such as "use only wood", "no bolted joins" or a ludicrously low budget. (v wrote "boiled joins". We read this as bolted.)
 - **Cost** is a price per volume for each material and a price for each joint. Cost should be predictable and should not penalise strange shapes. A road surface is free.
 - **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points, which are used up. The player chooses what to open first.
+- **The scenario screen** fills the view, shows the achievements of each scenario as tokens, and has a styled tree. (v wrote "changeling tokens". We read this as challenge tokens. [#163](https://github.com/FaultySynapse/BridgeHorizons/issues/163), not built yet)
 
 ## Current direction
 

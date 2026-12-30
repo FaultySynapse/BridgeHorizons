@@ -17,9 +17,20 @@ The player should feel they are shaping material, not assembling sticks.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
+Asked for on 2026-12-30, and not built yet. v offered the details as ideas to improve on, and the issues have them:
+
+- **Tools** fit the controls to the task: build, joint, shape and [test loads](testing.md). With none active, the player selects and changes what is there. ([#151](https://github.com/FaultySynapse/BridgeHorizons/issues/151))
+- Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
+- **Drawing** is one drag from start to end. Dragging any place on the path bends it there. Curve type and material stay in view and can change at any moment. ([#154](https://github.com/FaultySynapse/BridgeHorizons/issues/154))
+- **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
+- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored. ([#156](https://github.com/FaultySynapse/BridgeHorizons/issues/156))
+- **Cables** are cheaper than steel, and cannot be pushed. ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157))
+- **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members. ([#158](https://github.com/FaultySynapse/BridgeHorizons/issues/158))
+- **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
+
 ## Current direction
 
-Drawing a member, v's first version of the loop:
+Drawing a member, v's first version of the loop. The one [asked for since](https://github.com/FaultySynapse/BridgeHorizons/issues/154) replaces it:
 
 1. Pick a curve type and a material.
 2. Start at a point on the grid, then add points until done.
@@ -90,5 +101,8 @@ Joints so far, as a placeholder:
 - [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
+- [What should trimming do to price, and to later changes?](https://github.com/FaultySynapse/BridgeHorizons/issues/165)
+- [How should cables behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/166)
+- [Should a repeated pattern stay linked after it is made?](https://github.com/FaultySynapse/BridgeHorizons/issues/168)
 
 Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
