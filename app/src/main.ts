@@ -6,6 +6,7 @@ import {
   canFinish,
   canRemovePoint,
   changeHeight,
+  chosen,
   Editor,
   EMPTY_DESIGN,
   finishMember,
@@ -263,7 +264,7 @@ const toolbar = new Toolbar(dock, FIRST_STYLE, {
   setJoint(type) {
     const { joint } = tools;
     const choice = joint?.choices.find((choice) => choice.type === type);
-    if (joint && choice) editor.apply((design) => setJoint(design, joint, choice));
+    if (joint && choice) editor.apply((design) => setJoint(design, joint, chosen(joint, choice)));
   },
   keepOther() {
     const { joint } = tools;

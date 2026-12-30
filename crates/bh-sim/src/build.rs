@@ -72,6 +72,7 @@ pub(crate) fn build(
     let mut bodies: Vec<Body> = Vec::new();
     let mut parts: Vec<Part> = Vec::new();
     // The elements that are not cut away.
+    let mut sizes = Vec::new();
     let mut kept: Vec<bool> = Vec::new();
     let mut paved: Vec<Side> = Vec::new();
     for (index, shape) in shapes.enumerate() {
@@ -86,8 +87,10 @@ pub(crate) fn build(
             kept: kept_here,
             densities,
             paved: paved_here,
+            sizes: sizes_here,
         } = meshed.map_err(|reason| blame(PartError { part, reason }))?;
         kept.extend(kept_here);
+        sizes.extend(sizes_here);
         paved.extend(paved_here);
         // An anchor is held along one edge, which must be in one piece.
         if let (true, Some(anchor)) = (laps, index.checked_sub(member_count)) {
@@ -115,7 +118,7 @@ pub(crate) fn build(
     for anchor in &parts[member_count..] {
         model.supports.extend(hold_right_edge(&model.mesh, anchor));
     }
-    drop_offcuts(&model, &parts, member_count, &mut kept);
+    drop_offcuts(&model, &parts, member_count, &sizes, &mut kept);
     model.contacts = contacts(&model, &bodies, &joints, member_count, &kept, width);
     remove_elements(&mut model, &mut parts, &mut paved, &kept);
     let index = |part: PartId| match part {
@@ -163,8 +166,15 @@ fn contacts(
 
 /// Leaves out what a cut separates from the rest of a part: ends of a member shorter than it is
 /// deep or much thinner, and pieces of the ground that no longer reach down to where it is held.
-fn drop_offcuts(model: &Model, parts: &[Part], member_count: usize, kept: &mut [bool]) {
-    /// A piece whose elements are smaller than this share of the usual is a sliver.
+/// `sizes` are the areas of the elements before the cut.
+fn drop_offcuts(
+    model: &Model,
+    parts: &[Part],
+    member_count: usize,
+    sizes: &[f64],
+    kept: &mut [bool],
+) {
+    /// A piece whose elements have less than this share of their size left is a sliver.
     const THIN: f64 = 0.35;
     let held: BTreeSet<usize> = model.supports.iter().map(|&(node, _)| node).collect();
     for (index, part) in parts.iter().enumerate() {
@@ -173,15 +183,13 @@ fn drop_offcuts(model: &Model, parts: &[Part], member_count: usize, kept: &mut [
         }
         let pieces = pieces(&model.mesh, part.elements.clone().filter(|&e| kept[e]));
         let size = |piece: &[usize]| piece.iter().map(|&e| area(&model.mesh, e)).sum::<f64>();
-        let whole: f64 = pieces.iter().map(|piece| size(piece)).sum();
         let largest = pieces.iter().map(|piece| size(piece)).fold(0.0, f64::max);
-        let count: usize = pieces.iter().map(Vec::len).sum();
-        let square = (ACROSS * ACROSS) as f64 * whole / count as f64;
         for piece in pieces {
             let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
             let stays = if index < member_count {
-                let usual = piece.len() as f64 * whole / count as f64;
-                size(&piece) >= square.min(largest).max(THIN * usual)
+                let before: f64 = piece.iter().map(|&e| sizes[e]).sum();
+                let square = (ACROSS * ACROSS) as f64 * before / piece.len() as f64;
+                size(&piece) >= square.max(THIN * before).min(largest)
             } else {
                 // One node alone would let it turn.
                 let on_ground: BTreeSet<usize> = nodes.filter(|node| held.contains(node)).collect();
@@ -404,6 +412,8 @@ struct Meshed {
     densities: Vec<f64>,
     /// The sides that a road surface lies on.
     paved: Vec<Side>,
+    /// The areas that its elements had before the cut.
+    sizes: Vec<f64>,
 }
 
 /// Meshes a member or anchor and adds it to the model, not yet joined to any other. Its material is
@@ -428,6 +438,7 @@ fn mesh_body(
     } else {
         Vec::new()
     };
+    let sizes = (0..mesh.elements.len()).map(|e| area(&mesh, e)).collect();
     let kept = carve(&mut mesh, cut);
     let mut body = Body {
         shares: vec![1.0; mesh.elements.len()],
@@ -477,6 +488,7 @@ fn mesh_body(
         kept,
         densities: sections.into_iter().map(|(_, density)| density).collect(),
         paved,
+        sizes,
     })
 }
 
