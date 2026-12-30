@@ -62,7 +62,7 @@ What we made of it, for v to react to:
 | Wood and wood | Glued with fingers | Iron straps along each member |
 | Steel and steel | Cut and welded, with rounded corners | A plate over both, with bolts |
 | Steel in wood | | An opening with an iron plate around it |
-| Wood that ends at steel | | A steel plate over both, with bolts |
+| Wood that ends at steel or a cable | | A steel plate over both, with bolts |
 | Concrete | One piece | The other goes into it, with a steel collar |
 | Cable, with steel or another cable | A plate over both, with bolts | The same |
 | Cable in wood | | It goes into the wood |

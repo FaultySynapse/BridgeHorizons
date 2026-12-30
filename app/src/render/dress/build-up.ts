@@ -41,7 +41,8 @@ export interface Built {
 /** A member of wood, concrete or rope, or a round one. */
 export function solid({ shape, place, grain, members }: Built): Piece[] {
   const { material, axis } = shape;
-  const chamfer = Math.min(CHAMFER[material], CHAMFER_SHARE[material] * (axis[0]?.height ?? 0));
+  const lowest = Math.min(...axis.map(({ height }) => height));
+  const chamfer = Math.min(CHAMFER[material], CHAMFER_SHARE[material] * lowest);
   const bends = axis.length > 2;
   const body = {
     surface: material,
