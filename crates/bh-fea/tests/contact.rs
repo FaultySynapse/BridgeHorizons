@@ -125,6 +125,21 @@ fn a_block_slides_down_a_slope_and_falls_off_its_end() {
 }
 
 #[test]
+fn a_block_that_lies_still_costs_little_to_follow() {
+    let slope = Slope::new(0.0);
+    let mut motion = slope.motion();
+    let mut follow = |steps: usize| {
+        for _ in 0..steps {
+            motion.step(&slope.weight(), STEP).unwrap();
+        }
+        motion.work().factorisations
+    };
+    // It sinks in a little first.
+    let before = follow(60);
+    assert!(follow(120) - before <= 5);
+}
+
+#[test]
 fn a_thrown_block_lands_and_comes_to_rest() {
     let slope = Slope::new(0.0);
     let mut motion = slope.motion();
@@ -587,4 +602,34 @@ fn a_loose_peg_in_a_groove_rests_once_it_is_a_roller() {
     }
     model.rollers = vec![9];
     assert_eq!(Solver::new(model).err(), Some(FeaError::MissingReference));
+}
+
+#[test]
+fn a_roller_spins_as_anything_else_once_it_moves() {
+    let block = |rollers: Vec<usize>| {
+        let model = Model {
+            mesh: bar(1.0, 1.0, 1, 1),
+            sections: vec![steel(1.0)],
+            supports: vec![],
+            ties: vec![],
+            contacts: vec![],
+            rollers,
+        };
+        let mut off_centre = Loads::new(&model);
+        (off_centre.point(
+            &model,
+            MaterialPoint {
+                element: 0,
+                local: [1.0, 0.0],
+            },
+            [0.0, WEIGHT],
+        ))
+        .unwrap();
+        let mut motion = Motion::new(model, &[DENSITY], 0.0).unwrap();
+        for _ in 0..60 {
+            motion.step(&off_centre, 1.0 / 120.0).unwrap();
+        }
+        motion.displacements().to_vec()
+    };
+    assert_eq!(block(vec![0]), block(vec![]));
 }

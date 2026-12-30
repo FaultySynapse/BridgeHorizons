@@ -10,7 +10,7 @@ use bh_model::{
 
 use crate::carve::carve;
 use crate::overlaps::Overlaps;
-use crate::round::mesh_shape;
+use crate::round::{Circle, mesh_shape};
 use crate::surface::{Side, Way, drivable_sides, find_road, open_sides, steepness};
 use crate::sweep::Swept;
 
@@ -133,8 +133,8 @@ fn pick(
 }
 
 /// The sides of a part as built that a road surface lies on. Where the part lies over itself, that is
-/// only the outermost, and none lies in the places that it leaves to others.
-pub(crate) fn paved(mesh: &Mesh, left_to_others: &[Outline]) -> Vec<Side> {
+/// only the outermost, and none lies in the places that it leaves to others or in its holes.
+pub(crate) fn paved(mesh: &Mesh, left_to_others: &[Outline], holes: &[Circle]) -> Vec<Side> {
     let boxes: Vec<[Vec2; 2]> = (mesh.elements.iter())
         .map(|element| {
             let at = |c: usize| element.nodes.map(|node| mesh.nodes[node][c]);
@@ -157,9 +157,13 @@ pub(crate) fn paved(mesh: &Mesh, left_to_others: &[Outline]) -> Vec<Side> {
         boxes.iter().enumerate().any(is_in)
             || (left_to_others.iter()).any(|region| region.contains(below))
     };
+    let is_in_hole = |side: Side| {
+        let middle = mesh.nodes[side.nodes(mesh)[1]];
+        holes.iter().any(|hole| hole.has_on_edge(middle))
+    };
     (open_sides(mesh).into_iter())
         .filter(|&side| steepness(mesh, side).is_some_and(|slope| slope <= FACE))
-        .filter(|&side| !is_covered(side))
+        .filter(|&side| !is_covered(side) && !is_in_hole(side))
         .collect()
 }
 

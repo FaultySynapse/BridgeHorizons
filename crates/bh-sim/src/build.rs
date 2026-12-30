@@ -449,11 +449,12 @@ fn mesh_body(
         laps,
         ends_touch,
         right,
+        holes,
     } = swept;
     let first_element = model.mesh.elements.len();
-    // No road lies inside what keeps the space, nor on the side that a cut makes.
+    // No road lies inside what keeps the space, nor on the side that a cut or a hole makes.
     let mut paved = if shape.road {
-        paved(&mesh, &cut.regions)
+        paved(&mesh, &cut.regions, &holes)
     } else {
         Vec::new()
     };

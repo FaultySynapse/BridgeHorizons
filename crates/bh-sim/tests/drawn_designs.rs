@@ -799,6 +799,22 @@ fn a_road_surface_adds_its_weight_along_the_top() {
 }
 
 #[test]
+fn no_road_surface_lies_in_the_hole_for_a_circle() {
+    let blocks = || vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)];
+    let weight = |radius: f64, road| {
+        let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+        let circles = [-12.0, 0.0, 12.0].map(|x| circle(x, 0.0, radius));
+        let members = [vec![Member { road, ..beam }], circles.to_vec()].concat();
+        let analysis = analyse(members, blocks()).unwrap();
+        -analysis.under_own_weight().weights[0].newtons[1] / GRAVITY
+    };
+    for radius in [0.1, 0.3] {
+        let surface = weight(radius, true) - weight(radius, false);
+        assert_within(surface, ROAD_MASS * 26.0 * WIDTH, 1e-6);
+    }
+}
+
+#[test]
 fn a_road_surface_is_not_counted_twice() {
     let ends = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
     let weight = |members: Vec<Member>| {
@@ -1245,6 +1261,33 @@ fn a_smaller_circle_presses_harder() {
         let mean = hung / ((1.4 - 2.0 * radius) * WIDTH);
         assert!(side * timber.tensile_strength > 2.0 * mean);
     }
+}
+
+#[test]
+fn a_loose_circle_rests_behind_a_member_that_was_cut() {
+    // The first beam makes room for the ground, so the elements after it have other numbers.
+    let beam = |y: f64, height: f64| {
+        straight(MaterialId::Timber, &[(-13.0, y, height), (13.0, y, height)])
+    };
+    let members = vec![
+        beam(3.8, 0.2),
+        beam(0.0, 1.0),
+        circle(-12.0, 0.0, 0.2),
+        circle(12.0, 0.0, 0.2),
+    ];
+    let slide = |x: f64, anchor| JointSetting {
+        between: [PartId::Member(0), PartId::Anchor(anchor)],
+        near: Point { x, y: 3.75 },
+        joint: JointType::Slide {
+            kept: Some(PartId::Anchor(anchor)),
+        },
+    };
+    let joints = vec![slide(-12.0, 0), slide(12.0, 1)];
+    let ground = vec![block(-14.0, -11.0, 1.8, 4.0), block(11.0, 14.0, 1.8, 4.0)];
+    let analysis = analyse_joined(members, joints, ground).unwrap();
+    let result = analysis.under_own_weight();
+    let ([_, weighs], [_, up]) = (total(&result.weights), total(&result.ground));
+    assert_within(up, -weighs, 1e-4);
 }
 
 #[test]

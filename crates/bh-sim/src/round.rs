@@ -38,6 +38,11 @@ impl Circle {
         (p[1] - self.centre[1]).atan2(p[0] - self.centre[0])
     }
 
+    /// Whether a node of a hole that was made for it lies on its edge.
+    pub fn has_on_edge(self, p: Vec2) -> bool {
+        (self.distance_to(p) - self.radius).abs() < 1e-6 * self.radius
+    }
+
     fn distance_to(self, p: Vec2) -> f64 {
         (p[0] - self.centre[0]).hypot(p[1] - self.centre[1])
     }
@@ -63,6 +68,7 @@ pub(crate) fn mesh_shape(
             laps: false,
             ends_touch: false,
             right: Vec::new(),
+            holes: Vec::new(),
         };
         return Ok((swept, Cut::new(joints, part)));
     }
@@ -84,10 +90,10 @@ pub(crate) fn mesh_shape(
     {
         return Ok((swept, Cut::new(joints, part)));
     }
-    let done = surround(&mut swept.mesh, &circles);
+    swept.holes = surround(&mut swept.mesh, &circles);
     let left: Vec<Joint> = (joints.iter())
         .filter(|joint| joint.between.contains(&part))
-        .filter(|joint| around(joint).is_none_or(|circle| !done.contains(&circle)))
+        .filter(|joint| around(joint).is_none_or(|circle| !swept.holes.contains(&circle)))
         .cloned()
         .collect();
     Ok((swept, Cut::new(&left, part)))

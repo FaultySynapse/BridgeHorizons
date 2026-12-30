@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 use bh_fea::{Mesh, Vec2};
 use bh_model::{EdgePoint, Member, ModelError, Strip};
 
+use crate::round::Circle;
+
 /// Elements through a member's depth. Two give stress within a few percent.
 pub(crate) const ACROSS: usize = 2;
 /// Elements along a member are made longer rather than exceed this by much.
@@ -30,6 +32,8 @@ pub(crate) struct Swept {
     pub ends_touch: bool,
     /// The nodes along the right edge.
     pub right: Vec<usize>,
+    /// The circles that it already has holes for.
+    pub holes: Vec<Circle>,
 }
 
 pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError> {
@@ -79,6 +83,7 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
         laps: Strip::any_lap(&strips),
         ends_touch,
         right: right.into_iter().collect(),
+        holes: Vec::new(),
     })
 }
 
