@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use bh_fea::{Mesh, Vec2};
-use bh_model::{EdgePoint, Member, ModelError, Strip};
+use bh_model::{EdgePoint, Member, ModelError, Point, Strip};
 
 use crate::round::Circle;
 
@@ -11,10 +11,14 @@ use crate::round::Circle;
 pub(crate) const ACROSS: usize = 2;
 /// Elements along a member are made longer rather than exceed this by much.
 const MAX_ALONG: usize = 400;
-/// The same for a cable, which is often far more slender. Enough for it to hang in a smooth curve.
+/// The same for the long elements of a cable, which is often far more slender. Enough for it to hang
+/// in a smooth curve.
 const MAX_ALONG_CABLE: usize = 80;
 /// How many times longer than deep the elements of a cable are.
 const CABLE_ELEMENT: f64 = 4.0;
+/// Where a cable is cut back to the edge of another part, its elements are square, because no edge
+/// can be fitted to long ones. This is how far that reaches beyond the edge, in depths.
+const AROUND_CUT: f64 = 2.0;
 /// Points at which the size of elements is chosen, per stretch.
 const SIZING_STEPS: usize = 64;
 
@@ -49,10 +53,18 @@ pub(crate) fn is_cable(member: &Member) -> bool {
     member.material.properties().only_pulls && member.as_circle().is_none()
 }
 
-pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError> {
+/// `edges` are those that the member will be cut back to. `section` is that of all its elements.
+pub(crate) fn sweep(
+    member: &Member,
+    section: usize,
+    edges: &[[Point; 2]],
+) -> Result<Swept, ModelError> {
     let strips = member.strips()?;
-    let sides: Vec<Sides> = strips.iter().map(Sides::new).collect();
+    let mut sides: Vec<Sides> = strips.iter().map(Sides::new).collect();
     let is_cable = is_cable(member);
+    if is_cable {
+        sides.iter_mut().for_each(|sides| sides.set_fine(edges));
+    }
     // One that only pulls hardly resists being bent, which more elements through its depth would.
     let (across, along_each_depth, max_along) = if is_cable {
         (1, 1.0 / CABLE_ELEMENT, MAX_ALONG_CABLE)
@@ -63,12 +75,19 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
         .iter()
         .map(|s| {
             s.stretches()
-                .map(|(from, to)| Sizing::new(s, from, to, along_each_depth))
+                .map(|(from, to)| {
+                    let is_fine = s.is_fine((from + to) / 2.0);
+                    let along_each_depth = if is_fine { 1.0 } else { along_each_depth };
+                    Sizing::new(s, from, to, along_each_depth, is_fine)
+                })
                 .collect()
         })
         .collect();
-    let wanted: f64 = sizings.iter().flatten().map(Sizing::elements).sum();
-    let share = (max_along as f64 / wanted).min(1.0);
+    let share_of = |most: usize, is_fine: bool| {
+        let sizings = sizings.iter().flatten().filter(|s| s.is_fine == is_fine);
+        (most as f64 / sizings.map(Sizing::elements).sum::<f64>()).min(1.0)
+    };
+    let (share, share_of_fine) = (share_of(max_along, false), share_of(MAX_ALONG, true));
 
     let mut grids: Vec<Vec<Rib>> = Vec::new();
     for (i, (sides, sizings)) in sides.iter().zip(&sizings).enumerate() {
@@ -77,6 +96,7 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
         }
         let ribs = grids.last_mut().expect("the first strip starts a grid");
         for sizing in sizings {
+            let share = if sizing.is_fine { share_of_fine } else { share };
             for w in sizing.divide(share).windows(2) {
                 ribs.push(sides.rib((w[0] + w[1]) / 2.0));
                 ribs.push(sides.rib(w[1]));
@@ -221,6 +241,8 @@ struct Sides {
     start: f64,
     /// Where elements must end: the strip's ends, the inner ends of the fans, and any kinks.
     cuts: Vec<f64>,
+    /// From where to where elements must be small.
+    fine: Vec<[f64; 2]>,
     left: Vec<EdgePoint>,
     right: Vec<EdgePoint>,
 }
@@ -259,9 +281,62 @@ impl Sides {
         Self {
             start,
             cuts,
+            fine: Vec::new(),
             left,
             right,
         }
+    }
+
+    /// Asks for small elements around the places where these lines cross.
+    fn set_fine(&mut self, edges: &[[Point; 2]]) {
+        for edge in edges {
+            // How far along both ends of the line are, on either side.
+            let places = edge.iter().flat_map(|p| {
+                [&self.left, &self.right].map(|side| nearest_along(side, [p.x, p.y]))
+            });
+            // A line that goes through another strip is further away than this one is deep.
+            let near: Vec<(f64, f64)> = places
+                .filter(|&(along, away)| {
+                    let [right, left] = self.rib(along);
+                    away <= 1.01 * distance(right, left)
+                })
+                .collect();
+            let Some(&(first, _)) = near.first() else {
+                continue;
+            };
+            let alongs = || near.iter().map(|(along, _)| *along);
+            let (from, to) = (
+                alongs().fold(first, f64::min),
+                alongs().fold(first, f64::max),
+            );
+            let room = |at: f64| {
+                let [right, left] = self.rib(at);
+                AROUND_CUT * distance(right, left)
+            };
+            let end = self.cuts[self.cuts.len() - 1];
+            let range = [
+                (from - room(from)).max(self.start),
+                (to + room(to)).min(end),
+            ];
+            self.fine.push(range);
+        }
+        // Those that overlap are one.
+        self.fine.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        self.fine.dedup_by(|next, kept| {
+            let is_one = next[0] <= kept[1];
+            if is_one {
+                kept[1] = kept[1].max(next[1]);
+            }
+            is_one
+        });
+        self.cuts.extend(self.fine.as_flattened());
+        self.cuts.sort_by(f64::total_cmp);
+        let shortest = 1e-6 * (self.cuts[self.cuts.len() - 1] - self.start);
+        self.cuts.dedup_by(|next, kept| *next - *kept < shortest);
+    }
+
+    fn is_fine(&self, along: f64) -> bool {
+        (self.fine.iter()).any(|[from, to]| (*from..=*to).contains(&along))
     }
 
     fn stretches(&self) -> impl Iterator<Item = (f64, f64)> {
@@ -291,7 +366,7 @@ fn fan_out(edge: &[EdgePoint], first: [f64; 2], last: [f64; 2]) -> Vec<EdgePoint
         let [x, y] = point_at(edge, along);
         EdgePoint {
             along,
-            position: bh_model::Point { x, y },
+            position: Point { x, y },
         }
     };
     let between = |from: f64, to: f64| {
@@ -349,15 +424,37 @@ fn point_at(edge: &[EdgePoint], along: f64) -> Vec2 {
     [a.x + (b.x - a.x) * share, a.y + (b.y - a.y) * share]
 }
 
+/// How far along an edge the nearest place to a point is, and how far away that is.
+fn nearest_along(edge: &[EdgePoint], [x, y]: Vec2) -> (f64, f64) {
+    let on_piece = |w: &[EdgePoint]| {
+        let (a, b) = (w[0].position, w[1].position);
+        let [dx, dy] = [b.x - a.x, b.y - a.y];
+        let share = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy);
+        // Invalid where the two are at the same place.
+        let share = if share.is_nan() {
+            0.0
+        } else {
+            share.clamp(0.0, 1.0)
+        };
+        let along = w[0].along + share * (w[1].along - w[0].along);
+        (along, (a.x + share * dx - x).hypot(a.y + share * dy - y))
+    };
+    (edge.windows(2).map(on_piece))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap_or((edge[0].along, f64::INFINITY))
+}
+
 /// How many elements fit along a stretch, counted from its start.
 struct Sizing {
     /// Distance, and elements up to there.
     counts: Vec<[f64; 2]>,
+    /// Whether the elements of a cable are to be small here.
+    is_fine: bool,
 }
 
 impl Sizing {
     /// `along_each_depth` is how many there are in a length as long as the member is deep.
-    fn new(sides: &Sides, from: f64, to: f64, along_each_depth: f64) -> Self {
+    fn new(sides: &Sides, from: f64, to: f64, along_each_depth: f64, is_fine: bool) -> Self {
         let mut counts = vec![[from, 0.0]];
         let mut total = 0.0;
         let mut before = sides.rib(from);
@@ -370,7 +467,7 @@ impl Sizing {
             counts.push([along, total]);
             before = after;
         }
-        Self { counts }
+        Self { counts, is_fine }
     }
 
     fn elements(&self) -> f64 {
@@ -443,7 +540,7 @@ mod tests {
     }
 
     fn assert_fills(member: &Member, tolerance: f64) -> Mesh {
-        let mesh = sweep(member, 0).unwrap().mesh;
+        let mesh = sweep(member, 0, &[]).unwrap().mesh;
         let (meshed, drawn) = (checked_area(&mesh), member.area().unwrap());
         assert!(
             (meshed / drawn - 1.0).abs() < tolerance,
@@ -516,7 +613,7 @@ mod tests {
             &[(0.0, 0.0, 0.01), (1000.0, 0.0, 0.01)],
         );
         assert_eq!(
-            sweep(&wire, 0).unwrap().mesh.elements.len(),
+            sweep(&wire, 0, &[]).unwrap().mesh.elements.len(),
             MAX_ALONG * ACROSS
         );
     }
@@ -534,7 +631,7 @@ mod tests {
                     (0.0, 5.0, last_height),
                 ],
             );
-            sweep(&ring, 0).unwrap().ends_touch
+            sweep(&ring, 0, &[]).unwrap().ends_touch
         };
         // A perfect circle shares its nodes instead.
         assert!(!touch(5.0, 1.0));
@@ -547,11 +644,11 @@ mod tests {
     fn a_cable_has_one_row_of_long_elements() {
         let mut rope = member(CurveType::Straight, &[(0.0, 0.0, 0.05), (10.0, 0.0, 0.05)]);
         rope.material = MaterialId::Cable;
-        let swept = sweep(&rope, 0).unwrap();
+        let swept = sweep(&rope, 0, &[]).unwrap();
         assert_eq!((swept.across, swept.mesh.elements.len()), (1, 50));
         let mut long = member(CurveType::Straight, &[(0.0, 0.0, 0.05), (100.0, 0.0, 0.05)]);
         long.material = MaterialId::Cable;
-        let count = sweep(&long, 0).unwrap().mesh.elements.len();
+        let count = sweep(&long, 0, &[]).unwrap().mesh.elements.len();
         assert_eq!(count, MAX_ALONG_CABLE);
     }
 }

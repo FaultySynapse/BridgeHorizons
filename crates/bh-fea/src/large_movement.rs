@@ -98,24 +98,41 @@ impl LargeElement {
         let Some(fibres) = &self.fibres else {
             return (NO_STRESS, 0.0);
         };
+        let (pull, slope) = fibres.respond(self.fibre_strain(fibres, moved));
+        (fibres.stress(pull), slope)
+    }
+
+    /// The stress in the fibres that friction goes by, and how strongly it changes as they stretch.
+    fn rubbing(&self, moved: &Nodal) -> (Stress, f64) {
+        let Some(fibres) = &self.fibres else {
+            return (NO_STRESS, 0.0);
+        };
+        let slope = fibres.rubbing();
+        (
+            fibres.stress(slope * self.fibre_strain(fibres, moved)),
+            slope,
+        )
+    }
+
+    /// How much longer the fibres are on average, as a share.
+    fn fibre_strain(&self, fibres: &Fibres, moved: &Nodal) -> f64 {
         let (mut stretched, mut volume) = (0.0, 0.0);
         for p in &self.points {
             let strain = green_strain(deformation(&p.gradients, moved));
             stretched += p.volume * fibres.stretch(strain);
             volume += p.volume;
         }
-        let (pull, slope) = fibres.respond(stretched / volume);
-        (fibres.stress(pull), slope)
+        stretched / volume
     }
 
-    /// The stress in a shape, without friction, and what yielding it leaves.
+    /// The stress in a shape that friction goes by, and what yielding it leaves.
     pub fn settle(&self, moved: &Nodal) -> (PerPoint<Stress>, PerPoint<Lasting>) {
         let mut stresses = [NO_STRESS; 9];
         let mut lasting = self.lasting;
-        let (of_fibres, _) = self.fibre_stress(moved);
+        let (rubbing, _) = self.rubbing(moved);
         for (i, p) in self.points.iter().enumerate() {
             let response = self.respond(i, green_strain(deformation(&p.gradients, moved)));
-            stresses[i] = response.stress.plus(of_fibres);
+            stresses[i] = response.stress.plus(rubbing);
             lasting[i] = response.lasting;
         }
         (stresses, lasting)
@@ -162,10 +179,11 @@ impl LargeElement {
     pub fn force(&self, moved: &Nodal, friction: Friction) -> Nodal {
         let mut force = [[0.0; 2]; 8];
         let (of_fibres, _) = self.fibre_stress(moved);
+        let (rubbing, _) = self.rubbing(moved);
         for (i, p) in self.points.iter().enumerate() {
             let f = deformation(&p.gradients, moved);
-            let stress = (self.respond(i, green_strain(f)).stress).plus(of_fibres);
-            let s = with_friction(stress, friction, i);
+            let stress = self.respond(i, green_strain(f)).stress;
+            let s = with_friction(stress, [of_fibres, rubbing], friction, i);
             for (force, g) in force.iter_mut().zip(&p.gradients) {
                 let pull = [
                     (s.xx * g[0] + s.xy * g[1]) * p.volume,
@@ -192,6 +210,7 @@ impl LargeElement {
         let mut k = [0.0; ENTRIES];
         let gain = 1.0 + friction.time * friction.rate;
         let (of_fibres, slope) = self.fibre_stress(moved);
+        let (rubbing, rubbing_slope) = self.rubbing(moved);
         // How the stretch of the fibres changes with each movement, times the volume.
         let mut stretching = [0.0; 16];
         for (i, p) in self.points.iter().enumerate() {
@@ -199,7 +218,7 @@ impl LargeElement {
             let Response {
                 stress, tangent, ..
             } = self.respond(i, green_strain(f));
-            let mut s = with_friction(stress.plus(of_fibres), friction, i);
+            let mut s = with_friction(stress, [of_fibres, rubbing], friction, i);
             if only_stiffening {
                 s = tensile_part(s);
             }
@@ -255,7 +274,8 @@ impl LargeElement {
             let mut at = 0;
             for b in 0..16 {
                 for a in 0..=b {
-                    k[at] += gain * slope * stretching[a] * stretching[b] / volume;
+                    k[at] += (slope + (gain - 1.0) * rubbing_slope) * stretching[a] * stretching[b]
+                        / volume;
                     at += 1;
                 }
             }
@@ -264,13 +284,22 @@ impl LargeElement {
     }
 }
 
-fn with_friction(now: Stress, friction: Friction, point: usize) -> Stress {
-    let gain = 1.0 + friction.time * friction.rate;
-    let past = &friction.past[point];
+/// Friction in the body of an element goes by its own stress, and that in fibres by `rubbing`.
+fn with_friction(
+    body: Stress,
+    [of_fibres, rubbing]: [Stress; 2],
+    friction: Friction,
+    point: usize,
+) -> Stress {
+    let Friction { time, rate, past } = friction;
+    let past = &past[point];
+    let of = |body: f64, fibres: f64, rubbing: f64, past: f64| {
+        body + fibres + time * (rate * (body + rubbing) + past)
+    };
     Stress {
-        xx: gain * now.xx + friction.time * past.xx,
-        yy: gain * now.yy + friction.time * past.yy,
-        xy: gain * now.xy + friction.time * past.xy,
+        xx: of(body.xx, of_fibres.xx, rubbing.xx, past.xx),
+        yy: of(body.yy, of_fibres.yy, rubbing.yy, past.yy),
+        xy: of(body.xy, of_fibres.xy, rubbing.xy, past.xy),
     }
 }
 

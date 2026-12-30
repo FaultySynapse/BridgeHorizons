@@ -62,7 +62,7 @@ A [cable](../../crates/bh-fea/src/fibres.rs) is strong fibres along the member i
 
 For a still picture, the solver settles two things that a linear one leaves out:
 
-- **Which cables are slack.** Each stretch between joints is solved as if it could be pushed. The [small system](../../crates/bh-fea/src/release.rs) that lifts contacts off then takes the push out of those that would have one. If what is left moves by more than a tenth of its size, it is reported as not held.
+- **Which cables are slack.** Each stretch between joints is solved as if it could be pushed. The [small system](../../crates/bh-fea/src/release.rs) that lifts contacts off then takes the push out of those that would have one. If what is left moves by more than 2% of the size of the whole, only the slight stiffness of slack cables holds it, and it is reported as not held.
 - **How a pull keeps a cable in line.** A tight cable resists being moved sideways. That depends on its pull, so `Solver::under` solves for the weight a few times, until the pulls change by less than 1%. Loads that are added later keep that stiffness.
 
 [Movement](collapse.md#going-slack) needs neither. [`cables.rs`](../../crates/bh-fea/tests/cables.rs) states each tolerance:
@@ -106,7 +106,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - A circle that nothing else holds is free to spin where it lies, which would count as loose. A slight resistance to turning holds it while everything is at rest.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
-   - A [cable](../../crates/bh-sim/src/cables.rs) is split where it is joined to anything, because its pull changes there. A circle of cable material is solid, and so is the part of a cable around a circle, like the eye at the end of a real one.
+   - A [cable](../../crates/bh-sim/src/cables.rs) is split where it is joined to anything, because its pull changes there. Its elements are four times longer than it is deep, and square where it is cut back to the edge of another part. A circle of cable material is solid, and so is the part of a cable around a circle, like the eye at the end of a real one.
 3. Hold the underside of each anchor.
 4. Load it with its own weight, and that of the [road surface](vehicle.md#what-it-drives-on). [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else. Members that ignore each other do not cover each other. For the still picture, the weight of a cable that hangs free is put where it is held. Otherwise it would seem to sag like a very soft beam.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
@@ -156,5 +156,5 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
 - **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member. About 1 in 40 random members that lie over themselves are refused, for this or for a tight curve.
 - **Many members on top of each other are refused**, to limit memory.
-- **Cables that change shape a lot under a load** are only roughly right in a still picture. A load added to a level or curved cable moves it too far, and one bent up into an arch can seem to stand, though it falls in a test.
+- **Cables that change shape a lot under a load** are only roughly right in a still picture. A load added to a level or curved cable moves it too far, and one that is bent up into an arch or a ring, or sticks out into the air, can seem to stand, though it falls in a test.
 - Small movements and linear materials only, so no buckling, and stress past 100% is only a sign of how far a part is overloaded. [`Motion`](collapse.md) handles large movement, buckling and giving way.

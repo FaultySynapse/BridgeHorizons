@@ -417,7 +417,7 @@ impl Solver {
         };
         /// Where a cable is slack, moving further than this share of the size of the structure is no
         /// longer standing. It may be only the bending of cables that still holds it up.
-        const FALLEN: f64 = 0.1;
+        const FALLEN: f64 = 0.02;
         // Without cables, rounding can leave a loose part a hold that is next to nothing.
         let is_slack = solution.slack.iter().any(|stress| *stress > 0.0);
         let size = self.size() * if is_slack { FALLEN } else { 1.0 };

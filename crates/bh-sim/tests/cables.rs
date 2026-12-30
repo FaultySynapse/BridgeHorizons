@@ -155,20 +155,57 @@ fn a_cable_that_is_overloaded_snaps() {
     }
 }
 
+/// A beam at y = 0 on two cables that stand on the ground, for each thickness and length.
+fn propped(thick: f64, long: f64) -> (Structure, Site) {
+    let beam = straight(MaterialId::Steel, &[(-4.0, 0.0, 0.5), (4.0, 0.0, 0.5)]);
+    let [left, right] = [-3.0, 3.0].map(|x| cable((x, 0.0), (x, -long), thick));
+    let ground = block(-6.0, 6.0, -long - 0.9, 2.0);
+    (Structure::from(vec![beam, left, right]), site(vec![ground]))
+}
+
 #[test]
 fn cables_do_not_prop_up_a_beam() {
-    let beam = straight(MaterialId::Steel, &[(0.0, 5.0, 0.5), (8.0, 5.0, 0.5)]);
-    let props = [2.0, 6.0].map(|x| cable((x, 0.0), (x, 5.0), 0.1));
-    let [left, right] = props;
-    let structure = Structure::from(vec![beam, left, right]);
-    let site = site(vec![block(-2.0, 10.0, -1.0, 2.2)]);
-    let error = Analysis::new(&structure, &site, WIDTH).err();
-    assert!(matches!(error, Some(SimError::NotHeld { .. })), "{error:?}");
-    let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
-    // A straight one takes a moment to bend aside.
-    let recording = run.record(120, &mut OwnWeightOnly);
-    assert!(!run.is_stuck());
-    assert!(furthest(&recording.frames.last().unwrap().result) > 2.0);
+    // Slender ones bend aside, and thick ones crumple.
+    for (thick, long) in [(0.05, 5.0), (0.1, 5.0), (0.1, 2.0), (0.2, 5.0)] {
+        let (structure, site) = propped(thick, long);
+        let error = Analysis::new(&structure, &site, WIDTH).err();
+        assert!(
+            matches!(error, Some(SimError::NotHeld { .. })),
+            "{thick} {long}: {error:?}"
+        );
+        let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+        let recording = run.record(75, &mut OwnWeightOnly);
+        assert!(!run.is_stuck());
+        let sunk = furthest(&recording.frames.last().unwrap().result);
+        assert!(sunk > 0.15 * long, "{thick} {long}: {sunk}");
+    }
+}
+
+#[test]
+fn cables_below_a_deck_do_not_hold_it_up() {
+    let sag = |props: &[f64]| {
+        let mut structure = Structure::from(vec![deck(0.3)]);
+        (structure.members).extend(props.iter().map(|&x| cable((x, 0.0), (x, -4.0), 0.02)));
+        let mut site = banks();
+        site.anchors.push(block(-9.0, 9.0, -4.9, 2.0));
+        let checked = furthest(
+            &Analysis::new(&structure, &site, WIDTH)
+                .unwrap()
+                .under_own_weight(),
+        );
+        let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+        let recording = run.record(30, &mut OwnWeightOnly);
+        assert!(!run.is_stuck());
+        let last = &recording.frames.last().unwrap().result;
+        // The cables themselves bend further aside.
+        let of_deck = (last.displacements[..200].iter()).map(|[_, y]| -y);
+        [checked, of_deck.fold(0.0, f64::max)]
+    };
+    let [checked, tested] = sag(&[]);
+    let [with_checked, with_tested] = sag(&[-5.0, 0.0, 5.0]);
+    // They weigh a little, half of which hangs from the deck.
+    assert_within(with_checked, checked, 0.1);
+    assert_within(with_tested, tested, 0.1);
 }
 
 /// A deck too thin to span the gap well, on hangers from a curved cable between two masts.
@@ -235,4 +272,77 @@ fn a_cable_can_hang_from_a_circle_through_its_end() {
     assert!(!run.is_stuck());
     let last = &recording.frames.last().unwrap().result;
     assert_within(pull(&analysis.mesh(), last, 1, up, 0.3), half, 0.05);
+}
+
+/// The stiffer one, which is the steel here, keeps its space.
+const GLUED: JointType = JointType::Glued { kept: None };
+
+/// Steel beams of 6 m, one below the other, on two cables that hang from the ground at y = 10. Each
+/// beam is joined to the cables as given.
+fn chandelier(beams: &[(f64, JointType)], end: f64, thick: f64) -> (Structure, Site) {
+    // The beams come first, so that cutting the cables renumbers what comes after.
+    let mut structure = Structure::from(
+        (beams.iter())
+            .map(|&(y, _)| straight(MaterialId::Steel, &[(-3.0, y, 0.4), (3.0, y, 0.4)]))
+            .collect::<Vec<_>>(),
+    );
+    for x in [-2.0, 2.0] {
+        for (beam, &(y, joint)) in beams.iter().enumerate() {
+            structure.joints.push(JointSetting {
+                between: [
+                    PartId::Member(beam),
+                    PartId::Member(structure.members.len()),
+                ],
+                near: Point { x, y },
+                joint,
+            });
+        }
+        structure.members.push(cable((x, 10.0), (x, end), thick));
+    }
+    let above = [-2.0, 2.0].map(|x| block(x - 1.0, x + 1.0, 10.0, 1.0));
+    (structure, site(above.into()))
+}
+
+#[test]
+fn a_cable_can_be_glued_anywhere_along_it() {
+    for thick in [0.02, 0.03, 0.08, 0.2] {
+        for i in 0..20 {
+            let y = 0.05 * f64::from(i);
+            let (structure, site) = chandelier(&[(y, GLUED)], y, thick);
+            let analysis = Analysis::new(&structure, &site, WIDTH);
+            let still = analysis
+                .as_ref()
+                .unwrap_or_else(|e| panic!("{thick} {y}: {e:?}"))
+                .under_own_weight();
+            // Half of the beam, and the lower half of the cable.
+            let half = (weight(&structure.members[0]) + weight(&structure.members[1])) / 2.0;
+            let mesh = analysis.as_ref().unwrap().mesh();
+            let pull = pull(&mesh, &still, 1, (-2.0, 5.0), thick);
+            assert_within(pull, half, 0.04);
+        }
+    }
+}
+
+#[test]
+fn a_short_piece_of_cable_below_a_glued_joint_holds() {
+    for thick in [0.05, 0.1] {
+        for below in [0.8, 1.0, 1.5, 1.9, 2.5] {
+            let (structure, site) = chandelier(&[(0.0, GLUED), (-below, GLUED)], -below, thick);
+            let analysis = Analysis::new(&structure, &site, WIDTH);
+            assert!(analysis.is_ok(), "{thick} {below}: {:?}", analysis.err());
+        }
+    }
+}
+
+#[test]
+fn a_beam_that_slides_through_cables_cuts_them() {
+    for thick in [0.05, 0.1, 0.15, 0.2, 0.3] {
+        let (structure, site) = chandelier(&[(0.0, JointType::Slide { kept: None })], -1.0, thick);
+        let analysis = Analysis::new(&structure, &site, WIDTH);
+        assert!(matches!(analysis.err(), Some(SimError::NotHeld { .. })));
+        let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+        let recording = run.record(45, &mut OwnWeightOnly);
+        let fallen = furthest(&recording.frames.last().unwrap().result);
+        assert!(fallen > 3.0, "{thick}: {fallen}");
+    }
 }

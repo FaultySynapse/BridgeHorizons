@@ -4,8 +4,8 @@
 //! The fibres of an element share one stress, set by how much it has stretched along them on average.
 //! With one element across a cable, it hardly resists being bent.
 //!
-//! In a [`crate::Motion`], fibres that are pushed resist a little and then go slack, and pull again as
-//! soon as they are stretched. `docs/tech/collapse.md` says why they resist at all. A
+//! In a [`crate::Motion`], fibres that are pushed go slack, and pull again as soon as they are
+//! stretched. A
 //! [`crate::Solver`] finds the cables that are slack by itself.
 
 use crate::{IsotropicElastic, Strain, Stress, Vec2};
@@ -13,13 +13,16 @@ use crate::{IsotropicElastic, Strain, Stress, Vec2};
 /// Stiffness of the body, in every way, as a share of that of the fibres. Enough to spread the
 /// pull at a joint over the depth.
 const BODY: f64 = 0.005;
-/// The strain at which fibres that are pushed go slack.
-const GOES_SLACK: f64 = 5e-5;
+/// The strain at which fibres that are pushed go slack. For steel rope the push there is less than
+/// what one metre of it weighs.
+const GOES_SLACK: f64 = 3e-7;
 /// What is left of the stiffness along slack fibres, as a share.
 const SLACK: f64 = 1e-5;
-/// The most that slack fibres shorten before the body resists, as a strain. Without this, a cable
-/// that is pushed together would fold up into nothing at one place instead of hanging in a curve.
-const MOST_SHORTENED: f64 = 0.05;
+/// The most that slack fibres shorten before the body resists, as a strain. Without this, an element
+/// of a thick cable that is pushed would end up inside out.
+const MOST_SHORTENED: f64 = 0.25;
+/// Friction in the fibres, as a share of what it is in a solid of their stiffness.
+const RUBS: f64 = 0.02;
 
 /// The fibres of one element.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -66,6 +69,12 @@ impl Fibres {
         (1.0 - BODY) * self.youngs_modulus
     }
 
+    /// The stiffness that friction in the fibres goes by. It is the same in slack ones: friction that
+    /// went by their stress would come and go with it, and a short step could not find its balance.
+    pub fn rubbing(&self) -> f64 {
+        RUBS * self.youngs_modulus
+    }
+
     /// The stress in the fibres on top of that of the body, and how it changes with their strain.
     /// Together, the two never lose stress as the strain grows.
     pub fn respond(&self, strain: f64) -> (f64, f64) {
@@ -90,7 +99,8 @@ mod tests {
         assert_eq!(fibres.along, [0.6, 0.8]);
         let whole = |strain: f64| fibres.respond(strain).0 + BODY * e * strain;
         assert!((whole(1e-3) / (e * 1e-3) - 1.0).abs() < 1e-12);
-        assert!((whole(-1e-3) / (-e * GOES_SLACK) - 1.0).abs() < 0.001);
+        // 0.06 MPa where a solid would push with 200.
+        assert!(whole(-1e-3) < 0.0 && whole(-1e-3) > -e * 4e-7);
         let mut last = f64::NEG_INFINITY;
         for i in -2000..100 {
             let stress = whole(f64::from(i) * 1e-4);
@@ -102,8 +112,8 @@ mod tests {
     #[test]
     fn stiffness_is_the_slope_of_stress() {
         let fibres = Fibres::new([1.0, 0.0], 200e9);
-        for strain in [1e-3, -2e-5, -1e-3, -0.2] {
-            let h = 1e-9;
+        for strain in [1e-3, -1e-7, -1e-3, -0.4] {
+            let h = 1e-8;
             let slope = (fibres.respond(strain + h).0 - fibres.respond(strain - h).0) / (2.0 * h);
             assert!(
                 (fibres.respond(strain).1 - slope).abs() < 1e-5 * 200e9,

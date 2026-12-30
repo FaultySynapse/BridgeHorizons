@@ -74,7 +74,7 @@ pub(crate) fn mesh_shape(
         };
         return Ok((swept, Cut::new(joints, part)));
     }
-    let mut swept = sweep(shape, 0)?;
+    let mut swept = sweep(shape, 0, &Cut::new(joints, part).edge)?;
     let around = |joint: &Joint| -> Option<Circle> {
         let cuts = joint.joint.cuts_back();
         let PartId::Member(kept) = joint.kept else {
@@ -457,7 +457,7 @@ mod tests {
         ] {
             for radius in [0.05, 0.1, 0.2, 0.3] {
                 let circle = Circle { centre, radius };
-                let mut mesh = sweep(member, 0).unwrap().mesh;
+                let mut mesh = sweep(member, 0, &[]).unwrap().mesh;
                 let whole = total(&mesh);
                 assert_eq!(
                     surround(&mut mesh, ACROSS, &[circle]),
@@ -485,7 +485,7 @@ mod tests {
             radius,
         };
         let holes =
-            |circles: &[Circle]| surround(&mut sweep(&beam, 0).unwrap().mesh, ACROSS, circles);
+            |circles: &[Circle]| surround(&mut sweep(&beam, 0, &[]).unwrap().mesh, ACROSS, circles);
         for off in [
             circle(0.0, 0.0, 0.2),
             circle(5.0, 0.4, 0.2),

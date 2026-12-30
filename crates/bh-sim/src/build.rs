@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Spot};
+use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Spot, Vec2};
 use bh_model::{
     Joint, JointType, Material, Member, ModelError, Outline, PartError, PartId, Site, Structure,
     displaced, joints,
@@ -139,7 +139,7 @@ pub(crate) fn build(
         });
         bodies.push(body);
     }
-    drop_offcuts(&model, &parts, member_count, &sizes, &mut kept);
+    drop_offcuts(&model, &parts, &bodies, member_count, &sizes, &mut kept);
     for (joint, edge) in edges(&model, &bodies, &joints, member_count, &kept, width) {
         model.contacts.extend(edge.contacts);
         if let Some(bond) = edge.bond {
@@ -222,6 +222,7 @@ fn edges(
 fn drop_offcuts(
     model: &Model,
     parts: &[Part],
+    bodies: &[Body],
     member_count: usize,
     sizes: &[f64],
     kept: &mut [bool],
@@ -240,7 +241,13 @@ fn drop_offcuts(
             let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
             let stays = if index < member_count {
                 let before: f64 = piece.iter().map(|&e| sizes[e]).sum();
-                let square = (ACROSS * ACROSS) as f64 * before / piece.len() as f64;
+                let square = if bodies[index].across == ACROSS {
+                    (ACROSS * ACROSS) as f64 * before / piece.len() as f64
+                } else {
+                    // The elements of a cable are as high as it is deep, and of any length.
+                    (piece.iter().map(|&e| height(&model.mesh, e).powi(2)))
+                        .fold(f64::INFINITY, f64::min)
+                };
                 size(&piece) >= square.max(THIN * before).min(largest)
             } else {
                 // One node alone would let it turn.
@@ -252,6 +259,13 @@ fn drop_offcuts(
             }
         }
     }
+}
+
+/// How high a swept element is, from its right edge to its left.
+fn height(mesh: &Mesh, element: usize) -> f64 {
+    let [a, b, c, d] = [0, 1, 2, 3].map(|corner| mesh.nodes[mesh.elements[element].nodes[corner]]);
+    let length = |a: Vec2, b: Vec2| (b[0] - a[0]).hypot(b[1] - a[1]);
+    f64::midpoint(length(a, d), length(b, c))
 }
 
 /// Elements in groups that share sides.
@@ -613,10 +627,10 @@ fn blame(PartError { part, reason }: PartError) -> SimError {
 
 #[cfg(test)]
 mod tests {
-    use crate::sweep::sweep;
-    use bh_model::{CurveType, MaterialId, Point, Station};
+    use bh_model::{CurveType, JointSetting, MaterialId, Point, Station};
 
     use super::*;
+    use crate::sweep::sweep;
 
     #[test]
     fn material_a_member_shares_with_itself_weighs_once() {
@@ -650,7 +664,7 @@ mod tests {
             shape(Smooth, 1.0, &coil),
         ] {
             let mut model = Model::default();
-            let swept = sweep(&member, 0).unwrap();
+            let swept = sweep(&member, 0, &[]).unwrap();
             let cut = Cut::default();
             let meshed = mesh_body(&member, swept, &[], &cut, &mut model, 2.0).unwrap();
             assert!(meshed.laps);
@@ -667,5 +681,44 @@ mod tests {
                 "{volume} != {expected}"
             );
         }
+    }
+    #[test]
+    fn cables_keep_their_elements_when_others_are_cut_away() {
+        let straight = |material, points: [(f64, f64); 2], height| Member {
+            road: false,
+            material,
+            curve: CurveType::Straight,
+            stations: (points.into_iter())
+                .map(|(x, y)| Station {
+                    position: Point { x, y },
+                    height,
+                })
+                .collect(),
+        };
+        // The steel cuts a hole along the timber, and the cable is cut where it meets the steel.
+        let members = vec![
+            straight(MaterialId::Timber, [(-5.0, 0.0), (5.0, 0.0)], 1.0),
+            straight(MaterialId::Steel, [(-8.0, 0.0), (3.0, 0.0)], 0.4),
+            straight(MaterialId::Cable, [(-7.0, 0.0), (-7.0, 6.0)], 0.1),
+        ];
+        let mut structure = Structure::from(members);
+        for (between, x) in [([0, 1], 0.0), ([1, 2], -7.0)] {
+            structure.joints.push(JointSetting {
+                between: between.map(PartId::Member),
+                near: Point { x, y: 0.0 },
+                joint: JointType::Glued { kept: None },
+            });
+        }
+        let whole: usize = (structure.members.iter())
+            .map(|member| sweep(member, 0, &[]).unwrap().mesh.elements.len())
+            .sum();
+        let (model, parts) = build(&structure, &Site::default(), 4.0).unwrap();
+        assert!(model.mesh.elements.len() < whole - 5);
+        let mut elements: Vec<usize> = (model.cables.iter())
+            .flat_map(|cable| cable.elements.iter().map(|&(element, _)| element))
+            .collect();
+        elements.sort_unstable();
+        let expected: Vec<usize> = parts.all[2].elements.clone().collect();
+        assert_eq!(elements, expected);
     }
 }
