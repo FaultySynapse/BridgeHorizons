@@ -1,5 +1,5 @@
 use crate::element::gradients;
-use crate::{Contact, FeaError, IsotropicElastic, Mesh, Vec2};
+use crate::{Bond, Contact, FeaError, IsotropicElastic, Mesh, Vec2};
 
 /// What an element is made of and how deep it is, out of the plane.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,13 +85,21 @@ pub struct Model {
     pub supports: Vec<(usize, Axis)>,
     pub ties: Vec<Tie>,
     pub contacts: Vec<Contact>,
-    /// An element of each part that may be free to turn on the spot, such as a round pin that
+    /// An element of each part that may be free to turn on the spot, such as a circle that
     /// everything slides around. A structure at rest needs an answer for how far it turned, so
     /// there it is held against turning by a soft spring. That takes no load, as nothing turns it.
     pub rollers: Vec<usize>,
+    /// Ties that only hold so much.
+    pub bonds: Vec<Bond>,
 }
 
 impl Model {
+    /// Its own, and those of what is still left of its bonds.
+    pub fn all_ties(&self) -> impl Iterator<Item = &Tie> {
+        let of_bonds = self.bonds.iter().flat_map(|bond| &bond.spots);
+        self.ties.iter().chain(of_bonds.map(|spot| &spot.tie))
+    }
+
     pub(crate) fn validate(&self) -> Result<(), FeaError> {
         let Mesh { nodes, elements } = &self.mesh;
         let thickness_ok = |s: &Section| s.thickness.is_finite() && s.thickness > 0.0;
@@ -118,7 +126,7 @@ impl Model {
         if self.supports.iter().any(|&(n, _)| n >= nodes.len()) {
             return Err(FeaError::MissingReference);
         }
-        for tie in &self.ties {
+        for tie in self.all_ties() {
             self.check_point(tie.a)?;
             self.check_point(tie.b)?;
             let Stiffness { xx, xy, yy } = tie.stiffness;
@@ -138,6 +146,7 @@ impl Model {
         {
             return Err(FeaError::MissingReference);
         }
+        self.check_bonds()?;
         self.contacts.iter().try_for_each(|c| c.validate(self))
     }
 

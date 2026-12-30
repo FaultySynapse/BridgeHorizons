@@ -45,7 +45,7 @@ export class JointView {
   private add({ region, edge, joint }: JointShape, { fill, line }: Look): void {
     this.object.add(new Mesh(new ShapeGeometry(memberShape(region)), fill));
     // Only one of the two goes on past this edge.
-    if (joint.type === 'slide') {
+    if ('kept' in joint) {
       this.object.add(new LineSegments(ringGeometry(edge), line));
       return;
     }

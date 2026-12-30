@@ -404,16 +404,17 @@ fn an_impossible_structure_is_refused() {
 
 #[test]
 fn the_ground_never_breaks() {
-    // Weaker than the steel built into it.
+    // Weaker than the timber built into it.
     let weak = |from, to| Anchor {
         body: straight(MaterialId::Concrete, &[(from, 0.0, 3.0), (to, 0.0, 3.0)]),
     };
     let site = Site {
         anchors: vec![weak(-16.0, -10.0), weak(10.0, 16.0)],
     };
-    let mut run = start(vec![beam(MaterialId::Steel)], site);
+    let slender = straight(MaterialId::Timber, &[(-13.0, 0.0, 0.5), (13.0, 0.0, 0.5)]);
+    let mut run = start(vec![slender], site);
     let built = run.structure().model().mesh.nodes.len();
-    let mut load = Growing::on(&run, [0.0, 0.5], 2e8);
+    let mut load = Growing::on(&run, [0.0, 0.25], 5e6);
     let recording = run.record(45, &mut load);
     assert!(recording.meshes.len() > 1);
     assert!(!run.is_stuck());
@@ -477,16 +478,17 @@ fn a_test_that_cannot_go_on_says_so() {
 #[test]
 fn a_part_that_can_swing_does_not_prop_up_the_bridge() {
     // The second member only just overlaps the deck, so it is hinged there.
-    let deck = beam(MaterialId::Timber);
+    let deck = beam(MaterialId::Steel);
     let hanger = straight(MaterialId::Steel, &[(0.0, -0.627, 0.5), (3.0, -3.5, 0.5)]);
     let mut run = start(vec![deck, hanger], banks());
     let recording = run.record(60, &mut OwnWeightOnly);
     let middle = node_at(&recording.meshes[0], 0.0, 0.0);
     let droop = |frame: usize| recording.frames[frame].result.displacements[middle][1];
-    // Its weight comes on slowly. Held at rest it droops 9.8 mm. Let go at once it reaches 13.9.
+    // Its weight comes on slowly. Held at rest it would droop 2.6 mm, and half as much again if let
+    // go at once.
     assert_eq!(droop(0), 0.0);
     let lowest = (0..=60).map(droop).fold(0.0, f64::min);
-    assert!((-0.0125..-0.008).contains(&lowest), "{lowest}");
+    assert!((-0.0032..-0.0024).contains(&lowest), "{lowest}");
 }
 
 #[test]
@@ -757,4 +759,108 @@ fn a_beam_that_tips_on_a_post_is_not_shot_off_it() {
     }
     // As fast as from a fall of 2 s, at most.
     assert!((1.0..25.0).contains(&fastest), "{fastest} m/s");
+}
+
+/// A joint that is the only one between its two parts.
+fn joined(a: PartId, b: PartId, joint: JointType) -> Vec<JointSetting> {
+    vec![JointSetting {
+        between: [a, b],
+        near: Point { x: 0.0, y: 0.0 },
+        joint,
+    }]
+}
+
+/// Pulls evenly on the whole of the first member, harder and harder.
+struct Pull {
+    elements: usize,
+    newtons_per_second: f64,
+}
+
+impl LoadCase for Pull {
+    fn forces(&mut self, _: &Motion, time: f64) -> Vec<Force> {
+        let down = self.newtons_per_second * time / self.elements as f64;
+        (0..self.elements)
+            .map(|element| Force {
+                at: MaterialPoint {
+                    element,
+                    local: [0.0, 0.0],
+                },
+                newtons: [0.0, -down],
+            })
+            .collect()
+    }
+}
+
+/// Pulls the only member down until the bond of its only joint has all let go. Tells how hard that
+/// was, as a share of `expected`.
+fn pulled_off(structure: &Structure, site: &Site, expected: f64) -> f64 {
+    let mut run = TestRun::new(structure, site, WIDTH).unwrap();
+    // Slow enough for the pull to be even.
+    let rate = expected / 2.0;
+    let elements = &run.structure().model().mesh.elements;
+    let mut load = Pull {
+        elements: elements.iter().filter(|e| e.section == 0).count(),
+        newtons_per_second: rate,
+    };
+    for _ in 0..120 {
+        for frame in run.record(1, &mut load).frames {
+            assert_eq!(frame.mesh, 0, "a member broke");
+            let [bond] = frame.result.bonds[..] else {
+                panic!("one joint has a bond");
+            };
+            assert_eq!(bond.joint, 0);
+            if bond.left == 0.0 {
+                assert_eq!(bond.used, 0.0);
+                return frame.time * rate / expected;
+            }
+        }
+    }
+    panic!("it holds");
+}
+
+#[test]
+fn a_glued_block_is_pulled_off_a_ceiling() {
+    // Its top goes a quarter of a metre into the bank, which keeps the space.
+    let site = Site {
+        anchors: vec![block(-4.0, 4.0, 3.0, 2.0)],
+    };
+    let hung = |joint| Structure {
+        members: vec![straight(
+            MaterialId::Steel,
+            &[(-1.0, 1.75, 1.0), (1.0, 1.75, 1.0)],
+        )],
+        joints: joined(PartId::Member(0), PartId::Anchor(0), joint),
+    };
+    let kept = Some(PartId::Anchor(0));
+    // Two metres long. It also carries its own weight, less than 1% of that.
+    let glue = 10e6 * 2.0 * WIDTH;
+    let share = pulled_off(&hung(JointType::Glued { kept }), &site, glue);
+    // The glue near the middle, above the pull, takes a little more than the rest.
+    assert!((0.8..1.02).contains(&share), "{share} of its strength");
+    // Without glue it falls at once.
+    let slides = hung(JointType::Slide { kept });
+    let mut run = TestRun::new(&slides, &site, WIDTH).unwrap();
+    let frame = run.record(30, &mut OwnWeightOnly).frames.pop().unwrap();
+    assert!(frame.result.bonds.is_empty());
+    assert!(frame.result.displacements[0][1] < -1.0);
+}
+
+#[test]
+fn a_bolted_plate_is_pulled_off_a_wall() {
+    // It laps over a bank of concrete by half a metre along all of its length.
+    let concrete = straight(MaterialId::Concrete, &[(-4.0, 3.0, 2.0), (4.0, 3.0, 2.0)]);
+    let site = Site {
+        anchors: vec![Anchor { body: concrete }],
+    };
+    let plate = Structure {
+        members: vec![straight(
+            MaterialId::Steel,
+            &[(-1.0, 2.0, 1.0), (1.0, 2.0, 1.0)],
+        )],
+        joints: vec![],
+    };
+    // Twice what concrete takes when it is pushed, for each metre.
+    let bolts = 2.0 * 30e6 * 2.0 * 0.5 * WIDTH;
+    let share = pulled_off(&plate, &site, bolts);
+    assert!((0.8..1.02).contains(&share), "{share} of its strength");
 }

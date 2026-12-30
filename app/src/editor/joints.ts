@@ -15,8 +15,8 @@ export function renumberJoints(
     const [a, b] = [renumber(joint.between[0]), renumber(joint.between[1])];
     if (!a || !b) return [];
     const { joint: type } = joint;
-    const kept = type.type === 'slide' && type.kept ? renumber(type.kept) : null;
-    return [{ ...joint, between: [a, b], joint: type.type === 'slide' ? { ...type, kept } : type }];
+    const kept = 'kept' in type && type.kept ? renumber(type.kept) : null;
+    return [{ ...joint, between: [a, b], joint: 'kept' in type ? { ...type, kept } : type }];
   });
 }
 
@@ -62,7 +62,7 @@ export function setJoint(design: Design, { between, near }: JointPlace, joint: J
  * kept could change with their order.
  */
 export function chosen({ kept }: JointShape, choice: JointType): JointType {
-  return choice.type === 'slide' ? { ...choice, kept: choice.kept ?? kept } : choice;
+  return 'kept' in choice ? { ...choice, kept: choice.kept ?? kept } : choice;
 }
 
 /** The other part of a joint than the one that keeps the shared space. */
@@ -71,10 +71,9 @@ export function notKept({ between: [a, b], kept }: JointShape): PartId {
 }
 
 function sameType(a: JointType, b: JointType): boolean {
-  if (a.type === 'slide' && b.type === 'slide') {
-    return a.kept && b.kept ? samePart(a.kept, b.kept) : a.kept === b.kept;
-  }
-  return a.type === b.type;
+  if (a.type !== b.type) return false;
+  const [keptByA, keptByB] = [a, b].map((joint) => ('kept' in joint ? joint.kept : null));
+  return keptByA && keptByB ? samePart(keptByA, keptByB) : keptByA === keptByB;
 }
 
 function sameJoint(a: JointPlace, b: JointPlace): boolean {

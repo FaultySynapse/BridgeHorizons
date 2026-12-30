@@ -13,6 +13,7 @@ fn model(mesh: Mesh, supports: Vec<(usize, Axis)>) -> Model {
         ties: vec![],
         contacts: vec![],
         rollers: vec![],
+        bonds: vec![],
     }
 }
 

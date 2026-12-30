@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use bh_fea::{MaterialPoint, Model, Push, Vec2};
+use bh_fea::{MaterialPoint, Model, Push, Spot, Vec2};
 
 use crate::build::Parts;
 use crate::results::AnalysisMesh;
@@ -84,7 +84,7 @@ fn root(parents: &mut [usize], mut node: usize) -> usize {
 }
 
 /// What each anchor does to each member that is joined to it, in the order of members and then
-/// anchors. It acts in the middle of where the two are joined, or of what pushes where they slide.
+/// anchors. It acts in the middle of where the two are joined, or of what pushes or holds along an edge.
 /// A joint that cannot turn also twists the member, which is left out.
 ///
 /// `pushes` are those of the model's contacts at these displacements.
@@ -97,16 +97,16 @@ pub(crate) fn from_ground(
     let member_count = parts.members().len();
     // Parts are in the order of their elements.
     let part_of = |element: usize| (parts.all()).partition_point(|p| p.elements.end <= element);
-    // By member, anchor, and whether they slide.
+    // By member, anchor, and whether it is along an edge.
     let mut sums: BTreeMap<(usize, usize, bool), (OutsideForce, f64)> = BTreeMap::new();
-    let mut add = |[on_member, on_ground]: [MaterialPoint; 2], share: f64, slides, force: Vec2| {
+    let mut add = |[on_member, on_ground]: [MaterialPoint; 2], share: f64, on_edge, force: Vec2| {
         let (a, b) = (part_of(on_member.element), part_of(on_ground.element));
         if a >= member_count || b < member_count {
             return;
         }
         let shift = model.mesh.value_at(displacements, on_member);
         let place = model.mesh.position(on_member.element, on_member.local);
-        let (sum, shares) = sums.entry((a, b, slides)).or_default();
+        let (sum, shares) = sums.entry((a, b, on_edge)).or_default();
         *shares += share;
         for c in [0, 1] {
             sum.at[c] += share * place[c];
@@ -114,7 +114,11 @@ pub(crate) fn from_ground(
             sum.newtons[c] += force[c];
         }
     };
-    for tie in &model.ties {
+    let bolts = (model.bonds.iter())
+        .flat_map(|bond| &bond.spots)
+        .filter(|spot| spot.facing.is_none())
+        .map(|spot| &spot.tie);
+    for tie in model.ties.iter().chain(bolts) {
         let [a, b] = [tie.a, tie.b].map(|at| model.mesh.value_at(displacements, at));
         // Stiffer ties stand for more of the joint.
         let share = tie.stiffness.xx + tie.stiffness.yy;
@@ -123,7 +127,18 @@ pub(crate) fn from_ground(
         add([tie.a, tie.b], share, false, force);
         add([tie.b, tie.a], share, false, force.map(|f| -f));
     }
-    for &Push { at: [a, b], force } in pushes {
+    // Glue holds along the same edge that pushes.
+    let glued = (model.bonds.iter())
+        .flat_map(|bond| &bond.spots)
+        .filter(|spot| spot.facing.is_some())
+        .map(|Spot { tie, .. }| {
+            let [a, b] = [tie.a, tie.b].map(|at| model.mesh.value_at(displacements, at));
+            Push {
+                at: [tie.a, tie.b],
+                force: tie.pull(a, b),
+            }
+        });
+    for Push { at: [a, b], force } in pushes.iter().copied().chain(glued) {
         let share = force[0].hypot(force[1]);
         add([a, b], share, true, force);
         add([b, a], share, true, force.map(|f| -f));

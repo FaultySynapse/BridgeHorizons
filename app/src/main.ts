@@ -275,8 +275,9 @@ const toolbar = new Toolbar(dock, FIRST_STYLE, {
   },
   keepOther() {
     const { joint } = tools;
-    if (!joint) return;
-    editor.apply((design) => setJoint(design, joint, { type: 'slide', kept: notKept(joint) }));
+    if (!joint || !('kept' in joint.joint)) return;
+    const choice = { ...joint.joint, kept: notKept(joint) };
+    editor.apply((design) => setJoint(design, joint, choice));
   },
   addLoad() {
     editor.apply((design) => select(design, null), false);

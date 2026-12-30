@@ -35,6 +35,7 @@ fn cantilever(length: f64, height: f64, along: usize, across: usize) -> Model {
         ties: vec![],
         contacts: vec![],
         rollers: vec![],
+        bonds: vec![],
     }
 }
 
@@ -46,6 +47,7 @@ fn free(mesh: Mesh) -> Model {
         ties: vec![],
         contacts: vec![],
         rollers: vec![],
+        bonds: vec![],
     }
 }
 

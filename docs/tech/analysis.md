@@ -41,6 +41,12 @@ Stiffness uses 3×3 integration. The cheaper 2×2 rule made short pieces one ele
 
 Use **two elements through the depth**, roughly square, and more at tight bends.
 
+## Bonds
+
+A [bond](../../crates/bh-fea/src/bond.rs) is glue or bolts: ties that let go for good once their ends are too far apart, each on its own. That distance is the strength over the stiffness. In a still picture they only report how much of it is used. In [movement](collapse.md#letting-go) they let go. Where two parts lie against each other, only a pull or a shear counts.
+
+[`bond.rs`](../../crates/bh-fea/tests/bond.rs) checks how a lap joint shares its load against Volkersen's theory, within 1%.
+
 ## Contacts
 
 [Contacts](../../crates/bh-fea/src/contact.rs) let parts push each other, slide without friction and come apart. Points on one part press on a line of element edges on the other, as springs that only push.
@@ -74,10 +80,10 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 
 1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
 2. [Tie](../../crates/bh-sim/src/join.rs) it to others at each of its [joints](../../crates/bh-model/src/joint.rs). Edges that only touch are not joined, and neither are overlaps thinner than 2% of the member.
-   - A merged or bolted joint has ties all over.
+   - A merged joint has stiff ties all over. A bolted one has softer ones that are a bond, with the [strength](../../crates/bh-model/src/bond.rs) of the softer material.
    - Where members merge, only the first of them keeps its material. Each later one makes room: its elements there keep a thousandth of their thickness, and one partly inside keeps the part that is outside. Its stress there is still that of the solid, because it stretches along.
    - Members that ignore each other have no ties.
-   - Where parts slide, one is [cut back](../../crates/bh-sim/src/carve.rs) to the edge of the other. Its nodes near the edge move onto it, and each element is then kept or left out whole. So the edge is smooth, though a corner in it is cut off by up to half an element, and a layer thinner than about a third of an element can be lost. The two only [push](../../crates/bh-sim/src/contact.rs), as if a thin layer of the softer one lay between them.
+   - Where parts slide or are glued, one is [cut back](../../crates/bh-sim/src/carve.rs) to the edge of the other. Its nodes near the edge move onto it, and each element is then kept or left out whole. So the edge is smooth, though a corner in it is cut off by up to half an element, and a layer thinner than about a third of an element can be lost. The two [push](../../crates/bh-sim/src/contact.rs), as if a thin layer of the softer one lay between them, and glue is a bond at the same places. Where the mesh misses a corner, the glue beside it holds up to three times as much instead.
    - A circle gets its own round mesh, and [finer elements](../../crates/bh-sim/src/round.rs) in rings around it in what it goes through, because stress there changes over a distance that goes with its size. They share the nodes of the coarser ones further out. A circle without room for them, at an edge or end or close to another one, only cuts the coarse mesh as any other part would.
    - A circle that nothing else holds is free to spin where it lies, which would count as loose. A slight resistance to turning holds it while everything is at rest.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
@@ -86,16 +92,16 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 4. Load it with its own weight, and that of the [road surface](vehicle.md#what-it-drives-on). [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else. Members that ignore each other do not cover each other.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
 6. Report strain in the directions where the material becomes longest and shortest. It is measured against the shape as built, with what has given way.
-7. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground. A merged or bolted joint also twists the member, which is not reported.
+7. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground, bonds included. A merged or bolted joint also twists the member, which is not reported.
 
-[`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks:
+[`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks. The first three are of steel too, so most of their error is that the blocks give a little:
 
 | Check | Error |
 | --- | --- |
-| Beam built in at both ends: midspan stress, deflection | 1%, 1% |
-| Cantilever: tip deflection | 1% |
+| Beam built in at both ends: midspan stress, deflection | 5%, 7% |
+| Cantilever: tip deflection | 4% |
 | Beam on two circles with a load near one: what each holds | 0.1% |
-| Test load on the first beam at midspan: added stress, deflection | 1%, 1% |
+| Test load on the first beam at midspan: added stress, deflection | 2%, 5% |
 | Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |
 | Beam on two circles, 0.1 to 0.35 m in radius: midspan stress | 2% |
@@ -103,7 +109,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Bar hanging from a circle: greatest push, against 0.85 × 4P/(πDt) | 5% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
 | Beam that slides on two banks: midspan stress | 3% |
-| Beam on two circles: midspan deflection | 1% |
+| Beam on two circles, 0.1 m in radius: midspan stress, deflection | 1%, 1% |
 | Two merged beams, against one as deep: weight, sag, edge stress | 0.1%, 2%, 2% |
 | Beam on two circles: midspan strain, along and across | 1%, 2% |
 | Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
@@ -115,14 +121,14 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Joints | Choose the ties | Cut the mesh along the joint | Cut the grid along the joint |
 | Preload | A starting strain in the member's elements | Same | Same |
 | Large movement | Measure strain against the shape as built, and [keep the preparation while it helps](collapse.md) | Same | Harder: material leaves its cells |
-| Failure | Break ties, or separate elements | Same, but cracks follow the mesh | Cracks can cross cells |
+| Failure | [Break ties](#bonds), or separate elements | Same, but cracks follow the mesh | Cracks can cross cells |
 
 ## Limits
 
 - **Bolted overlaps count twice.** Both members are there, like lapped plates, so the joint has the stiffness and weight of both.
 - **Merging ends at an element, not exactly at an edge.** An element partly inside another member is thinner all over instead of cut. A strip a tenth as deep as the beam it merges with sags 8% less or more depending on which came first.
 - **Stress inside a joint is per member**, and at the sharp corner of a joint it grows as the mesh is refined. Do not judge failure on that single point.
-- **Tie stiffness is a compromise.** Use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
+- **Tie stiffness is a compromise.** For merged parts, use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
 - **On a curve tighter than half the depth**, the inner edge stops just short of the centre of the curve, so elements there are thin wedges. Do not judge failure on their stress alone. Lines across the member are shortened where they would run into each other, and a few such curves are still refused.
 - **Parts that can move freely are an error**, with a node on the loose part, so the game can show it. The check treats each member as rigid.
 - **Around a circle without room for fine elements**, the coarse mesh hides much of the stress. This is so for one at the very edge or end of a member, or one that almost touches another circle.

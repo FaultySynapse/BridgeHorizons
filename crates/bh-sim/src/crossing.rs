@@ -5,7 +5,7 @@ use bh_model::{Moment, Route, Site, Structure, Vehicle};
 
 use crate::SimError;
 use crate::road::with_road;
-use crate::test_run::{Recording, TestRun};
+use crate::test_run::{Frame, Recording, TestRun};
 use crate::vehicle::{MovingVehicle, VehicleState};
 
 pub struct Crossing {
@@ -29,14 +29,21 @@ impl CrossingRecording {
             time: frame.time,
             vehicles: vec![vehicle.progress()],
             loads: Vec::new(),
-            stress: if frame.mesh > 0 {
-                // It can break and be relieved between two frames.
-                f64::INFINITY
-            } else {
-                (frame.result.stress.iter()).fold(0.0, |most, s| s.worst().max(most))
-            },
+            stress: most_used(frame),
         })
     }
+}
+
+/// The most that any material or bond takes of what it can, or infinity once something gave way.
+fn most_used(Frame { mesh, result, .. }: &Frame) -> f64 {
+    // It can break and be relieved between two frames.
+    if *mesh > 0 || result.bonds.iter().any(|bond| bond.left < 1.0) {
+        return f64::INFINITY;
+    }
+    let of_bonds = result.bonds.iter().map(|bond| bond.used);
+    (result.stress.iter().map(|share| share.worst()))
+        .chain(of_bonds)
+        .fold(0.0, f64::max)
 }
 
 impl Crossing {
@@ -104,5 +111,45 @@ impl Crossing {
         }
         recording.structure.meshes.extend(part.meshes);
         recording.structure.frames.extend(part.frames);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::results::{AnalysisResult, BondState, Share};
+
+    use super::*;
+
+    #[test]
+    fn a_joint_near_its_limit_counts_as_much_as_a_member() {
+        let used = |stress: f64, bonds: &[(f64, f64)], mesh: usize| {
+            let stress = Share {
+                tension: stress,
+                compression: 0.0,
+            };
+            let bonds = bonds.iter().map(|&(used, left)| BondState {
+                joint: 0,
+                used,
+                left,
+            });
+            most_used(&Frame {
+                time: 0.0,
+                mesh,
+                result: AnalysisResult {
+                    stress: vec![Share::default(), stress],
+                    strain: vec![],
+                    displacements: vec![],
+                    weights: vec![],
+                    ground: vec![],
+                    bonds: bonds.collect(),
+                },
+            })
+        };
+        assert_eq!(used(0.5, &[], 0), 0.5);
+        assert_eq!(used(0.5, &[(0.2, 1.0), (0.95, 1.0)], 0), 0.95);
+        assert_eq!(used(0.5, &[(0.2, 1.0)], 0), 0.5);
+        // A part of a joint let go, or a member broke.
+        assert_eq!(used(0.5, &[(0.2, 0.99)], 0), f64::INFINITY);
+        assert_eq!(used(0.5, &[(0.2, 1.0)], 1), f64::INFINITY);
     }
 }

@@ -465,6 +465,7 @@ mod tests {
         let mut model = Model {
             contacts: vec![],
             rollers: vec![],
+            bonds: vec![],
             mesh: Mesh::mapped(along, 2, 0, |s, t| [span * s, height * (t - 1.0)]),
             ..Model::default()
         };

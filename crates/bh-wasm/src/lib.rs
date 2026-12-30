@@ -329,6 +329,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
         displacements,
         weights,
         ground,
+        ..
     } = &frame.result;
     object([
         ("time", frame.time.into()),

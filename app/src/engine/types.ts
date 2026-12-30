@@ -38,9 +38,11 @@ export type JointType =
   /** Both keep all of their material and are held together all over. */
   | { type: 'bolted' }
   /**
-   * One keeps the space, and the other is cut back to its edge and slides along it. `kept` is null
+   * One keeps the space, and the other is cut back to its edge and glued on there. `kept` is null
    * until the player picks one of the two.
    */
+  | { type: 'glued'; kept: PartId | null }
+  /** The same, but the other one slides along the edge. */
   | { type: 'slide'; kept: PartId | null }
   /** They pass each other without any effect. */
   | { type: 'separate' };
@@ -172,9 +174,9 @@ export interface JointShape {
   near: Point;
   joint: JointType;
   region: MemberArea;
-  /** The one that keeps the shared space in a sliding joint, or that would. */
+  /** The one that keeps the shared space in a glued or sliding joint, or that would. */
   kept: PartId;
-  /** Where a sliding part is cut back to: both ends of each straight piece, as x, y, x, y. */
+  /** Where a glued or sliding part is cut back to: both ends of each straight piece, as x, y, x, y. */
   edge: ArrayLike<number>;
   /** The types it could be. The first is what it is until the player chooses. */
   choices: JointType[];

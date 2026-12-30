@@ -48,7 +48,7 @@ impl Solver {
                 ..rest
             })
             .collect();
-        let ties: Vec<Tie> = (model.ties.iter().copied())
+        let ties: Vec<Tie> = (model.all_ties().copied())
             .chain(rests.iter().map(|rest| rest.tie))
             .collect();
         if let Some(node) = find_loose_node(&model, &ties, &body_of) {
@@ -292,7 +292,7 @@ impl Solver {
         let still_rest = points()
             .filter(|(_, rests)| **rests)
             .map(|((rest, _), _)| rest.tie);
-        let ties: Vec<Tie> = self.model.ties.iter().copied().chain(still_rest).collect();
+        let ties: Vec<Tie> = self.model.all_ties().copied().chain(still_rest).collect();
         find_loose_node(&self.model, &ties, &bodies_by_element(&self.model))
     }
 
@@ -367,7 +367,7 @@ impl Solver {
                 }
             }
         }
-        let pulls = (model.ties.iter())
+        let pulls = (model.all_ties())
             .map(|tie| ([tie.a, tie.b], self.tie_force(solution, tie)))
             .chain((self.pushes(solution).into_iter()).map(|push| (push.at, push.force)));
         for ([a, b], pull) in pulls {

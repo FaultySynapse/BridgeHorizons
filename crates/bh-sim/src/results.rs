@@ -36,6 +36,20 @@ pub struct AnalysisResult {
     pub weights: Vec<OutsideForce>,
     /// What the ground does to each member joined to it. The number of these never changes.
     pub ground: Vec<OutsideForce>,
+    /// How each joint fares that can give way. The number of these never changes.
+    pub bonds: Vec<BondState>,
+}
+
+/// How the bolts or the glue of one joint are doing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BondState {
+    /// Which of [`bh_model::joints`] it is.
+    pub joint: usize,
+    /// How much of what it can take is used where it is pulled hardest, where 1 is the limit. 0 if
+    /// nothing of it is left.
+    pub used: f64,
+    /// The share of it that still holds.
+    pub left: f64,
 }
 
 /// How much of what a material can take is used at a point, where 1 is the limit.
@@ -149,6 +163,7 @@ pub(crate) fn read_result(
             &solution.displacements,
             &solver.pushes(solution),
         ),
+        bonds: parts.bonds(model, &solver.bonds_used(solution)),
     }
 }
 
