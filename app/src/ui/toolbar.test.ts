@@ -22,9 +22,10 @@ const STATE: ToolbarState = {
   selected: null,
   joint: null,
   hasJoints: true,
+  trim: { hasParts: true, overlapping: 0 },
   problem: null,
   ownWeightProblem: null,
-  loads: null,
+  loads: { canAdd: true, hanging: false, selected: null },
   canUndo: false,
   canRedo: false,
 };
@@ -45,6 +46,7 @@ test('says what the active tool is waiting for', () => {
   expect(hintFor(drawn)).toMatch(/draw the next one/);
   expect(hintFor({ ...STATE, selected: { ...selected, isNew: false } })).toMatch(/to bend it$/);
   expect(hintFor({ ...STATE, tool: 'shape' })).toMatch(/where parts should turn/);
+  expect(hintFor({ ...STATE, tool: 'load' })).toBe('Press where a load should stand');
   expect(hintFor({ ...STATE, tool: 'joint' })).toMatch(/Press a joint/);
   expect(hintFor({ ...STATE, tool: 'joint', hasJoints: false })).toMatch(/no joints yet/);
 });
@@ -60,4 +62,13 @@ test('a problem comes first, and one with own weight waits while something is ad
 
 test('without editing there is only the note', () => {
   expect(hintFor({ ...STATE, editing: false, tool: 'build' })).toBe('A note');
+});
+
+test('the trim tool says what a press does where the pointer is', () => {
+  const state = { ...STATE, tool: 'trim' } as const;
+  const hint = (hasParts: boolean, overlapping: number) =>
+    hintFor({ ...state, trim: { hasParts, overlapping } });
+  expect(hint(false, 0)).toMatch(/nothing to trim yet/);
+  expect(hint(true, 1)).toMatch(/Press a part/);
+  expect(hint(true, 2)).toMatch(/^2 members overlap here/);
 });

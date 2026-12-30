@@ -7,6 +7,7 @@ import {
   nearestOnPath,
   type PlaceOnPath,
   renumberJoints,
+  renumberTrims,
   resizeCircle,
   samePoint,
   select,
@@ -43,16 +44,13 @@ interface Drag {
 export class Shaping {
   private readonly options: ToolOptions;
   private readonly targets: Targets;
-  /** Whether something else at a pixel goes before the path of the member. */
-  private readonly givesWay: (at: ScreenPoint) => boolean;
   private drag: Drag | null = null;
   /** The place on the path that the pointer is over. */
   private hovered: Point | null = null;
 
-  constructor(options: ToolOptions, targets: Targets, givesWay: (at: ScreenPoint) => boolean) {
+  constructor(options: ToolOptions, targets: Targets) {
     this.options = options;
     this.targets = targets;
-    this.givesWay = givesWay;
   }
 
   /** Whether a press has taken hold of something. */
@@ -68,17 +66,20 @@ export class Shaping {
 
   get subject(): Subject {
     const { design } = this.options.editor;
-    const { members, joints } = design.structure;
+    const { structure } = design;
     const { dragged } = this;
     // A press that has not moved the point has changed nothing yet.
-    if (dragged === design || !design.selection) return { members, joints, active: null };
+    if (dragged === design || !design.selection) return { ...structure, active: null };
     const { member } = design.selection;
+    const { members, joints, trims } = structure;
+    const newIndex = (index: number) => {
+      if (index === member) return members.length - 1;
+      return index > member ? index - 1 : index;
+    };
     return {
       members: members.filter((_, index) => index !== member),
-      joints: renumberJoints(joints, (index) => {
-        if (index === member) return members.length - 1;
-        return index > member ? index - 1 : index;
-      }),
+      joints: renumberJoints(joints, newIndex),
+      trims: trims && renumberTrims(trims, newIndex),
       active: selectedMember(dragged),
     };
   }
@@ -113,7 +114,7 @@ export class Shaping {
     const place = at && this.options.camera.pointAt(at);
     const point = place && this.pointAt(at, place, REACH) !== null;
     const middle = place && this.middleAt(at, place);
-    const path = place && !point && !middle && !this.givesWay(at) ? this.pathAt(at, place) : null;
+    const path = place && !point && !middle ? this.pathAt(at, place) : null;
     this.setHovered(path?.station.position ?? null);
     return Boolean(point || middle || path);
   }
@@ -128,10 +129,8 @@ export class Shaping {
     if (!from || !this.member) return false;
     if (this.grabSize(at, from)) return true;
     const { member } = this;
-    if (!this.givesWay(at)) {
-      const middle = this.middleAt(at, from);
-      if (middle) return this.hold({ on: 'path', addition: middle }, from, middle.station.position);
-    }
+    const middle = this.middleAt(at, from);
+    if (middle) return this.hold({ on: 'path', addition: middle }, from, middle.station.position);
     const point = this.pointAt(at, from, REACH);
     const { editor } = this.options;
     const { selection } = editor.design;
@@ -142,7 +141,7 @@ export class Shaping {
       editor.apply((design) => select(design, { member: selection.member, point }), false);
       return this.hold({ on: 'point', again }, from, start);
     }
-    const place = this.givesWay(at) ? null : this.pathAt(at, from);
+    const place = this.pathAt(at, from);
     return (
       place !== null && this.hold({ on: 'path', addition: place }, from, place.station.position)
     );
@@ -192,7 +191,7 @@ export class Shaping {
   private setHovered(place: Point | null): void {
     if (samePoint(place, this.hovered)) return;
     this.hovered = place;
-    this.options.onHandles();
+    this.options.onMarks();
   }
 
   /** Moves or adds the point that was dragged, or changes the size of the circle. */
@@ -206,14 +205,14 @@ export class Shaping {
     return addPoint(design, { index, station: { ...station, position: to } });
   }
 
-  /** The dot next to a circle. It gives way to the centre, and to what else is there. */
+  /** The dot next to a circle. It gives way to the centre. */
   private grabSize(at: ScreenPoint, from: Point): boolean {
     const { editor } = this.options;
     const handle = sizeHandle(editor.design, this.options.sizeHandle);
     const [station] = this.member?.stations ?? [];
     if (!handle || !station) return false;
     const nearest = pointWithin([handle, station.position], from, this.targets.reachAt(at, REACH));
-    if (nearest !== 0 || this.givesWay(at)) return false;
+    if (nearest !== 0) return false;
     return this.hold({ on: 'size', diameter: station.height }, from, handle);
   }
 

@@ -16,7 +16,7 @@ export class ModifyTool extends Tool {
   constructor(options: ToolOptions, targets: Targets) {
     super(options);
     this.targets = targets;
-    this.shaping = new Shaping(options, targets, (at) => options.hasOther(at));
+    this.shaping = new Shaping(options, targets);
   }
 
   override designChanged(): void {

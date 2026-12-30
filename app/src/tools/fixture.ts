@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { type Design, Editor, EMPTY_DESIGN } from '../editor';
-import type { JointShape } from '../engine';
+import type { JointShape, MemberPart } from '../engine';
+import { TestLoads } from '../test-loads';
 import { Toolbox } from './toolbox';
 
 // A small world for the tests of the tools.
@@ -26,10 +27,14 @@ export const DESIGN: Design = {
 export const TOP_FACE = pixel(5, 8);
 
 export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
-  let drawn = design.structure.members;
-  const onPreview = vi.fn();
-  const onHandles = vi.fn();
-  const mode = { canEdit: true, hasOther: false, preview: false };
+  let { members: drawn, trims } = design.structure;
+  const [onPreview, onMarks, onSwitch, onTap] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+  const loads = new TestLoads([5, 10], vi.fn());
+  const mode = {
+    canEdit: true,
+    preview: false,
+    parts: null as MemberPart[] | null,
+  };
   const editor: Editor = new Editor(design, () => tools.designChanged());
   const tools: Toolbox = new Toolbox({
     editor,
@@ -63,24 +68,50 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
             return { position: at((a.x + b.x) / 2, (a.y + b.y) / 2), height: 1 };
           }),
           axis,
-          outline: new Float64Array([left, y + 0.5, right, y + 0.5, right, y - 0.5, left, y - 0.5]),
-          holes: [],
+          areas: [
+            {
+              outline: new Float64Array([
+                left,
+                y + 0.5,
+                right,
+                y + 0.5,
+                right,
+                y - 0.5,
+                left,
+                y - 0.5,
+              ]),
+              holes: [],
+            },
+          ],
         })),
+      trims,
       joints,
+      parts: mode.parts,
       preview: mode.preview,
     }),
     canEdit: () => mode.canEdit,
-    hasOther: () => mode.hasOther,
     onPreview,
-    onHandles,
+    // Loads are drawn at the level y = 6, whatever their own height.
+    loads: {
+      all: loads,
+      mass: 10,
+      loadAt: ({ x }) => {
+        const index = loads.all.findIndex(({ position }) => Math.abs(position.x - x / SCALE) < 0.5);
+        return index === -1 ? null : index;
+      },
+      footOf: ({ position }) => at(position.x, 6),
+    },
+    onSwitch,
+    onTap,
+    onMarks,
   });
   const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
   /** Brings what is drawn up to date with the design. */
   const draw = () => {
-    drawn = editor.design.structure.members;
+    ({ members: drawn, trims } = editor.design.structure);
     tools.membersDrawn();
   };
-  return { editor, tools, onPreview, onHandles, position, draw, mode };
+  return { editor, tools, loads, onPreview, onMarks, onSwitch, onTap, position, draw, mode };
 }
 
 /** A bolted joint a metre wide and half a metre high. */

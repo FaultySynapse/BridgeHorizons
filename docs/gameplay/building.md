@@ -19,15 +19,15 @@ The player should feel they are shaping material, not assembling sticks.
 
 Asked for on 2026-12-30, and built in a first version:
 
-- **Tools** fit the controls to the task: build, joint and shape. With none active, the player can select a member or a joint and change it. [Test loads](testing.md) become a tool [later](https://github.com/FaultySynapse/BridgeHorizons/issues/152).
+- **Tools** fit the controls to the task: build, joint, shape, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there, and the middle is marked and snaps. Curve type and material stay in view and can change at any moment. After the drag there is a button to confirm.
+- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
 - A member's thickness can lie above its line, below it, or half on each side as now, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading. [#170](https://github.com/FaultySynapse/BridgeHorizons/issues/170))
-- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored. ([#156](https://github.com/FaultySynapse/BridgeHorizons/issues/156))
 - **Cables** are cheaper than steel, and cannot be pushed. ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157))
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members. ([#158](https://github.com/FaultySynapse/BridgeHorizons/issues/158))
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
@@ -62,12 +62,12 @@ How we read v's five joints, to be tried out:
 - Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
 - A circle is a real member with its own material and price. The members it goes through slide around it and ignore each other.
 
-How we read trimming, to be tried out. The core does this already, and the [tool for it](https://github.com/FaultySynapse/BridgeHorizons/issues/156) comes next:
+How we read trimming, to be tried out:
 
 - Members and the ground split a member where they overlap it, whatever the joint is. Each overlap is a part of its own, and so is each stretch between two. Edges that only touch split nothing, and neither does a member that crosses itself.
 - A trimmed part has no price, weight or joints. If the place that two members share is trimmed from one of them, they only touch there, so nothing holds them together.
 - Trimming one member never changes how it splits others.
-- When members move, a trimmed part stays with what it lies between. If that is gone, the part is back, and is trimmed again once it returns. A new member through a trimmed part does not bring it back.
+- When members move, a trimmed part stays with what it lies between. If that is gone, the part is back, and is trimmed again once it returns. A new member through a trimmed part does not bring it back. Deleting what it lies between brings it back for good.
 
 What works now, as a placeholder:
 
@@ -79,6 +79,8 @@ What works now, as a placeholder:
 - Cancel or Escape takes back the new member, and undo brings it back. Pressed again, it puts the tool down. During a drag it only stops that drag. Putting it down with its own button, or picking another tool, keeps the member.
 - The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
 - The **shape tool** has only circles so far.
+- The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. The pointer lights up what a press would change. Where members overlap, each press goes on: every one of them alone, starting with the newest, then all, then none. How to choose there is part of [a wider question](https://github.com/FaultySynapse/BridgeHorizons/issues/153).
+- The **load tool** shows stress and places [test loads](testing.md).
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member. Done lets go of it.
 - Dragging the selected member anywhere adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it.
 - A point between two others snaps to the grid, or to a place equally far from both. So an arch is even when its middle is not on the grid.
@@ -100,13 +102,13 @@ Joints so far, as a placeholder:
 - In a **glued** or **sliding** joint a button changes which of the two keeps the space. The edge between them is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - **Glue** is as strong on every material. It outlasts concrete, holds half of what timber takes, and is far weaker than steel. Pressing glued parts together does it no harm. Where it has let go, they are as in a sliding joint.
 - **Bolts** hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
-- Both give way first where they are pulled hardest. The rest takes over, or follows. [Check](testing.md) shows how near a joint is to that.
+- Both give way first where they are pulled hardest. The rest takes over, or follows. The [load tool](testing.md) shows how near a joint is to that.
 - What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
 - Two members that ignore each other show side by side. While stress or strain is shown, they are in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
-- Joints are marked on the front of the structure in Design and Check. Pressing one selects it, and the player picks its type. Without the joint tool, pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
+- Joints are marked on the front of the structure while building. Pressing one selects it, and the player picks its type. Without the joint tool, pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
 ## Open

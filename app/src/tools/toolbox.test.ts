@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { type Design, EMPTY_DESIGN, setJoint, setRoad } from '../editor';
+import { confirmMember, type Design, EMPTY_DESIGN, setJoint, setRoad } from '../editor';
 import { at, DESIGN, jointAt, pixel, setup } from './fixture';
 
 type World = ReturnType<typeof setup>;
@@ -43,7 +43,7 @@ test('starts without a tool, or with the one that a member being drawn needs', (
 
 test('picking the active tool again puts it down', () => {
   const { tools } = setup();
-  for (const id of ['build', 'joint', 'shape'] as const) {
+  for (const id of ['build', 'joint', 'shape', 'trim', 'load'] as const) {
     tools.toggle(id);
     expect(tools.active).toBe(id);
     tools.toggle(id);
@@ -52,13 +52,46 @@ test('picking the active tool again puts it down', () => {
 });
 
 test('a tool lets go of a selection that it cannot change', () => {
-  for (const id of ['build', 'joint', 'shape'] as const) {
+  for (const id of ['build', 'joint', 'shape', 'trim', 'load'] as const) {
     const { editor, tools } = setup(SELECTED);
     tools.toggle(id);
     expect(tools.active).toBe(id);
     expect(editor.design.selection).toBeNull();
     expect(editor.canUndo).toBe(false);
   }
+});
+
+test('tells which tool is active once that changes', () => {
+  const world = setup();
+  const { tools, onSwitch } = world;
+  onSwitch.mockImplementation((id) => expect(tools.active).toBe(id));
+  tools.toggle('joint');
+  tools.toggle('build');
+  press(world, 0, 2);
+  press(world, 4, 2);
+  // A member that is done stays selected, which puts the tool down.
+  world.editor.apply(confirmMember, false);
+  tools.designChanged();
+  expect(onSwitch.mock.calls).toEqual([['joint'], ['build'], ['modify']]);
+});
+
+test('a press that places nothing is also told to others, on a point too', () => {
+  const world = setup(SELECTED);
+  const { tools, onTap, mode } = world;
+  press(world, 5, 0);
+  expect(onTap).toHaveBeenLastCalledWith(pixel(5, 0));
+  press(world, 0, 0);
+  expect(onTap).toHaveBeenCalledTimes(2);
+  tools.grab(pixel(0, 0));
+  tools.drop(pixel(3, 0), true);
+  tools.toggle('build');
+  press(world, 5, 2);
+  tools.toggle('load');
+  press(world, 5, 2);
+  expect(onTap).toHaveBeenCalledTimes(2);
+  mode.canEdit = false;
+  press(world, 5, 2);
+  expect(onTap).toHaveBeenCalledTimes(3);
 });
 
 test('tools stay as they are where the design cannot change', () => {
@@ -145,14 +178,6 @@ describe('build tool', () => {
     press(world, 1, 2.5);
     expect(editor.design.selection).toEqual({ member: 2, point: null });
     expect(tools.active).toBe('build');
-  });
-
-  test('a load does not keep a new member from being bent', () => {
-    const world = setup();
-    world.mode.hasOther = true;
-    begin(world);
-    drag(world, [2, 2], [2, 3]);
-    expect(positions(world, 2)).toHaveLength(3);
   });
 
   test('drawing elsewhere goes on to the next member', () => {
@@ -313,12 +338,12 @@ describe('build tool', () => {
   test('hovering asks for no shapes until a member has a start', () => {
     // Asking would clear the reason why the last shape was refused.
     const world = setup();
-    const { tools, onPreview, onHandles } = world;
+    const { tools, onPreview, onMarks } = world;
     begin(world);
     onPreview.mockClear();
-    onHandles.mockClear();
+    onMarks.mockClear();
     tools.hover(pixel(8, 8));
-    expect(onHandles).toHaveBeenCalled();
+    expect(onMarks).toHaveBeenCalled();
     expect(onPreview).not.toHaveBeenCalled();
     press(world, 8, 8);
     onPreview.mockClear();

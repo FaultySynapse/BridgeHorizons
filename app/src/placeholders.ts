@@ -47,7 +47,7 @@ export const LARGEST_SHOWN_MOVEMENT = 0.25;
 /** PLACEHOLDER: how far above and below the road the view reaches before anything is built, in metres. */
 export const SPACE_AROUND_ROAD = 5;
 
-/** PLACEHOLDER: the test loads to choose from in Check, and the first, in kilograms (#75). */
+/** PLACEHOLDER: the test loads to choose from, and the first, in kilograms (#75). */
 export const LOAD_MASSES = [1, 2, 5, 10, 20, 50, 100, 200].map((tonnes) => 1000 * tonnes);
 export const FIRST_LOAD = 10_000;
 

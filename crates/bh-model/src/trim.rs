@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Combine, combine, distance_to_ring, with_rim};
-use crate::joint::{ON_THE_EDGE, Part, PartError, PartId, edge_inside, whole_bodies};
+use crate::joint::{ON_THE_EDGE, Part, PartError, PartId, bodies, edge_inside, whole_bodies};
 use crate::{Outline, Point, Site, Structure};
 
 /// How far cuts reach past what they cut around, in metres. Far more than rounding, and little enough
@@ -42,6 +42,9 @@ pub struct MemberPart {
     pub member: usize,
     pub outline: Outline,
     pub is_trimmed: bool,
+    /// All trims of the member after this part is cut away, or brought back if it is trimmed. Those of
+    /// other members do not depend on it.
+    pub toggled: Vec<Trim>,
 }
 
 /// What is cut away from a member. Everything is empty if nothing is.
@@ -61,11 +64,16 @@ pub fn member_parts(structure: &Structure, site: &Site) -> Result<Vec<MemberPart
     let parts = (0..structure.members.len()).flat_map(|member| {
         let split = Split::new(&bodies, member);
         let trims = split.regions(&structure.trims);
-        (split.cells().into_iter())
-            .map(|cell| MemberPart {
+        let cells = split.cells();
+        let toggled: Vec<_> = (0..cells.len())
+            .map(|pressed| split.toggled(&cells, pressed, &structure.trims, &trims))
+            .collect();
+        (cells.into_iter().zip(toggled))
+            .map(|(cell, toggled)| MemberPart {
                 member,
                 is_trimmed: trims.iter().any(|(_, region)| cell.is_in(region)),
                 outline: cell.outline,
+                toggled,
             })
             .collect::<Vec<_>>()
     });
@@ -80,39 +88,21 @@ pub fn toggle_trim(
     member: usize,
     at: Point,
 ) -> Result<Vec<Trim>, PartError> {
-    let bodies = whole_bodies(structure, site)?;
-    let mut trims = structure.trims.clone();
-    if member >= structure.members.len() {
-        return Ok(trims);
-    }
-    let split = Split::new(&bodies, member);
-    let cells = split.cells();
-    let Some(pressed) = cells.iter().position(|cell| cell.outline.contains(at)) else {
-        return Ok(trims);
+    let pressed = (member_parts(structure, site)?.into_iter())
+        .find(|part| part.member == member && part.outline.contains(at));
+    let Some(part) = pressed else {
+        return Ok(structure.trims.clone());
     };
-    let mut others: Vec<Trim> = Vec::new();
-    let mut was_trimmed = false;
-    for (trim, region) in split.regions(&structure.trims) {
-        if !cells[pressed].is_in(&region) {
-            continue;
-        }
-        was_trimmed = true;
-        trims.retain(|other| other != trim);
-        // It can hold more parts than the one that comes back.
-        let rest = (cells.iter().enumerate())
-            .filter(|(i, cell)| *i != pressed && cell.is_in(&region))
-            .filter_map(|(_, cell)| split.name(cell));
-        others.extend(rest);
-    }
-    if !was_trimmed {
-        others.extend(split.name(&cells[pressed]));
-    }
-    for trim in others {
-        if !trims.contains(&trim) {
-            trims.push(trim);
-        }
-    }
-    Ok(trims)
+    let others = structure.trims.iter().filter(|trim| trim.member != member);
+    Ok(others.cloned().chain(part.toggled).collect())
+}
+
+/// The pieces of each member that trimming leaves: one if nothing is cut from it, and perhaps none.
+pub fn member_outlines(structure: &Structure, site: &Site) -> Result<Vec<Vec<Outline>>, PartError> {
+    let members = bodies(structure, site)?
+        .into_iter()
+        .take(structure.members.len());
+    Ok(members.map(|body| body.outlines).collect())
 }
 
 /// What is cut away from each member.
@@ -362,6 +352,42 @@ impl<'a> Split<'a> {
         })
     }
 
+    /// The trims of this member after one of its parts is cut away or brought back. `regions` are where
+    /// they are now.
+    fn toggled(
+        &self,
+        cells: &[Cell],
+        pressed: usize,
+        trims: &[Trim],
+        regions: &[(&Trim, Outline)],
+    ) -> Vec<Trim> {
+        let over: Vec<_> = (regions.iter())
+            .filter(|(_, region)| cells[pressed].is_in(region))
+            .collect();
+        let mut toggled: Vec<Trim> = (trims.iter())
+            .filter(|trim| trim.member == self.member)
+            .filter(|trim| !over.iter().any(|(other, _)| other == trim))
+            .cloned()
+            .collect();
+        let named: Vec<Trim> = if over.is_empty() {
+            self.name(&cells[pressed]).into_iter().collect()
+        } else {
+            // They can hold more parts than the one that comes back.
+            (cells.iter().enumerate())
+                .filter(|(i, cell)| {
+                    *i != pressed && over.iter().any(|(_, region)| cell.is_in(region))
+                })
+                .filter_map(|(_, cell)| self.name(cell))
+                .collect()
+        };
+        for trim in named {
+            if !toggled.contains(&trim) {
+                toggled.push(trim);
+            }
+        }
+        toggled
+    }
+
     /// Where each of the trims of this member is, without those that wait.
     fn regions<'t>(&self, trims: &'t [Trim]) -> Vec<(&'t Trim, Outline)> {
         (trims.iter())
@@ -512,7 +538,9 @@ mod tests {
         let away: f64 = (trimmed(structure, &site).unwrap()[member].regions.iter())
             .map(Outline::area)
             .sum();
-        let left = crate::joint::bodies(structure, &site).unwrap()[member].area();
+        let left: f64 = (member_outlines(structure, &site).unwrap()[member].iter())
+            .map(Outline::area)
+            .sum();
         assert!((whole - away - left).abs() < 1e-6, "{whole} {away} {left}");
         left
     }

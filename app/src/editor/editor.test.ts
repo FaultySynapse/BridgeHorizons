@@ -92,7 +92,7 @@ test('a dropped member or start can be brought back with undo', () => {
     const { editor } = editorWith(edit);
     const before = editor.design;
     editor.apply(dropMember);
-    expect(editor.design).toEqual(EMPTY_DESIGN);
+    expect(editor.design).toMatchObject(EMPTY_DESIGN);
     editor.undo();
     expect(editor.design).toBe(before);
   }

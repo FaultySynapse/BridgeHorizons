@@ -1,11 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press } from './drawing';
+import { drawStrongBridge, press, screenshot } from './drawing';
 
 /** How many colours there are in the open air beside the middle of the view. */
 async function shades(page: Page): Promise<number> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const clip = { x: 0.7 * width, y: 0.28 * height, width: 0.25 * width, height: 0.1 * height };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;

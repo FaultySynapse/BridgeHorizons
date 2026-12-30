@@ -183,13 +183,13 @@ test('dragging an end makes the member longer, and tells how long it is', () => 
 });
 
 test('hovering shows where the selected member can be bent', () => {
-  const { tools, mode, onPreview, onHandles } = setup(SELECTED);
+  const { tools, onPreview, onMarks } = setup(SELECTED);
   const bends = (x: number, y: number) => {
     tools.hover(pixel(x, y));
     return tools.handles.additions.slice(1);
   };
   expect(bends(3, 5.2)).toEqual([at(3, 5)]);
-  expect(onHandles).toHaveBeenCalledOnce();
+  expect(onMarks).toHaveBeenCalledOnce();
   // The middle and the points have marks of their own.
   for (const [x, y] of [
     [5.2, 5],
@@ -199,8 +199,6 @@ test('hovering shows where the selected member can be bent', () => {
   ] as const) {
     expect(bends(x, y)).toEqual([]);
   }
-  mode.hasOther = true;
-  expect(bends(3, 5)).toEqual([]);
   expect(onPreview).not.toHaveBeenCalled();
 });
 
@@ -226,14 +224,6 @@ test('pressing the path without dragging adds nothing, and means what is under i
   press(5);
   expect(tools.joint).toBe(joint);
   expect(editor.canUndo).toBe(false);
-});
-
-test('the path gives way to something else that is there, but a point does not', () => {
-  const { tools, mode } = setup(SELECTED);
-  mode.hasOther = true;
-  expect(tools.grab(pixel(5, 5))).toBe(false);
-  expect(tools.grab(pixel(3, 5))).toBe(false);
-  expect(tools.grab(pixel(10, 5))).toBe(true);
 });
 
 /** The second member with a point a metre from its start, so that the middle is close to both. */
@@ -511,11 +501,8 @@ describe('circles', () => {
     expect(editor.canUndo).toBe(false);
   });
 
-  test('the dot next to it gives way to a load, and a press on it means what is under it', () => {
-    const { editor, tools, mode } = setup(withCircle(circleAt(3, 5), true));
-    mode.hasOther = true;
-    expect(tools.grab(pixel(5.25, 5))).toBe(false);
-    mode.hasOther = false;
+  test('a press on the dot next to it means what is under it', () => {
+    const { editor, tools } = setup(withCircle(circleAt(3, 5), true));
     expect(tools.grab(pixel(5.25, 5))).toBe(true);
     tools.drop(pixel(5.25, 5), false);
     expect(editor.design.selection).toEqual({ member: 2, point: null });
@@ -586,4 +573,21 @@ describe('circles', () => {
       }
     },
   );
+});
+
+test('what is trimmed follows a dragged member too', () => {
+  const trims = [0, 1].map((member) => ({
+    member,
+    inside: [{ member: 1 - member }],
+    beside: [{ anchor: 0 }],
+    nth: 0,
+    of: 1,
+  }));
+  const structure = { ...DESIGN.structure, trims };
+  const { tools } = setup({ ...DESIGN, structure, selection: { member: 0, point: null } });
+  expect(tools.subject.trims).toBe(trims);
+  expect(tools.grab(pixel(10, 0))).toBe(true);
+  tools.move(pixel(12, 0), true);
+  // The dragged member is last now, so the two have changed places.
+  expect(tools.subject.trims).toEqual([trims[1], trims[0]]);
 });

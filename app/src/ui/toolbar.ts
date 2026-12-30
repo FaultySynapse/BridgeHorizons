@@ -6,7 +6,12 @@ import {
   jointHint,
   jointToolHint,
 } from './controls/joint-controls';
-import { type LoadActions, LoadControls, loadHint } from './controls/load-controls';
+import {
+  type LoadActions,
+  LoadControls,
+  type LoadsState,
+  loadHint,
+} from './controls/load-controls';
 import {
   type MemberActions,
   MemberControls,
@@ -17,6 +22,7 @@ import { SHAPE_HINT, type ShapeActions, ShapeControls } from './controls/shape-c
 import { type StyleActions, StyleControls } from './controls/style-controls';
 import type { Style } from './controls/style-pickers';
 import { ToolBar, type ToolBarActions, type ToolBarState } from './controls/tool-bar';
+import { type TrimState, trimHint } from './controls/trim-controls';
 
 export interface ToolbarState extends ToolBarState {
   /** What to say when there is nothing more pressing, or an empty string. */
@@ -29,8 +35,11 @@ export interface ToolbarState extends ToolBarState {
   selected: SelectedState | null;
   /** The joint being set up, or null. */
   joint: JointState | null;
+  /** The test loads. */
+  loads: LoadsState;
   /** Whether there is any joint to pick. */
   hasJoints: boolean;
+  trim: TrimState;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   /** Why own weight cannot be shown, or null. */
@@ -74,7 +83,7 @@ export class Toolbar {
   update(state: ToolbarState): void {
     const { editing, tool, newStyle, joint, selected, loads } = state;
     const building = tool === 'build';
-    this.loads.update(loads?.selected ?? null);
+    this.loads.update(editing && tool === 'load' ? loads.selected : null);
     this.joint.update(editing ? joint : null);
     this.member.update(editing ? selected : null);
     this.style.update(
@@ -105,8 +114,8 @@ export function hintFor(state: ToolbarState): string {
   if (tool === 'shape') return SHAPE_HINT;
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);
-  const aboutLoads = loads ? loadHint(loads) : '';
-  if (aboutLoads) return aboutLoads;
+  if (tool === 'trim') return trimHint(state.trim);
+  if (tool === 'load') return loadHint(loads);
   if (joint) return jointHint(joint);
   return selected ? memberHint(selected) : note;
 }

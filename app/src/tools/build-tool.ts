@@ -33,8 +33,7 @@ export class BuildTool extends Tool {
   constructor(options: ToolOptions, targets: Targets, style: () => MemberStyle) {
     super(options);
     this.style = style;
-    // Nothing else can be picked with this tool.
-    this.shaping = new Shaping(options, targets, () => false);
+    this.shaping = new Shaping(options, targets);
   }
 
   override get subject(): Subject {
@@ -143,7 +142,7 @@ export class BuildTool extends Tool {
     // Without a start there is no member to show. Asking for shapes would also clear why the last
     // one was refused.
     if (this.start) this.options.onPreview();
-    else this.options.onHandles();
+    else this.options.onMarks();
   }
 
   private gridPointAt(at: ScreenPoint): Point | null {
