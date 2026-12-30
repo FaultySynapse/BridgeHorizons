@@ -62,7 +62,7 @@ A [cable](../../crates/bh-fea/src/fibres.rs) is strong fibres along the member i
 
 For a still picture, the solver settles two things that a linear one leaves out:
 
-- **Which cables are slack.** Each stretch between joints is solved as if it could be pushed. The [small system](../../crates/bh-fea/src/release.rs) that lifts contacts off then takes the push out of those that would have one. If what is left moves by more than 2% of the size of the whole, only the slight stiffness of slack cables holds it, and it is reported as not held.
+- **Which cables are slack.** Each stretch between joints is solved as if it could be pushed. The [small system](../../crates/bh-fea/src/release.rs) that lifts contacts off then takes the push out of those that would have one. A part that would be free to move without them is reported as not held. So is anything that moves by more than a tenth of the size of the whole, because then little more than the slight stiffness of cables holds it.
 - **How a pull keeps a cable in line.** A tight cable resists being moved sideways. That depends on its pull, so `Solver::under` solves for the weight a few times, until the pulls change by less than 1%. Loads that are added later keep that stiffness.
 
 [Movement](collapse.md#going-slack) needs neither. [`cables.rs`](../../crates/bh-fea/tests/cables.rs) states each tolerance:
@@ -107,14 +107,14 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - A circle that nothing else holds is free to spin where it lies, which would count as loose. A slight resistance to turning holds it while everything is at rest.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
-   - A [cable](../../crates/bh-sim/src/cables.rs) is split where it is joined to anything, because its pull changes there. Its elements are four times longer than it is deep, and square where it is cut back to the edge of another part. A circle of cable material is solid, and so is the part of a cable around a circle, like the eye at the end of a real one.
+   - A [cable](../../crates/bh-sim/src/cables.rs) is split where it is joined to anything, because its pull changes there. Its elements are four times longer than it is deep, and square where it is cut back to the edge of another part. The line between two of them lies along that edge, also at an angle. A circle of cable material is solid, and so is the part of a cable around a circle, like the eye at the end of a real one.
 3. Hold the underside of each anchor.
 4. Load it with its own weight, and that of the [road surface](vehicle.md#what-it-drives-on). [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else. Members that ignore each other do not cover each other. For the still picture, the weight of a cable that hangs free is put where it is held. Otherwise it would seem to sag like a very soft beam.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
 6. Report strain in the directions where the material becomes longest and shortest. It is measured against the shape as built, with what has given way.
 7. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground, bonds included. A merged or bolted joint also twists the member, which is not reported.
 
-[`cables.rs`](../../crates/bh-sim/tests/cables.rs) checks designs with cables: a hung deck carries within 2% of its weight, and a small suspension bridge sags within 10% of what it does in a test.
+[`cables.rs`](../../crates/bh-sim/tests/cables.rs) checks designs with cables: a hung deck carries within 2% of its weight, and a small suspension bridge sags within 15% of what it does in a test.
 
 [`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks. The first three are of steel too, so most of their error is that the blocks give a little:
 

@@ -5,7 +5,7 @@ use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, gauss_3x3, gradients
 use crate::fibres::Fibres;
 use crate::ldl::{Ldl, UpperColumns};
 use crate::release::{Hold, Release, Settled};
-use crate::stability::{bodies_by_element, find_loose_node};
+use crate::stability::{bodies_by_element, find_loose_node, find_loose_solid};
 use crate::{
     Axis, Cable, FeaError, Loads, MaterialPoint, Model, Stiffness, Strain, Stress, Tie, Vec2,
 };
@@ -406,6 +406,9 @@ impl Solver {
             self.part(&mut loads, rest, newtons);
         }
         let slack = &settled.apart[self.rests.len()..];
+        if let Some(node) = self.find_unheld_node(&settled) {
+            return Err(FeaError::Unstable { node });
+        }
         for (cable, &newtons) in slack.iter().enumerate() {
             self.shorten(&mut loads, cable, newtons);
         }
@@ -417,9 +420,9 @@ impl Solver {
         };
         /// Where a cable is slack, moving further than this share of the size of the structure is no
         /// longer standing. It may be only the bending of cables that still holds it up.
-        const FALLEN: f64 = 0.02;
+        const FALLEN: f64 = 0.1;
         // Without cables, rounding can leave a loose part a hold that is next to nothing.
-        let is_slack = solution.slack.iter().any(|stress| *stress > 0.0);
+        let is_slack = settled.rests[self.rests.len()..].contains(&false);
         let size = self.size() * if is_slack { FALLEN } else { 1.0 };
         let far =
             |node: &usize| solution.displacements[*node][0].hypot(solution.displacements[*node][1]);
@@ -456,6 +459,32 @@ impl Solver {
             .map(|((rest, _), _)| rest.tie);
         let ties: Vec<Tie> = self.model.all_ties().copied().chain(still_rest).collect();
         find_loose_node(&self.model, &ties, &bodies_by_element(&self.model))
+    }
+
+    /// A node on a part that would be free to move without the cables that are slack, which still
+    /// resist a little.
+    fn find_unheld_node(&self, settled: &Settled) -> Option<usize> {
+        let (rests, are_taut) = settled.rests.split_at(self.rests.len());
+        if are_taut.iter().all(|is_taut| *is_taut) {
+            return None;
+        }
+        let still_rest = (self.rests.iter().zip(rests)).filter(|(_, rests)| **rests);
+        let ties: Vec<Tie> = (self.model.all_ties().copied())
+            .chain(still_rest.map(|(rest, _)| rest.tie))
+            .collect();
+        // What is joined to another part stays, because it may join that to a third.
+        let mut stays = vec![true; self.model.mesh.elements.len()];
+        for (cable, _) in (self.model.cables.iter().zip(are_taut)).filter(|(_, is_taut)| !**is_taut)
+        {
+            for &(element, _) in &cable.elements {
+                stays[element] = false;
+            }
+        }
+        for tie in &ties {
+            stays[tie.a.element] = true;
+            stays[tie.b.element] = true;
+        }
+        find_loose_solid(&self.model, &ties, &stays)
     }
 
     /// As if everything that touches were held together.

@@ -242,10 +242,13 @@ fn a_suspension_bridge_stands() {
     assert_eq!(recording.meshes.len(), 1);
     let tested = of_deck(&recording.frames.last().unwrap().result);
     let checked = of_deck(&analysis.under_own_weight());
-    assert_within(checked, tested, 0.1);
+    // Check leaves out how the cables line up with their pull as they move.
+    assert_within(checked, tested, 0.15);
     let loaded = analysis.under(&[load(-3.0, 1.0, 30e3)]).unwrap().result;
     // It stands under the load too, and not far from where it was.
     assert!(of_deck(&loaded) < 2.0 * checked);
+    // Far more makes some of the cables slack, and the rest still hold it.
+    assert!(analysis.under(&[load(-3.0, 1.0, 100e3)]).is_ok());
 }
 
 #[test]
@@ -320,6 +323,40 @@ fn a_cable_can_be_glued_anywhere_along_it() {
             let pull = pull(&mesh, &still, 1, (-2.0, 5.0), thick);
             assert_within(pull, half, 0.04);
         }
+    }
+}
+
+#[test]
+fn a_cable_can_be_glued_at_any_angle() {
+    let beam = straight(MaterialId::Steel, &[(-3.0, 0.0, 0.4), (3.0, 0.0, 0.4)]);
+    for (degrees, thick, high) in [30.0_f64, 45.0, 60.0, 75.0]
+        .into_iter()
+        .flat_map(|degrees| {
+            [(0.02, 7.0), (0.03, 6.0), (0.05, 6.0), (0.1, 9.0)].map(|(t, h)| (degrees, t, h))
+        })
+    {
+        let out = 2.0 + high / degrees.to_radians().tan();
+        let mut structure = Structure::from(vec![beam.clone()]);
+        for (cable_index, side) in [(1, -1.0), (2, 1.0)] {
+            (structure.members).push(cable((side * 2.0, 0.0), (side * out, high), thick));
+            structure.joints.push(JointSetting {
+                between: [PartId::Member(0), PartId::Member(cable_index)],
+                near: Point {
+                    x: side * 2.0,
+                    y: 0.0,
+                },
+                joint: GLUED,
+            });
+        }
+        let above = [-out, out].map(|x| block(x - 1.0, x + 1.0, high, 1.0));
+        let analysis = Analysis::new(&structure, &site(above.into()), WIDTH);
+        let analysis = analysis.unwrap_or_else(|e| panic!("{degrees} {thick} {high}: {e:?}"));
+        // Half of the beam and of the cable, as the upright part of the pull.
+        let half = (weight(&beam) + weight(&structure.members[1])) / 2.0;
+        let middle = (-f64::midpoint(2.0, out), high / 2.0);
+        let still = analysis.under_own_weight();
+        let pull = pull(&analysis.mesh(), &still, 1, middle, thick);
+        assert_within(pull * degrees.to_radians().sin(), half, 0.05);
     }
 }
 

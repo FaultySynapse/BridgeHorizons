@@ -366,6 +366,9 @@ fn a_cable_goes_slack_and_pulls_again() {
             assert!(pull.abs() < 0.02 * push.abs(), "{pull}");
         }
     }
+    // Slack elements that flip back and forth would need several for every one of the 720 steps.
+    let work = motion.work();
+    assert!(work.factorisations < 720, "{work:?}");
 }
 
 #[test]

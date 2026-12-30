@@ -63,7 +63,7 @@ pub(crate) fn sweep(
     let mut sides: Vec<Sides> = strips.iter().map(Sides::new).collect();
     let is_cable = is_cable(member);
     if is_cable {
-        sides.iter_mut().for_each(|sides| sides.set_fine(edges));
+        sides.iter_mut().for_each(|sides| sides.fit_to(edges));
     }
     // One that only pulls hardly resists being bent, which more elements through its depth would.
     let (across, along_each_depth, max_along) = if is_cable {
@@ -243,6 +243,9 @@ struct Sides {
     cuts: Vec<f64>,
     /// From where to where elements must be small.
     fine: Vec<[f64; 2]>,
+    /// Where lines across lean to lie along the edge of another part: how far along, and how much
+    /// further the right and left ends of the line there are. It changes evenly from each to the next.
+    leaning: Vec<(f64, [f64; 2])>,
     left: Vec<EdgePoint>,
     right: Vec<EdgePoint>,
 }
@@ -282,12 +285,64 @@ impl Sides {
             start,
             cuts,
             fine: Vec::new(),
+            leaning: Vec::new(),
             left,
             right,
         }
     }
 
-    /// Asks for small elements around the places where these lines cross.
+    /// Makes elements small around the places where these lines cross, and end on those that go
+    /// straight across.
+    fn fit_to(&mut self, edges: &[[Point; 2]]) {
+        self.set_fine(edges);
+        self.lean_on(edges);
+    }
+
+    fn lean_on(&mut self, edges: &[[Point; 2]]) {
+        /// The most that one end may be ahead of the other, in depths. Elements there would get
+        /// too sharp.
+        const MOST: f64 = 2.0;
+        /// Lines go back to square over at least this many times as far as one end is ahead.
+        const BACK: f64 = 2.0;
+        let end = self.cuts[self.cuts.len() - 1];
+        let mut found: Vec<(f64, [f64; 2])> = Vec::new();
+        for [a, b] in edges.iter().map(|edge| edge.map(|p| [p.x, p.y])) {
+            let ends = |a, b| [nearest_along(&self.right, a), nearest_along(&self.left, b)];
+            for [(right, off_right), (left, off_left)] in [ends(a, b), ends(b, a)] {
+                let middle = f64::midpoint(right, left);
+                let [from, to] = self.rib(middle);
+                let depth = distance(from, to);
+                let ahead = (right - left).abs();
+                if off_right.max(off_left) < 1e-6 * depth
+                    && ahead <= MOST * depth
+                    && (middle - self.start).min(end - middle) >= ahead.max(1e-3 * depth)
+                {
+                    found.push((middle, [right - middle, left - middle]));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut leaning: Vec<(f64, [f64; 2])> = Vec::new();
+        for (middle, shifts) in found {
+            let differs = |other: &(f64, [f64; 2])| (other.1[0] - shifts[0]).abs();
+            let has_room = |other: &(f64, [f64; 2])| {
+                middle - other.0 > (2.0 * differs(other)).max(1e-3 * shifts[0].abs())
+            };
+            if leaning.last().is_none_or(has_room) {
+                leaning.push((middle, shifts));
+            }
+        }
+        let (Some(&first), Some(&last)) = (leaning.first(), leaning.last()) else {
+            return;
+        };
+        self.cuts.extend(leaning.iter().map(|(middle, _)| *middle));
+        let reach = |(_, [right, left]): (f64, [f64; 2])| BACK * (right - left).abs();
+        leaning.insert(0, ((first.0 - reach(first)).max(self.start), [0.0; 2]));
+        leaning.push(((last.0 + reach(last)).min(end), [0.0; 2]));
+        self.leaning = leaning;
+        self.sort_cuts();
+    }
+
     fn set_fine(&mut self, edges: &[[Point; 2]]) {
         for edge in edges {
             // How far along both ends of the line are, on either side.
@@ -330,6 +385,10 @@ impl Sides {
             is_one
         });
         self.cuts.extend(self.fine.as_flattened());
+        self.sort_cuts();
+    }
+
+    fn sort_cuts(&mut self) {
         self.cuts.sort_by(f64::total_cmp);
         let shortest = 1e-6 * (self.cuts[self.cuts.len() - 1] - self.start);
         self.cuts.dedup_by(|next, kept| *next - *kept < shortest);
@@ -344,7 +403,19 @@ impl Sides {
     }
 
     fn rib(&self, along: f64) -> Rib {
-        [point_at(&self.right, along), point_at(&self.left, along)]
+        let next = self.leaning.partition_point(|(at, _)| *at < along);
+        let [right, left] = match (next.checked_sub(1), self.leaning.get(next)) {
+            (Some(before), Some(&(to, after))) => {
+                let (from, before) = self.leaning[before];
+                let share = (along - from) / (to - from);
+                [0, 1].map(|side| before[side] + share * (after[side] - before[side]))
+            }
+            _ => [0.0; 2],
+        };
+        [
+            point_at(&self.right, along + right),
+            point_at(&self.left, along + left),
+        ]
     }
 }
 

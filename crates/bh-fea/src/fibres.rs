@@ -5,24 +5,24 @@
 //! With one element across a cable, it hardly resists being bent.
 //!
 //! In a [`crate::Motion`], fibres that are pushed go slack, and pull again as soon as they are
-//! stretched. A
-//! [`crate::Solver`] finds the cables that are slack by itself.
+//! stretched. A [`crate::Solver`] finds the cables that are slack by itself.
 
 use crate::{IsotropicElastic, Strain, Stress, Vec2};
 
 /// Stiffness of the body, in every way, as a share of that of the fibres. Enough to spread the
 /// pull at a joint over the depth.
 const BODY: f64 = 0.005;
-/// The strain at which fibres that are pushed go slack. For steel rope the push there is less than
-/// what one metre of it weighs.
-const GOES_SLACK: f64 = 3e-7;
+/// The strain over which fibres turn from slack to tight. With a sudden change, elements flip from one
+/// to the other so often that a test takes several times longer. It leaves unstretched fibres a pull of
+/// 0.7 times this strain.
+const TURNS: f64 = 3e-5;
 /// What is left of the stiffness along slack fibres, as a share.
 const SLACK: f64 = 1e-5;
 /// The most that slack fibres shorten before the body resists, as a strain. Without this, an element
 /// of a thick cable that is pushed would end up inside out.
 const MOST_SHORTENED: f64 = 0.25;
 /// Friction in the fibres, as a share of what it is in a solid of their stiffness.
-const RUBS: f64 = 0.02;
+const RUBS: f64 = 0.03;
 
 /// The fibres of one element.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,13 +78,22 @@ impl Fibres {
     /// The stress in the fibres on top of that of the body, and how it changes with their strain.
     /// Together, the two never lose stress as the strain grows.
     pub fn respond(&self, strain: f64) -> (f64, f64) {
-        let past = strain + GOES_SLACK;
-        if past > 0.0 {
-            return (self.taut() * strain, self.taut());
-        }
+        // What the body holds is taken away again, but for what is left in slack fibres.
         let slack = (SLACK - BODY) * self.youngs_modulus;
-        let stress = slack * past.max(-MOST_SHORTENED) - self.taut() * GOES_SLACK;
-        (stress, if past > -MOST_SHORTENED { slack } else { 0.0 })
+        let (low, low_slope) = if strain > -MOST_SHORTENED {
+            (slack * strain, slack)
+        } else {
+            (-slack * MOST_SHORTENED, 0.0)
+        };
+        // Zero when pushed, the strain when pulled, and a smooth curve between.
+        let turns = strain / TURNS;
+        let (tight, share) = if turns > 40.0 {
+            (strain, 1.0)
+        } else {
+            (TURNS * turns.exp().ln_1p(), 1.0 / (1.0 + (-turns).exp()))
+        };
+        let taut = (1.0 - SLACK) * self.youngs_modulus;
+        (low + taut * tight, low_slope + taut * share)
     }
 }
 
@@ -99,8 +108,8 @@ mod tests {
         assert_eq!(fibres.along, [0.6, 0.8]);
         let whole = |strain: f64| fibres.respond(strain).0 + BODY * e * strain;
         assert!((whole(1e-3) / (e * 1e-3) - 1.0).abs() < 1e-12);
-        // 0.06 MPa where a solid would push with 200.
-        assert!(whole(-1e-3) < 0.0 && whole(-1e-3) > -e * 4e-7);
+        // 2 kPa where a solid would push with 200 MPa.
+        assert!(whole(-1e-3) < 0.0 && whole(-1e-3) > -e * 1.1e-8);
         let mut last = f64::NEG_INFINITY;
         for i in -2000..100 {
             let stress = whole(f64::from(i) * 1e-4);

@@ -58,8 +58,9 @@ Code: [`yielding.rs`](../../crates/bh-fea/src/yielding.rs). `Motion::set_yieldin
 Code: [`fibres.rs`](../../crates/bh-fea/src/fibres.rs). The elements of a [cable](analysis.md#cables) do it by themselves.
 
 - **A cable that is pushed bows out and hangs**, and pulls again as soon as it is stretched. It can break, and then swings.
-- **It never holds more than about 0.05 MPa of push**, which is less than what a metre of it weighs. One too thick to bow out crumples instead, to three quarters of its length at most, where its elements would otherwise turn inside out.
-- **Friction in it does not go by its stress.** If it did, it would come and go as elements turn slack and tight, and the shorter the step, the more so. Then no step is short enough to find a balance. It goes by how fast the cable is stretched, at 2% of the stiffness.
+- **It hardly resists being pushed.** One too thick to bow out crumples instead, to three quarters of its length at most, where its elements would otherwise turn inside out. A stub that is hardly longer than it is thick still holds.
+- **It turns from slack to tight over a strain of 0.003%**, not at once, which lets a test compute several times faster. As built it pulls with about 3 MPa, 0.3% of what steel rope can take.
+- **Friction in it does not go by its stress.** If it did, it would come and go as elements turn slack and tight, and the shorter the step, the more so. Then no step is short enough to find a balance. It goes by how fast the cable is stretched, at 3% of the stiffness.
 
 ## Breaking
 
