@@ -91,3 +91,14 @@ test('a press waits until the parts have been worked out', () => {
   draw();
   expect(editor.design.structure.trims).toEqual([trim(1)]);
 });
+
+test('quick presses all count, also after one that hits nothing', () => {
+  const { editor, tools, draw } = trimming([part(0, 0, 0), part(1, 0, 5)]);
+  tools.tap(pixel(1, 5));
+  tools.tap(pixel(8, 9));
+  tools.tap(pixel(1, 0));
+  tools.tap(pixel(8, 9));
+  expect(editor.design.structure.trims).toEqual([trim(1)]);
+  draw();
+  expect(editor.design.structure.trims).toEqual([trim(1), trim(0)]);
+});

@@ -19,7 +19,8 @@ The player should feel they are shaping material, not assembling sticks.
 
 Asked for on 2026-12-30, and built in a first version:
 
-- **Tools** fit the controls to the task: build, joint and shape. With none active, the player can select a member or a joint and change it. [Test loads](testing.md) become a tool [later](https://github.com/FaultySynapse/BridgeHorizons/issues/152).
+- **Tools** fit the controls to the task: build, joint, shape and trim. With none active, the player can select a member or a joint and change it. [Test loads](testing.md) become a tool [later](https://github.com/FaultySynapse/BridgeHorizons/issues/152).
+- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
@@ -27,7 +28,6 @@ Asked for on the same day, and not built yet. v offered the details as ideas to 
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there. Curve type and material stay in view and can change at any moment. ([#154](https://github.com/FaultySynapse/BridgeHorizons/issues/154))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
 - A member's thickness can lie above its line, below it, or half on each side as now, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading. [#170](https://github.com/FaultySynapse/BridgeHorizons/issues/170))
-- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed. ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157))
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members. ([#158](https://github.com/FaultySynapse/BridgeHorizons/issues/158))
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))

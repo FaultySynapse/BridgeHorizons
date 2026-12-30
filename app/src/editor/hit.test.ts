@@ -41,3 +41,13 @@ test('a hole is not inside a member', () => {
 test('the newest of two overlapping members wins', () => {
   expect(memberWithin([box(0, 0, 4, 4), box(2, 2, 6, 6)], { x: 3, y: 3 }, 1)).toBe(1);
 });
+
+test('finds every piece of a member that is cut, and nothing of one that is all gone', () => {
+  const [left] = box(0, 0, 4, 1).areas;
+  const [right] = box(6, 0, 10, 1).areas;
+  const cut = { areas: [left, right].flatMap((area) => area ?? []) };
+  const members = [cut, { areas: [] }];
+  expect(memberWithin(members, { x: 2, y: 0.5 }, 0)).toBe(0);
+  expect(memberWithin(members, { x: 8, y: 0.5 }, 0)).toBe(0);
+  expect(memberWithin(members, { x: 5, y: 0.5 }, 0.5)).toBeNull();
+});

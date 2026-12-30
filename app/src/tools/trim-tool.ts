@@ -9,8 +9,8 @@ import { Tool, type ToolOptions } from './tool';
 /** Cuts away parts of members between the places where others cross them, or brings them back. */
 export class TrimTool extends Tool {
   private readonly targets: Targets;
-  /** A press that waits until the parts it could mean are on screen. */
-  private waitingTap: ScreenPoint | null = null;
+  /** Presses that wait until the parts they could mean are on screen, oldest first. */
+  private waitingTaps: ScreenPoint[] = [];
   /** Where the pointer is, or where the last press was. */
   private place: ScreenPoint | null = null;
 
@@ -38,22 +38,24 @@ export class TrimTool extends Tool {
   }
 
   override tap(at: ScreenPoint): void {
-    this.waitingTap = at;
+    this.waitingTaps.push(at);
     this.place = at;
     this.membersDrawn();
     this.options.onMarks();
   }
 
   override membersDrawn(): void {
-    const { waitingTap: at, targets } = this;
-    if (!at || !targets.upToDate || !this.options.drawn().parts) return;
-    this.waitingTap = null;
-    const parts = this.partsAt(at);
-    this.options.editor.apply((design) => trimNext(design, parts));
+    // One that changes the design makes the others wait until that is drawn.
+    while (this.targets.upToDate && this.options.drawn().parts) {
+      const at = this.waitingTaps.shift();
+      if (!at) return;
+      const parts = this.partsAt(at);
+      this.options.editor.apply((design) => trimNext(design, parts));
+    }
   }
 
   override cancel(): void {
-    this.waitingTap = null;
+    this.waitingTaps = [];
     this.place = null;
   }
 
