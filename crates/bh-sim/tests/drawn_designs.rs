@@ -664,6 +664,32 @@ fn merged_members_are_as_heavy_and_as_stiff_as_one_solid() {
 }
 
 #[test]
+fn three_merged_members_are_one_solid_in_any_order() {
+    // Two long beams that are bolted to each other, and a short one that both merge with.
+    let beam =
+        |from: f64, to: f64| straight(MaterialId::Timber, &[(from, 0.0, 1.0), (to, 0.0, 1.0)]);
+    let members = [beam(-14.0, 6.0), beam(-14.0, 6.0), beam(-4.0, 0.0)];
+    for order in [[0, 1, 2], [0, 2, 1], [2, 0, 1]] {
+        let place =
+            |member: usize| PartId::Member(order.iter().position(|&i| i == member).unwrap());
+        let bolts = JointSetting {
+            joint: JointType::Bolted,
+            ..pin(place(0), place(1))
+        };
+        let analysis = analyse_joined(
+            order.map(|i: usize| members[i].clone()).to_vec(),
+            vec![bolts],
+            vec![block(-16.0, -10.0, 0.0, 3.0)],
+        )
+        .unwrap();
+        let weight = -total(&analysis.under_own_weight().weights)[1];
+        let volume = weight / (MaterialId::Timber.properties().density * GRAVITY * WIDTH);
+        // Both long ones, less one layer along the short one.
+        assert_within(volume, 40.0 - 4.0, 0.005);
+    }
+}
+
+#[test]
 fn members_that_ignore_each_other_do_not_hold_each_other() {
     let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
     let post = straight(MaterialId::Timber, &[(0.0, -5.0, 1.0), (0.0, 5.0, 1.0)]);

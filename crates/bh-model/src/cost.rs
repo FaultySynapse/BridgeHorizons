@@ -1,5 +1,4 @@
-use crate::geometry::covered_area;
-use crate::{ModelError, Site, Structure, joints};
+use crate::{ModelError, Outline, Site, Structure, displaced, joints};
 
 /// What a structure costs: each member's volume times its material's cost per volume, and a price
 /// for each joint, including those with the ground. Material that merged members share is paid once.
@@ -11,13 +10,11 @@ pub fn structure_cost(structure: &Structure, site: &Site, width: f64) -> Result<
     }
     let joints = joints(structure, site)?;
     // Not `sum`, which gives -0 for an empty structure.
-    let materials = (structure.members.iter().enumerate()).try_fold(0.0, |total, (i, m)| {
-        let gone: Vec<_> = (joints.iter())
-            .filter(|joint| joint.displaced() == Some(i))
-            .map(|joint| joint.region.rings())
-            .collect();
+    let gone = displaced(&joints, structure.members.len());
+    let materials = (structure.members.iter().zip(&gone)).try_fold(0.0, |total, (m, gone)| {
+        let gone: f64 = gone.iter().map(Outline::area).sum();
         // It cannot be less than nothing, up to rounding.
-        let area = (m.area()? - covered_area(&gone)).max(0.0);
+        let area = (m.area()? - gone).max(0.0);
         Ok::<f64, ModelError>(total + area * width * m.material.properties().cost_per_volume)
     })?;
     Ok(joints
@@ -112,13 +109,26 @@ mod tests {
             (structure_cost(structure, &Site::default(), 4.0).unwrap() - prices) / price
         };
         assert!((cost(&structure) - 14.0).abs() < 1e-6);
-        // With the first two bolted, both keep the 8 m they share. The third merges into them.
-        structure.joints = vec![JointSetting {
-            between: [PartId::Member(0), PartId::Member(1)],
-            near: Point { x: 6.0, y: 0.0 },
-            joint: JointType::Bolted,
-        }];
-        assert!((cost(&structure) - 22.0).abs() < 1e-6);
+        // The first two only share 8 m, of which the third has 6 m. There all are one solid through
+        // it, and beside it the two stay whole. It does not matter which of them comes first.
+        let shifts = structure.members.clone();
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            structure.members = order.map(|i: usize| shifts[i].clone()).to_vec();
+            let place = |member: usize| order.iter().position(|&i| i == member).unwrap();
+            structure.joints = vec![JointSetting {
+                between: [PartId::Member(place(0)), PartId::Member(place(1))],
+                near: Point { x: 6.0, y: 0.0 },
+                joint: JointType::Bolted,
+            }];
+            assert!((cost(&structure) - 16.0).abs() < 1e-6, "{order:?}");
+        }
     }
 
     #[test]

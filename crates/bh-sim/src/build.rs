@@ -5,7 +5,8 @@ use std::ops::Range;
 
 use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section};
 use bh_model::{
-    Joint, Material, Member, ModelError, Outline, PartError, PartId, Point, Site, Structure, joints,
+    Joint, Material, Member, ModelError, Outline, PartError, PartId, Point, Site, Structure,
+    displaced, joints,
 };
 
 use crate::SimError;
@@ -50,6 +51,7 @@ pub(crate) fn build(
     let member_count = structure.members.len();
     let shapes = (structure.members.iter()).chain(site.anchors.iter().map(|a| &a.body));
     let joints = joints(structure, site).map_err(blame)?;
+    let gone = displaced(&joints, member_count);
     let part_id = |index: usize| match index.checked_sub(member_count) {
         None => PartId::Member(index),
         Some(anchor) => PartId::Anchor(anchor),
@@ -59,11 +61,9 @@ pub(crate) fn build(
     let mut parts: Vec<Part> = Vec::new();
     for (index, shape) in shapes.enumerate() {
         let first_section = model.sections.len();
-        let gone: Vec<&Outline> = (joints.iter())
-            .filter(|joint| joint.displaced().map(PartId::Member) == Some(part_id(index)))
-            .map(|joint| &joint.region)
-            .collect();
-        let (body, laps) = mesh_body(shape, &gone, &mut model, width).map_err(|reason| {
+        // Anchors never make room.
+        let gone = gone.get(index).map_or(&[][..], Vec::as_slice);
+        let (body, laps) = mesh_body(shape, gone, &mut model, width).map_err(|reason| {
             blame(PartError {
                 part: part_id(index),
                 reason,
@@ -168,7 +168,7 @@ impl Parts {
 /// left out in `gone`, where another's takes its place. Also tells whether it lies over itself.
 fn mesh_body(
     shape: &Member,
-    gone: &[&Outline],
+    gone: &[Outline],
     model: &mut Model,
     width: f64,
 ) -> Result<(Body, bool), ModelError> {
@@ -214,11 +214,11 @@ fn mesh_body(
 }
 
 /// How much of an element lies in any of some regions.
-fn share_inside(mesh: &Mesh, element: usize, regions: &[&Outline]) -> f64 {
+fn share_inside(mesh: &Mesh, element: usize, regions: &[Outline]) -> f64 {
     /// Points along each side of the element that are tried.
     const POINTS: usize = 8;
     let corners = mesh.elements[element].nodes.map(|n| mesh.nodes[n]);
-    let near: Vec<&&Outline> = (regions.iter())
+    let near: Vec<&Outline> = (regions.iter())
         .filter(|region| {
             let (low, high) = region.bounds();
             let beyond = |c: usize, low: f64, high: f64| {

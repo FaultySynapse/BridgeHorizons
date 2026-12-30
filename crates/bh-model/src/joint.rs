@@ -1,10 +1,11 @@
 //! Where members overlap each other or the ground, and how each overlap is joined.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::geometry::{intersection, segments_nearest};
+use crate::geometry::{Combine, combine, intersection, segments_nearest};
 use crate::{MaterialId, Member, ModelError, Outline, Point, Site, Structure};
 
 /// Overlaps thinner than this share of the thinner part's height only touch. Curves are drawn as
@@ -113,17 +114,50 @@ pub struct Joint {
     pub choices: Vec<JointType>,
 }
 
-impl Joint {
-    /// The member, by its index, whose material makes room for the other's here.
-    ///
-    /// Merged members are alike, so it only matters that it is always the same one. The ground
-    /// keeps its material, and a member its price, however far it reaches into the ground.
-    pub fn displaced(&self) -> Option<usize> {
-        match (self.joint, self.between) {
-            (JointType::Merged, [PartId::Member(a), PartId::Member(b)]) => Some(a.max(b)),
-            _ => None,
+/// Where each member leaves room for the material of others, as shapes that do not overlap.
+///
+/// Members that are merged at a place are one solid there, and only the first of them keeps its
+/// material. That holds for all that are linked by merging, even if two of them are also bolted, so
+/// it does not matter in which order they come. The ground keeps its material, and a member its
+/// price, however far it reaches into the ground.
+pub fn displaced(joints: &[Joint], members: usize) -> Vec<Vec<Outline>> {
+    type Region = Vec<Vec<Vec<Point>>>;
+    let mut merged: BTreeMap<(usize, usize), Region> = BTreeMap::new();
+    for joint in joints {
+        if let (JointType::Merged, [PartId::Member(a), PartId::Member(b)]) =
+            (joint.joint, joint.between)
+        {
+            let region = joint.region.rings().map(<[Point]>::to_vec).collect();
+            (merged.entry((a.min(b), a.max(b))).or_default()).push(region);
         }
     }
+    // Links each two that are merged through others. Once `through` has had its turn, every place
+    // that reaches from `a` to `b` by way of it, or of those before it, is in their region.
+    let get = |merged: &BTreeMap<_, Region>, a: usize, b: usize| {
+        merged.get(&(a.min(b), a.max(b))).cloned()
+    };
+    for through in 0..members {
+        let linked: Vec<(usize, Region)> = (0..members)
+            .filter(|&other| other != through)
+            .filter_map(|other| Some((other, get(&merged, other, through)?)))
+            .collect();
+        for (i, (a, to_a)) in linked.iter().enumerate() {
+            for (b, to_b) in &linked[i + 1..] {
+                let both = combine(to_a, to_b, Combine::Both);
+                if !both.is_empty() {
+                    let region = merged.entry((*a, *b)).or_default();
+                    *region = combine(region, &both, Combine::Either);
+                }
+            }
+        }
+    }
+    let mut gone = vec![Region::new(); members];
+    for ((_, later), region) in &merged {
+        gone[*later] = combine(&gone[*later], region, Combine::Either);
+    }
+    (gone.into_iter())
+        .map(|region| region.into_iter().map(Outline::from_rings).collect())
+        .collect()
 }
 
 /// A part without a possible shape.
@@ -527,20 +561,26 @@ mod tests {
     }
 
     #[test]
-    fn only_merged_members_make_room() {
+    fn only_merged_members_make_room_and_the_ground_never_does() {
         let along = |y: f64| straight(&[(0.0, y), (10.0, y)]);
         let structure = Structure::from(vec![along(0.0), along(0.5)]);
         let ground = Anchor { body: along(-0.75) };
         let site = Site {
             anchors: vec![ground],
         };
-        let found = joints(&structure, &site).unwrap();
-        let displaced: Vec<_> = found.iter().map(|j| (j.joint, j.displaced())).collect();
-        let merged = JointType::Merged;
-        assert_eq!(displaced, [(merged, Some(1)), (merged, None)]);
-        let mut bolted = found[0].clone();
-        bolted.joint = JointType::Bolted;
-        assert_eq!(bolted.displaced(), None);
+        let mut found = joints(&structure, &site).unwrap();
+        assert!(found.iter().all(|j| j.joint == JointType::Merged));
+        let areas = |joints: &[Joint]| -> Vec<f64> {
+            (displaced(joints, 2).iter())
+                .map(|gone| gone.iter().map(Outline::area).sum())
+                .collect()
+        };
+        let [first, second] = areas(&found)[..] else {
+            panic!("one for each member");
+        };
+        assert!(first == 0.0 && (second - 5.0).abs() < 1e-6);
+        found[0].joint = JointType::Bolted;
+        assert_eq!(areas(&found), [0.0, 0.0]);
     }
 
     #[test]

@@ -65,7 +65,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
 2. [Tie](../../crates/bh-sim/src/join.rs) it to others at each of its [joints](../../crates/bh-model/src/joint.rs). Edges that only touch are not joined, and neither are overlaps thinner than 2% of the member.
    - A merged or bolted joint has ties all over.
-   - Where members merge, the one drawn later makes room: its elements there keep a thousandth of their thickness, and one partly inside keeps the part that is outside. Its stress there is still that of the solid, because it stretches along.
+   - Where members merge, only the first of them keeps its material. Each later one makes room: its elements there keep a thousandth of their thickness, and one partly inside keeps the part that is outside. Its stress there is still that of the solid, because it stretches along.
    - Members that ignore each other have no ties.
    - A pinned joint has a single tie, so both parts can turn about it. The elements around it spread its force.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
@@ -105,7 +105,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 ## Limits
 
 - **Bolted overlaps count twice.** Both members are there, like lapped plates, so the joint has the stiffness and weight of both.
-- **Merging ends at an element, not exactly at an edge.** An element partly inside another member is thinner all over instead of cut.
+- **Merging ends at an element, not exactly at an edge.** An element partly inside another member is thinner all over instead of cut. A strip a tenth as deep as the beam it merges with sags 8% less or more depending on which came first.
 - **Stress inside a joint is per member**, and at the sharp corner of a joint it grows as the mesh is refined. Do not judge failure on that single point.
 - **Tie stiffness is a compromise.** Use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
 - **On a curve tighter than half the depth**, the inner edge stops just short of the centre of the curve, so elements there are thin wedges. Do not judge failure on their stress alone. Lines across the member are shortened where they would run into each other, and a few such curves are still refused.

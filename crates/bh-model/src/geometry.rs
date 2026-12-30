@@ -174,26 +174,39 @@ pub(crate) fn intersection<'a>(
         .collect()
 }
 
-/// The area that shapes cover together. Each is an outer ring and its holes. All outer rings must run
-/// one way and all holes the other, as those from [`intersection`] do.
-pub(crate) fn covered_area<'a, R>(shapes: &[R]) -> f64
-where
-    R: Iterator<Item = &'a [Point]> + Clone,
-{
-    let Some(snap) = Snap::around(shapes.iter().cloned().flatten().flatten()) else {
-        return 0.0;
+/// How two sets of shapes are put together.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Combine {
+    /// What is in either.
+    Either,
+    /// What is in both.
+    Both,
+}
+
+/// Puts two sets of shapes together. Each shape is a list of rings, and those of one set must not
+/// overlap each other. The result is a set like that too.
+pub(crate) fn combine(
+    a: &[Vec<Vec<Point>>],
+    b: &[Vec<Vec<Point>>],
+    how: Combine,
+) -> Vec<Vec<Vec<Point>>> {
+    let Some(snap) = Snap::around(a.iter().chain(b).flatten().flatten()) else {
+        return Vec::new();
     };
-    let snapped: IntShapes<i64> = shapes.iter().map(|s| snap.shape(s.clone())).collect();
-    Overlay::<i64>::from_subj(&snapped)
-        .overlay(OverlayRule::Subject, FillRule::NonZero)
+    let [a, b]: [IntShapes<i64>; 2] = [a, b].map(|set| {
+        (set.iter())
+            .map(|shape| snap.shape(shape.iter().map(Vec::as_slice)))
+            .collect()
+    });
+    let rule = match how {
+        Combine::Either => OverlayRule::Union,
+        Combine::Both => OverlayRule::Intersect,
+    };
+    Overlay::<i64>::from_subj_and_clip(&a, &b)
+        .overlay(rule, FillRule::EvenOdd)
         .into_iter()
-        .map(|shape| {
-            let areas: Vec<f64> = (snap.restore(shape).iter())
-                .map(|ring| polygon_area(ring))
-                .collect();
-            2.0 * areas[0] - areas.iter().sum::<f64>()
-        })
-        .sum()
+        .map(|shape| snap.restore(shape))
+        .collect()
 }
 
 /// Rounds positions to whole steps for merging, and back.
@@ -418,24 +431,25 @@ mod tests {
     }
 
     #[test]
-    fn area_covered_twice_counts_once() {
+    fn combines_shapes_with_holes() {
         let square =
             |x: f64, size: f64| polygon(&[(x, 0.0), (x + size, 0.0), (x + size, size), (x, size)]);
-        // With a hole of 1 m, and one that covers half of the hole.
-        let mut hole = polygon(&[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
-        hole.reverse();
-        let framed = vec![square(0.0, 3.0), hole];
-        let other = vec![square(1.5, 3.0)];
-        let area = |shapes: &[&Vec<Vec<Point>>]| {
-            let rings: Vec<_> = (shapes.iter())
-                .map(|s| s.iter().map(Vec::as_slice))
-                .collect();
-            covered_area(&rings)
+        // One with a hole of 1 m, and one that covers half of the hole.
+        let hole = polygon(&[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
+        let framed = [vec![square(0.0, 3.0), hole]];
+        let other = [vec![square(1.5, 3.0)]];
+        let area = |a: &[Vec<Vec<Point>>], b: &[Vec<Vec<Point>>], how: Combine| -> f64 {
+            (combine(a, b, how).iter())
+                .map(|rings| {
+                    let holes: f64 = rings[1..].iter().map(|r| polygon_area(r)).sum();
+                    polygon_area(&rings[0]) - holes
+                })
+                .sum()
         };
-        assert!((area(&[&framed]) - 8.0).abs() < 1e-9);
-        assert!((area(&[&framed, &other]) - (9.0 + 4.5 - 0.5)).abs() < 1e-9);
-        assert!((area(&[&other, &other]) - 9.0).abs() < 1e-9);
-        assert_eq!(area(&[]), 0.0);
+        assert!((area(&framed, &other, Combine::Either) - 13.0).abs() < 1e-9);
+        assert!((area(&framed, &other, Combine::Both) - 4.0).abs() < 1e-9);
+        assert!((area(&framed, &[], Combine::Either) - 8.0).abs() < 1e-9);
+        assert_eq!(area(&framed, &[], Combine::Both), 0.0);
     }
 
     #[test]
