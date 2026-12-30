@@ -52,9 +52,44 @@ test('a bridge that carries the truck passes, once playback gets there', async (
   // Going back takes the verdict away again.
   await timeline(page).fill('2');
   await expect(verdict(page)).toBeHidden();
+  await expect(goals(page).getByText('Passed')).toBeVisible();
   await expect(mark(page, /across/)).toHaveAccessibleName('open');
   await press(page, 'Build');
   await expect(verdict(page)).toBeHidden();
+});
+
+test('what a test earned is kept for other designs and the next visit', async ({ page }) => {
+  const line = (text: RegExp) => goals(page).getByRole('listitem').filter({ hasText: text });
+  await drawStrongBridge(page);
+  await press(page, 'Goals');
+  await expect(goals(page).getByText('Earned')).toHaveCount(0);
+  await runTest(page);
+  await expect(line(/across/)).toContainText('Passed');
+  await expect(line(/stress/)).toContainText('Earned');
+  await expect(line(/timber/)).not.toContainText('Earned');
+
+  await page.reload();
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  await press(page, 'Goals');
+  await expect(line(/across/)).toContainText('Passed');
+  await expect(line(/stress/)).toContainText('Earned');
+  // The new design still has to earn it for itself.
+  await expect(mark(page, /stress/)).toHaveAccessibleName('open');
+  await expect(goals(page).getByText('Earned')).toHaveCount(1);
+});
+
+test('nothing is kept before playback shows it', async ({ page }) => {
+  await drawStrongBridge(page);
+  await press(page, 'Goals');
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await press(page, 'Test');
+  await press(page, 'Pause');
+  const testing = () => page.workers().some((w) => w.url().includes('test-worker'));
+  await expect.poll(testing, { timeout: 20_000 }).toBe(false);
+  await timeline(page).fill('2');
+  await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(0);
+  await timeline(page).fill((await timeline(page).getAttribute('max')) ?? '');
+  await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(2);
 });
 
 test('a bridge that drops the truck does not pass', async ({ page }) => {
@@ -64,6 +99,7 @@ test('a bridge that drops the truck does not pass', async ({ page }) => {
   await press(page, 'Goals');
   await expect(mark(page, /across/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('missed');
+  await expect(goals(page).getByText('Passed')).toHaveCount(0);
 });
 
 test('the list and the verdict fit on a narrow phone', async ({ page }) => {
