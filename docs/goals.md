@@ -13,7 +13,25 @@ Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/mi
 - A [tree of scenarios](gameplay/scenarios.md) that open each other, with four placeholders to try it out.
 - Members that [join where they overlap](gameplay/building.md): merged, bolted, glued, sliding or not at all.
 
-## Next
+## Next: change requests from v
+
+v asked for these on 2026-12-30, after trying the game. v's words are in the issues, mostly as ideas to improve on.
+
+- [Tools and a smoother build flow](https://github.com/FaultySynapse/BridgeHorizons/milestone/3): tools with their own controls, a list where a press could mean several things, and members drawn and shaped by dragging.
+- [Bridges worth a screenshot](https://github.com/FaultySynapse/BridgeHorizons/milestone/4): members in one layer with joints that look built, and menus and a scenario screen with a look of their own.
+- [More to build with](https://github.com/FaultySynapse/BridgeHorizons/milestone/5): cables, preset shapes, trimming, and helpers for repetitive work.
+
+Work in one row can go side by side. Each row waits for what it needs from the rows above.
+
+| Step | Interface | Look | Core |
+| --- | --- | --- | --- |
+| 1 | [Tools](https://github.com/FaultySynapse/BridgeHorizons/issues/151) | [Try out joints and members](https://github.com/FaultySynapse/BridgeHorizons/issues/159). [Scenario screen](https://github.com/FaultySynapse/BridgeHorizons/issues/163), which also [finds the look of the menus](https://github.com/FaultySynapse/BridgeHorizons/issues/162) | [Cables](https://github.com/FaultySynapse/BridgeHorizons/issues/157), core part. [Trimming](https://github.com/FaultySynapse/BridgeHorizons/issues/156), core part |
+| 2 | [Load tool](https://github.com/FaultySynapse/BridgeHorizons/issues/152). [Drawing by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/154) | [Joints](https://github.com/FaultySynapse/BridgeHorizons/issues/160) and [profiles](https://github.com/FaultySynapse/BridgeHorizons/issues/161) | [Shapes](https://github.com/FaultySynapse/BridgeHorizons/issues/158), core part, after that of trimming |
+| 3 | [Choosing between things](https://github.com/FaultySynapse/BridgeHorizons/issues/153), then [shaping by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/155). [Trim tool](https://github.com/FaultySynapse/BridgeHorizons/issues/156). Cables in the menu | | |
+| 4 | [Shape tool](https://github.com/FaultySynapse/BridgeHorizons/issues/158). [Helpers for repetitive work](https://github.com/FaultySynapse/BridgeHorizons/issues/164) | | |
+| 5 | | [Menus everywhere](https://github.com/FaultySynapse/BridgeHorizons/issues/162) | |
+
+## After that
 
 - Material-specific settings such as preload.
 - Cost that players can predict.
