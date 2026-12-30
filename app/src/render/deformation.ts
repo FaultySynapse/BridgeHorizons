@@ -57,10 +57,7 @@ export class MovementScale {
   for(mesh: AnalysisMesh, sag: number, result: AnalysisResult): number {
     const { usual, most } = this.shares;
     const size = sizeOf(mesh);
-    // Where own weight alone would reach the limit, loads could not show any more.
-    if (this.chosen === null || sag * this.chosen > most * size) {
-      this.chosen = exaggerationFor(sag, size, usual);
-    }
+    this.chosen ??= exaggerationFor(sag, size, usual);
     const largest = largestMovement(result);
     // Not rounded, or movement would shrink on screen at each step.
     return largest * this.chosen > most * size ? Math.max(1, (most * size) / largest) : this.chosen;

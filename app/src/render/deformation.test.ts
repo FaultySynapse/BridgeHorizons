@@ -49,9 +49,9 @@ test('keeps its scale while the structure changes, so that a stiffer one bends l
   expect(under(0.05)).toBe(100);
   expect(under(0.005)).toBe(100);
   expect(under(0.12)).toBe(100);
-  // Its own weight alone would reach the limit of 12.5 m.
-  expect(under(0.2)).toBe(20);
-  expect(under(0.05)).toBe(20);
-  scale.reset();
+  // A weaker one stops at the limit of 12.5 m, and never looks better than a stronger one.
+  expect(0.2 * under(0.2)).toBeCloseTo(12.5);
   expect(under(0.05)).toBe(100);
+  scale.reset();
+  expect(under(0.2)).toBe(20);
 });

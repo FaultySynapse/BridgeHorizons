@@ -88,8 +88,9 @@ export class Targets {
     const { shapes, members } = drawn();
     const point = camera.pointAt(at);
     const around = shapes.map((shape, index) => (isCircle(members[index]) ? NOWHERE : shape));
+    const moved = camera.movedMemberAt(at);
+    if (moved !== null && !isCircle(members[moved])) return moved;
     return (
-      camera.movedMemberAt(at) ??
       (point && memberWithin(around, point, 0)) ??
       (point && memberWithin(shapes, point, 0)) ??
       camera.memberAt(at) ??

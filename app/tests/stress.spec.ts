@@ -188,7 +188,6 @@ test('a ghost shows where to build while the bridge is bent, but not without a t
   const { height } = page.viewportSize() ?? { height: 0 };
   await drawBridge(page);
   await showStress(page);
-  await layer(page, 'Stress').click();
   await layer(page, 'Movement').click();
   await page.waitForTimeout(800);
   // The front of the beam as built, near its top, which it has left there.

@@ -541,3 +541,20 @@ test('while the bridge is bent out of place, a press means the member that is se
   tools.tap(pixel(5, 5));
   expect(editor.design.selection).toEqual({ member: 0, point: null });
 });
+
+test('a circle that is seen there still comes after the member that it goes through', () => {
+  const [first, second] = DESIGN.structure.members;
+  if (!first || !second) throw new Error('No members');
+  const circle = {
+    ...first,
+    curve: 'circle' as const,
+    stations: [{ position: at(5, 5), height: 0.5 }],
+  };
+  const structure = { ...DESIGN.structure, members: [first, second, circle] };
+  const { editor, tools, mode } = setup({ ...DESIGN, structure });
+  mode.moved = 2;
+  tools.tap(pixel(5, 5));
+  expect(editor.design.selection?.member).toBe(2);
+  tools.tap(pixel(5, 5));
+  expect(editor.design.selection?.member).toBe(1);
+});

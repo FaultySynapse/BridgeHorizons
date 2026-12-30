@@ -62,14 +62,12 @@ export class BridgeView {
     metalness: 0.5,
     roughness: 0.6,
   });
-  /** Drawn over what is in the same place. */
+  /** Drawn over everything, because stress brings the bent bridge forward. */
   private readonly ghost = new MeshStandardMaterial({
     ...GHOST,
     transparent: true,
+    depthTest: false,
     depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
   });
   private extent: Extent = 'whole';
   /** Kept, because the renderer would have to build new ones from scratch at every change. */
@@ -173,13 +171,16 @@ export class BridgeView {
       const part = this.parts.children[index];
       if (!part) return;
       part.visible = this.extent !== 'draft';
-      for (const mesh of part.children) mesh.castShadow = isWhole;
+      for (const mesh of part.children) {
+        mesh.castShadow = isWhole;
+        mesh.renderOrder = isWhole ? 0 : 0.3;
+      }
     });
-    // What took the place of the others may be in front of it.
+    // What took the place of the others may be in front of it. Points are drawn later, at 1.
     const { draft, members } = this.shown ?? { draft: null, members: [] };
     if (draft) this.surfaceFor(draft.material, 'draft').depthTest = isWhole;
     for (const mesh of (draft && this.parts.children[members.length]?.children) || []) {
-      mesh.renderOrder = isWhole ? 0 : 1;
+      mesh.renderOrder = isWhole ? 0 : 0.6;
     }
     this.colourFaulty();
   }

@@ -247,7 +247,10 @@ const layers = new LayersPanel(
     else movement.set(target);
     showLayers();
     // So that it is enlarged as suits the bridge when it is switched on again.
-    if (switched && !choice.movement) showScales();
+    if (switched && !choice.movement) {
+      movementScale.reset();
+      showScales();
+    }
   },
   () => {
     // The tool is of no use without results.
@@ -486,8 +489,7 @@ function showOwnWeight(): void {
   viewport.setWaiting(waiting);
   // Results of a moment ago stay, so that the player sees stress change with an edit. They would be
   // in the way of a drag, and of members that come and go.
-  const isEdited = tools.subject.members === members && members.length === analysedMembers;
-  if (waiting && shownAnalysis?.possible && isEdited) return;
+  if (waiting && lastAnalysis()) return;
   // The player can still close them, to go on building without results.
   if (checking && !analysis?.possible) layers.showNothing();
   else if (!checking && !player.active) layers.show(null);
@@ -505,6 +507,14 @@ function showOwnWeight(): void {
   if (members.length !== analysedMembers) movementScale.reset();
   analysedMembers = members.length;
   showScales();
+}
+
+/** Results of a moment ago that can still stand in for those of the design. */
+function lastAnalysis(): Analysis | null {
+  const { members } = editor.design.structure;
+  const isEdited = tools.subject.members === members && members.length === analysedMembers;
+  const checking = modes.rules.results === 'own-weight';
+  return checking && isEdited && shownAnalysis?.possible ? shownAnalysis : null;
 }
 
 /** Chooses how to draw the results of own weight and loads. */
@@ -602,7 +612,8 @@ function showJoints(): void {
 
 /** How much of what it can take each joint on screen takes, as far as that is known and shown. */
 function usedJoints(): Map<JointShape, number> {
-  const analysis = currentAnalysis();
+  // So that marks do not blink during an edit.
+  const analysis = currentAnalysis() ?? lastAnalysis();
   if (!analysis?.possible) return new Map();
   return usedByJoint(drawn.joints, drawn.members.length, analysis.bonds);
 }
