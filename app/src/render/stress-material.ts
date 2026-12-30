@@ -1,8 +1,6 @@
-import { Color, ShaderMaterial, type WebGLRenderer } from 'three';
+import { ShaderMaterial, type WebGLRenderer } from 'three';
 import { STRESS_TO_SCALE, stressTexture } from './stress-scale';
 
-/** PLACEHOLDER: one colour for a structure that shows only movement, until the art direction (#17). */
-const PLAIN = new Color(0xa9b4bf);
 /** Width of the dark rim just inside the limit, in CSS pixels. */
 const RIM = 1.5;
 /**
@@ -17,15 +15,15 @@ const glsl = (value: number) => value.toFixed(6);
 /**
  * Colours a surface by stress, which it works out anew at every pixel.
  *
- * Its geometry has four attributes of its own: `shares` in tension and compression, `shade` for how
- * bright a face is, and `stripe` for where it is across the overload stripes.
+ * Its geometry has five attributes of its own: `shares` in tension and compression, `shade` for how
+ * bright a face is, `stripe` for where it is across the overload stripes, and `tint` for its colour
+ * while stress is off.
  */
 export class StressMaterial extends ShaderMaterial {
   constructor() {
     super({
       uniforms: {
         scale: { value: stressTexture() },
-        plain: { value: PLAIN },
         coloured: { value: true },
         rim: { value: RIM },
       },
@@ -39,7 +37,7 @@ export class StressMaterial extends ShaderMaterial {
     if (this.uniforms.rim) this.uniforms.rim.value = RIM * renderer.getPixelRatio();
   }
 
-  /** Whether to show stress, or one plain colour. */
+  /** Whether to show stress, or the colours of the materials. */
   get coloured(): boolean {
     return this.uniforms.coloured?.value;
   }
@@ -53,14 +51,17 @@ const vertexShader = /* glsl */ `
   attribute vec2 shares;
   attribute float shade;
   attribute float stripe;
+  attribute vec3 tint;
   varying vec2 vShares;
   varying float vShade;
   varying float vStripe;
+  varying vec3 vTint;
 
   void main() {
     vShares = shares;
     vShade = shade;
     vStripe = stripe;
+    vTint = tint;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -71,16 +72,16 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform bool coloured;
   uniform float rim;
-  uniform vec3 plain;
   uniform sampler2D scale;
   varying vec2 vShares;
   varying float vShade;
   varying float vStripe;
+  varying vec3 vTint;
 
   void main() {
     float worst = max(vShares.x, vShares.y);
     float change = fwidth(worst);
-    vec3 colour = plain;
+    vec3 colour = vTint;
     if (coloured) {
       float stress = vShares.x >= vShares.y ? vShares.x : -vShares.y;
       bool atRim = worst > 1.0 && worst - 1.0 < rim * change;

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { MemberArea, Station } from '../engine';
 import { brace, stepsAlong } from './bracing';
 
+const member = 0;
 const place = { back: 2, front: 3 };
 const line = (...points: [number, number][]): Station[] =>
   points.map(([x, y]) => ({ position: { x, y }, height: 1 }));
@@ -32,7 +33,7 @@ test('a member shorter than its insets gets none', () => {
 });
 
 test('ties the two sides together, with a cross between each two bars', () => {
-  const bars = brace([{ axis: line([0, 0], [9, 0]), place }], NOTHING);
+  const bars = brace([{ axis: line([0, 0], [9, 0]), place, member }], NOTHING);
   const straight = bars.filter(({ from, to }) => from.x === to.x);
   expect(straight.map(({ from }) => from.x)).toEqual([0.5, 4.5, 8.5]);
   expect(bars).toHaveLength(3 + 2 * 2);
@@ -41,7 +42,8 @@ test('ties the two sides together, with a cross between each two bars', () => {
 
 test('leaves room for vehicles above a road, but not below or high above it', () => {
   const roads = [-20, 0, 20, 0];
-  const at = (y: number) => brace([{ axis: line([-9, y], [9, y]), place }], { roads, solids: [] });
+  const at = (y: number) =>
+    brace([{ axis: line([-9, y], [9, y]), place, member }], { roads, solids: [] });
   expect(at(0)).toEqual([]);
   expect(at(3)).toEqual([]);
   expect(at(7)).not.toEqual([]);
@@ -50,7 +52,7 @@ test('leaves room for vehicles above a road, but not below or high above it', ()
 
 test('an arch over a road is braced only at the top', () => {
   const arch = line([-10, 0], [-6, 6], [6, 6], [10, 0]);
-  const bars = brace([{ axis: arch, place }], { roads: [-20, 0, 20, 0], solids: [] });
+  const bars = brace([{ axis: arch, place, member }], { roads: [-20, 0, 20, 0], solids: [] });
   expect(bars.length).toBeGreaterThan(0);
   for (const { from, to } of bars) expect(Math.min(from.y, to.y)).toBeGreaterThan(4.5);
 });
@@ -58,7 +60,7 @@ test('an arch over a road is braced only at the top', () => {
 test('no diagonal passes through what is between two free bars', () => {
   const axis = line([0, 0], [5, 0]);
   const solids = [area(2, -1, 3, -1, 3, 1, 2, 1)];
-  const bars = brace([{ axis, place }], { roads: [], solids });
+  const bars = brace([{ axis, place, member }], { roads: [], solids });
   expect(bars.map(({ from, to }) => [from.x, to.x])).toEqual([
     [0.5, 0.5],
     [4.5, 4.5],
@@ -68,10 +70,10 @@ test('no diagonal passes through what is between two free bars', () => {
 test('bars of two members never crowd each other', () => {
   const axis = line([0, 0], [9, 0]);
   const near = line([0, 0.5], [9, 0.5]);
-  const once = brace([{ axis, place }], NOTHING);
+  const once = brace([{ axis, place, member }], NOTHING);
   const both = [
-    { axis, place },
-    { axis: near, place },
+    { axis, place, member },
+    { axis: near, place, member },
   ];
   expect(brace(both, NOTHING)).toEqual(once);
 });

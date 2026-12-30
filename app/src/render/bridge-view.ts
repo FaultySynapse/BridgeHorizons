@@ -1,17 +1,9 @@
-import {
-  CylinderGeometry,
-  Group,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  MeshStandardMaterial,
-  Quaternion,
-  type Raycaster,
-  Vector3,
-} from 'three';
+import { Group, InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { JointShape, MaterialId, MemberShape, Road } from '../engine';
-import { type Bar, brace } from './bracing';
+import { barMesh } from './bar-mesh';
+import { brace, type Tie } from './bracing';
+import { BRACING_COLOR, MATERIAL_COLORS } from './colours';
 import { deckBetween } from './deck';
 import { type Laid, layOut, type Place, type Room } from './layout';
 import { memberGeometry, slabGeometry } from './member-geometry';
@@ -26,15 +18,16 @@ export interface Bridge {
   readonly road: Road;
 }
 
-/** PLACEHOLDER: flat colours, until materials have a realistic look (#17). */
-const MATERIAL_COLORS: Record<MaterialId, number> = {
-  steel: 0x6f8296,
-  concrete: 0xb9b4aa,
-  timber: 0xb07d4b,
-};
-const BRACING_COLOR = 0x5d6e80;
 /** PLACEHOLDER: the glow of a member that needs attention (#17). */
 const FAULTY_COLOR = 0xa01808;
+
+/** A design in 3D: one place and colour for each member, and what ties the two sides together. */
+export interface Form {
+  readonly places: readonly Place[];
+  readonly colours: readonly number[];
+  readonly ties: readonly Tie[];
+}
+
 const DRAFT_OPACITY = 0.7;
 
 type Look = 'plain' | 'faulty' | 'draft';
@@ -51,16 +44,20 @@ export class BridgeView {
   private readonly steel = new MeshStandardMaterial({ color: BRACING_COLOR });
   /** Kept, because the renderer would have to build new ones from scratch at every change. */
   private readonly surfaces = new Map<string, MeshStandardMaterial>();
-  /** Members across the whole width, to find those under a ray. Null until asked for. */
-  private whole: Mesh[] | null = null;
   private readonly room: Room;
   private ground: readonly MemberShape[] = [];
   private shown: Bridge | null = null;
   private faulty: number | null = null;
+  private builtForm: Form = { places: [], colours: [], ties: [] };
 
   constructor(room: Room) {
     this.room = room;
     this.object.add(this.parts, this.bracing);
+  }
+
+  /** How the design is spread out across, for whatever else draws it. */
+  get form(): Form {
+    return this.builtForm;
   }
 
   set(bridge: Bridge): void {
@@ -85,12 +82,18 @@ export class BridgeView {
     // Not to the draft, whose bars would jump about as it is drawn.
     const braced = members.flatMap(({ axis }, index) => {
       const place = places[index];
-      return place && axis.length > 1 && !isRoad(index) ? [{ axis, place }] : [];
+      return place && axis.length > 1 && !isRoad(index) ? [{ member: index, axis, place }] : [];
     });
     const decks = all.filter((_, index) => isRoad(index));
     const solids = [...this.ground, ...decks];
-    const bars = brace(braced, { roads: solids.flatMap(topsOf), solids });
-    if (bars.length > 0) this.bracing.add(barMesh(bars, this.steel));
+    const ties = brace(braced, { roads: solids.flatMap(topsOf), solids });
+    if (ties.length > 0) this.bracing.add(barMesh(ties, this.steel));
+    this.builtForm = {
+      // A deck is solid there, so that all of its road is seen to move.
+      places: places.map((place, index) => (isRoad(index) ? { ...place, back: 0 } : place)),
+      colours: all.map(({ material }) => MATERIAL_COLORS[material]),
+      ties,
+    };
     this.colourFaulty();
   }
 
@@ -109,16 +112,11 @@ export class BridgeView {
   }
 
   /**
-   * The index of the finished member that a ray meets first, or null. `whole` looks for members as
-   * the analysis draws them, across the whole width.
+   * The index of the finished member that a ray meets first, or null. While the analysis is
+   * shown instead, it still goes by the layers here, also where stress brings members forward.
    */
-  memberUnder(raycaster: Raycaster, whole = false): number | null {
+  memberUnder(raycaster: Raycaster): number | null {
     const { members } = this.shown ?? { members: [] };
-    if (whole) {
-      this.whole ??= members.map((shape) => new Mesh(memberGeometry(shape, 2 * this.room.front)));
-      const [hit] = raycaster.intersectObjects(this.whole, false);
-      return hit ? this.whole.indexOf(hit.object as Mesh) : null;
-    }
     const finished = this.parts.children.slice(0, members.length);
     const [hit] = raycaster.intersectObjects(finished, true);
     const part = hit?.object.parent;
@@ -152,8 +150,6 @@ export class BridgeView {
     for (const part of this.parts.children) {
       for (const mesh of part.children) disposeShape(mesh as Mesh);
     }
-    for (const mesh of this.whole ?? []) mesh.geometry.dispose();
-    this.whole = null;
     for (const mesh of this.bracing.children) disposeShape(mesh as Mesh);
     this.parts.clear();
     this.bracing.clear();
@@ -162,8 +158,7 @@ export class BridgeView {
 
 function disposeShape(mesh: Mesh): void {
   if (mesh instanceof InstancedMesh) mesh.dispose();
-  // All bars share one shape, which stays.
-  if (mesh.geometry !== BAR) mesh.geometry.dispose();
+  else mesh.geometry.dispose();
 }
 
 function sides(shape: MemberShape, { back, front }: Place, surface: MeshStandardMaterial): Group {
@@ -185,21 +180,4 @@ function deck(shape: MemberShape, place: Place, surface: MeshStandardMaterial): 
   }
   if (beams.length > 0) group.add(barMesh(beams, surface));
   return group;
-}
-
-/** A round bar of 1 m, along y. */
-const BAR = new CylinderGeometry(0.5, 0.5, 1, 12, 1, true);
-const UP = new Vector3(0, 1, 0);
-
-function barMesh(bars: readonly Bar[], surface: MeshStandardMaterial): InstancedMesh {
-  const mesh = new InstancedMesh(BAR, surface, bars.length);
-  bars.forEach(({ from, to, size }, i) => {
-    const start = new Vector3(from.x, from.y, from.z);
-    const way = new Vector3(to.x, to.y, to.z).sub(start);
-    const length = way.length();
-    const middle = start.addScaledVector(way, 0.5);
-    const turn = new Quaternion().setFromUnitVectors(UP, way.divideScalar(length));
-    mesh.setMatrixAt(i, new Matrix4().compose(middle, turn, new Vector3(size, length, size)));
-  });
-  return mesh;
 }

@@ -26,7 +26,8 @@ What works now, as a placeholder:
 
 - Build shows this in flat colours. Slender members are in front, so that none is hidden, and road is furthest in. Merged members share a layer, and a circle goes through all that it holds.
 - A concrete deck is solid. A steel or timber one is a plate on beams.
-- Check and Test still show every member across the whole width.
+- Check and Test show the same shape, and bracing moves with it. A bar disappears when what it ties together breaks apart. The deck is solid there.
+- While stress or strain is shown, all members come to the front, so that the one [closer to its limit](testing.md) is seen where they overlap. The far side is a little darker.
 - Materials, light and surroundings are not realistic yet ([#17](https://github.com/FaultySynapse/BridgeHorizons/issues/17)).
 
-Code: [`layout.ts`](../../app/src/render/layout.ts) for the layers, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them.
+Code: [`layout.ts`](../../app/src/render/layout.ts) for the layers, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them. [`analysis-view.ts`](../../app/src/render/analysis-view.ts) and [`moving-bracing.ts`](../../app/src/render/moving-bracing.ts) do so in Check and Test.

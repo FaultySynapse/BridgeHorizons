@@ -1,0 +1,83 @@
+import { expect, test } from 'vitest';
+import type { Structure } from './engine';
+import { parseStructure, SavedDesigns } from './saved-designs';
+
+const beam = (x: number): Structure => ({
+  members: [
+    {
+      material: 'timber',
+      curve: 'straight',
+      road: true,
+      stations: [
+        { position: { x: 0, y: 0 }, height: 1 },
+        { position: { x, y: 0 }, height: 1 },
+      ],
+    },
+  ],
+  joints: [
+    {
+      between: [{ member: 0 }, { anchor: 1 }],
+      near: { x, y: 0 },
+      joint: { type: 'glued', kept: null },
+    },
+  ],
+});
+
+function device() {
+  const saved = new Map<string, string>();
+  return {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+  };
+}
+
+test('each scenario keeps its own latest design', () => {
+  const storage = device();
+  const designs = new SavedDesigns(() => storage);
+  expect(designs.lastScenario).toBeNull();
+  expect(designs.enter('gap')).toBeNull();
+  designs.save('gap', beam(5));
+  designs.save('gap', beam(6));
+  designs.save('hill', beam(7));
+
+  const later = new SavedDesigns(() => storage);
+  expect(later.lastScenario).toBe('gap');
+  expect(later.enter('gap')).toEqual(beam(6));
+  expect(later.enter('hill')).toEqual(beam(7));
+  expect(new SavedDesigns(() => storage).lastScenario).toBe('hill');
+});
+
+test('a design that was cleared does not come back', () => {
+  const storage = device();
+  const designs = new SavedDesigns(() => storage);
+  designs.save('gap', beam(5));
+  designs.save('gap', { members: [], joints: [] });
+  expect(designs.enter('gap')).toBeNull();
+});
+
+test('goes on without storage', () => {
+  const designs = new SavedDesigns(() => {
+    throw new Error('Blocked');
+  });
+  designs.save('gap', beam(5));
+  expect(designs.enter('gap')).toBeNull();
+  expect(designs.lastScenario).toBeNull();
+});
+
+test('a damaged design is left out', () => {
+  const [member] = beam(5).members;
+  const damaged = [
+    'no',
+    '3',
+    '[]',
+    '{}',
+    JSON.stringify({ members: [member] }),
+    JSON.stringify({ members: [{ ...member, material: 'cheese' }], joints: [] }),
+    JSON.stringify({ members: [{ ...member, curve: undefined }], joints: [] }),
+    JSON.stringify({ members: [{ ...member, stations: [] }], joints: [] }),
+    JSON.stringify({ members: [{ ...member, stations: [{ height: 1 }] }], joints: [] }),
+    JSON.stringify({ members: [member], joints: [{ near: { x: 0, y: 0 } }] }),
+  ];
+  for (const text of [null, ...damaged]) expect(parseStructure(text), String(text)).toBeNull();
+  expect(parseStructure(JSON.stringify(beam(5)))).toEqual(beam(5));
+});

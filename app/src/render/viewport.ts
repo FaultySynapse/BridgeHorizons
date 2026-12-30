@@ -38,7 +38,7 @@ import { movedRamps, movedRoad, type Ramps, standingRamps, topsOf } from './road
 import { RoadView } from './road-view';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
-import { fitBounds, panView, type View, zoomView } from './view';
+import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
 
 /** A position in CSS pixels from the top left of the canvas. */
 interface Pixel {
@@ -62,9 +62,6 @@ const VIEW_DIRECTION = new Vector3(0, 0.25, 1).normalize();
 
 /** PLACEHOLDER: length of the arrow for full force, as a share of the structure's size. */
 const FORCE_LENGTH = 0.13;
-
-/** The space shown when there is nothing to frame, in metres. */
-const EMPTY_BOUNDS = new Box3(new Vector3(-14, -5, 0), new Vector3(14, 5, 0));
 
 /**
  * Draws the structure in 3D. Redraws only when something changes, to save battery.
@@ -104,6 +101,7 @@ export class Viewport {
   };
   /** The force drawn at full length, in newtons, and that length in metres. */
   private forceScale = { full: Infinity, length: 1 };
+  private readonly site: Bounds;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
@@ -122,15 +120,18 @@ export class Viewport {
 
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
-   * `onReading` is told what is read out whenever a frame is drawn.
+   * `site` is what to show when there is nothing to frame. `onReading` is told what is read out
+   * whenever a frame is drawn.
    */
   constructor(
     canvas: HTMLCanvasElement,
     room: Room,
     gridStep: number,
+    site: Bounds,
     onReading: (reading: SpotReading | null) => void,
   ) {
     this.onReading = onReading;
+    this.site = site;
     const width = 2 * room.front;
     this.width = width;
     this.bridge = new BridgeView(room);
@@ -180,6 +181,7 @@ export class Viewport {
   setBridge(bridge: Bridge): void {
     this.shown = bridge;
     this.bridge.set(bridge);
+    this.analysis.setForm(this.bridge.form);
     this.showRoad();
   }
 
@@ -196,6 +198,7 @@ export class Viewport {
       this.ground.add(new Mesh(memberGeometry(anchor, this.width), surface));
     }
     this.bridge.setGround(anchors);
+    this.analysis.setForm(this.bridge.form);
     this.requestFrame();
   }
 
@@ -330,7 +333,7 @@ export class Viewport {
   /** The index of the member under a pixel, on any of its faces, or null. */
   memberAt(at: Pixel): number | null {
     this.aimRay(at);
-    return this.bridge.memberUnder(this.raycaster, this.analysis.object.visible);
+    return this.bridge.memberUnder(this.raycaster);
   }
 
   pan(from: Pixel, to: Pixel): void {
@@ -350,7 +353,7 @@ export class Viewport {
     for (const object of [this.bridge.object, this.points.object, this.additions.object]) {
       bounds.expandByObject(object);
     }
-    const { min, max } = bounds.isEmpty() ? EMPTY_BOUNDS : bounds;
+    const { min, max } = bounds.isEmpty() ? this.site : bounds;
     this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
   }
 
