@@ -87,8 +87,8 @@ export function selectedHeights(design: Design): [number, number] | null {
 }
 
 /**
- * A circle stays one, whatever the curve. Other members get as much thicker or thinner as is usual
- * for the new material.
+ * A circle stays one, whatever the curve. Members that follow a path get as much thicker or thinner
+ * as is usual for the new material. Circles and preset shapes keep their size.
  */
 export function restyle(
   design: Design,
@@ -100,7 +100,8 @@ export function restyle(
   const { material = member.material } = style;
   const curve = isCircle(member) ? member.curve : (style.curve ?? member.curve);
   if (member.material === material && member.curve === curve) return design;
-  const scale = isCircle(member) ? 1 : heightOf(material) / heightOf(member.material);
+  const isPath = curve === 'straight' || curve === 'smooth';
+  const scale = isPath ? heightOf(material) / heightOf(member.material) : 1;
   if (scale === 1) return change(design, { material, curve });
   const stations = member.stations.map((station) => ({
     ...station,

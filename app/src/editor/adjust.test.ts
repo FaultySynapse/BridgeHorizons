@@ -106,6 +106,14 @@ test('a member gets as much thinner as is usual for a cable, and back', () => {
   expect(heights(restyle(cable, { material: 'timber' }, heightOf))).toEqual([1, 2, 3]);
 });
 
+test.each(['circle', 'oval'] as const)(
+  'one that is a shape keeps its size as a cable: %s',
+  (curve) => {
+    const before = design(null, { ...member([3, 2]), curve });
+    expect(heights(restyle(before, { material: 'cable' }, heightOf))).toEqual([2]);
+  },
+);
+
 test('small steps in height add up without rounding errors', () => {
   const cable = restyle(design(null), { material: 'cable' }, heightOf);
   const thicker = changeHeight(changeHeight(cable, 0.05, 0.05), 0.05, 0.05);
