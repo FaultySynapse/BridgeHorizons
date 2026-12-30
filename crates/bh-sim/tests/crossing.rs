@@ -370,6 +370,7 @@ fn a_member_that_ignores_the_deck_is_not_in_the_way() {
                 near: Point { x: 0.0, y: 0.0 },
                 joint,
             }],
+            ..Structure::default()
         };
         let vehicle = three_axles();
         let mut crossing = Crossing::new(&structure, &site, WIDTH, &vehicle, &ROUTE).unwrap();
@@ -756,6 +757,7 @@ fn the_picked_road_passes_what_ignores_it() {
                 near: Point { x: 0.0, y: 0.5 },
                 joint,
             }],
+            ..Structure::default()
         };
         let structure = with_road(&structure, &banks(), &ROUTE).unwrap();
         structure.members.iter().map(|m| m.road).collect()
@@ -777,6 +779,7 @@ fn what_takes_the_place_of_the_deck_is_picked_too() {
                 near: Point { x: 0.0, y: 0.0 },
                 joint,
             }],
+            ..Structure::default()
         };
         let structure = with_road(&structure, &banks(), &ROUTE).unwrap();
         structure.members.iter().map(|m| m.road).collect()

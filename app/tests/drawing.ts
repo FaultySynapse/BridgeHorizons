@@ -1,8 +1,30 @@
-import type { Page } from '@playwright/test';
+import type { Page, ViewportSize } from '@playwright/test';
 
 /** Presses the button with exactly this name. */
 export const press = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
+
+/** Fills up with what the page reports as errors, such as shaders that do not compile. */
+export function watchForProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(message.text());
+  });
+  return problems;
+}
+
+/**
+ * For tests that look at the whole bridge. On the shortest phones the panels cover some of it, which
+ * no test checks until #175 is solved.
+ */
+export const tallEnough = {
+  viewport: async (
+    { viewport }: { viewport: ViewportSize | null },
+    use: (viewport: ViewportSize | null) => Promise<void>,
+  ) => use(viewport && { ...viewport, height: Math.max(viewport.height, LEAST_HEIGHT) }),
+};
+const LEAST_HEIGHT = 840;
 
 /**
  * Draws a level member between two places, given as fractions of the view, and lets go of it. Without
@@ -40,18 +62,33 @@ export async function colourAt(
   x: number,
   y: number,
 ): Promise<[number, number, number]> {
-  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: 1 };
+  const [colour = [0, 0, 0]] = await coloursDown(page, x, y, 1);
+  return colour;
+}
+
+/** The same for every pixel in a line down from a place. */
+export async function coloursDown(
+  page: Page,
+  x: number,
+  y: number,
+  height: number,
+): Promise<[number, number, number][]> {
+  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: Math.round(height) };
   const png = (await page.screenshot({ clip })).toString('base64');
-  const [red = 0, green = 0, blue = 0] = await page.evaluate(async (data) => {
+  return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
     await image.decode();
     const context = document.createElement('canvas').getContext('2d');
     if (!context) throw new Error('No 2D context');
     context.drawImage(image, 0, 0);
-    return [...context.getImageData(0, 0, 1, 1).data];
+    const { data: pixels } = context.getImageData(0, 0, 1, image.height);
+    return Array.from({ length: image.height }, (_, i): [number, number, number] => [
+      pixels[4 * i] ?? 0,
+      pixels[4 * i + 1] ?? 0,
+      pixels[4 * i + 2] ?? 0,
+    ]);
   }, png);
-  return [red, green, blue];
 }
 
 /** One press being dragged. Places are fractions of the view. */
@@ -63,7 +100,8 @@ export interface Drag {
 /**
  * Presses the view to start a drag, with a finger where the device has a touch screen.
  *
- * Playwright can only tap a touch screen, so this sends touches through Chromium's own protocol.
+ * Playwright can only tap a touch screen, so this sends touches through Chromium's own protocol. Other
+ * browsers get a mouse.
  */
 export async function startDrag(
   page: Page,
@@ -73,7 +111,8 @@ export async function startDrag(
 ): Promise<Drag> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const start = { x: x * width, y: y * height };
-  const pointer = await (hasTouch ? pressFinger(page, start) : pressMouse(page, start));
+  const finger = hasTouch && page.context().browser()?.browserType().name() === 'chromium';
+  const pointer = await (finger ? pressFinger(page, start) : pressMouse(page, start));
   let from = start;
   return {
     async to(toX, toY) {

@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::joint::bodies;
 use crate::{JointType, MaterialId, ModelError, Site, Structure, Verdict, joints};
 
 /// One optional achievement. Each scenario lists its own, with its own numbers.
@@ -26,7 +27,7 @@ pub enum Achievement {
 pub struct Design {
     /// In game currency.
     pub cost: f64,
-    /// That of each member.
+    /// That of each member that is not trimmed away entirely.
     pub materials: Vec<MaterialId>,
     /// Every joint, also with the ground.
     pub joints: Vec<JointType>,
@@ -38,7 +39,12 @@ impl Design {
         let joints = joints(structure, site)?;
         Ok(Self {
             cost,
-            materials: structure.members.iter().map(|m| m.material).collect(),
+            materials: (bodies(structure, site)?
+                .iter()
+                .take(structure.members.len()))
+            .filter(|body| !body.is_empty())
+            .map(|body| body.material)
+            .collect(),
             joints: joints.iter().map(|joint| joint.joint).collect(),
         })
     }
@@ -202,6 +208,7 @@ mod tests {
                     level(second, 5.0, 10.0),
                 ],
                 joints: choices.iter().map(setting).collect(),
+                ..Structure::default()
             };
             let design = Design::new(&structure, &site, 0.0).unwrap();
             assert_eq!(design.joints.len(), 2);

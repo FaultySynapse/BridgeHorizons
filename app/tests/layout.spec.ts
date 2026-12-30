@@ -188,6 +188,8 @@ test('the row of controls that scrolls shows the one in focus, and starts at the
 test('nothing covers anything else in Check with a member selected, at any phone size', async ({
   page,
 }) => {
+  // It tries every phone seven times.
+  test.slow();
   await press(page, 'Check');
   await expect(page.locator('.layers')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();

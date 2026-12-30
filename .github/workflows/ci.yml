@@ -1,7 +1,7 @@
 name: CI
 
-# Private repositories pay for each started minute of each job, so this runs once per finished change:
-# not for docs, and not while a pull request is a draft.
+# Runs once per finished change: not for docs, and not while a pull request is a draft. Standard runners
+# are free for public repositories.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -18,12 +18,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # One job, because each job is rounded up to a whole minute and repeats the setup.
   check:
     name: Check
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     outputs:
       pages-artifact: ${{ steps.pages.outputs.artifact }}
     defaults:
@@ -40,7 +39,7 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      # Quickest first, so that a mistake costs little.
+      # Quickest first, so that a mistake shows soon.
       - run: cargo fmt --all --check
       - run: npm ci
       - run: npm run lint
@@ -49,25 +48,13 @@ jobs:
       - run: npm run build
       - run: npm test
 
-      - name: Browser tests in Chromium
-        run: |
-          npx playwright install --only-shell chromium
-          npm run test:e2e -- --project '*-chromium'
-      # Pull requests only. A WebKit fault that appears only when two changes combine is caught by the next one.
-      - name: Install WebKit
-        if: github.event_name == 'pull_request'
-        # Usually under a minute. A slow package mirror has taken over ten, so give up and re-run.
-        timeout-minutes: 3
-        run: npx playwright install --with-deps webkit
-      - name: Browser tests in WebKit
-        if: github.event_name == 'pull_request'
-        run: npm run test:e2e -- --project '*-webkit'
-
+      # The browser tests run on this build, and it is what gets published.
       - uses: actions/upload-artifact@v7
         with:
           name: web-build
           path: app/dist
           retention-days: 14
+          overwrite: true
       # A name for each attempt, because publishing fails if a re-run leaves two with the same name.
       - id: pages
         run: echo "artifact=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
@@ -78,9 +65,43 @@ jobs:
           path: app/dist
           retention-days: 14
 
+  browser:
+    name: Browser tests (${{ matrix.project }})
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # Each shows its own faults.
+      fail-fast: false
+      matrix:
+        include:
+          - { project: desktop-chromium, install: --only-shell chromium }
+          - { project: phone-chromium, install: --only-shell chromium }
+          - { project: phone-webkit, install: --with-deps webkit }
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-build
+          path: app/dist
+      # Usually under a minute. A slow package mirror has taken over ten, so give up and re-run.
+      - run: npx playwright install ${{ matrix.install }}
+        timeout-minutes: 3
+      # When ten fail, they mostly share a cause.
+      - run: npm run test:e2e -- --project ${{ matrix.project }} --max-failures 10
+
   publish:
     name: Publish the playable build
-    needs: check
+    needs: [check, browser]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

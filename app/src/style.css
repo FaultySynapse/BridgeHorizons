@@ -717,7 +717,7 @@ body {
 @media (max-width: 22rem) {
   .layers {
     /* Leaves room for the button beside it. */
-    width: 13.125rem;
+    width: 13.25rem;
     padding: 0.25rem;
     font-size: 0.75rem;
   }
