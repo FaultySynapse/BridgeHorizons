@@ -39,7 +39,7 @@ pub enum JointType {
     #[serde(rename_all = "camelCase")]
     Slide {
         /// Which of the two keeps the space. The stiffer one if there is none, or if it is not one
-        /// of the two.
+        /// of the two. One that lies wholly inside the other always keeps it.
         kept: Option<PartId>,
     },
     /// They pass each other, and neither knows of the other.
@@ -348,7 +348,12 @@ fn joints_between(a: &Part, b: &Part, settings: &[JointSetting]) -> Vec<Joint> {
             joint.kept = kept
                 .filter(|kept| joint.between.contains(kept))
                 .unwrap_or(joint.kept);
-            let cut = if joint.kept == a.id { b } else { a };
+            let (mut keeps, mut cut) = if joint.kept == a.id { (a, b) } else { (b, a) };
+            // Nothing would be left of a part inside the other, so that one makes room instead.
+            if joint.region.area() > (1.0 - TOUCHING) * cut.outline.area() {
+                (keeps, cut) = (cut, keeps);
+            }
+            joint.kept = keeps.id;
             joint.edge = edge_inside(&joint.region, &cut.outline);
         }
     }

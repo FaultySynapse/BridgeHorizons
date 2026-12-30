@@ -16,6 +16,8 @@ const REACH: f64 = 0.5 + 1e-6;
 const REACH_FROM_INSIDE: f64 = 0.85;
 /// Corners of an element that moves keep at least this share of a square corner.
 const SQUARE: f64 = 0.15;
+/// The same for elements that stay beside the cut, which it is worth to bend further.
+const SQUARE_BESIDE: f64 = 0.08;
 
 /// Each side of an element, with its two corners and the node between them, anticlockwise.
 const SIDES: [(Side, [usize; 3]); 4] = [
@@ -38,58 +40,77 @@ pub(crate) fn carve(mesh: &mut Mesh, cut: &Cut) -> Vec<bool> {
     if cut.regions.is_empty() || mesh.inverted_element().is_some() {
         return vec![true; count];
     }
-    fit(mesh, cut);
-    (0..count)
+    let sizes: Vec<f64> = (0..count).map(|e| area(mesh, e)).collect();
+    let fit = Fit::new(mesh, cut);
+    fit.move_nearest(mesh, &sizes);
+    let kept: Vec<bool> = (0..count)
         .map(|e| share_inside(mesh, e, &cut.regions) <= 0.5)
-        .collect()
+        .collect();
+    fit.move_sides(mesh, &sizes, &kept);
+    kept
 }
 
-fn fit(mesh: &mut Mesh, cut: &Cut) {
-    let mut around: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for (e, element) in mesh.elements.iter().enumerate() {
-        for corner in &element.nodes[..4] {
-            around.entry(*corner).or_default().push(e);
-        }
-    }
-    let on_outside: BTreeSet<usize> = (outer_sides(mesh).into_iter())
-        .flat_map(|(e, side)| {
-            let [a, _, b] = side_nodes(mesh, e, side);
-            [a, b]
-        })
-        .collect();
-    let ends = loose_ends(&cut.edge);
-    let mut moves: Vec<((u64, Reverse<bool>), usize, Vec2)> = Vec::new();
-    for (&node, elements) in &around {
-        let at = mesh.nodes[node];
-        let is_inside = (cut.regions.iter()).any(|r| r.contains(Point { x: at[0], y: at[1] }));
-        // What stays of the outside keeps its shape, so a node there only moves along it.
-        let place = if on_outside.contains(&node) && !is_inside {
-            nearest_of(at, ends.iter().copied())
-        } else {
-            nearest_on(at, &cut.edge)
-        };
-        let Some((place, distance)) = place else {
-            continue;
-        };
-        let share = distance / shortest_side(mesh, node, elements);
-        if share <= if is_inside { REACH_FROM_INSIDE } else { REACH } {
-            // Of two rows as near as each other, the one inside moves, all the way along.
-            let order = ((share * 1e5).round() as u64, Reverse(is_inside));
-            moves.push((order, node, place));
-        }
-    }
-    moves.sort_by_key(|&(order, node, _)| (order, node));
+struct Fit<'a> {
+    cut: &'a Cut,
+    /// The elements at each corner.
+    around: BTreeMap<usize, Vec<usize>>,
+    on_outside: BTreeSet<usize>,
+    /// Where the edge meets the outside.
+    ends: Vec<Vec2>,
+}
 
-    let areas: Vec<f64> = (0..mesh.elements.len()).map(|e| area(mesh, e)).collect();
-    let mut on_edge = BTreeSet::new();
-    for (_, node, place) in moves {
-        let elements = &around[&node];
+impl<'a> Fit<'a> {
+    fn new(mesh: &Mesh, cut: &'a Cut) -> Self {
+        let mut around: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (e, element) in mesh.elements.iter().enumerate() {
+            for corner in &element.nodes[..4] {
+                around.entry(*corner).or_default().push(e);
+            }
+        }
+        let on_outside = (outer_sides(mesh).into_iter())
+            .flat_map(|(e, side)| {
+                let [a, _, b] = side_nodes(mesh, e, side);
+                [a, b]
+            })
+            .collect();
+        Self {
+            cut,
+            around,
+            on_outside,
+            ends: loose_ends(&cut.edge),
+        }
+    }
+
+    fn is_inside(&self, [x, y]: Vec2) -> bool {
+        (self.cut.regions.iter()).any(|region| region.contains(Point { x, y }))
+    }
+
+    /// The place on the edge that a node could move to, and how far that is.
+    fn place_for(&self, mesh: &Mesh, node: usize) -> Option<(Vec2, f64)> {
+        let at = mesh.nodes[node];
+        // What stays of the outside keeps its shape, so a node there only moves along it.
+        if self.on_outside.contains(&node) && !self.is_inside(at) {
+            nearest_of(at, self.ends.iter().copied())
+        } else {
+            nearest_on(at, &self.cut.edge)
+        }
+    }
+
+    /// Moves a node with the middles of its sides, unless that spoils one of these elements.
+    fn try_move(
+        &self,
+        mesh: &mut Mesh,
+        node: usize,
+        to: Vec2,
+        spoils: impl Fn(&Mesh, usize) -> bool,
+    ) -> bool {
+        let elements = &self.around[&node];
         let old: Vec<(usize, Vec2)> = (elements.iter())
             .flat_map(|&e| mesh.elements[e].nodes)
             .map(|n| (n, mesh.nodes[n]))
             .collect();
-        let shift = [0, 1].map(|c| place[c] - mesh.nodes[node][c]);
-        mesh.nodes[node] = place;
+        let shift = [0, 1].map(|c| to[c] - mesh.nodes[node][c]);
+        mesh.nodes[node] = to;
         let halfway: BTreeSet<usize> = (elements.iter())
             .flat_map(|&e| SIDES.map(|(side, _)| side_nodes(mesh, e, side)))
             .filter(|[a, _, b]| *a == node || *b == node)
@@ -100,34 +121,89 @@ fn fit(mesh: &mut Mesh, cut: &Cut) {
                 mesh.nodes[middle][c] += shift[c] / 2.0;
             }
         }
-        if elements
-            .iter()
-            .all(|&e| is_square_enough(mesh, e, areas[e]))
-        {
-            on_edge.insert(node);
-        } else {
+        let is_fine = !elements.iter().any(|&e| spoils(mesh, e));
+        if !is_fine {
             for (n, at) in old {
                 mesh.nodes[n] = at;
             }
         }
+        is_fine
     }
-    // Sides between two such nodes follow the edge where it bends.
-    let along: BTreeSet<[usize; 3]> = (0..mesh.elements.len())
-        .flat_map(|e| SIDES.map(|(side, _)| side_nodes(mesh, e, side)))
-        .map(|[a, middle, b]| [a.min(b), middle, a.max(b)])
-        .filter(|[a, _, b]| on_edge.contains(a) && on_edge.contains(b))
-        .collect();
-    for [a, middle, b] in along {
-        let old = mesh.nodes[middle];
-        let [a, b] = [a, b].map(|n| mesh.nodes[n]);
-        let halfway = [0, 1].map(|c| (a[c] + b[c]) / 2.0);
-        let Some((place, distance)) = nearest_on(halfway, &cut.edge) else {
-            continue;
+
+    /// Moves the nodes that are near the edge onto it, so that lines of the mesh follow it.
+    fn move_nearest(&self, mesh: &mut Mesh, sizes: &[f64]) {
+        let mut moves: Vec<((u64, Reverse<bool>), usize, Vec2)> = Vec::new();
+        for (&node, elements) in &self.around {
+            let Some((place, distance)) = self.place_for(mesh, node) else {
+                continue;
+            };
+            let share = distance / shortest_side(mesh, node, elements);
+            let is_inside = self.is_inside(mesh.nodes[node]);
+            if share <= if is_inside { REACH_FROM_INSIDE } else { REACH } {
+                // Of two rows as near as each other, the one inside moves, all the way along.
+                let order = ((share * 1e5).round() as u64, Reverse(is_inside));
+                moves.push((order, node, place));
+            }
+        }
+        moves.sort_by_key(|&(order, node, _)| (order, node));
+        for (_, node, place) in moves {
+            self.try_move(mesh, node, place, |mesh, e| {
+                !is_square_enough(mesh, e, SQUARE * sizes[e]) || mesh.is_inverted(e)
+            });
+        }
+    }
+
+    /// Moves the sides where elements were left out onto the edge, as far as they will go.
+    fn move_sides(&self, mesh: &mut Mesh, sizes: &[f64], kept: &[bool]) {
+        let is_new = |mesh: &Mesh, node: usize| {
+            let elements = &self.around[&node];
+            elements.iter().any(|&e| kept[e])
+                && (elements.iter().any(|&e| !kept[e])
+                    || self.on_outside.contains(&node) && self.is_inside(mesh.nodes[node]))
         };
-        if distance < 0.25 * length(a, b) {
-            mesh.nodes[middle] = place;
-            if mesh.inverted_element().is_some() {
-                mesh.nodes[middle] = old;
+        let nodes: Vec<usize> = (self.around.keys().copied())
+            .filter(|&node| is_new(mesh, node))
+            .collect();
+        let mut on_edge = BTreeSet::new();
+        for node in nodes {
+            let Some((place, distance)) = self.place_for(mesh, node) else {
+                continue;
+            };
+            let size = shortest_side(mesh, node, &self.around[&node]);
+            if distance > size {
+                continue;
+            }
+            let from = mesh.nodes[node];
+            let far_enough = [1.0, 0.85, 0.7, 0.5, 0.3].into_iter().find(|share| {
+                let to = [0, 1].map(|c| from[c] + share * (place[c] - from[c]));
+                self.try_move(mesh, node, to, |mesh, e| {
+                    kept[e]
+                        && (!is_square_enough(mesh, e, SQUARE_BESIDE * sizes[e])
+                            || mesh.is_inverted(e))
+                })
+            });
+            if far_enough == Some(1.0) {
+                on_edge.insert(node);
+            }
+        }
+        // Sides between two such nodes follow the edge where it bends.
+        let along: Vec<[usize; 3]> = (0..mesh.elements.len())
+            .filter(|&e| kept[e])
+            .flat_map(|e| SIDES.map(|(side, _)| side_nodes(mesh, e, side)))
+            .filter(|[a, _, b]| on_edge.contains(a) && on_edge.contains(b))
+            .collect();
+        for [first, middle, b] in along {
+            let old = mesh.nodes[middle];
+            let [a, b] = [first, b].map(|n| mesh.nodes[n]);
+            let halfway = [0, 1].map(|c| (a[c] + b[c]) / 2.0);
+            let Some((place, distance)) = nearest_on(halfway, &self.cut.edge) else {
+                continue;
+            };
+            if distance < 0.25 * length(a, b) {
+                mesh.nodes[middle] = place;
+                if (self.around[&first].iter()).any(|&e| kept[e] && mesh.is_inverted(e)) {
+                    mesh.nodes[middle] = old;
+                }
             }
         }
     }
@@ -179,7 +255,7 @@ pub(crate) fn outer_sides(mesh: &Mesh) -> Vec<(usize, Side)> {
         .collect()
 }
 
-fn is_square_enough(mesh: &Mesh, element: usize, area_before: f64) -> bool {
+fn is_square_enough(mesh: &Mesh, element: usize, least: f64) -> bool {
     let corner = |i: usize| mesh.nodes[mesh.elements[element].nodes[i % 4]];
     (0..4).all(|i| {
         let (at, next, last) = (corner(i), corner(i + 1), corner(i + 3));
@@ -187,7 +263,7 @@ fn is_square_enough(mesh: &Mesh, element: usize, area_before: f64) -> bool {
             [0, 1].map(|c| next[c] - at[c]),
             [0, 1].map(|c| last[c] - at[c]),
         );
-        u[0] * v[1] - u[1] * v[0] > SQUARE * area_before
+        u[0] * v[1] - u[1] * v[0] > least
     })
 }
 
@@ -261,7 +337,7 @@ mod tests {
             edge: edge.windows(2).map(|w| [w[0], w[1]]).collect(),
         };
         let kept = carve(&mut mesh, &cut);
-        assert_eq!(mesh.inverted_element(), None);
+        assert!((0..kept.len()).all(|e| !kept[e] || !mesh.is_inverted(e)));
         let area = (0..kept.len())
             .filter(|&e| kept[e])
             .map(|e| area(&mesh, e))

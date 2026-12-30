@@ -50,9 +50,10 @@ impl Crossing {
         if !(vehicle.is_usable() && route.is_usable()) {
             return Err(SimError::InvalidVehicle);
         }
+        let run = TestRun::new(structure, site, width)?;
         Ok(Self {
-            run: TestRun::new(structure, site, width)?,
-            vehicle: MovingVehicle::new(vehicle, route),
+            vehicle: MovingVehicle::new(vehicle, route, run.overlaps().clone()),
+            run,
             started: false,
         })
     }

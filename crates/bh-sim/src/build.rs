@@ -13,6 +13,7 @@ use crate::SimError;
 use crate::carve::{Cut, area, carve, share_inside};
 use crate::contact::{Touching, touch};
 use crate::join::{Body, close, connect, fuse};
+use crate::overlaps::Overlaps;
 use crate::sweep::{ACROSS, Swept, sweep};
 
 /// m/s²
@@ -39,6 +40,7 @@ pub(crate) struct Parts {
     /// Members in their order in the structure, then anchors.
     all: Vec<Part>,
     member_count: usize,
+    overlaps: Overlaps,
 }
 
 /// `width` is the out-of-plane size of the structure in metres.
@@ -109,9 +111,16 @@ pub(crate) fn build(
     drop_offcuts(&model, &parts, member_count, &mut kept);
     model.contacts = contacts(&model, &bodies, &joints, member_count, &kept, width);
     remove_elements(&mut model, &mut parts, &kept);
+    let index = |part: PartId| match part {
+        PartId::Member(member) => member,
+        PartId::Anchor(anchor) => member_count + anchor,
+    };
+    let elements = parts.iter().map(|part| part.elements.clone()).collect();
+    let overlaps = Overlaps::new(elements, &joints, |joint| joint.between.map(index));
     let parts = Parts {
         all: parts,
         member_count,
+        overlaps,
     };
     Ok((model, parts))
 }
@@ -159,11 +168,13 @@ fn drop_offcuts(model: &Model, parts: &[Part], member_count: usize, kept: &mut [
         let count: usize = pieces.iter().map(Vec::len).sum();
         let square = (ACROSS * ACROSS) as f64 * whole / count as f64;
         for piece in pieces {
-            let mut nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
+            let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
             let stays = if index < member_count {
                 size(&piece) >= square.min(largest)
             } else {
-                nodes.any(|node| held.contains(&node))
+                // One node alone would let it turn.
+                let on_ground: BTreeSet<usize> = nodes.filter(|node| held.contains(node)).collect();
+                on_ground.len() > 1
             };
             if !stays {
                 piece.into_iter().for_each(|e| kept[e] = false);
@@ -172,12 +183,16 @@ fn drop_offcuts(model: &Model, parts: &[Part], member_count: usize, kept: &mut [
     }
 }
 
-/// Elements in groups that share nodes.
+/// Elements in groups that share sides.
 fn pieces(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Vec<Vec<usize>> {
     let mut left: BTreeSet<usize> = elements.collect();
     let mut at_node: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let sides = |e: usize| -> [usize; 4] {
+        let [_, _, _, _, sides @ ..] = mesh.elements[e].nodes;
+        sides
+    };
     for &e in &left {
-        for node in mesh.elements[e].nodes {
+        for node in sides(e) {
             at_node.entry(node).or_default().push(e);
         }
     }
@@ -187,7 +202,7 @@ fn pieces(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Vec<Vec<usize>>
         let mut done = 0;
         while let Some(&e) = piece.get(done) {
             done += 1;
-            for other in mesh.elements[e].nodes.iter().flat_map(|n| &at_node[n]) {
+            for other in sides(e).iter().flat_map(|n| &at_node[n]) {
                 if left.remove(other) {
                     piece.push(*other);
                 }
@@ -288,6 +303,11 @@ impl Parts {
         &self.all[..self.member_count]
     }
 
+    /// Which of them pass each other.
+    pub fn overlaps(&self) -> &Overlaps {
+        &self.overlaps
+    }
+
     /// The weight of everything. The model must be the one built with these parts,
     /// though it may have broken since.
     pub fn weight(&self, model: &Model) -> Loads {
@@ -361,7 +381,7 @@ fn mesh_body(
         youngs_modulus: material.youngs_modulus,
     };
     // The solver refuses a folded mesh, so do not spend time on one.
-    if body.mesh.inverted_element().is_none() {
+    if (0..kept.len()).all(|e| !kept[e] || !body.mesh.is_inverted(e)) {
         if laps {
             model.ties.extend(fuse(&mut body, width));
         }

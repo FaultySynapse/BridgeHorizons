@@ -1,11 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::contact::{Follower, Push, Rest};
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation, gauss_3x3, gradients, shape, strain};
 use crate::ldl::{Ldl, UpperColumns};
-use crate::release::Release;
+use crate::release::{Hold, Release, Settled};
 use crate::stability::{bodies_by_element, find_loose_node};
-use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Strain, Stress, Tie, Vec2};
+use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Stiffness, Strain, Stress, Tie, Vec2};
+
+/// The share of a contact's stiffness that is in the factorised matrix. `release.rs` says why so little.
+const SOFT: f64 = 1e-3;
 
 /// The largest share of a piece's movement that may be rounding error, estimated by solving again
 /// for whatever force the first answer left out of balance. True errors can be a few times larger.
@@ -37,6 +40,13 @@ impl Solver {
         let still = vec![[0.0; 2]; model.mesh.nodes.len()];
         let rests: Vec<Rest> = (Follower::all(&model).iter())
             .filter_map(|follower| follower.rest(&model, &still))
+            .map(|rest| Rest {
+                tie: Tie {
+                    stiffness: Stiffness::along(rest.normal, SOFT * rest.stiffness),
+                    ..rest.tie
+                },
+                ..rest
+            })
             .collect();
         let ties: Vec<Tie> = (model.ties.iter().copied())
             .chain(rests.iter().map(|rest| rest.tie))
@@ -80,11 +90,12 @@ impl Solver {
         }
         let matrix = UpperColumns::from_triplets(unknowns, &triplets);
         // Loose parts were caught above, so a failure here is stiffness lost to rounding.
-        let factor = Ldl::new(&matrix).map_err(|equation| FeaError::TooFlexible {
-            node: equations
+        let factor = Ldl::new(&matrix).map_err(|equation| {
+            let node = equations
                 .iter()
                 .position(|e| e.contains(&Some(equation)))
-                .expect("every equation belongs to a node"),
+                .expect("every equation belongs to a node");
+            lost_to_rounding(&model, &rests, &body_of, node)
         })?;
         let mut solver = Self {
             model,
@@ -95,10 +106,19 @@ impl Solver {
             release: Release::default(),
         };
         match solver.find_inaccurate_node(&matrix, &body_of) {
-            Some(node) => Err(FeaError::TooFlexible { node }),
+            Some(node) => Err(lost_to_rounding(
+                &solver.model,
+                &solver.rests,
+                &body_of,
+                node,
+            )),
             None => {
-                let stiffness = solver.rests.iter().map(|rest| rest.stiffness).collect();
-                solver.release = Release::new(stiffness, |i| {
+                let hold = |rest: &Rest| Hold {
+                    soft: SOFT * rest.stiffness,
+                    firm: rest.stiffness,
+                };
+                let holds = solver.rests.iter().map(hold).collect();
+                solver.release = Release::new(holds, |i| {
                     let mut loads = Loads::new(&solver.model);
                     solver.part(&mut loads, &solver.rests[i], 1.0);
                     solver.openings(&solver.solve_touching(&loads))
@@ -131,9 +151,9 @@ impl Solver {
     pub fn pushes(&self, solution: &Solution) -> Vec<Push> {
         (self.rests.iter().zip(self.openings(solution)))
             .filter(|&(_, opening)| opening < 0.0)
-            .map(|(rest, _)| Push {
+            .map(|(rest, opening)| Push {
                 at: [rest.tie.a, rest.tie.b],
-                force: self.tie_force(solution, &rest.tie),
+                force: rest.normal.map(|n| -opening * rest.stiffness * n),
             })
             .collect()
     }
@@ -216,23 +236,34 @@ impl Solver {
     /// Fails if a part that only rests on others lifts off or tips over.
     pub fn solve(&self, loads: &Loads) -> Result<Solution, FeaError> {
         let touching = self.solve_touching(loads);
-        let openings = self.openings(&touching);
-        if openings.iter().all(|&o| o <= 0.0) {
+        if self.rests.is_empty() {
             return Ok(touching);
         }
-        let apart = self.release.find(&openings);
-        if let Some(node) = self.find_fallen_node(&apart) {
+        let openings = self.openings(&touching);
+        // A part that nothing can hold leaves no answer to find.
+        let settled = self.release.find(&openings).ok_or_else(|| {
+            let ends = self.rests.iter().flat_map(|rest| [rest.tie.a, rest.tie.b]);
+            let moved = |at: &MaterialPoint| {
+                let [x, y] = self.displacement_at(&touching, *at);
+                x.hypot(y)
+            };
+            let furthest = ends.max_by(|a, b| moved(a).total_cmp(&moved(b)));
+            let node = furthest.map_or(0, |at| self.model.mesh.elements[at.element].nodes[0]);
+            let body_of = bodies_by_element(&self.model);
+            lost_to_rounding(&self.model, &self.rests, &body_of, node)
+        })?;
+        if let Some(node) = self.find_fallen_node(&settled) {
             return Err(FeaError::Unstable { node });
         }
         let mut loads = loads.clone();
-        for (i, &newtons) in apart.iter().enumerate() {
-            self.part(&mut loads, &self.rests[i], newtons);
+        for (rest, &newtons) in self.rests.iter().zip(&settled.apart) {
+            self.part(&mut loads, rest, newtons);
         }
         Ok(self.solve_touching(&loads))
     }
 
-    /// A node on a part that has come loose, given what pushes each contact point apart.
-    fn find_fallen_node(&self, apart: &[f64]) -> Option<usize> {
+    /// A node on a part that has come loose.
+    fn find_fallen_node(&self, Settled { apart, rests }: &Settled) -> Option<usize> {
         /// Without a point that opens by this share of the structure's size, nothing has moved far
         /// enough to be loose. One that balances on a point is not loose either until then.
         const FAR: f64 = 0.01;
@@ -241,13 +272,15 @@ impl Solver {
             along().fold(f64::MIN, f64::max) - along().fold(f64::MAX, f64::min)
         });
         let far = FAR * size[0].hypot(size[1]);
-        let points = || self.rests.iter().zip(apart);
-        if points().all(|(rest, &newtons)| newtons < far * rest.stiffness) {
+        let points = || self.rests.iter().zip(apart).zip(rests);
+        if points()
+            .all(|((rest, newtons), rests)| *rests || newtons / (SOFT * rest.stiffness) < far)
+        {
             return None;
         }
         let still_rest = points()
-            .filter(|&(_, &newtons)| newtons == 0.0)
-            .map(|(rest, _)| rest.tie);
+            .filter(|(_, rests)| **rests)
+            .map(|((rest, _), _)| rest.tie);
         let ties: Vec<Tie> = self.model.ties.iter().copied().chain(still_rest).collect();
         find_loose_node(&self.model, &ties, &bodies_by_element(&self.model))
     }
@@ -437,6 +470,32 @@ fn element_stiffness(model: &Model, element: usize) -> [[f64; 16]; 16] {
         }
     }
     k
+}
+
+/// What to say about a node whose movement is lost to rounding. If its part rests on others, those
+/// hardly hold it. Otherwise it is hardly stiff.
+fn lost_to_rounding(model: &Model, rests: &[Rest], body_of: &[usize], node: usize) -> FeaError {
+    let elements = || model.mesh.elements.iter().zip(body_of);
+    let body_at = |node: usize| {
+        let mut around = elements().filter(|(element, _)| element.nodes.contains(&node));
+        around.next().map(|(_, body)| *body)
+    };
+    let body = body_at(node);
+    let ends = || rests.iter().flat_map(|rest| [rest.tie.a, rest.tie.b]);
+    if ends().all(|end| Some(body_of[end.element]) != body) {
+        return FeaError::TooFlexible { node };
+    }
+    // Rounding can show first in what the loose part rests on, but a support holds that.
+    let held: BTreeSet<_> = (model.supports.iter())
+        .map(|&(node, _)| body_at(node))
+        .collect();
+    let loose = ends().find(|end| !held.contains(&Some(body_of[end.element])));
+    match loose {
+        Some(end) if held.contains(&body) => FeaError::Unstable {
+            node: model.mesh.elements[end.element].nodes[0],
+        },
+        _ => FeaError::Unstable { node },
+    }
 }
 
 /// Numbers the unknowns in an order that keeps the factorisation sparse. `ties` are those of the

@@ -708,3 +708,54 @@ fn a_part_slides_down_another_and_falls_off_its_end() {
     let [along, off] = moved(3.0);
     assert!(along > 8.0 && off < -0.3, "{along}, {off}");
 }
+
+#[test]
+fn a_beam_that_tips_on_a_post_gains_no_more_than_it_falls() {
+    // Found by trying random designs: a deep block on a post in a beam, all loose on each other.
+    let timber = |curve, points: &[(f64, f64, f64)]| Member {
+        curve,
+        ..straight(MaterialId::Timber, points)
+    };
+    use CurveType::{Smooth, Straight};
+    let members = vec![
+        timber(
+            Straight,
+            &[(-13.0, 0.2, 0.402), (-3.0, -0.5, 0.402), (14.0, 0.2, 0.402)],
+        ),
+        timber(Straight, &[(-4.5, 1.0, 1.203), (2.42, 1.0, 1.203)]),
+        timber(Smooth, &[(-1.0, -7.5, 1.243), (-1.0, 1.5, 1.243)]),
+    ];
+    let site = Site {
+        anchors: vec![
+            block(-16.0, -10.0, -1.5, 3.0),
+            block(10.0, 16.0, -1.5, 3.0),
+            block(-2.0, 2.0, -8.0, 2.0),
+        ],
+    };
+    let slide = |a, b, kept| JointSetting {
+        between: [a, b],
+        near: Point { x: 0.0, y: 0.0 },
+        joint: JointType::Slide { kept: Some(kept) },
+    };
+    let member = PartId::Member;
+    let joints = vec![
+        slide(member(0), member(2), member(0)),
+        slide(member(1), member(2), member(2)),
+        slide(member(2), PartId::Anchor(2), PartId::Anchor(2)),
+        slide(member(0), PartId::Anchor(1), PartId::Anchor(1)),
+    ];
+    let mut run = TestRun::new(&Structure { members, joints }, &site, WIDTH).unwrap();
+    let mut fastest = 0.0f64;
+    for _ in 0..60 {
+        run.record(1, &mut OwnWeightOnly);
+        assert!(!run.is_stuck());
+        let speeds = run
+            .structure()
+            .velocities()
+            .iter()
+            .map(|[x, y]| x.hypot(*y));
+        fastest = speeds.fold(fastest, f64::max);
+    }
+    // As fast as from a fall of 2 s, at most.
+    assert!((1.0..25.0).contains(&fastest), "{fastest} m/s");
+}

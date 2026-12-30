@@ -13,11 +13,17 @@ pub enum Axis {
     Y,
 }
 
-/// A position that moves with the material: an element and its local coordinates in [-1, 1].
+/// A position that moves with the material: an element and its local coordinates, in [-1, 1] inside
+/// of it. A point just outside moves as if the element went on to there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialPoint {
     pub element: usize,
     pub local: Vec2,
+}
+
+impl MaterialPoint {
+    /// How far outside of its element a point can be, in local coordinates.
+    pub const BEYOND: f64 = 0.3;
 }
 
 /// A spring between two points, usually where two separate meshes overlap.
@@ -127,8 +133,11 @@ impl Model {
         if point.element >= self.mesh.elements.len() {
             return Err(FeaError::MissingReference);
         }
-        // Allow rounding from whoever located the point.
-        if point.local.iter().all(|c| c.abs() <= 1.0 + 1e-6) {
+        if point
+            .local
+            .iter()
+            .all(|c| c.abs() <= 1.0 + MaterialPoint::BEYOND)
+        {
             Ok(())
         } else {
             Err(FeaError::InvalidNumber)

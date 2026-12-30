@@ -3,11 +3,13 @@
 //! Nothing searches for collisions. Which points rest against which line is given, so a step only
 //! has to follow each point along its own line. `docs/tech/analysis.md` explains the method.
 
+use std::cmp::Ordering;
+
 use crate::element::{Side, curved_side};
 use crate::{FeaError, MaterialPoint, Mesh, Model, Stiffness, Tie, Vec2};
 
 /// Points of one part that rest against a line on another. They push each other apart, but never
-/// pull or rub. A point past an end of the line is free until it comes back.
+/// pull or rub. A point past an end of the line is free until it comes back. A crack ends the line too.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Contact {
     /// Each touches the line as built, however large a gap the meshes leave there.
@@ -74,11 +76,13 @@ pub struct Push {
     pub force: Vec2,
 }
 
-/// Sunk in by more than this share of a side, a point has come round to the back of something that
+/// Sunk in by more than this many times the length of a side, a point has come round to the back of something that
 /// broke, and is not pressing on it.
 const DEEPEST: f64 = 0.5;
 /// How far past an end of a line still counts as on it, in local coordinates.
 const ROUNDING: f64 = 1e-7;
+/// The sine of the angle between two sides from which they make a notch.
+const NOTCH: f64 = 0.05;
 
 impl Contact {
     pub(crate) fn validate(&self, model: &Model) -> Result<(), FeaError> {
@@ -95,97 +99,172 @@ impl Contact {
         Ok(())
     }
 
-    /// Follows a point from where it was near to where it is nearest now. `None` past an end.
+    /// Follows a point from where it was near to where it is nearest now. `None` past an end. In a
+    /// notch, the second is on its other side.
     fn find(
         &self,
         mesh: &Mesh,
         displacements: &[Vec2],
         point: MaterialPoint,
         from: Place,
-    ) -> Option<Touch> {
-        let place_of = |at: MaterialPoint| {
-            let (built, moved) = (
-                mesh.position(at.element, at.local),
-                mesh.value_at(displacements, at),
-            );
+    ) -> Option<(Touch, Option<Touch>)> {
+        let target = {
+            let built = mesh.position(point.element, point.local);
+            let moved = mesh.value_at(displacements, point);
             [built[0] + moved[0], built[1] + moved[1]]
         };
-        let target = place_of(point);
         let count = self.line.len();
-        let mut place = from;
-        // The side before, and whether the point is outside of it.
-        let mut before: Option<(usize, bool)> = None;
-        for _ in 0..2 * count + 2 {
-            let (element, side) = self.line[place.side];
-            let nodes = curved_side(side)
+        // The line ends where a crack runs into it.
+        let goes_on = |&(from, to): &(usize, usize)| {
+            let end = |side: usize, which: usize| {
+                let (element, s) = self.line[side];
+                mesh.elements[element].nodes[curved_side(s)[which]]
+            };
+            end(from, 2) == end(to, 0)
+        };
+        let after = |side: usize| {
+            let is_there = side + 1 < count || self.is_closed;
+            let next = is_there.then(|| (side, (side + 1) % count));
+            next.filter(goes_on).map(|(_, next)| next)
+        };
+        let before = |side: usize| {
+            let is_there = side > 0 || self.is_closed;
+            let last = is_there.then(|| ((side + count - 1) % count, side));
+            last.filter(goes_on).map(|(last, _)| last)
+        };
+        let see = |side: usize, guess: f64| {
+            let (element, s) = self.line[side];
+            let nodes = curved_side(s)
                 .map(|n| mesh.elements[element].nodes[n])
                 .map(|n| [0, 1].map(|c| mesh.nodes[n][c] + displacements[n][c]));
-            let (along, tangent, apart) = nearest(nodes, target, place.along);
-            let next = if along > 1.0 + ROUNDING {
-                let after = place.side + 1;
-                (after < count || self.is_closed).then_some((after % count, -1.0))
-            } else if along < -1.0 - ROUNDING {
-                (place.side > 0 || self.is_closed)
-                    .then_some(((place.side + count - 1) % count, 1.0))
-            } else {
-                Some((place.side, along))
+            Seen::new(nodes, target, guess)
+        };
+        let mut side = from.side;
+        let mut seen = see(side, from.along);
+        let mut came_from = None;
+        for _ in 0..2 * count + 2 {
+            let (next, start) = match seen.past {
+                Ordering::Greater => (after(side)?, -1.0),
+                Ordering::Less => (before(side)?, 1.0),
+                Ordering::Equal => break,
             };
-            // Past the end of the line.
-            let (next, start) = next?;
-            let stays = next == place.side && along.abs() <= 1.0 + ROUNDING;
-            let length = tangent[0].hypot(tangent[1]);
-            let normal = [tangent[1] / length, -tangent[0] / length];
-            let gap = apart[0] * normal[0] + apart[1] * normal[1];
-            // In the notch or on the point where two sides meet, each sends it to the other.
-            let turned_back = before.filter(|&(side, _)| side == next && !stays);
-            if stays || turned_back.is_some() {
-                // Beyond a sharp point, it can be behind the line that goes on from one side.
-                let is_outside = gap > 0.0 || turned_back.is_some_and(|(_, outside)| outside);
-                let gap = if turned_back.is_some() && is_outside {
-                    apart[0].hypot(apart[1])
-                } else {
-                    gap
-                };
-                let along = along.clamp(-1.0, 1.0);
-                return Some(Touch {
-                    place: Place { along, ..place },
-                    point,
-                    on: MaterialPoint {
-                        element,
-                        local: side.anticlockwise(along),
-                    },
-                    normal,
-                    gap,
-                })
-                // `tangent` is for half a side.
-                .filter(|touch| touch.gap > -DEEPEST * 2.0 * length);
+            let other = see(next, start);
+            if came_from == Some(next) {
+                // Each of the two sends it to the other. Either it is out beyond a sharp corner, or
+                // in the material behind a notch.
+                if seen.gap > 0.0 || other.gap > 0.0 {
+                    seen.round_the_corner();
+                }
+                break;
             }
-            before = Some((place.side, gap > 0.0));
-            place = Place {
-                side: next,
-                along: start,
-            };
+            came_from = Some(side);
+            (side, seen) = (next, other);
         }
-        None
+        // In a notch, both of its sides are there, and a point can rest on the two at once.
+        let mut other = None;
+        for (next, start, outward) in [
+            (after(side), -1.0, Ordering::Less),
+            (before(side), 1.0, Ordering::Greater),
+        ] {
+            let Some(next) = next.filter(|&next| next != side) else {
+                continue;
+            };
+            let near = see(next, start);
+            let turn = match outward {
+                Ordering::Less => cross(seen.normal, near.normal),
+                _ => cross(near.normal, seen.normal),
+            };
+            let is_there = near.past == Ordering::Equal || near.past == outward;
+            let is_closer = |other: &(usize, Seen)| near.gap < other.1.gap;
+            if turn < -NOTCH && is_there && other.as_ref().is_none_or(is_closer) {
+                other = Some((next, near));
+            }
+        }
+        let touch = |(side, seen): (usize, Seen)| {
+            let (element, s) = self.line[side];
+            let along = seen.along;
+            (seen.gap > -DEEPEST * seen.length).then(|| Touch {
+                place: Place { side, along },
+                point,
+                on: MaterialPoint {
+                    element,
+                    local: s.anticlockwise(along),
+                },
+                normal: seen.normal,
+                gap: seen.gap,
+            })
+        };
+        Some((touch((side, seen))?, other.and_then(touch)))
     }
 }
 
-/// The place on a side nearest to a point, which can be past its ends, with the direction of the
-/// side there and the way from there to the point. Starts from a guess.
-fn nearest([a, m, b]: [Vec2; 3], target: Vec2, guess: f64) -> (f64, Vec2, Vec2) {
+fn cross(a: Vec2, b: Vec2) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
+}
+
+/// A point seen from one side of an element.
+struct Seen {
+    /// The nearest place on the side, in local coordinates.
+    along: f64,
+    /// Whether the point is past the start or the end of the side.
+    past: Ordering,
+    /// From the nearest place to the point.
+    apart: Vec2,
+    normal: Vec2,
+    /// Along the normal. Negative inside.
+    gap: f64,
+    length: f64,
+}
+
+impl Seen {
+    fn new(nodes: [Vec2; 3], target: Vec2, guess: f64) -> Self {
+        let far = nearest(nodes, target, guess);
+        let along = far.clamp(-1.0, 1.0);
+        let (at, tangent) = on_side(nodes, along);
+        let half = tangent[0].hypot(tangent[1]);
+        let normal = [tangent[1] / half, -tangent[0] / half];
+        let apart = [target[0] - at[0], target[1] - at[1]];
+        Self {
+            along,
+            past: if far.abs() <= 1.0 + ROUNDING {
+                Ordering::Equal
+            } else {
+                far.total_cmp(&0.0)
+            },
+            apart,
+            normal,
+            gap: apart[0] * normal[0] + apart[1] * normal[1],
+            length: 2.0 * half,
+        }
+    }
+
+    /// Measures from the end of the side itself, for a point that is out beyond a corner.
+    fn round_the_corner(&mut self) {
+        let distance = self.apart[0].hypot(self.apart[1]);
+        if distance > 0.0 {
+            self.normal = self.apart.map(|c| c / distance);
+        }
+        self.gap = distance;
+    }
+}
+
+/// The place on a side with these nodes, and how it goes on from there.
+fn on_side([a, m, b]: [Vec2; 3], s: f64) -> (Vec2, Vec2) {
+    let at = |c: usize| {
+        let (slope, bend) = ((b[c] - a[c]) / 2.0, (a[c] + b[c]) / 2.0 - m[c]);
+        (m[c] + s * (slope + s * bend), slope + 2.0 * s * bend)
+    };
+    let (x, y) = (at(0), at(1));
+    ([x.0, y.0], [x.1, y.1])
+}
+
+/// The place on a side nearest to a point, in local coordinates. It can be past its ends. Starts
+/// from a guess.
+fn nearest(nodes: [Vec2; 3], target: Vec2, guess: f64) -> f64 {
     let mut s = guess;
-    let mut found = ([0.0; 2], [0.0; 2]);
     for _ in 0..20 {
-        let (tangent, apart): (Vec2, Vec2) = {
-            let at = |c: usize| {
-                let (slope, bend) = ((b[c] - a[c]) / 2.0, (a[c] + b[c]) / 2.0 - m[c]);
-                (m[c] + s * (slope + s * bend), slope + 2.0 * s * bend)
-            };
-            let (x, y) = (at(0), at(1));
-            ([x.1, y.1], [target[0] - x.0, target[1] - y.0])
-        };
-        found = (tangent, apart);
-        let step = (tangent[0] * apart[0] + tangent[1] * apart[1])
+        let (at, tangent) = on_side(nodes, s);
+        let step = (tangent[0] * (target[0] - at[0]) + tangent[1] * (target[1] - at[1]))
             / (tangent[0] * tangent[0] + tangent[1] * tangent[1]);
         // Further out the side's curve would mislead, and a neighbour takes over anyway.
         let next = (s + step).clamp(-1.5, 1.5);
@@ -195,7 +274,7 @@ fn nearest([a, m, b]: [Vec2; 3], target: Vec2, guess: f64) -> (f64, Vec2, Vec2) 
             break;
         }
     }
-    (s, found.0, found.1)
+    s
 }
 
 impl Follower {
@@ -210,7 +289,7 @@ impl Follower {
                 let distance = |side: usize| {
                     let (element, side) = c.line[side];
                     let nodes = curved_side(side).map(|n| model.mesh.elements[element].nodes[n]);
-                    let (along, ..) = nearest(nodes.map(|n| model.mesh.nodes[n]), target, 0.0);
+                    let along = nearest(nodes.map(|n| model.mesh.nodes[n]), target, 0.0);
                     let at = side.anticlockwise(along.clamp(-1.0, 1.0));
                     let [x, y] = model.mesh.position(element, at);
                     (x - target[0]).hypot(y - target[1])
@@ -223,41 +302,55 @@ impl Follower {
                 all.push(Self {
                     contact,
                     point,
-                    place: touch.map_or(start, |t| t.place),
-                    built: touch.map_or(0.0, |t| t.gap),
+                    place: touch.map_or(start, |(touch, _)| touch.place),
+                    built: touch.map_or(0.0, |(touch, _)| touch.gap),
                 });
             }
         }
         all
     }
 
-    /// `None` past an end of the line.
-    pub fn touch(&self, model: &Model, displacements: &[Vec2]) -> Option<Touch> {
+    /// Where the point is on the line. None past an end of it, and two in a notch.
+    pub fn touches(
+        &self,
+        model: &Model,
+        displacements: &[Vec2],
+    ) -> impl Iterator<Item = Touch> + use<> {
         let contact = &model.contacts[self.contact];
         let point = contact.points[self.point];
-        let mut touch = contact.find(&model.mesh, displacements, point, self.place)?;
-        touch.gap -= self.built;
-        Some(touch)
+        let built = self.built;
+        let found = contact.find(&model.mesh, displacements, point, self.place);
+        let both = found.map_or([None, None], |(first, second)| [Some(first), second]);
+        (both.into_iter().flatten()).map(move |touch| Touch {
+            gap: touch.gap - built,
+            ..touch
+        })
     }
 
     pub fn stiffness(&self, model: &Model) -> f64 {
         model.contacts[self.contact].stiffness
     }
 
-    /// The force between the two parts, if they touch.
-    pub fn push(&self, model: &Model, displacements: &[Vec2]) -> Option<Push> {
-        let touch = self.touch(model, displacements)?;
-        (touch.gap < 0.0).then(|| Push {
-            at: [touch.point, touch.on],
-            force: touch.normal.map(|n| -touch.gap * self.stiffness(model) * n),
-        })
+    /// The forces between the two parts, where they touch.
+    pub fn pushes(
+        &self,
+        model: &Model,
+        displacements: &[Vec2],
+    ) -> impl Iterator<Item = Push> + use<> {
+        let stiffness = self.stiffness(model);
+        (self.touches(model, displacements))
+            .filter(|touch| touch.gap < 0.0)
+            .map(move |touch| Push {
+                at: [touch.point, touch.on],
+                force: touch.normal.map(|n| -touch.gap * stiffness * n),
+            })
     }
 
     /// `None` past an end of the line.
     pub fn rest(&self, model: &Model, displacements: &[Vec2]) -> Option<Rest> {
         let Touch {
             point, on, normal, ..
-        } = self.touch(model, displacements)?;
+        } = self.touches(model, displacements).next()?;
         let stiffness = self.stiffness(model);
         Some(Rest {
             tie: Tie {
@@ -284,9 +377,9 @@ mod tests {
             let length = 1f64.hypot(s);
             // A little way out, square to the side.
             let target = [x + 0.1 * s / length, y + 0.1 / length];
-            let (found, _, apart) = nearest(side, target, 0.0);
-            assert!((found - s).abs() < 1e-6, "{found} is not {s}");
-            assert!((apart[0].hypot(apart[1]) - 0.1).abs() < 1e-6);
+            let seen = Seen::new(side, target, 0.0);
+            assert!((seen.along - s).abs() < 1e-6, "{} is not {s}", seen.along);
+            assert!((seen.gap.abs() - 0.1).abs() < 1e-6);
         }
     }
 }

@@ -1,6 +1,7 @@
 //! Lets the parts of sliding joints push on each other.
 
 use std::collections::BTreeMap;
+use std::f64::consts::TAU;
 
 use bh_fea::{Contact, MaterialPoint, Mesh, Side, Vec2};
 use bh_model::{Joint, Point};
@@ -11,11 +12,12 @@ use crate::sweep::ACROSS;
 /// How many times stiffer the contact is than a layer of the softer part as thick as that is deep.
 /// The parts sink into each other by that much less than they are pressed together.
 const FIRMNESS: f64 = 20.0;
-/// Points along the edge for each element that is cut back to it.
+/// Points along the edge for each element of the finer part.
 const POINTS: f64 = 3.0;
-/// Always enough for a small circle, and for a long edge few enough to stay fast.
-const FEWEST: usize = 12;
-const MOST: usize = 100;
+/// For each stretch without a corner.
+const FEWEST: f64 = 3.0;
+/// For a whole joint, about.
+const MOST: f64 = 80.0;
 
 /// A part in the whole mesh, for finding what touches.
 pub(crate) struct Touching {
@@ -54,40 +56,78 @@ pub(crate) fn touch(
     cut: &Touching,
     width: f64,
 ) -> Vec<Contact> {
-    if cut.elements.is_empty() {
+    if cut.elements.is_empty() || kept.elements.is_empty() {
         return Vec::new();
     }
-    let total: f64 = cut.elements.iter().map(|&e| area(mesh, e)).sum();
-    let size = (total / cut.elements.len() as f64).sqrt();
-    let length: f64 = joint.edge.iter().map(|&[a, b]| distance(a, b)).sum();
-    let count = ((POINTS * length / size).ceil() as usize).clamp(FEWEST, MOST);
-    let spacing = length / count as f64;
+    let size_of = |part: &Touching| {
+        let total: f64 = part.elements.iter().map(|&e| area(mesh, e)).sum();
+        (total / part.elements.len() as f64).sqrt()
+    };
+    let size = size_of(cut);
     let softer = kept.youngs_modulus.min(cut.youngs_modulus);
-    let stiffness = FIRMNESS * softer * spacing * width / (ACROSS as f64 * size);
+    // A hair outside of the space that is kept, so that it is in what is left of the other.
+    let step = 1e-4 * size;
+    let runs = runs(&joint.edge);
+    let whole: f64 = runs.iter().map(|run| length(run)).sum();
+    // Along a long edge few enough to stay fast, and along a short one always enough.
+    let widest = (size.min(size_of(kept)) / POINTS).max(whole / MOST);
+    let mut contacts = Vec::new();
+    for run in &runs {
+        let length = length(run);
+        let count = (length / widest).ceil().max(FEWEST);
+        let spacing = length / count;
+        let mut points: Vec<Vec<MaterialPoint>> = vec![Vec::new(); kept.outside.len()];
+        for (at, normal) in spread(run, spacing) {
+            let beside = [-step, step]
+                .map(|s| [at[0] + s * normal[0], at[1] + s * normal[1]])
+                .into_iter()
+                .find(|&[x, y]| !joint.region.contains(Point { x, y }))
+                .unwrap_or(at);
+            let near = nearest_line(mesh, &kept.outside, at);
+            if let (Some(line), Some(point)) = (near, find(mesh, cut, beside)) {
+                points[line].push(point);
+            }
+        }
+        let touching = points.into_iter().zip(&kept.outside);
+        contacts.extend(touching.filter(|(points, _)| !points.is_empty()).map(
+            |(points, (line, is_closed))| Contact {
+                points,
+                line: line.clone(),
+                is_closed: *is_closed,
+                stiffness: FIRMNESS * softer * spacing * width / (ACROSS as f64 * size),
+            },
+        ));
+    }
+    contacts
+}
 
-    let mut points: Vec<Vec<MaterialPoint>> = vec![Vec::new(); kept.outside.len()];
-    for (at, normal) in spread(&joint.edge, spacing) {
-        // A hair outside of the space that is kept, so that it is in what is left of the other.
-        let step = 1e-4 * size;
-        let beside = [-step, step]
-            .map(|s| [at[0] + s * normal[0], at[1] + s * normal[1]])
-            .into_iter()
-            .find(|&[x, y]| !joint.region.contains(Point { x, y }))
-            .unwrap_or(at);
-        let near = nearest_line(mesh, &kept.outside, at);
-        if let (Some(line), Some(point)) = (near, find(mesh, cut, beside, size)) {
-            points[line].push(point);
+fn length(run: &[[Point; 2]]) -> f64 {
+    run.iter().map(|&[a, b]| distance(a, b)).sum()
+}
+
+/// The edge in stretches without a corner, so that none is too short to get a point.
+fn runs(edge: &[[Point; 2]]) -> Vec<Vec<[Point; 2]>> {
+    /// Radians. Curves are drawn in shorter steps than this.
+    const CORNER: f64 = 0.25;
+    let goes_on = |[a, b]: [Point; 2], [c, d]: [Point; 2]| {
+        let direction = |a: Point, b: Point| (b.y - a.y).atan2(b.x - a.x);
+        let turn = (direction(c, d) - direction(a, b)).rem_euclid(TAU);
+        distance(b, c) < 1e-9 && turn.min(TAU - turn) < CORNER
+    };
+    let mut runs: Vec<Vec<[Point; 2]>> = Vec::new();
+    for &piece in edge.iter().filter(|[a, b]| distance(*a, *b) > 1e-9) {
+        match runs.last_mut() {
+            Some(run) if goes_on(run[run.len() - 1], piece) => run.push(piece),
+            _ => runs.push(vec![piece]),
         }
     }
-    (points.into_iter().zip(&kept.outside))
-        .filter(|(points, _)| !points.is_empty())
-        .map(|(points, (line, is_closed))| Contact {
-            points,
-            line: line.clone(),
-            is_closed: *is_closed,
-            stiffness,
-        })
-        .collect()
+    // The list may start in the middle of a stretch.
+    if runs.len() > 1 && goes_on(*runs[runs.len() - 1].last().expect("not empty"), runs[0][0]) {
+        let mut last = runs.pop().expect("more than one");
+        last.append(&mut runs[0]);
+        runs[0] = last;
+    }
+    runs
 }
 
 fn distance(a: Point, b: Point) -> f64 {
@@ -114,39 +154,27 @@ fn spread(edge: &[[Point; 2]], spacing: f64) -> Vec<(Vec2, Vec2)> {
     places
 }
 
-/// The point of a part at a place, or the nearest on its outside if its mesh does not quite reach.
-fn find(mesh: &Mesh, part: &Touching, at: Vec2, reach: f64) -> Option<MaterialPoint> {
+/// The point of a part at a place. Where its mesh does not quite reach, one that moves with the
+/// nearest element.
+fn find(mesh: &Mesh, part: &Touching, at: Vec2) -> Option<MaterialPoint> {
+    /// In local coordinates, so a tenth of an element.
+    const GAP: f64 = 0.2;
     let is_near = |e: &usize| {
         let nodes = mesh.elements[*e].nodes.map(|n| mesh.nodes[n]);
         (0..2).all(|c| {
             let low = nodes.iter().map(|n| n[c]).fold(f64::INFINITY, f64::min);
             let high = nodes.iter().map(|n| n[c]).fold(f64::NEG_INFINITY, f64::max);
+            let reach = GAP * (high - low);
             low - reach <= at[c] && at[c] <= high + reach
         })
     };
-    let near: Vec<usize> = part.elements.iter().copied().filter(is_near).collect();
-    let exact = (near.iter()).find_map(|&element| {
-        let local = mesh.locate(element, at)?;
-        Some(MaterialPoint { element, local })
-    });
-    /// Steps along each side of an element.
-    const STEPS: i32 = 8;
-    let steps = || (-STEPS..=STEPS).map(|i| f64::from(i) / f64::from(STEPS));
-    let around = || (near.iter()).flat_map(|&e| steps().flat_map(move |s| around_element(e, s)));
-    exact.or_else(|| {
-        around()
-            .map(|point| {
-                let [x, y] = mesh.position(point.element, point.local);
-                (point, (x - at[0]).hypot(y - at[1]))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .filter(|&(_, distance)| distance <= reach)
-            .map(|(point, _)| point)
-    })
-}
-
-fn around_element(element: usize, s: f64) -> [MaterialPoint; 4] {
-    [[s, -1.0], [1.0, s], [s, 1.0], [-1.0, s]].map(|local| MaterialPoint { element, local })
+    let outside = |point: &MaterialPoint| point.local[0].abs().max(point.local[1].abs());
+    (part.elements.iter().copied().filter(is_near))
+        .filter_map(|element| {
+            let local = mesh.locate_within(element, at, GAP)?;
+            Some(MaterialPoint { element, local })
+        })
+        .min_by(|a, b| outside(a).total_cmp(&outside(b)))
 }
 
 fn nearest_line(mesh: &Mesh, lines: &[(Vec<(usize, Side)>, bool)], [x, y]: Vec2) -> Option<usize> {
@@ -213,6 +241,16 @@ mod tests {
         lengths.sort_unstable();
         assert_eq!(lengths, [3, 8]);
         assert!(lines.iter().all(|(_, is_closed)| !is_closed));
+    }
+
+    #[test]
+    fn an_edge_is_parted_at_its_corners_and_not_where_the_list_starts() {
+        let corners = [(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0), (0.0, 0.0)];
+        let edge: Vec<[Point; 2]> = (0..5)
+            .map(|i| [corners[i], corners[(i + 1) % 5]].map(|(x, y)| Point { x, y }))
+            .collect();
+        let lengths: Vec<f64> = runs(&edge).iter().map(|run| length(run)).collect();
+        assert_eq!(lengths, [2.0, 1.0, 2.0, 1.0]);
     }
 
     #[test]

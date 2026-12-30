@@ -91,8 +91,8 @@ pub struct Motion {
     copied_from: Vec<usize>,
     /// One for each point of each contact, where it was at the end of the last step.
     followers: Vec<Follower>,
-    /// The followers that pressed when the factorisation was made.
-    pressing: Vec<bool>,
+    /// On how many sides each follower pressed when the factorisation was made.
+    pressing: Vec<usize>,
     work: Work,
 }
 
@@ -164,7 +164,7 @@ impl Motion {
                 &elements,
                 &touching(&model, &followers, &still.displacements),
             ),
-            pressing: vec![true; followers.len()],
+            pressing: vec![1; followers.len()],
             followers,
             seams: Seams::new(&model.mesh),
             copied_from: (0..model.mesh.nodes.len()).collect(),
@@ -361,7 +361,7 @@ impl Motion {
     /// Moves the points of contacts along with their parts.
     fn follow(&mut self) {
         for follower in &mut self.followers {
-            if let Some(touch) = follower.touch(&self.model, &self.now.displacements) {
+            if let Some(touch) = (follower.touches(&self.model, &self.now.displacements)).next() {
                 follower.place = touch.place;
             }
         }
@@ -370,7 +370,7 @@ impl Motion {
     /// What each contact point that presses does.
     pub fn pushes(&self) -> Vec<Push> {
         (self.followers.iter())
-            .filter_map(|follower| follower.push(&self.model, &self.now.displacements))
+            .flat_map(|follower| follower.pushes(&self.model, &self.now.displacements))
             .collect()
     }
 
@@ -378,8 +378,8 @@ impl Motion {
     fn all_ties(&self) -> Vec<Tie> {
         let rests = (self.followers.iter()).filter_map(|f| {
             // One that has moved away holds nothing.
-            f.touch(&self.model, &self.now.displacements)
-                .filter(presses)?;
+            f.touches(&self.model, &self.now.displacements)
+                .find(presses)?;
             f.rest(&self.model, &self.now.displacements)
         });
         (self.model.ties.iter().copied())
@@ -702,8 +702,8 @@ impl Motion {
     /// balance along the way, takes back a part of it first and returns true.
     ///
     /// Material that is giving way is about a hundred times softer than when it springs back, so
-    /// a change that takes one for the other can be that much too large. Nothing else is
-    /// shortened.
+    /// a change that takes one for the other can be that much too large. The same goes for parts that
+    /// begin or stop to touch. Nothing else is shortened.
     fn shorten_if_too_far(
         &self,
         step: &Step,
@@ -713,12 +713,12 @@ impl Motion {
     ) -> bool {
         let along = |force: &[f64]| force.iter().zip(change).map(|(f, c)| f * c).sum::<f64>();
         let before = along(unbalanced);
-        let can_yield = self.can_yield();
+        let is_sudden = self.can_yield() || !self.followers.is_empty();
         let mut share = 1.0;
         for _ in 0..MAX_SHORTENINGS {
             *unbalanced = self.unbalanced(step, u);
             let left = along(unbalanced) / before;
-            if !can_yield || left.is_nan() || left >= -MOST_OVERSHOOT {
+            if !is_sudden || left.is_nan() || left >= -MOST_OVERSHOOT {
                 break;
             }
             // Where a straight line from the start reaches zero.
@@ -795,7 +795,7 @@ impl Motion {
                 force[node][1] -= weight * pull[1];
             }
         }
-        for push in (self.followers.iter()).filter_map(|f| f.push(&self.model, u)) {
+        for push in (self.followers.iter()).flat_map(|f| f.pushes(&self.model, u)) {
             for (node, weight) in tie_weights(&self.model, push.at[0], push.at[1]) {
                 for c in [0, 1] {
                     force[node][c] += weight * push.force[c];
@@ -835,14 +835,16 @@ impl Motion {
                 }
             }
         }
-        for follower in &self.followers {
-            let Some(touch) = follower.touch(&self.model, u).filter(presses) else {
-                continue;
-            };
+        let touches = (self.followers.iter()).flat_map(|follower| {
+            let stiffness = follower.stiffness(&self.model);
+            let touches = follower.touches(&self.model, u).filter(presses);
+            touches.map(move |touch| (touch, stiffness))
+        });
+        for (touch, stiffness) in touches {
             let pair = (touch.point.element, touch.on.element);
             let places = &self.equations.contacts[&pair];
             let weights = tie_weights(&self.model, touch.point, touch.on);
-            let stiffness = Stiffness::along(touch.normal, follower.stiffness(&self.model)).rows();
+            let stiffness = Stiffness::along(touch.normal, stiffness).rows();
             for (&place, (p, q)) in places.iter().zip(tied_pairs()) {
                 if place != HELD {
                     matrix.values[place as usize] +=
@@ -853,10 +855,10 @@ impl Motion {
         matrix
     }
 
-    /// Which followers press, or are just about to.
-    fn pressing(&self, u: &[Vec2]) -> Vec<bool> {
+    /// On how many sides each follower presses, or is just about to.
+    fn pressing(&self, u: &[Vec2]) -> Vec<usize> {
         (self.followers.iter())
-            .map(|f| f.touch(&self.model, u).is_some_and(|touch| presses(&touch)))
+            .map(|f| f.touches(&self.model, u).filter(presses).count())
             .collect()
     }
 }
@@ -871,7 +873,7 @@ fn presses(touch: &Touch) -> bool {
 /// The pairs of elements that may push each other, in order and each once.
 fn touching(model: &Model, followers: &[Follower], displacements: &[Vec2]) -> Vec<(usize, usize)> {
     let pairs: BTreeSet<(usize, usize)> = (followers.iter())
-        .filter_map(|follower| follower.touch(model, displacements))
+        .flat_map(|follower| follower.touches(model, displacements))
         .map(|touch| (touch.point.element, touch.on.element))
         .collect();
     pairs.into_iter().collect()

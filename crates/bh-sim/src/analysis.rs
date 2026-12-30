@@ -82,7 +82,7 @@ impl Analysis {
     /// What the structure does under its own weight and these loads.
     pub fn under(&self, loads: &[TestLoad]) -> Result<Loaded, SimError> {
         let model = self.solver.model();
-        let surface = Surface::of(&model.mesh);
+        let surface = Surface::of(&model.mesh, self.parts.overlaps());
         let footings: Vec<_> = loads.iter().map(|load| surface.under(load)).collect();
         let mut total = self.self_weight.clone();
         for (load, footing) in loads.iter().zip(&footings) {
