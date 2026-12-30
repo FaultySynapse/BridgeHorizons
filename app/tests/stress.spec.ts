@@ -99,7 +99,7 @@ test('shows the ground on both sides from the start', async ({ page }) => {
 
 test('offers no layers when nothing is built', async ({ page }) => {
   await showStress(page);
-  await expect(layers(page)).toBeHidden();
+  await expect(layer(page, 'Stress')).toBeHidden();
 });
 
 test('shows no simulation while building', async ({ page }) => {
@@ -134,7 +134,7 @@ test('does not tint the stress inside a joint', async ({ page }) => {
   // The lower half of the beam is in the ground here. There is hardly any stress, which is pale.
   const brightness = async () => Math.min(...(await colourAt(page, 0.1, 0.5 + 3 / height)));
   await showStress(page);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   await expect.poll(brightness).toBeGreaterThan(220);
   await layer(page, 'Stress').click();
   await expect.poll(brightness).toBeLessThan(200);
@@ -145,7 +145,7 @@ test('shows movement and says how much it is enlarged', async ({ page }) => {
   // On a phone, the controls of a selected member would cover the beam.
   await page.keyboard.press('Escape');
   await showStress(page);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   await expect(layers(page)).not.toContainText('enlarged', { useInnerText: true });
   await expect.poll(async () => (await seen(page)).red).toBe(true);
   const before = (await look(page)).lowestRed;
@@ -158,7 +158,7 @@ test('shows movement and says how much it is enlarged', async ({ page }) => {
 test('follows edits, and says when a member is loose', async ({ page }) => {
   await drawBridge(page);
   await showStress(page);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   // Clear of the beam, and of the panel on a phone.
   await draw(page, 0.3, 0.7, 0.35);
   await expect(page.locator('.hint')).toHaveText(/nothing stops member 2 from falling/);
@@ -172,7 +172,7 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await showStress(page);
   await press(page, 'Undo');
   await press(page, 'Cancel');
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
 });
 
 test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
@@ -190,7 +190,7 @@ test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
   }
   await press(page, 'Done');
   await showStress(page);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
 });
 
 test('keeps saying why an edit was undone while results arrive', async ({
@@ -211,14 +211,14 @@ test('keeps saying why an edit was undone while results arrive', async ({
   }
   await press(page, 'Done');
   await showStress(page);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   // The free end goes onto the line it came along, so the curve would turn straight back.
   await page.mouse.click(0.5 * width, 0.3 * height);
   const drag = await startDrag(page, hasTouch, 0.5, 0.3);
   await drag.to(0.5, 0.5);
   await drag.lift();
   await expect(page.locator('.hint')).toHaveText(/turns back too sharply/);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.locator('.hint')).toHaveText(/turns back too sharply/);
 });
@@ -227,15 +227,15 @@ test('hides results while a point is dragged', async ({ page, browserName, hasTo
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
   await drawBridge(page);
   await showStress(page);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   await page.mouse.click(...beam(page));
   const drag = await startDrag(page, hasTouch, 0.915, 0.5);
   await drag.to(0.7, 0.5);
-  await expect(layers(page)).toBeHidden();
+  await expect(layer(page, 'Stress')).toBeHidden();
   // Back where it began, nothing has changed.
   await drag.to(0.915, 0.5);
   await drag.lift();
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
 });
 
 test('analyses an edit only once its shapes are known to be possible', async ({ page }) => {
@@ -270,18 +270,18 @@ test('analyses an edit only once its shapes are known to be possible', async ({ 
   await page.reload();
   await drawBridge(page);
   await showStress(page);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   expect(await analyses()).toBe(1);
   await page.mouse.click(...beam(page));
   await page.evaluate(() => {
     (window as unknown as { state: { hold: boolean } }).state.hold = true;
   });
   await press(page, 'Higher');
-  await expect(layers(page)).toBeHidden();
+  await expect(layer(page, 'Stress')).toBeHidden();
   await page.waitForTimeout(300);
   expect(await analyses()).toBe(1);
   await page.evaluate(() => window.dispatchEvent(new Event('release')));
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   expect(await analyses()).toBe(2);
 });
 
@@ -291,7 +291,7 @@ test('strain takes the place of stress, with a scale of its own, also in Test', 
   await drawBridge(page);
   await page.keyboard.press('Escape');
   await showStress(page);
-  await expect(layers(page)).toBeVisible();
+  await expect(layer(page, 'Stress')).toBeVisible();
   // Overloaded, so striped.
   await expect.poll(() => seen(page)).toEqual({ red: true, stripes: true });
   await layer(page, 'Strain').click();

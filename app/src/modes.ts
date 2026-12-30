@@ -11,7 +11,6 @@ export interface ModeRules {
 }
 
 const BUILDING: ModeRules = { edit: true, results: null };
-// PLACEHOLDER: the design can change while its stress shows, until v decides whether it should (#49).
 const CHECKING: ModeRules = { edit: true, results: 'own-weight' };
 const TESTING: ModeRules = { edit: false, results: 'test' };
 

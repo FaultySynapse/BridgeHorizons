@@ -169,6 +169,9 @@ test('the controls for a load leave the sagging bridge in view on upright phones
   await press(page, 'Loads');
   await pressBridge(page, 0.5);
   await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
+  // This has a longer hint.
+  await pressBridge(page, 0.99);
+  await expect(page.locator('.hint')).toHaveText(/Nothing under a load/);
   for (const wide of [false, true]) {
     // Some phones have wider letters.
     if (wide) await page.addStyleTag({ content: '#ui { letter-spacing: 0.05em }' });
@@ -196,7 +199,7 @@ test('nothing covers anything else when there is no stress to show, at any phone
 }) => {
   await draw(page, 0.3, 0.7, 0.35);
   await press(page, 'Loads');
-  await expect(page.locator('.layers')).toHaveText(/No stress to show/);
+  await expect(page.locator('.layers')).toHaveText(/No stress to show yet/);
   await expectRoomWithGoals(page, 'No stress');
   await press(page, 'Close layers');
   await expect(page.locator('.layers')).toBeHidden();
@@ -235,7 +238,7 @@ test('nothing covers anything else with stress and a member selected, at any pho
   page,
 }) => {
   await showStress(page);
-  await expect(page.locator('.layers')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
   await pressBridge(page, 0.3);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Stress');

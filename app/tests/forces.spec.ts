@@ -43,7 +43,7 @@ test('the forces layer shows weight and the ground, also in Test', async ({ page
   await drawStrongBridge(page);
   await page.keyboard.press('Escape');
   await showStress(page);
-  await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
   expect((await arrows(page)).ground).toBe(0);
   await press(page, 'Forces');
   const shown = async () => {

@@ -28,21 +28,21 @@ test('results of a design show with the load tool, and stay until they are close
   await drawBridge(page);
   await expect(layers(page)).toBeHidden();
   await button(page, 'Loads').click();
-  await expect(layers(page)).toBeVisible();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   await button(page, 'Joint').click();
-  await expect(layers(page)).toBeVisible();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   await mode(page, 'Test').click();
-  await expect(layers(page)).toBeVisible();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   // A test always has them.
   await expect(button(page, 'Close layers')).toBeHidden();
   await mode(page, 'Design').click();
-  await expect(layers(page)).toBeVisible();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   await button(page, 'Close layers').click();
   await expect(layers(page)).toBeHidden();
   // Only that tool goes with them.
   await expect(button(page, 'Joint')).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'Loads').click();
-  await expect(layers(page)).toBeVisible();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   await button(page, 'Close layers').click();
   await expect(button(page, 'Loads')).toHaveAttribute('aria-pressed', 'false');
   await expect(layers(page)).toBeHidden();
@@ -62,7 +62,7 @@ test('a test gives way to own weight, and comes back', async ({ page }) => {
     ['Design', false],
   ] as const) {
     await mode(page, name).click();
-    await expect(layers(page)).toBeVisible();
+    await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
     await expect(playback).toBeVisible({ visible: plays });
   }
 });

@@ -44,13 +44,18 @@ test('drags a load from where it is drawn, without a jump', () => {
 test('a second finger puts a dragged load back, and takes a new one away', () => {
   const { tools, loads, positions } = setUp();
   loads.add(at(3, 0), 10);
+  loads.select(null);
   tools.grab(pixel(3, 6));
   tools.move(pixel(9, 6), true);
   tools.cancel();
   expect(positions()).toEqual([at(3, 0)]);
+  expect(loads.selected).toBeNull();
+  loads.select(0);
   tools.grab(pixel(7, 6));
   tools.cancel();
   expect(positions()).toEqual([at(3, 0)]);
+  // Its controls stay, so that the player can zoom in on it.
+  expect(loads.selected).toBe(0);
   // Nothing is left to follow or to take back.
   tools.move(pixel(5, 6), true);
   tools.cancel();

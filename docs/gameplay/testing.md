@@ -14,6 +14,13 @@ Stresses are visualised to help the player understand the mechanics. The player 
   - Where it fails it splits, and the structure collapses. This is mostly for spectacle, but it also shows how one failure leads to the next. Falling pieces may pass through each other.
   - The player can pause, reverse and slow down. This can be faked from saved moments, so the simulation does not have to repeat exactly.
 
+On 2026-12-30 v said how overlays, such as stress and movement, go together with tools:
+
+- They stay on when the player switches tools. The two are independent.
+- While movement is shown bent out of place, a ghost of the original placement shows with every tool except the one for loads and the default one that selects, so that the player can build on it. ([#152](https://github.com/FaultySynapse/BridgeHorizons/issues/152), not built yet)
+- What v would love to see: create a design, add a load at the centre, switch on stress and see that it is high, leave the load tool with stress still shown, select the member, make it thicker, and watch stress and deflection go down.
+- Switching deflection on or off is animated. (Not built yet)
+
 With results on screen, in Design or in Test, the player can switch from the normal view to others, such as stress or strain.
 
 ## Current direction
@@ -26,7 +33,7 @@ What works now, as a placeholder:
 - Entering Test starts one at once: the structure under its own weight, and a truck that crosses it. It ends about two seconds after it is decided. A line then says whether it was passed, with how many achievements, or why not. It appears when playback gets to that moment, and goes away when the player goes back. Leaving Test drops it, and coming back runs it again.
 - A **Goals** button shows or hides the main goal and the achievements, in every mode. On a phone the list keeps clear of the stress legend and the controls, and scrolls where it does not fit. On a small phone, an open list folds away the legend and the controls for the tool or what is selected until it closes. Each is open, done or missed. While building, it shows at once what the design rules out.
 - The player switches modes at any time, with one press. Design allows edits. Test only lets the player look around, and a member left unfinished is waiting on return.
-- Picking the load tool shows stress. It stays when the player goes on to another tool or comes back from a test, so that they see what a change does, until they close the layers with the cross. That also puts the load tool down. Whether it should stay is [open](https://github.com/FaultySynapse/BridgeHorizons/issues/49).
+- Picking the load tool shows stress. It stays when the player goes on to another tool or comes back from a test, so that they see what a change does, until they close the layers with the cross. That also puts the load tool down.
 - While it shows, results follow each finished edit.
 - With the load tool, each press places a test load, and sliding adjusts it. A press on a load takes hold of it, to drag it along, make it lighter or heavier, or remove it. With any other tool, or none, loads stay where they are and presses pass them by.
 - On an upright phone, the controls for a load leave the bridge in view, however far it bends. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
@@ -54,7 +61,6 @@ What works now, as a placeholder:
 
 ## Open
 
-- [Does stress stay on screen with the next tool?](https://github.com/FaultySynapse/BridgeHorizons/issues/49)
 - [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
 - [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)

@@ -124,7 +124,7 @@ export class LayersPanel {
   showNothing(): void {
     this.panel.hidden = false;
     this.setEmpty(true);
-    this.note.textContent = 'No stress to show';
+    this.note.textContent = 'No stress to show yet';
     this.note.hidden = false;
     this.close.hidden = false;
   }

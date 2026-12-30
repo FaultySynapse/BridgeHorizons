@@ -196,8 +196,7 @@ const tools = new Toolbox({
     footOf: (load) => footingOf(load).position,
   },
   onSwitch(tool) {
-    // PLACEHOLDER: stress stays on screen with the next tool, until the player closes it (#49). To
-    // end it with the tool instead, always call `modes.check(tool === 'load')`.
+    // It stays on screen with the next tool, so that the player sees what a change does.
     if (tool === 'load') modes.check(true);
   },
   // The press also selects the member, where that is allowed.
@@ -443,14 +442,14 @@ function showOwnWeight(): void {
   else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
   const checking = modes.rules.results === 'own-weight';
   viewport.setWaiting(checking && !analysis && editor.design.structure.members.length > 0);
+  // The player can still close them, to go on building without results.
+  if (checking && !analysis?.possible) layers.showNothing();
+  else if (!checking && !player.active) layers.show(null);
   if (analysis === shownAnalysis) return;
   const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
   shownAnalysis = analysis;
   if (!analysis?.possible) {
     viewport.setAnalysisMesh(null);
-    // The player can still close it, to go on building without being told why.
-    if (analysis) layers.showNothing();
-    else layers.show(null);
     return;
   }
   const { mesh, result, sag, standing } = analysis;

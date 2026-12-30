@@ -18,6 +18,8 @@ interface Drag {
   readonly offset: Point;
   /** Where the load goes back to, or null if it is new. */
   readonly start: Point | null;
+  /** What was selected before. */
+  readonly selected: number | null;
 }
 
 /** Puts test loads on the structure, and moves them. They are no part of the design. */
@@ -36,6 +38,7 @@ export class LoadTool extends Tool {
     const { all, mass, loadAt, footOf } = this.loads;
     const point = camera.pointAt(at);
     if (!point) return false;
+    const { selected } = all;
     const index = loadAt(at);
     const load = index === null ? undefined : all.all[index];
     if (load) {
@@ -43,13 +46,14 @@ export class LoadTool extends Tool {
       this.drag = {
         offset: { x: foot.x - point.x, y: foot.y - point.y },
         start: load.position,
+        selected,
       };
       all.select(index);
       return true;
     }
     // With nothing to stand on, a press moves the view.
     if (editor.design.structure.members.length === 0) return false;
-    this.drag = { offset: { x: 0, y: 0 }, start: null };
+    this.drag = { offset: { x: 0, y: 0 }, start: null, selected };
     all.add(point, mass);
     return true;
   }
@@ -66,11 +70,15 @@ export class LoadTool extends Tool {
     this.drag = null;
   }
 
+  /** A pinch begins like a press, so everything goes back to how it was. */
   override cancel(): void {
     const { drag } = this;
+    const { all } = this.loads;
     this.drag = null;
-    if (drag?.start) this.loads.all.move(drag.start);
-    else if (drag) this.loads.all.remove();
+    if (!drag) return;
+    if (drag.start) all.move(drag.start);
+    else all.remove();
+    all.select(drag.selected);
   }
 
   /** Loads stay where they are, but only this tool can change them. */

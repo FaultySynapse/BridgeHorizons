@@ -42,7 +42,7 @@ export class LoadControls {
 }
 
 /** What to say when some load has nothing under it. */
-export const HANGING = 'A load has nothing under it, so it does not count';
+export const HANGING = 'Nothing under a load, so it is ignored';
 
 export function loadHint({ canAdd, hanging, selected }: LoadsState): string {
   if (hanging) return HANGING;
