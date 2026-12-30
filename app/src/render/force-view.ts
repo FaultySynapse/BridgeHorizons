@@ -19,7 +19,12 @@ const RIM_WIDTH = 0.017;
 export class ForceView {
   readonly object = new Mesh(
     new BufferGeometry(),
-    new MeshBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }),
+    new MeshBasicMaterial({
+      vertexColors: true,
+      depthTest: false,
+      transparent: true,
+      toneMapped: false,
+    }),
   );
 
   constructor() {

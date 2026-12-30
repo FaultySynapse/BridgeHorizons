@@ -85,7 +85,7 @@ interface Look {
 }
 
 function look(color: number, opacity: number): Look {
-  const shared = { color, transparent: true, depthTest: false };
+  const shared = { color, transparent: true, depthTest: false, toneMapped: false };
   return {
     fill: new MeshBasicMaterial({ ...shared, opacity }),
     line: new LineBasicMaterial(shared),

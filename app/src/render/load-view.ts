@@ -1,5 +1,6 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { Point } from '../engine';
+import { castShadows } from './daylight';
 
 /** A load to draw. */
 export interface DrawnLoad {
@@ -47,7 +48,9 @@ export class LoadView {
       (block.material as MeshStandardMaterial).dispose();
     }
     while (this.object.children.length < loads.length) {
-      this.object.add(new Mesh(CUBE, new MeshStandardMaterial(IN_FRONT)));
+      const block = new Mesh(CUBE, new MeshStandardMaterial(IN_FRONT));
+      castShadows(block);
+      this.object.add(block);
     }
     this.update();
   }

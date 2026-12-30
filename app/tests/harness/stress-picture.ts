@@ -1,14 +1,18 @@
 import {
+  ACESFilmicToneMapping,
+  Box3,
   BoxGeometry,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
+  Vector3,
   WebGLRenderer,
 } from 'three';
 import type { AnalysisMesh } from '../../src/engine';
 import { AnalysisView } from '../../src/render/analysis-view';
+import { Daylight, skyLight } from '../../src/render/daylight';
 import { LoadView } from '../../src/render/load-view';
 import { stressSwatches } from '../../src/render/stress-scale';
 
@@ -34,7 +38,7 @@ function draw({ width, height, mesh, stress, members, load, ground }: Picture): 
   const nodes: AnalysisMesh['nodes'] = new Float64Array(mesh.nodes);
   if (members) {
     const places = members.map((_, i) => ({ back: 0.4 - 0.1 * i, front: 0.5 - 0.1 * i }));
-    view.setForm({ places, colours: members.map(() => 0), ties: [] });
+    view.setForm({ places, materials: members.map(() => 'steel' as const), grains: [], ties: [] });
   }
   view.setMesh({
     nodes,
@@ -50,6 +54,13 @@ function draw({ width, height, mesh, stress, members, load, ground }: Picture): 
   });
   view.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
   const scene = new Scene();
+  // As in the game, to show that light leaves these colours alone.
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  const daylight = new Daylight();
+  daylight.cover(new Box3(new Vector3(-2, -2, -1), new Vector3(2, 2, 1)));
+  scene.environment = skyLight();
+  scene.add(daylight.object);
   const camera = ground
     ? new PerspectiveCamera(40, width / height, 4, 400)
     : new OrthographicCamera(0, width / 100, height / 100, 0, 1, 100);
@@ -59,7 +70,7 @@ function draw({ width, height, mesh, stress, members, load, ground }: Picture): 
     camera.lookAt(0, 0, 0.5);
     const block = new Mesh(
       new BoxGeometry(40, 40, 0.992),
-      new MeshBasicMaterial({ color: 0x00ff00 }),
+      new MeshBasicMaterial({ color: 0x00ff00, toneMapped: false }),
     );
     scene.add(block);
   }

@@ -1,11 +1,14 @@
 import { Group, InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { JointShape, MaterialId, MemberShape, Road } from '../engine';
+import type { JointShape, MaterialId, MemberShape, Road, Station } from '../engine';
 import { barMesh } from './bar-mesh';
 import { brace, type Tie } from './bracing';
-import { BRACING_COLOR, MATERIAL_COLORS } from './colours';
+import { BRACING_COLOR } from './colours';
+import { castShadows } from './daylight';
 import { deckBetween } from './deck';
+import { followGrain, grainOf } from './grain';
 import { type Laid, layOut, type Place, type Room } from './layout';
+import { lookOf } from './materials';
 import { memberGeometry, slabGeometry } from './member-geometry';
 import { topsOf } from './road-line';
 
@@ -21,10 +24,12 @@ export interface Bridge {
 /** PLACEHOLDER: the glow of a member that needs attention (#17). */
 const FAULTY_COLOR = 0xa01808;
 
-/** A design in 3D: one place and colour for each member, and what ties the two sides together. */
+/** A design in 3D: what each member is like, and what ties the two sides together. */
 export interface Form {
   readonly places: readonly Place[];
-  readonly colours: readonly number[];
+  readonly materials: readonly MaterialId[];
+  /** The middle line of each member, which its grain follows. */
+  readonly grains: readonly (readonly Station[])[];
   readonly ties: readonly Tie[];
 }
 
@@ -41,14 +46,18 @@ export class BridgeView {
   /** One for each member, in order, and then the draft. */
   private readonly parts = new Group();
   private readonly bracing = new Group();
-  private readonly steel = new MeshStandardMaterial({ color: BRACING_COLOR });
+  private readonly steel = new MeshStandardMaterial({
+    color: BRACING_COLOR,
+    metalness: 0.5,
+    roughness: 0.6,
+  });
   /** Kept, because the renderer would have to build new ones from scratch at every change. */
   private readonly surfaces = new Map<string, MeshStandardMaterial>();
   private readonly room: Room;
   private ground: readonly MemberShape[] = [];
   private shown: Bridge | null = null;
   private faulty: number | null = null;
-  private builtForm: Form = { places: [], colours: [], ties: [] };
+  private builtForm: Form = { places: [], materials: [], grains: [], ties: [] };
 
   constructor(room: Room) {
     this.room = room;
@@ -91,10 +100,12 @@ export class BridgeView {
     this.builtForm = {
       // A deck is solid there, so that all of its road is seen to move.
       places: places.map((place, index) => (isRoad(index) ? { ...place, back: 0 } : place)),
-      colours: all.map(({ material }) => MATERIAL_COLORS[material]),
+      materials: all.map(({ material }) => material),
+      grains: all.map(({ axis }) => axis),
       ties,
     };
     this.colourFaulty();
+    this.object.traverse(castShadows);
   }
 
   /** The ground, which bracing keeps out of. */
@@ -137,7 +148,7 @@ export class BridgeView {
     const known = this.surfaces.get(key);
     if (known) return known;
     const surface = new MeshStandardMaterial({
-      color: MATERIAL_COLORS[material],
+      ...lookOf(material),
       emissive: look === 'faulty' ? FAULTY_COLOR : 0x000000,
       transparent: look === 'draft',
       opacity: look === 'draft' ? DRAFT_OPACITY : 1,
@@ -162,20 +173,24 @@ function disposeShape(mesh: Mesh): void {
 }
 
 function sides(shape: MemberShape, { back, front }: Place, surface: MeshStandardMaterial): Group {
-  return new Group().add(
-    new Mesh(slabGeometry(shape, back, front), surface),
-    new Mesh(slabGeometry(shape, -front, -back), surface),
-  );
+  const near = slabGeometry(shape, back, front);
+  const far = near.clone().translate(0, 0, -back - front);
+  return new Group().add(new Mesh(near, surface), new Mesh(far, surface));
 }
 
 function deck(shape: MemberShape, place: Place, surface: MeshStandardMaterial): Group {
   if (shape.material === 'concrete') {
-    return new Group().add(new Mesh(memberGeometry(shape, 2 * place.front), surface));
+    return new Group().add(new Mesh(slabGeometry(shape, -place.front, place.front), surface));
   }
   const { plates, beams } = deckBetween(shape, place);
   const group = sides(shape, place, surface);
   if (plates.length > 0) {
-    const pieces = plates.map((plate) => memberGeometry(plate, 2 * place.back));
+    const grain = grainOf(shape.axis);
+    const pieces = plates.map((plate) => {
+      const piece = memberGeometry(plate, 2 * place.back);
+      followGrain(piece, grain);
+      return piece;
+    });
     group.add(new Mesh(mergeGeometries(pieces), surface));
   }
   if (beams.length > 0) group.add(barMesh(beams, surface));
