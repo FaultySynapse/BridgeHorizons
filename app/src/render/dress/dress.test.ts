@@ -272,6 +272,26 @@ test.each(['steel', 'timber'] as const)(
   },
 );
 
+test('a strap stays on wood that gets narrower', () => {
+  const beam = box('timber', [-5, -0.5, 5, 0.5]);
+  const outline = new Float64Array([-1.5, 0, 1.5, 0, 0, 2.4]);
+  const triangle: MemberShape = {
+    ...beam,
+    areas: [{ outline, holes: [] }],
+    axis: [
+      { position: { x: 0, y: 0 }, height: 3 },
+      { position: { x: 0, y: 2.4 }, height: 0.01 },
+    ],
+  };
+  const between: Between = [0, 1, [-1.5, 0, 1.5, 0, 1.2, 0.5, -1.2, 0.5]];
+  const [strap] = pick(dressed([beam, triangle], 'bolted', [between]), 'iron').filter(({ area }) =>
+    pointsOf(area.outline).some(({ y }) => y > 0.5),
+  );
+  const above = pointsOf(strap?.area.outline ?? []).filter(({ y }) => y > 0.5);
+  expect(above.length).toBeGreaterThan(0);
+  for (const at of above) expect(isIn(at, { outline, holes: [] })).toBe(true);
+});
+
 test('a steel triangle has no plates in the air beside it', () => {
   const beam = box('steel', [-5, -0.5, 5, 0.5]);
   const post = box('steel', [-1, 0, 1, 4]);

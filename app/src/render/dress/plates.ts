@@ -85,7 +85,13 @@ export function strapsOver(
     if (seen.has(member)) return [];
     seen.add(member);
     const bare = reachOf(role, roles);
-    const far = bare + Math.max(0.35, STRAP.reach * on.height);
+    // Shorter on a member that gets narrower, such as a triangle.
+    const least = bare + 0.35;
+    let far = Math.max(least, bare + STRAP.reach * on.height);
+    const isNarrow = (s: number) => axis.at(s).height < on.height / 2;
+    // Away from the joint. Where it ends in one, there is what it goes into.
+    const ways = ends ? [-ends] : [-1, 1];
+    while (far > least && ways.some((way) => isNarrow(on.s + way * far))) far -= 0.1;
     // Up to the middle of what it ends in, so that the straps meet.
     const main = roles.find((other) => other.member !== member && !other.ends) ?? role;
     const tip = ends ? on.s + ends * toLine(on, main.on) : 0;
@@ -93,7 +99,9 @@ export function strapsOver(
     const high = Math.min(axis.length, on.s + far);
     const [from, to] = ends ? (ends > 0 ? [low, tip] : [tip, high]) : [low, high];
     const [a, b] = [axis.at(from), axis.at(to)];
-    const half = Math.min(0.13, (STRAP.wide * on.height) / 2);
+    // As wide all along, also where the member gets narrower.
+    const height = Math.min(on.height, ...ways.map((way) => (way < 0 ? a : b).height));
+    const half = Math.min(0.13, (STRAP.wide * height) / 2);
     const sideOf = ({ at, way }: typeof a, by: number) => add(at, left(way), by);
     const middle = axis.at(on.s);
     const area = areaOf([
