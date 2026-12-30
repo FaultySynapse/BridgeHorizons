@@ -7,8 +7,13 @@ const entry: MapEntry = {
   access: { state: 'open' },
   afterName: 'Gap',
   price: 2,
-  earned: 1,
-  total: 5,
+  achievements: [
+    { what: { type: 'costsAtMost', cost: 7000 }, earned: true },
+    { what: { type: 'madeOnlyOf', materials: ['timber'] }, earned: false },
+  ],
+  site: { anchors: [] },
+  route: { from: { x: -10, y: 0 }, to: { x: 10, y: 0 } },
+  vehicle: { axles: [], centreHeight: 1, speed: 1 },
   current: false,
   href: '?scenario=hill',
   next: [],
@@ -17,7 +22,7 @@ const entry: MapEntry = {
 test('says how the player did, or that they have not passed it yet', () => {
   expect(describeAccess(entry)).toBe('Not passed yet');
   expect(describeAccess({ ...entry, access: { state: 'passed' } })).toBe(
-    'Passed, with 1 of 5 achievements',
+    'Passed, with 1 of 2 achievements',
   );
 });
 
