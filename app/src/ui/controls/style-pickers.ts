@@ -1,4 +1,4 @@
-import type { CurveType, MaterialId } from '../../engine';
+import type { CurveType, MaterialId, PathType } from '../../engine';
 import { picker } from '../elements';
 
 export interface Style {
@@ -6,16 +6,14 @@ export interface Style {
   curve: CurveType;
 }
 
-/** Curves to pick from. A circle is a shape of its own. */
-type Drawable = Exclude<CurveType, 'circle'>;
-
 const MATERIAL_NAMES: Record<MaterialId, string> = {
   steel: 'Steel',
   concrete: 'Concrete',
   timber: 'Timber',
 };
 
-const CURVE_NAMES: Record<Drawable, string> = { straight: 'Straight', smooth: 'Smooth' };
+/** Curves to pick from. The others are shapes. */
+const CURVE_NAMES: Record<PathType, string> = { straight: 'Straight', smooth: 'Smooth' };
 
 /** Lets the player pick from these materials. */
 export function materialPicker(

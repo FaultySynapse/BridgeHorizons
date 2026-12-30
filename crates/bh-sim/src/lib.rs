@@ -17,6 +17,7 @@ mod ramps;
 mod results;
 mod road;
 mod round;
+mod shapes;
 mod surface;
 mod sweep;
 mod test_run;
