@@ -48,7 +48,7 @@ fn main() {
                     [0.0, -1e5],
                 )
                 .unwrap();
-            let solution = solver.solve(&loads);
+            let solution = solver.solve(&loads).unwrap();
             (0..elements)
                 .map(|e| solver.nodal_stresses(&solution, e)[0].von_mises())
                 .fold(0.0, f64::max)

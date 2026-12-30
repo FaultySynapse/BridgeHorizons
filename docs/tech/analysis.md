@@ -35,10 +35,20 @@ Both alternatives work, but cost more here. Triangles need a merged outline and 
 | Curved beam, radius 3.5 × depth: edge stress | 2, then 4 | 3.4%, 0.9% |
 | Small hole: peak stress | 4, 8, then 16 outwards | 0.7% low, 0.07% high, 0.06% high |
 | Post tied to a beam, against one solid mesh | 1, 2, 4 | 5%, 1%, 1% |
+| Beam lying over an edge: load that tips it | 2, 4 | within 1% |
 
 Stiffness uses 3×3 integration. The cheaper 2×2 rule made short pieces one element wide many times too soft at a point support. Stress is still sampled at the 2×2 points, where it is most accurate.
 
 Use **two elements through the depth**, roughly square, and more at tight bends.
+
+## Contacts
+
+[Contacts](../../crates/bh-fea/src/contact.rs) let parts push each other, slide without friction and come apart. Nothing in the game uses them yet. Points on one part press on a line of element edges on the other, as springs that only push.
+
+- For a still picture, everything is solved once as if the contacts also pulled. A [small system](../../crates/bh-fea/src/release.rs) then finds the points that lift off, with one unknown for each. So a load still costs little. If the parts cannot balance without a pull, one of them tips or falls, and it is reported as loose.
+- In [movement](collapse.md) a point follows the line as it slides, and drops off its ends. It only meets the line it was given, so parts that fall onto others still pass through.
+
+[`contact.rs`](../../crates/bh-fea/tests/contact.rs) checks a block that slides, falls and bounces, and a bar that swings on a peg, against rigid bodies.
 
 ## Speed
 

@@ -11,6 +11,7 @@ fn model(mesh: Mesh, supports: Vec<(usize, Axis)>) -> Model {
         sections: vec![steel(1.0)],
         supports,
         ties: vec![],
+        contacts: vec![],
     }
 }
 
@@ -48,7 +49,7 @@ fn a_very_slender_span_is_still_stable() {
     let mut loads = Loads::new(solver.model());
     loads.body(solver.model(), |_| [0.0, -1.0]).unwrap();
     let middle = node_at(&solver.model().mesh, 500.0, 0.0);
-    let deflection = -solver.solve(&loads).displacements[middle][1];
+    let deflection = -solver.solve(&loads).unwrap().displacements[middle][1];
     let expected = 5.0 * 1000f64.powi(4) * 12.0 / (384.0 * E);
     assert!((deflection / expected - 1.0).abs() < 0.001);
 }
@@ -132,7 +133,7 @@ fn a_piece_one_element_wide_is_not_softer_than_a_finer_one() {
         let solver = Solver::new(model(mesh, supports)).unwrap();
         let mut loads = Loads::new(solver.model());
         loads.body(solver.model(), |_| [0.0, -77e3]).unwrap();
-        let moved = solver.solve(&loads).displacements;
+        let moved = solver.solve(&loads).unwrap().displacements;
         moved.iter().flatten().fold(0.0f64, |a, u| a.max(u.abs()))
     };
     let fine = sag(16, 8);
@@ -170,7 +171,7 @@ fn a_single_element_works_at_any_shape_and_angle() {
         };
         loads.point(solver.model(), middle, [6e4, -8e4]).unwrap();
         // 100 kN on a steel block a few metres long moves it by well under a millimetre.
-        let solution = solver.solve(&loads);
+        let solution = solver.solve(&loads).unwrap();
         assert!(
             solution
                 .displacements
@@ -215,7 +216,7 @@ fn loads_can_be_kept_and_combined() {
     let kept = Prepared { solver, weight };
     let mut doubled = kept.weight.clone();
     doubled.add(&kept.weight, 1.0).unwrap();
-    let solution = kept.solver.solve(&doubled);
+    let solution = kept.solver.solve(&doubled).unwrap();
     let reactions = kept.solver.reactions(&solution, &doubled);
     assert!((reactions[1] + reactions[2] - 8e3).abs() < 1e-3);
 }
@@ -233,7 +234,7 @@ fn a_support_listed_twice_is_not_counted_twice() {
     let solver = Solver::new(model(mesh, supports)).unwrap();
     let mut loads = Loads::new(solver.model());
     loads.body(solver.model(), |_| [0.0, -1e3]).unwrap();
-    let reactions = solver.reactions(&solver.solve(&loads), &loads);
+    let reactions = solver.reactions(&solver.solve(&loads).unwrap(), &loads);
     assert!((reactions[1..].iter().sum::<f64>() - 4e3).abs() < 1e-3);
 }
 
@@ -337,6 +338,7 @@ fn an_empty_model_solves_to_nothing() {
     assert!(
         solver
             .solve(&Loads::new(solver.model()))
+            .unwrap()
             .displacements
             .is_empty()
     );
