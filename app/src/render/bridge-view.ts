@@ -37,8 +37,16 @@ export interface Form {
 }
 
 const DRAFT_OPACITY = 0.7;
+/** PLACEHOLDER: the look of the bridge as built, while it is also shown bent out of place (#152). */
+const GHOST = { color: 0x35628f, opacity: 0.3 };
 
 type Look = 'plain' | 'faulty' | 'draft';
+
+/**
+ * How much of the design to draw. Something else can take the place of the finished members. They
+ * can then still show as a `ghost`, or leave only the `draft`.
+ */
+export type Extent = 'whole' | 'ghost' | 'draft';
 
 /**
  * Draws the design as a bridge with two mirrored sides, a deck between them, and bracing. How it is
@@ -54,6 +62,16 @@ export class BridgeView {
     metalness: 0.5,
     roughness: 0.6,
   });
+  /** Drawn over what is in the same place. */
+  private readonly ghost = new MeshStandardMaterial({
+    ...GHOST,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  private extent: Extent = 'whole';
   /** Kept, because the renderer would have to build new ones from scratch at every change. */
   private readonly surfaces = new Map<string, MeshStandardMaterial>();
   private readonly room: Room;
@@ -111,8 +129,15 @@ export class BridgeView {
       ties,
       bolts,
     };
-    this.colourFaulty();
     this.object.traverse(castShadows);
+    this.applyExtent();
+  }
+
+  /** Presses find the finished members whatever shows of them. */
+  setExtent(extent: Extent): void {
+    if (extent === this.extent) return;
+    this.extent = extent;
+    this.applyExtent();
   }
 
   /** The ground, which bracing keeps out of. */
@@ -141,9 +166,28 @@ export class BridgeView {
     return part ? finished.indexOf(part) : null;
   }
 
+  private applyExtent(): void {
+    const isWhole = this.extent === 'whole';
+    this.bracing.visible = isWhole;
+    this.shown?.members.forEach((_, index) => {
+      const part = this.parts.children[index];
+      if (!part) return;
+      part.visible = this.extent !== 'draft';
+      for (const mesh of part.children) mesh.castShadow = isWhole;
+    });
+    // What took the place of the others may be in front of it.
+    const { draft, members } = this.shown ?? { draft: null, members: [] };
+    if (draft) this.surfaceFor(draft.material, 'draft').depthTest = isWhole;
+    for (const mesh of (draft && this.parts.children[members.length]?.children) || []) {
+      mesh.renderOrder = isWhole ? 0 : 1;
+    }
+    this.colourFaulty();
+  }
+
   private colourFaulty(): void {
     this.shown?.members.forEach(({ material }, index) => {
-      const surface = this.surfaceFor(material, index === this.faulty ? 'faulty' : 'plain');
+      const look = index === this.faulty ? 'faulty' : 'plain';
+      const surface = this.extent === 'ghost' ? this.ghost : this.surfaceFor(material, look);
       for (const mesh of this.parts.children[index]?.children ?? []) {
         (mesh as Mesh).material = surface;
       }

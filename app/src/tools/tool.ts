@@ -11,6 +11,8 @@ export interface Camera {
   pointAt(at: ScreenPoint): Point | null;
   /** The index of the drawn member under a pixel, on any of its faces. */
   memberAt(at: ScreenPoint): number | null;
+  /** The index of the member drawn at a pixel while the bridge is bent out of place, or null. */
+  movedMemberAt(at: ScreenPoint): number | null;
   pan(from: ScreenPoint, to: ScreenPoint): void;
   zoom(at: ScreenPoint, scale: number): void;
   fitView(): void;

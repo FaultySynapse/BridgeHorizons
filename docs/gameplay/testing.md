@@ -17,9 +17,9 @@ Stresses are visualised to help the player understand the mechanics. The player 
 On 2026-12-30 v said how overlays, such as stress and movement, go together with tools:
 
 - They stay on when the player switches tools. The two are independent.
-- While movement is shown bent out of place, a ghost of the original placement shows with every tool except the one for loads and the default one that selects, so that the player can build on it. ([#152](https://github.com/FaultySynapse/BridgeHorizons/issues/152), not built yet)
+- While movement is shown bent out of place, a ghost of the original placement shows with every tool except the one for loads and the default one that selects, so that the player can build on it. ([#152](https://github.com/FaultySynapse/BridgeHorizons/issues/152))
 - What v would love to see: create a design, add a load at the centre, switch on stress and see that it is high, leave the load tool with stress still shown, select the member, make it thicker, and watch stress and deflection go down.
-- Switching deflection on or off is animated. (Not built yet)
+- Switching deflection on or off is animated.
 
 With results on screen, in Design or in Test, the player can switch from the normal view to others, such as stress or strain.
 
@@ -34,11 +34,13 @@ What works now, as a placeholder:
 - A **Goals** button shows or hides the main goal and the achievements, in every mode. On a phone the list keeps clear of the stress legend and the controls, and scrolls where it does not fit. On a small phone, an open list folds away the legend and the controls for the tool or what is selected until it closes. Each is open, done or missed. While building, it shows at once what the design rules out.
 - The player switches modes at any time, with one press. Design allows edits. Test only lets the player look around, and a member left unfinished is waiting on return.
 - Picking the load tool shows stress. It stays when the player goes on to another tool or comes back from a test, so that they see what a change does, until they close the layers with the cross. That also puts the load tool down.
-- While it shows, results follow each finished edit.
+- While it shows, results follow each finished edit. The last ones stay on screen until the new ones are there, so stress is seen to change. They go while a point is dragged, and when a member is added or removed.
 - With the load tool, each press places a test load, and sliding adjusts it. A press on a load takes hold of it, to drag it along, make it lighter or heavier, or remove it. With any other tool, or none, loads stay where they are and presses pass them by.
 - On an upright phone, the controls for a load leave the bridge in view, however far it bends. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
 - A load rests on the nearest top surface, and stress follows as it moves. If nothing is under it, it turns pale and the player is told that it does not count.
-- With Movement on, the scale stays the same while loads change, so a heavier load bends the structure more on screen. Very large movement stops at a limit, so that it stays in view.
+- With Movement on, the scale stays the same while loads change, so a heavier load bends the structure more on screen. It also stays while members change, so a thicker one bends less. It is chosen again when a member is added or removed, when Movement is switched on, and when own weight alone would reach the limit. Very large movement stops at a limit, so that it stays in view.
+- Switching Movement on or off while building takes half a second, in which the bridge bends or straightens. It jumps for players whose device asks for less motion.
+- The ghost is a pale blue bridge where it was built. The member being drawn shows in front of everything. The look is a placeholder. Without a tool, only a thin outline shows where the bridge was built, points lie on that, and a press selects the member that is seen there.
 - Test loads cost nothing, are no part of the design, and are only seen while building with results on screen. Undo does not affect them. They are still there when the player shows stress again.
 - If a member stops the structure from being checked, for example because nothing holds it, it glows red and the player is told why. They can close the layers to go on building without that.
 - Test does not refuse a loose member. It falls. If a design cannot be tested at all, the player is told why, and the member at fault glows red.
@@ -57,7 +59,6 @@ What works now, as a placeholder:
 - During a test the structure moves at its real size. The Movement layer enlarges it, less so if it sags very far. Once something breaks, movement returns to its real size within half a second, so that the collapse looks right.
 - A truck drives from left to right, slowing down for steep bends. The structure bends and its stress changes as it goes. If its road breaks, it tips and falls with the pieces. It stops in front of a deck that starts more than about a metre above the bank. On a road that is too steep, it tips over backwards and falls out of sight, which is a placeholder.
 - The truck drives only on [road](building.md) and the ground. It passes everything else as if that stood beside the road. It rolls over cracks, and falls into wide holes. How fast it goes decides whether it clears a hole of about a metre.
-- While a point is dragged, results disappear, because they no longer describe the structure.
 
 ## Open
 

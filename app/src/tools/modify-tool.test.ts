@@ -534,3 +534,10 @@ test('what is trimmed follows a dragged member too', () => {
   // The dragged member is last now, so the two have changed places.
   expect(tools.subject.trims).toEqual([trims[1], trims[0]]);
 });
+
+test('while the bridge is bent out of place, a press means the member that is seen there', () => {
+  const { editor, tools, mode } = setup();
+  mode.moved = 0;
+  tools.tap(pixel(5, 5));
+  expect(editor.design.selection).toEqual({ member: 0, point: null });
+});

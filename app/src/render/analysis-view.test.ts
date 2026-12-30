@@ -321,3 +321,16 @@ test('reads out both sides of a bridge', () => {
   const between = new Raycaster(new Vector3(1, 0.25, 0), new Vector3(0, 0, -1));
   expect(v.spotUnder(between)).toMatchObject({ triangle: 0, z: -1 });
 });
+
+test('finds the member under a ray where it has moved to', () => {
+  const { view: v } = view();
+  // The triangles belong to a member each. The second is the upper left half.
+  v.setMesh({ ...mesh, members: new Uint32Array([1, 2]) });
+  v.setResult({ ...result, displacements: new Float64Array([0, -1, 0, -1, 0, -1, 0, -1]) });
+  const memberAt = (x: number, y: number) =>
+    v.memberUnder(new Raycaster(new Vector3(x, y, 50), new Vector3(0, 0, -1)));
+  v.setLayers({ stress: true, strain: false, exaggeration: 10, outline: true, forces: false });
+  expect(memberAt(1.5, -9.8)).toBe(0);
+  expect(memberAt(0.5, -9.2)).toBe(1);
+  expect(memberAt(1.5, 0.2)).toBeNull();
+});

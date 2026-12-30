@@ -147,6 +147,13 @@ export class AnalysisView {
     return found;
   }
 
+  /** The index of the member under a ray, where it is drawn now, or null. */
+  memberUnder(raycaster: Raycaster): number | null {
+    const spot = this.spotUnder(raycaster);
+    const member = this.mesh?.members?.findIndex((end) => (spot?.triangle ?? Infinity) < end) ?? -1;
+    return member === -1 ? null : member;
+  }
+
   /** What a spot shows now, at the place where it is drawn. Null if this mesh does not have it. */
   valuesAt(spot: Spot): SpotValues | null {
     const { mesh, result } = this;
@@ -168,7 +175,8 @@ export class AnalysisView {
   }
 
   /** Shows nothing until a result for this mesh follows. */
-  setMesh(mesh: AnalysisMesh | null): void {
+  setMesh(mesh: AnalysisMesh | null, form = this.form): void {
+    this.form = form;
     this.mesh = mesh;
     this.result = null;
     this.build();

@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, InstancedMesh, Mesh, type MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import type { JointShape, MemberShape } from '../engine';
 import { BridgeView } from './bridge-view';
@@ -132,4 +132,38 @@ test('a member with a part cut away has a gap, without anything floating in it',
     expect(view.memberUnder(lookAt(6, 0))).toBeNull();
     expect(view.form.ties).toEqual([]);
   }
+});
+
+test('leaves a ghost of the finished members, or only the draft, and presses still find them', () => {
+  const view = new BridgeView(ROOM);
+  const bridge = {
+    members: [beam(0, 1, 'steel')],
+    draft: beam(5, 1, 'steel'),
+    joints: [],
+    road: none,
+  };
+  view.set(bridge);
+  const looks = () => {
+    const found: { shown: boolean; opacity: number; shadow: boolean }[] = [];
+    for (const part of view.object.children[0]?.children ?? []) {
+      const mesh = part.children[0] as Mesh<never, MeshStandardMaterial>;
+      const { opacity } = mesh.material;
+      found.push({ shown: part.visible, opacity, shadow: mesh.castShadow });
+    }
+    return found;
+  };
+  const [member, draft] = looks();
+  expect(member).toEqual({ shown: true, opacity: 1, shadow: true });
+  view.setExtent('ghost');
+  expect(looks()[0]).toMatchObject({ shown: true, shadow: false });
+  expect(looks()[0]?.opacity).toBeLessThan(0.5);
+  expect(looks()[1]).toEqual(draft);
+  // It stays that way when the design changes.
+  view.set({ ...bridge });
+  expect(looks()[0]?.opacity).toBeLessThan(0.5);
+  view.setExtent('draft');
+  expect(looks().map(({ shown }) => shown)).toEqual([false, true]);
+  expect(view.memberUnder(lookAt(0, 0))).toBe(0);
+  view.setExtent('whole');
+  expect(looks()).toEqual([member, draft]);
 });
