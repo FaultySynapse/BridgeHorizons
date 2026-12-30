@@ -440,26 +440,36 @@ fn full_circle_is_joined_where_its_ends_meet() {
 #[test]
 fn ring_is_joined_when_its_ends_do_not_quite_match() {
     // Held at its right, with its ends at the top.
-    let sag = |last_height: f64, side: f64| {
+    let sag = |(placement, line): (Placement, f64), last_height: f64, side: f64| {
         let points = [
-            (0.0, 5.0, 1.0),
-            (5.0, 0.0, 1.0),
-            (0.0, -5.0, 1.0),
-            (-side, 0.0, 1.0),
-            (0.0, 5.0, last_height),
+            (0.0, line, 1.0),
+            (line, 0.0, 1.0),
+            (0.0, -line, 1.0),
+            (-side * line / 5.0, 0.0, 1.0),
+            (0.0, line, last_height),
         ];
-        let ring = member(MaterialId::Timber, CurveType::Smooth, &points);
+        let mut ring = member(MaterialId::Timber, CurveType::Smooth, &points);
+        ring.placement = placement;
         // A short stub comes first, so that the ring is not the first in the mesh.
         let stub = straight(MaterialId::Steel, &[(5.8, 0.0, 0.5), (7.0, 0.0, 0.5)]);
         let (_, result) = own_weight(vec![stub, ring], vec![block(4.0, 6.0, 0.0, 2.0)]);
         let moved = result.displacements.iter().map(|d| d[0].hypot(d[1]));
         moved.fold(0.0, f64::max)
     };
-    let circle = sag(1.0, 5.0);
-    assert_within(sag(1.0001, 5.0), circle, 0.01);
-    assert_within(sag(1.0, 5.01), circle, 0.02);
-    // Only slightly thicker, over its last quarter.
-    assert_within(sag(1.2, 5.0), circle, 0.05);
+    // Drawn clockwise along its middle, its inside or its outside, it is the same ring.
+    let centred = sag((Placement::Centred, 5.0), 1.0, 5.0);
+    for drawn in [
+        (Placement::Centred, 5.0),
+        (Placement::Left, 4.5),
+        (Placement::Right, 5.5),
+    ] {
+        let circle = sag(drawn, 1.0, 5.0);
+        assert_within(circle, centred, 0.01);
+        assert_within(sag(drawn, 1.0001, 5.0), circle, 0.01);
+        assert_within(sag(drawn, 1.0, 5.01), circle, 0.02);
+        // Only slightly thicker, over its last quarter.
+        assert_within(sag(drawn, 1.2, 5.0), circle, 0.05);
+    }
 }
 
 fn load(x: f64, y: f64, mass: f64) -> TestLoad {
@@ -1140,7 +1150,6 @@ fn the_edge_of_a_cut_is_not_road() {
     // The post stands in a notch in the underside of the deck, on ground of its own.
     let deck = Member {
         road: true,
-        placement: Placement::default(),
         ..straight(MaterialId::Timber, &[(-13.0, 0.0, 2.0), (13.0, 0.0, 2.0)])
     };
     let post = straight(MaterialId::Timber, &[(0.0, -6.0, 2.0), (0.0, 0.0, 2.0)]);

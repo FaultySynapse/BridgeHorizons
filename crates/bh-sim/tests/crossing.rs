@@ -35,7 +35,6 @@ fn member(material: MaterialId, curve: CurveType, points: &[(f64, f64, f64)]) ->
 fn road(member: Member) -> Member {
     Member {
         road: true,
-        placement: Placement::default(),
         ..member
     }
 }

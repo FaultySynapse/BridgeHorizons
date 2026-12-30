@@ -875,15 +875,39 @@ mod tests {
         }
         // All the way round, where only a speck is left open.
         let ring = smooth(&[
-            (-10.0, 0.0, 10.1),
-            (0.0, 10.0, 10.1),
-            (10.0, 0.0, 10.1),
-            (0.0, -10.0, 10.1),
-            (-10.0, 0.0, 10.1),
+            (-10.0, 0.0, 9.95),
+            (0.0, 10.0, 9.95),
+            (10.0, 0.0, 9.95),
+            (0.0, -10.0, 9.95),
+            (-10.0, 0.0, 9.95),
         ]);
         let disc = placed(&ring, Placement::Right).outline().unwrap();
         assert_eq!(disc.holes.len(), 0);
         assert_relative(disc.area(), PI * 100.0, 1e-3);
+    }
+
+    #[test]
+    fn axis_stays_in_the_middle_where_the_inside_has_no_room() {
+        // The inner edge stops just short of the centre, at a radius of about 0.2. How tightly the
+        // curve bends varies by 2%.
+        let disc = placed(&half_circle([12.0; 3]), Placement::Right);
+        for station in disc.axis().unwrap() {
+            assert_relative(station.position.length(), (10.0 + 0.2) / 2.0, 0.03);
+        }
+        // The edge laps at one of these corners, though a line halfway to it would have room.
+        let crowded = straight(&[
+            (17.770, 3.255, 1.082),
+            (13.442, 4.530, 2.797),
+            (18.985, 7.392, 0.492),
+            (9.121, 4.380, 1.640),
+            (13.329, 7.911, 0.505),
+        ]);
+        let crowded = placed(&crowded, Placement::Left);
+        let outline = crowded.outline().unwrap();
+        for station in crowded.axis().unwrap() {
+            let outside = outline.distance_to(station.position);
+            assert!(outside < 1e-6, "{station:?} is {outside} m outside");
+        }
     }
 
     #[test]

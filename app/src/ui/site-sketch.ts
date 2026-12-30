@@ -45,6 +45,7 @@ export function sketchSite({ anchors }: Site, { from, to }: Route, vehicle: Vehi
   return `<svg viewBox="${view}" aria-hidden="true">${parts.join('')}</svg>`;
 }
 
+/** The ground is always centred on its line. */
 function outline(stations: readonly { position: Point; height: number }[]): Point[] {
   const top = stations.map(({ position: { x, y }, height }) => ({ x, y: y + height / 2 }));
   const foot = top.map(({ x }) => ({ x, y: -FAR })).reverse();

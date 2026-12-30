@@ -70,10 +70,11 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
     if !(grids.iter().flatten().flatten().flatten()).all(|c| c.is_finite()) {
         return Err(ModelError::NonFinitePosition);
     }
-    let is_ring = align_ends(&mut grids);
+    let line = member.placement.share(RIGHT);
+    let is_ring = align_ends(&mut grids, line);
     let mut mesh = Mesh::default();
     for ribs in &mut grids {
-        unfold(ribs, member.placement.share(RIGHT));
+        unfold(ribs, line);
         mesh.append(&between(ribs, section));
     }
     let ends_touch = is_ring && !close_ring(&mut mesh);
@@ -149,8 +150,9 @@ fn between(ribs: &[Rib], section: usize) -> Mesh {
 }
 
 /// Turns the first and last lines of a member onto one line, if it closes into a ring with
-/// hardly any angle between them. Tells whether it does.
-fn align_ends(grids: &mut [Vec<Rib>]) -> bool {
+/// hardly any angle between them. They meet where the member's line crosses them, which is `line`
+/// of the height from the right edge. Tells whether it does.
+fn align_ends(grids: &mut [Vec<Rib>], line: f64) -> bool {
     /// Largest angle to close, in radians. A wider notch is plain to see, so it is left open.
     const LARGEST_NOTCH: f64 = 0.1;
     let first = grids[0][0];
@@ -163,18 +165,18 @@ fn align_ends(grids: &mut [Vec<Rib>]) -> bool {
         let height = distance(right, left);
         [0, 1].map(|c| (left[c] - right[c]) / height)
     });
-    let [from, to] = [first, last].map(|[r, l]| [0, 1].map(|c| (r[c] + l[c]) / 2.0));
+    let [from, to] = [first, last].map(|[r, l]| [0, 1].map(|c| r[c] * (1.0 - line) + l[c] * line));
     let angle = (a[0] * b[1] - a[1] * b[0]).atan2(a[0] * b[0] + a[1] * b[1]);
     if distance(from, to) > 1e-6 * heights[0] || angle.abs() > LARGEST_NOTCH {
         return false;
     }
     let sum = [a[0] + b[0], a[1] + b[1]];
     let length = sum[0].hypot(sum[1]);
-    let line = |height: f64| {
-        [-0.5, 0.5].map(|side| [0, 1].map(|c| from[c] + side * height * sum[c] / length))
+    let across = |height: f64| {
+        [-line, 1.0 - line].map(|side| [0, 1].map(|c| from[c] + side * height * sum[c] / length))
     };
-    grids[0][0] = line(heights[0]);
-    grids[last_grid][last_rib] = line(heights[1]);
+    grids[0][0] = across(heights[0]);
+    grids[last_grid][last_rib] = across(heights[1]);
     true
 }
 
@@ -543,8 +545,8 @@ mod tests {
 
     #[test]
     fn only_a_narrow_notch_in_a_ring_is_closed() {
-        let touch = |side: f64, last_height: f64| {
-            let ring = member(
+        let touch = |placement, side: f64, last_height: f64| {
+            let mut ring = member(
                 CurveType::Smooth,
                 &[
                     (0.0, 5.0, 1.0),
@@ -554,12 +556,15 @@ mod tests {
                     (0.0, 5.0, last_height),
                 ],
             );
+            ring.placement = placement;
             sweep(&ring, 0).unwrap().ends_touch
         };
-        // A perfect circle shares its nodes instead.
-        assert!(!touch(5.0, 1.0));
-        assert!(touch(5.0, 1.2));
-        assert!(touch(5.2, 1.2));
-        assert!(!touch(6.5, 1.2));
+        for placement in [Placement::Centred, Placement::Left, Placement::Right] {
+            // A perfect circle shares its nodes instead.
+            assert!(!touch(placement, 5.0, 1.0));
+            assert!(touch(placement, 5.0, 1.2));
+            assert!(touch(placement, 5.2, 1.2));
+            assert!(!touch(placement, 6.5, 1.2));
+        }
     }
 }

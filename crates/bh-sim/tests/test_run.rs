@@ -309,7 +309,6 @@ fn a_loose_member_falls_and_the_rest_stands() {
     // A road surface has mass as well as weight, so it falls no faster.
     let loose = Member {
         road: true,
-        placement: Placement::default(),
         ..straight(MaterialId::Timber, &[(-4.0, 6.0, 0.5), (4.0, 6.0, 0.5)])
     };
     let mut run = start(vec![beam(MaterialId::Steel), loose], banks());

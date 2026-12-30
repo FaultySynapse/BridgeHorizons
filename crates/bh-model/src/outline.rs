@@ -486,13 +486,17 @@ fn edge(
                 a.position,
                 a.direction,
                 b.direction,
-                side * way * a.reach(distance, side).min(b.reach(distance, side)),
+                side * a.reach(distance, side).min(b.reach(distance, side)),
                 share == 1.0,
             )
         })
         .collect();
 
     make_room(&mut corners, &centreline.distances);
+    // Only now, so that a line beside the edge bends or laps where the edge does.
+    for corner in &mut corners {
+        corner.move_in(way);
+    }
 
     // The inside of a bend swallows nearby points. Those just beyond it go too, because they
     // would make tiny edges.
@@ -637,6 +641,15 @@ impl Corner {
             bends,
             inset: 0.0,
         }
+    }
+
+    /// Turns the corner of an edge into that of a line this share of the way to it. The inset stays,
+    /// so that both skip the same points.
+    fn move_in(&mut self, way: f64) {
+        for point in self.arriving.iter_mut().chain(&mut self.leaving) {
+            *point = self.at + (*point - self.at) * way;
+        }
+        self.offset *= way;
     }
 
     /// Runs both sides square to the corner instead of meeting on a line, so that they overlap.
