@@ -14,6 +14,8 @@ Stresses are visualised to help the player understand the mechanics. The player 
   - Where it fails it splits, and the structure collapses. This is mostly for spectacle, but it also shows how one failure leads to the next. Falling pieces may pass through each other.
   - The player can pause, reverse and slow down. This can be faked from saved moments, so the simulation does not have to repeat exactly.
 
+v has since asked for Check to become [a tool](https://github.com/FaultySynapse/BridgeHorizons/issues/152) that the player picks while building, so that Build and Test are the two modes. It is not built yet.
+
 In Check and Test, the player can switch from the normal view to others, such as stress or strain.
 
 ## Current direction
@@ -51,7 +53,7 @@ What works now, as a placeholder:
 
 ## Open
 
-- [Can players reshape the structure while checking it?](https://github.com/FaultySynapse/BridgeHorizons/issues/49)
+- [Can players reshape the structure while checking it?](https://github.com/FaultySynapse/BridgeHorizons/issues/49) Once Check is a tool: does stress stay on screen with the next tool?
 - [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
 - [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
