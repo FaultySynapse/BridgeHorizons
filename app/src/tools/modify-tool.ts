@@ -6,6 +6,7 @@ import {
   isCircle,
   movePoint,
   renumberJoints,
+  renumberTrims,
   resizeCircle,
   samePoint,
   select,
@@ -61,17 +62,20 @@ export class ModifyTool extends Tool {
 
   override get subject(): Subject {
     const { design } = this.options.editor;
-    const { members, joints } = design.structure;
+    const { structure } = design;
     const { dragged } = this;
     // A press that has not moved the point has changed nothing yet.
-    if (dragged === design || !design.selection) return { members, joints, active: null };
+    if (dragged === design || !design.selection) return { ...structure, active: null };
     const { member } = design.selection;
+    const { members, joints, trims } = structure;
+    const newIndex = (index: number) => {
+      if (index === member) return members.length - 1;
+      return index > member ? index - 1 : index;
+    };
     return {
       members: members.filter((_, index) => index !== member),
-      joints: renumberJoints(joints, (index) => {
-        if (index === member) return members.length - 1;
-        return index > member ? index - 1 : index;
-      }),
+      joints: renumberJoints(joints, newIndex),
+      trims: trims && renumberTrims(trims, newIndex),
       active: selectedMember(dragged),
     };
   }

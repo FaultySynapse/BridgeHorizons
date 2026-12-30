@@ -3,8 +3,8 @@
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
 use bh_model::{
-    Achievement, Challenge, Design, HeightProfile, JointType, Member, PartId, Point, Route, Site,
-    Structure, TestLoad,
+    Achievement, Challenge, Design, HeightProfile, JointType, Member, Outline, PartId, Point,
+    Route, Site, Structure, TestLoad, Trim,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, Share, Stretch,
@@ -24,15 +24,46 @@ fn flatten(points: &[Point]) -> Vec<f64> {
     points.iter().flat_map(|p| [p.x, p.y]).collect()
 }
 
-/// The member's boundary, then each of its holes. Copied out of WebAssembly memory, so a worker can
-/// transfer them.
-#[wasm_bindgen(js_name = memberOutline)]
-pub fn member_outline(member: JsValue) -> Result<Vec<Float64Array>, JsError> {
-    let outline = read::<Member>(member)?.outline()?;
-    Ok(std::iter::once(&outline.boundary)
-        .chain(&outline.holes)
-        .map(|ring| Float64Array::from(flatten(ring).as_slice()))
-        .collect())
+/// The boundary, then each hole, as plain numbers.
+fn rings_of(outline: &Outline) -> Vec<Vec<f64>> {
+    outline.rings().map(flatten).collect()
+}
+
+/// For each member, the pieces that trimming leaves of it, each as the rings of its outline.
+#[wasm_bindgen(js_name = memberOutlines)]
+pub fn member_outlines(structure: JsValue, site: JsValue) -> Result<JsValue, JsError> {
+    let members = bh_model::member_outlines(&read(structure)?, &read(site)?)
+        .map_err(|error| JsError::from(error.reason))?;
+    let rings: Vec<Vec<_>> = (members.iter())
+        .map(|pieces| pieces.iter().map(rings_of).collect())
+        .collect();
+    Ok(serde_wasm_bindgen::to_value(&rings)?)
+}
+
+/// `MemberPart` in `app/src/engine/types.ts`, but with the rings of its area as plain numbers.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MemberPart {
+    member: usize,
+    is_trimmed: bool,
+    toggled: Vec<Trim>,
+    rings: Vec<Vec<f64>>,
+}
+
+/// Every part of the members that something splits, also those that are trimmed.
+#[wasm_bindgen(js_name = memberParts)]
+pub fn member_parts(structure: JsValue, site: JsValue) -> Result<JsValue, JsError> {
+    let parts = bh_model::member_parts(&read(structure)?, &read(site)?)
+        .map_err(|error| JsError::from(error.reason))?;
+    let parts: Vec<MemberPart> = (parts.into_iter())
+        .map(|part| MemberPart {
+            member: part.member,
+            is_trimmed: part.is_trimmed,
+            toggled: part.toggled,
+            rings: rings_of(&part.outline),
+        })
+        .collect();
+    Ok(serde_wasm_bindgen::to_value(&parts)?)
 }
 
 /// A station halfway between each two of a member's.
@@ -82,10 +113,7 @@ pub fn structure_joints(structure: JsValue, site: JsValue) -> Result<JsValue, Js
             kept: joint.kept,
             edge: joint.edge.iter().flat_map(|piece| flatten(piece)).collect(),
             choices: joint.choices,
-            rings: std::iter::once(&joint.region.boundary)
-                .chain(&joint.region.holes)
-                .map(|ring| flatten(ring))
-                .collect(),
+            rings: rings_of(&joint.region),
         })
         .collect();
     // The app writes null for what the player has not chosen.

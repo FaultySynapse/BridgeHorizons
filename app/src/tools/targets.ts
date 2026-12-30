@@ -1,6 +1,6 @@
 import { choiceFor, isCircle, selectedJoint } from '../editor';
 import { isInside, memberWithin } from '../editor/hit';
-import type { JointShape, MemberArea } from '../engine';
+import type { JointShape, MemberShape } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { ToolOptions } from './tool';
 
@@ -10,7 +10,7 @@ export const REACH = 22;
 export const CROWDED_REACH = 11;
 
 /** Takes the place of a shape that is passed over. */
-const NOWHERE: MemberArea = { outline: new Float64Array(), holes: [] };
+const NOWHERE: Pick<MemberShape, 'areas'> = { areas: [] };
 
 /** Finds what is drawn at a pixel. */
 export class Targets {
@@ -20,11 +20,15 @@ export class Targets {
     this.options = options;
   }
 
-  /** Whether what is drawn has all the members of the design, in the same order, and no other. */
+  /**
+   * Whether what is drawn has all the members of the design, in the same order, and no other, with
+   * the same parts cut away.
+   */
   get upToDate(): boolean {
     const { drawn, editor } = this.options;
-    const { members, preview } = drawn();
-    return !preview && members === editor.design.structure.members;
+    const { members, trims, preview } = drawn();
+    const { structure } = editor.design;
+    return !preview && members === structure.members && trims === structure.trims;
   }
 
   /** The selected joint as last drawn, or null until it is. */
@@ -55,7 +59,9 @@ export class Targets {
     const under = joints.filter(({ region }) => isInside(region, point));
     if (under.length > 0) return under;
     const metres = this.reachAt(at, reach);
-    return joints.filter(({ region }) => memberWithin([region], point, metres) !== null);
+    return joints.filter(
+      ({ region }) => memberWithin([{ areas: [region] }], point, metres) !== null,
+    );
   }
 
   /** The indices of the circles under a pixel, or of the nearest within reach if there are none. */
@@ -64,13 +70,12 @@ export class Targets {
     const point = camera.pointAt(at);
     if (!point) return [];
     const { members, shapes } = drawn();
-    const circles = shapes.flatMap((area, member) =>
-      isCircle(members[member]) ? [{ area, member }] : [],
+    const circles = shapes.flatMap(({ areas }, member) =>
+      isCircle(members[member]) ? [{ areas, member }] : [],
     );
-    const under = circles.filter(({ area }) => isInside(area, point));
+    const under = circles.filter(({ areas }) => areas.some((area) => isInside(area, point)));
     if (under.length > 0) return under.map(({ member }) => member);
-    const areas = circles.map(({ area }) => area);
-    const near = circles[memberWithin(areas, point, this.reachAt(at, CROWDED_REACH)) ?? -1];
+    const near = circles[memberWithin(circles, point, this.reachAt(at, CROWDED_REACH)) ?? -1];
     return near ? [near.member] : [];
   }
 

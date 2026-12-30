@@ -10,8 +10,7 @@ function beam(y: number, height: number, material: MemberShape['material']): Mem
   const [low, high] = [y - height / 2, y + height / 2];
   return {
     material,
-    outline: new Float64Array([-10, low, 10, low, 10, high, -10, high]),
-    holes: [],
+    areas: [{ outline: new Float64Array([-10, low, 10, low, 10, high, -10, high]), holes: [] }],
     middles: [],
     axis: [-10, 10].map((x) => ({ position: { x, y }, height })),
   };
@@ -108,4 +107,29 @@ test('tells what else draws it where each member is, its colour and its bracing'
   expect(materials).toEqual(['concrete', 'steel', 'timber']);
   expect(ties.length).toBeGreaterThan(0);
   for (const { member, from } of ties) expect([member, from.y]).toEqual([1, -3]);
+});
+
+test('a member with a part cut away has a gap, without anything floating in it', () => {
+  const view = new BridgeView(ROOM);
+  const whole = beam(0, 2, 'steel');
+  const box = (left: number, right: number) => ({
+    outline: new Float64Array([left, -1, right, -1, right, 1, left, 1]),
+    holes: [],
+  });
+  const cut = { ...whole, areas: [box(-10, -4), box(4, 10)] };
+  const isInGap = (x: number) => Math.abs(x) < 4;
+  for (const road of [none, { ...none, members: [0] }]) {
+    const set = (shape: MemberShape) =>
+      view.set({ members: [shape], draft: null, joints: [], road });
+    set(whole);
+    expect(view.memberUnder(lookAt(0, 0))).toBe(0);
+    set(cut);
+    expect(view.memberUnder(lookAt(0, 0))).toBeNull();
+    expect(view.memberUnder(lookAt(-6, 0))).toBe(0);
+    expect(view.memberUnder(lookAt(6, 0))).toBe(0);
+    expect(view.form.ties.some(({ from, to }) => isInGap(from.x) || isInGap(to.x))).toBe(false);
+    set({ ...whole, areas: [] });
+    expect(view.memberUnder(lookAt(6, 0))).toBeNull();
+    expect(view.form.ties).toEqual([]);
+  }
 });

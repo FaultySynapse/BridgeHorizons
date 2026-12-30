@@ -36,5 +36,5 @@ pub use outline::{EdgePoint, Outline, Strip};
 pub use rules::{Judge, Moment, Outcome, PassRule, Progress, Reason, Verdict};
 pub use score::{Challenge, Decided, Report, Score};
 pub use site::{Anchor, Site};
-pub use trim::{MemberPart, Trim, Trimmed, member_parts, toggle_trim, trimmed};
+pub use trim::{MemberPart, Trim, Trimmed, member_outlines, member_parts, toggle_trim, trimmed};
 pub use vehicle::{Axle, Route, Vehicle};

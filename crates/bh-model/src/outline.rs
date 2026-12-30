@@ -296,7 +296,7 @@ impl Outline {
     }
 
     /// The boundary, then the holes.
-    pub(crate) fn rings(&self) -> impl Iterator<Item = &[Point]> + Clone {
+    pub fn rings(&self) -> impl Iterator<Item = &[Point]> + Clone {
         std::iter::once(&self.boundary)
             .chain(&self.holes)
             .map(Vec::as_slice)
