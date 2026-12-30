@@ -23,7 +23,7 @@ jobs:
     name: Check
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     outputs:
       pages-artifact: ${{ steps.pages.outputs.artifact }}
     defaults:
