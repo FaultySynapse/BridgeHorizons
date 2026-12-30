@@ -25,11 +25,11 @@ Work in one row can go side by side. Each row waits for what it needs from the r
 
 | Step | Interface | Look | Core |
 | --- | --- | --- | --- |
-| 1 | [Tools](https://github.com/FaultySynapse/BridgeHorizons/issues/151), done | [Try out joints and members](https://github.com/FaultySynapse/BridgeHorizons/issues/159). [Scenario screen](https://github.com/FaultySynapse/BridgeHorizons/issues/163), which also [finds the look of the menus](https://github.com/FaultySynapse/BridgeHorizons/issues/162) | [Cables](https://github.com/FaultySynapse/BridgeHorizons/issues/157), core part. [Trimming](https://github.com/FaultySynapse/BridgeHorizons/issues/156), core part |
+| 1 | [Tools](https://github.com/FaultySynapse/BridgeHorizons/issues/151), done | [Try out joints and members](https://github.com/FaultySynapse/BridgeHorizons/issues/159). [Scenario screen](https://github.com/FaultySynapse/BridgeHorizons/issues/163), which also [finds the look of the menus](https://github.com/FaultySynapse/BridgeHorizons/issues/162), done | [Cables](https://github.com/FaultySynapse/BridgeHorizons/issues/157), core part. [Trimming](https://github.com/FaultySynapse/BridgeHorizons/issues/156), core part |
 | 2 | [Load tool](https://github.com/FaultySynapse/BridgeHorizons/issues/152). [Drawing by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/154) | [Joints](https://github.com/FaultySynapse/BridgeHorizons/issues/160) and [profiles](https://github.com/FaultySynapse/BridgeHorizons/issues/161) | [Shapes](https://github.com/FaultySynapse/BridgeHorizons/issues/158), core part, after that of trimming |
 | 3 | [Choosing between things](https://github.com/FaultySynapse/BridgeHorizons/issues/153), then [shaping by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/155). [Trim tool](https://github.com/FaultySynapse/BridgeHorizons/issues/156). Cables in the menu | | |
 | 4 | [Shape tool](https://github.com/FaultySynapse/BridgeHorizons/issues/158). [Helpers for repetitive work](https://github.com/FaultySynapse/BridgeHorizons/issues/164) | | |
-| 5 | | [Menus everywhere](https://github.com/FaultySynapse/BridgeHorizons/issues/162) | |
+| 5 | | [Menus everywhere](https://github.com/FaultySynapse/BridgeHorizons/issues/162), done | |
 
 ## After that
 

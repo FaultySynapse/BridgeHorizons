@@ -141,3 +141,17 @@ test('the layers do not cover the verdict on a phone held sideways', async ({ pa
     expect(line.x + line.width).toBeLessThanOrEqual(layers.x);
   }
 });
+
+test('shows which button the keys are on', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  for (const name of ['Goals', 'Design', 'Build']) {
+    const button = page.getByRole('button', { name, exact: true });
+    const outline = () => button.evaluate((element) => getComputedStyle(element).outline);
+    const before = await outline();
+    // Only keys show it, not a press.
+    await page.keyboard.press('Shift');
+    await button.focus();
+    expect(await outline(), name).not.toBe(before);
+  }
+});

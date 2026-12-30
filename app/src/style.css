@@ -92,17 +92,17 @@ body {
 }
 
 .hint {
-  margin: 0;
+  margin: 0 0.5rem;
   padding: 0.25rem 0.75rem;
   border-radius: 1rem;
   background: var(--ink);
   color: #fff;
+  text-align: center;
 }
 
 /* It comes and goes while a test plays. Above the controls, it does not move them. */
 .dock:has(.playback:not([hidden])) .hint {
   order: -1;
-  text-align: center;
 }
 
 .toolbar,
@@ -366,7 +366,6 @@ body {
 
 /* Together they are one sign, and the current one stands out in white. */
 .modes button {
-  min-height: calc(44px - 4px);
   border: 0;
   border-radius: 0.25rem;
   background: none;
@@ -393,6 +392,13 @@ body {
 /* No room for a line inside. */
 .switches [aria-pressed="true"] {
   box-shadow: none;
+}
+
+.toolbar .primary:disabled {
+  border-color: var(--edge);
+  background: #fff;
+  box-shadow: none;
+  color: inherit;
 }
 
 .toolbar button:disabled {
@@ -654,6 +660,9 @@ body {
     /* Fades out, to show that there is more. The space lets the last button scroll clear of that. */
     padding-right: 2rem;
     scroll-padding-inline: 0.5rem 2rem;
+    /* The mask cuts off what is outside, so the white edge is inside here. */
+    border: 3px solid #fff;
+    box-shadow: inset 0 0 0 2px var(--ink);
     mask-image: linear-gradient(to left, transparent, #000 2rem);
   }
 
@@ -675,14 +684,32 @@ body {
   }
 }
 
-/* Keeps the tools in one line. */
+/* On most phones, this keeps the tools of Design in one line, and the controls of playback. */
 @media (max-width: 26rem) {
   .toolbar {
     gap: 0.25rem;
   }
 
   .toolbar button {
-    padding: 0 0.4rem;
+    padding: 0 0.3rem;
+  }
+
+  /* Keeps the controls to one line. */
+  .playback .controls {
+    gap: 0.25rem;
+  }
+
+  .playback button {
+    width: 4.5rem;
+    padding: 0;
+  }
+
+  .playback .icon {
+    display: none;
+  }
+
+  .playback select {
+    padding: 0 0.25rem;
   }
 }
 
@@ -710,31 +737,12 @@ body {
   }
 
   .toolbar {
-    gap: 0.25rem;
-    margin: 0;
+    margin: 0 4px;
   }
 
   .toolbar .primary,
   .toolbar [aria-pressed="true"] {
     box-shadow: none;
-  }
-
-  /* Keeps the controls to one line. */
-  .playback .controls {
-    gap: 0.25rem;
-  }
-
-  .playback button {
-    width: 4.5rem;
-    padding: 0;
-  }
-
-  .playback .icon {
-    display: none;
-  }
-
-  .playback select {
-    padding: 0 0.25rem;
   }
 
   .toolbar.fitted select {

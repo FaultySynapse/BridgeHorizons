@@ -46,10 +46,24 @@
 .panel {
   border: 2px solid var(--ink);
   border-radius: 0.625rem;
-  outline: 3px solid #fff;
-  outline-offset: 0;
   background: rgb(255 255 255 / 94%);
-  box-shadow: 0 2px 8px 3px rgb(29 39 51 / 30%);
+  /* The white edge is not an outline, because that shows where the keys are. */
+  box-shadow:
+    0 0 0 3px #fff,
+    0 2px 8px 3px rgb(29 39 51 / 30%);
+}
+
+button.panel:focus-visible,
+.panel select:focus-visible,
+.panel button:not(.sign-button):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Inside, because buttons on a sign fill it. */
+.sign button:not(.sign-button):focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -5px;
 }
 
 .sign-button {
@@ -120,8 +134,15 @@
   white-space: nowrap;
 }
 
-/* High contrast drops shadows. */
+/* High contrast drops shadows and backgrounds. */
 @media (forced-colors: active) {
+  [aria-pressed="true"],
+  [aria-expanded="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
   .sign-button:focus-visible {
     outline: 4px solid Highlight;
   }
