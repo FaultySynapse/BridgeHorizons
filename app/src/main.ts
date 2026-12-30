@@ -66,6 +66,7 @@ import { fullStrain, largestStrain } from './render/strain-scale';
 import { stressSwatches } from './render/stress-scale';
 import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
+import { SavedDesigns } from './saved-designs';
 import { challengeOf, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { TestLoads } from './test-loads';
@@ -94,7 +95,8 @@ const LOAD_REACH = 22;
 
 const progress = new ProgressStore(() => window.localStorage);
 // Moving to another one loads the page again, so nothing of the last one can stay behind.
-const scenario = scenarioAt(window.location.search, TREE, progress.all);
+const designs = new SavedDesigns(() => window.localStorage);
+const scenario = scenarioAt(window.location.search, designs.lastScenario, TREE, progress.all);
 const challenge = challengeOf(scenario);
 const { site } = scenario;
 
@@ -153,6 +155,11 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
     joints: latest.joints,
   };
   problem = latest.problem;
+  // Its shapes are possible. At the start, or once a design from before was refused, there is nothing
+  // of the player's own to save yet, and what is stored must stay.
+  if ((editor.canUndo || editor.canRedo) && settled()) {
+    designs.save(scenario.id, editor.design.structure);
+  }
   roadPicked = latest.road.picked && latest.road.members.length > 0;
   viewport.setBridge({
     members: latest.members,
@@ -330,7 +337,10 @@ listenToShortcuts((command) => {
 listenToPointer(canvas, loadTools);
 modeSwitch.show(modes.current);
 void showGround();
-show();
+const left = designs.enter(scenario.id);
+// As an edit, so that it is taken back if it is no longer possible. This also shows it.
+if (left) editor.apply((design) => ({ ...design, structure: left }));
+else show();
 
 async function showGround(): Promise<void> {
   const members = site.anchors.map(({ body }) => body);

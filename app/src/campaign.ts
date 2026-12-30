@@ -7,9 +7,17 @@ type Tree = readonly [Stage, ...Stage[]];
 /** The part of the page's address that names the scenario. */
 const PARAMETER = 'scenario';
 
-/** The scenario that the address asks for, or the first if there is none or it is still locked. */
-export function scenarioAt(search: string, tree: Tree, progress: Progress): Scenario {
-  const id = new URLSearchParams(search).get(PARAMETER);
+/**
+ * The scenario that the address asks for, or else the one that was played last. The first if that is
+ * still locked or not known.
+ */
+export function scenarioAt(
+  search: string,
+  last: string | null,
+  tree: Tree,
+  progress: Progress,
+): Scenario {
+  const id = new URLSearchParams(search).get(PARAMETER) ?? last;
   const stage = tree.find(({ scenario }) => scenario.id === id);
   return stage && isOpen(stage, progress) ? stage.scenario : tree[0].scenario;
 }

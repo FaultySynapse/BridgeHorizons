@@ -69,6 +69,9 @@ test('what a test earned is kept for other designs and the next visit', async ({
   await expect(line(/timber/)).not.toContainText('Earned');
 
   await page.reload();
+  // The design is still there. Take it away.
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await press(page, 'Undo');
   await expect(page.getByText('Cost $0')).toBeVisible();
   await press(page, 'Goals');
   await expect(line(/across/)).toContainText('Passed');

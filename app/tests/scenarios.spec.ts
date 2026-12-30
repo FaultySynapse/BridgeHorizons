@@ -78,6 +78,57 @@ test('points pay for a branch, which has its own ground and materials', async ({
   await expect(material).toHaveValue('concrete');
 });
 
+test('each scenario keeps its design, and the game goes on where the player was', async ({
+  page,
+}) => {
+  await startWith(page, { 'first-crossing': [] });
+  await open(page);
+  await drawStrongBridge(page);
+  const cost = page.getByText(/^Cost \$[1-9]/);
+  // It is saved as soon as the finished design is drawn, together with its cost.
+  const saved = () =>
+    page.evaluate(() => window.localStorage.getItem('bridge-horizons.design.1.first-crossing'));
+  await expect.poll(saved).toContain('steel');
+  const before = await cost.innerText();
+  await open(page, 'heavy-load');
+  // Without a scenario in the address.
+  await open(page);
+  await press(page, 'Goals');
+  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('Heavy load');
+  await page.goto('./?scenario=first-crossing');
+  await expect(cost).toHaveText(before);
+  await press(page, 'Undo');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+});
+
+for (const [what, material, says] of [
+  ['possible', 'steel', /Not possible/],
+  ['known', 'cheese', /^$/],
+] as const) {
+  test(`a saved design that is no longer ${what} stays stored until the player builds`, async ({
+    page,
+  }) => {
+    const place = { position: { x: 0, y: 0 }, height: 1 };
+    const member = { material, curve: 'straight', stations: [place, place] };
+    const old = JSON.stringify({ members: [member], joints: [] });
+    const key = 'bridge-horizons.design.1.first-crossing';
+    const stored = () => page.evaluate((name) => window.localStorage.getItem(name), key);
+    await page.addInitScript(([name, text]) => window.localStorage.setItem(name, text), [
+      key,
+      old,
+    ] as const);
+    await open(page);
+    await expect(page.locator('.hint')).toHaveText(says);
+    await press(page, 'Check');
+    await press(page, 'Build');
+    await expect(page.locator('.hint')).toHaveText('');
+    expect(await stored()).toBe(old);
+    await drawStrongBridge(page);
+    await expect.poll(stored).not.toBe(old);
+    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  });
+}
+
 test('the address of a locked scenario leads to the first', async ({ page }) => {
   await open(page, 'step-up');
   await press(page, 'Goals');

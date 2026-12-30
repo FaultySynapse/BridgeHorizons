@@ -20,7 +20,8 @@ const none = { passed: {}, bought: {} };
 const gapWith = (...achievements: string[]) => ({ passed: { gap: { achievements } }, bought: {} });
 
 test('the address picks the scenario, unless it is locked or unknown', () => {
-  const at = (search: string, progress: Progress = none) => scenarioAt(search, tree, progress).id;
+  const at = (search: string, progress: Progress = none) =>
+    scenarioAt(search, null, tree, progress).id;
   expect(at('')).toBe('gap');
   expect(at('?scenario=moon')).toBe('gap');
   expect(at('?scenario=river')).toBe('gap');
@@ -32,6 +33,13 @@ test('the address picks the scenario, unless it is locked or unknown', () => {
   expect(at('?scenario=hill', { ...gapWith('thrifty', 'sturdy'), bought: { hill: 2 } })).toBe(
     'hill',
   );
+});
+
+test('without an address, the player goes on where they were', () => {
+  const at = (search: string, last: string) => scenarioAt(search, last, tree, gapWith()).id;
+  expect(at('', 'river')).toBe('river');
+  expect(at('?scenario=gap', 'river')).toBe('gap');
+  expect(at('', 'hill')).toBe('gap');
 });
 
 test('tells what a pass lets the player open', () => {

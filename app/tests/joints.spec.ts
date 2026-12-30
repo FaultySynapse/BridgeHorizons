@@ -62,6 +62,10 @@ test('similar materials start out merged, and others cannot be', async ({ page, 
     type(page).getByRole('option', { name: 'Merged', includeHidden: true }),
   ).toBeDisabled();
   await page.reload();
+  // The design is still there. Take it away.
+  await expect(cost(page)).not.toHaveText('Cost $0');
+  await press(page, 'Undo');
+  await expect(cost(page)).toHaveText('Cost $0');
   // Of concrete, as the ground is.
   await drawBridge(page);
   await pressLeftJoint(page, hasTouch);
