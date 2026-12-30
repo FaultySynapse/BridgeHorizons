@@ -86,6 +86,10 @@ const CURVES: Record<Structure['members'][number]['curve'], true> = {
   straight: true,
   smooth: true,
   circle: true,
+  oval: true,
+  triangle: true,
+  hexagon: true,
+  octagon: true,
 };
 
 function isPoint({ x, y }: { x: number; y: number }): boolean {

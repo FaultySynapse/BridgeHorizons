@@ -1,4 +1,4 @@
-import type { CurveType, HeightProfile, JointType, MaterialId } from '../engine';
+import type { CurveType, HeightProfile, JointType, MaterialId, PathType } from '../engine';
 import { givesWay } from '../joint-use';
 import { formatHeights, formatMass } from './format';
 
@@ -6,9 +6,6 @@ export interface Style {
   material: MaterialId;
   curve: CurveType;
 }
-
-/** Curves to pick from. A circle has a button of its own. */
-type Drawable = Exclude<CurveType, 'circle'>;
 
 export interface ToolbarState {
   /** Whether the design can be changed. If not, only the controls for the view are offered. */
@@ -92,7 +89,8 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
   timber: 'Timber',
 };
 
-const CURVE_NAMES: Record<Drawable, string> = { straight: 'Straight', smooth: 'Smooth' };
+/** Curves to pick from. A circle has a button of its own, and preset shapes have none yet (#158). */
+const CURVE_NAMES: Record<PathType, string> = { straight: 'Straight', smooth: 'Smooth' };
 
 const JOINT_NAMES: Record<JointType['type'], string> = {
   merged: 'Merged',
@@ -282,7 +280,7 @@ export class Toolbar {
   }
 
   private showStyle({ curve, material }: Style): void {
-    if (curve !== 'circle') this.curve.value = curve;
+    if (curve in CURVE_NAMES) this.curve.value = curve;
     this.material.value = material;
   }
 }
