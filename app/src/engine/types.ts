@@ -12,8 +12,17 @@ export interface Station {
 
 export type MaterialId = 'steel' | 'concrete' | 'timber';
 
+/** Runs through its points. */
+export type PathType = 'straight' | 'smooth';
+
+/**
+ * Fills the box around the line between its only two points, which is as wide as the height that both
+ * must have. A triangle points at the second.
+ */
+export type PresetShape = 'oval' | 'triangle' | 'hexagon' | 'octagon';
+
 /** A circle has one point, its centre, and its height is its diameter. */
-export type CurveType = 'straight' | 'smooth' | 'circle';
+export type CurveType = PathType | 'circle' | PresetShape;
 
 export interface Member {
   material: MaterialId;
@@ -202,7 +211,7 @@ export interface MemberShape {
   /** One, unless trimming has left several pieces or none. */
   areas: MemberArea[];
   material: MaterialId;
-  /** Halfway between each two neighbouring points, on the member, with its height there. */
+  /** Halfway between each two neighbouring points of a path, on the member, with its height there. */
   middles: Station[];
   /** Points along its middle, close enough to join with straight lines. A circle has only one. */
   axis: Station[];

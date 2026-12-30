@@ -2,7 +2,10 @@ import type { MemberStyle } from '../editor';
 import { PlacingTool } from './placing-tool';
 import type { ToolOptions } from './tool';
 
-/** Adds a ready-made shape. PLACEHOLDER: one press places a circle, the only shape so far (#158). */
+/**
+ * Adds a ready-made shape. PLACEHOLDER: one press places a circle. The core has other shapes, which
+ * nothing offers yet (#158).
+ */
 export class ShapeTool extends PlacingTool {
   private readonly currentStyle: () => MemberStyle;
 
