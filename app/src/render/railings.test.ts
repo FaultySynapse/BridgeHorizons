@@ -1,4 +1,4 @@
-import { Box3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { postsOn, Railings } from './railings';
 
@@ -39,13 +39,21 @@ test('posts move with the road, and a break adds one to each side of it', () => 
 test('they line both edges, and leave the road itself free', () => {
   const railings = new Railings(1.9);
   railings.set(level, level, 1);
-  const position = railings.object.geometry.getAttribute('position');
-  for (let i = 0; i < position.count; i++) {
-    expect(Math.abs(position.getZ(i))).toBeGreaterThanOrEqual(1.9 - 1e-6);
-  }
-  const { min, max } = new Box3().setFromObject(railings.object);
+  const shown = () => {
+    const { geometry } = railings.object;
+    const position = geometry.getAttribute('position');
+    const corners = Array.from(geometry.index?.array ?? []).slice(0, geometry.drawRange.count);
+    return corners.map((i) => new Vector3().fromBufferAttribute(position, i));
+  };
+  for (const { z } of shown()) expect(Math.abs(z)).toBeGreaterThanOrEqual(1.9 - 1e-6);
+  const { min, max } = new Box3().setFromPoints(shown());
+  expect([min.x, max.x]).toEqual([-3.03, 5.03].map((x) => expect.closeTo(x)));
   expect(max.z).toBeCloseTo(-min.z);
   expect(max.y).toBeCloseTo(1);
+  // Nothing of the longer road stays behind.
+  railings.set([0, 0, 1, 0], [0, 0, 1, 0], 0.5);
+  expect(new Box3().setFromPoints(shown()).max.x).toBeCloseTo(1.03);
+  expect(railings.object.material.opacity).toBe(0.5);
   railings.set([], [], 1);
   expect(railings.object.visible).toBe(false);
 });

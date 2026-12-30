@@ -8,8 +8,8 @@ const places = [
   { back: 2, front: 2.4 },
   { back: 2.4, front: 2.8 },
 ];
-const joint = (type: string, between: object[], outline: number[]) =>
-  ({ joint: { type }, between, region: { outline, holes: [] } }) as unknown as JointShape;
+const joint = (type: string, between: object[], outline: number[], holes: number[][] = []) =>
+  ({ joint: { type }, between, region: { outline, holes } }) as unknown as JointShape;
 const square = (size: number) => [0, 0, size, 0, size, size, 0, size];
 const pair = [{ member: 0 }, { member: 1 }];
 
@@ -28,6 +28,22 @@ test('keeps bolts inside slanted overlaps, and few in large ones', () => {
     expect(at.x + at.y).toBeLessThan(1);
   }
   expect(boltsOf([joint('bolted', pair, square(9))], places)).toHaveLength(64);
+});
+
+test('keeps bolts out of openings, with room to their edges', () => {
+  const hole = [0.5, 0.5, 1.5, 0.5, 1.5, 1.5, 0.5, 1.5];
+  const bolts = boltsOf([joint('bolted', pair, square(2), [hole])], places);
+  expect(bolts.length).toBeGreaterThan(8);
+  for (const { at } of bolts) {
+    expect(Math.max(Math.abs(at.x - 1), Math.abs(at.y - 1))).toBeGreaterThan(0.545);
+  }
+});
+
+test('a joint too narrow for rows still shows one bolt', () => {
+  const sliver = [0, 0, 0.1, 0, 1.1, 1, 1, 1];
+  const [bolt, ...others] = boltsOf([joint('bolted', pair, sliver)], places);
+  expect(others).toEqual([]);
+  expect([bolt?.at.x, bolt?.at.y]).toEqual([0.55, 0.5].map((v) => expect.closeTo(v)));
 });
 
 test('only bolted joints between two known members have bolts', () => {

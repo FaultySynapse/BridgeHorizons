@@ -37,7 +37,14 @@ import { Markers } from './markers';
 import { lookOf } from './materials';
 import { slabGeometry } from './member-geometry';
 import { Railings } from './railings';
-import { movedRamps, movedRoad, type Ramps, standingRamps, topsOf } from './road-line';
+import {
+  movedRamps,
+  movedRoad,
+  type Ramps,
+  type RoadLine,
+  standingRamps,
+  topsOf,
+} from './road-line';
 import { PICKED_OPACITY, RoadView } from './road-view';
 import { Scenery } from './scenery';
 import type { Spot } from './spot';
@@ -93,6 +100,8 @@ export class Viewport {
     road: { members: [], picked: false, ramps: new Float64Array() },
   };
   private mesh: AnalysisMesh | null = null;
+  /** The road of that mesh before it moves, once needed. */
+  private builtRoad: RoadLine | null = null;
   private readonly loads: LoadView;
   private readonly vehicle = new VehicleView();
   private readonly forces = new ForceView();
@@ -259,6 +268,7 @@ export class Viewport {
     if (triangles !== this.triangles) this.spot = null;
     this.triangles = triangles;
     this.mesh = mesh;
+    this.builtRoad = null;
     this.result = null;
     if (mesh) this.forceScale.length = FORCE_LENGTH * sizeOf(mesh);
     this.showForces();
@@ -456,8 +466,8 @@ export class Viewport {
       ? movedRamps(ramps, mesh, result.displacements, layers.exaggeration)
       : standingRamps(ramps);
     this.road.set(line, wedges, picked);
-    const built = moved ? movedRoad(mesh, result.displacements, 0) : line;
-    this.railings.set(line, built, picked ? PICKED_OPACITY : 1);
+    if (moved) this.builtRoad ??= movedRoad(mesh, result.displacements, 0);
+    this.railings.set(line, (moved && this.builtRoad) || line, picked ? PICKED_OPACITY : 1);
     this.requestFrame();
   }
 

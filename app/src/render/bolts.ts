@@ -1,5 +1,5 @@
 import { CylinderGeometry, InstancedMesh, Matrix4, MeshStandardMaterial } from 'three';
-import type { JointShape, Point } from '../engine';
+import type { JointShape, MemberArea, Point } from '../engine';
 import { isInside } from './bracing';
 import { castShadows } from './daylight';
 import type { Place } from './layout';
@@ -34,32 +34,31 @@ export function boltsOf(joints: readonly JointShape[], places: readonly Place[])
     if (!first || !second) return [];
     const [member, z] =
       first.front >= second.front ? [a.member, first.front] : [b.member, second.front];
-    return spotsIn(region.outline).map((at) => ({ member, at, z }));
+    return spotsIn(region).map((at) => ({ member, at, z }));
   });
 }
 
-function spotsIn(outline: ArrayLike<number>): Point[] {
-  const [xs, ys] = [0, 1].map((axis) => Array.from(outline).filter((_, i) => i % 2 === axis)) as [
-    number[],
-    number[],
-  ];
-  const spots: Point[] = [];
-  for (const x of rowAcross(Math.min(...xs), Math.max(...xs))) {
-    for (const y of rowAcross(Math.min(...ys), Math.max(...ys))) {
-      const hasRoom = [
-        [EDGE, 0],
-        [-EDGE, 0],
-        [0, EDGE],
-        [0, -EDGE],
-      ].every(([dx = 0, dy = 0]) => isInside({ x: x + dx, y: y + dy }, outline));
-      if (hasRoom) spots.push({ x, y });
-    }
-  }
-  return spots;
+function spotsIn(region: MemberArea): Point[] {
+  const [xs, ys] = [0, 1].map((axis) =>
+    Array.from(region.outline).filter((_, i) => i % 2 === axis),
+  ) as [number[], number[]];
+  const spots = rowAcross(xs).flatMap((x) => rowAcross(ys).map((y) => ({ x, y })));
+  const roomy = spots.filter(({ x, y }) =>
+    [-EDGE, EDGE].every((d) => isIn({ x: x + d, y }, region) && isIn({ x, y: y + d }, region)),
+  );
+  if (roomy.length > 0) return roomy;
+  // Small or narrow, but one is enough to show that it is bolted.
+  const middle = { x: average(xs), y: average(ys) };
+  return isIn(middle, region) ? [middle] : [];
 }
 
-/** Places at even steps, the same distance from both ends. */
-function rowAcross(from: number, to: number): number[] {
+const isIn = (at: Point, { outline, holes }: MemberArea) =>
+  isInside(at, outline) && !holes.some((hole) => isInside(at, hole));
+const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+
+/** Places at even steps, the same distance from both ends of these values. */
+function rowAcross(values: number[]): number[] {
+  const [from, to] = [Math.min(...values), Math.max(...values)];
   const count = Math.min(MOST, Math.max(1, Math.round((to - from) / SPACING) - 1));
   const step = (to - from) / (count + 1);
   return Array.from({ length: count }, (_, i) => from + (i + 1) * step);

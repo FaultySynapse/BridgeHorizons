@@ -1,4 +1,10 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DynamicDrawUsage,
+  Mesh,
+  MeshStandardMaterial,
+} from 'three';
 import type { RoadLine } from './road-line';
 
 /** PLACEHOLDER (#17): sizes chosen by eye, in metres. */
@@ -39,27 +45,53 @@ export class Railings {
     this.object.visible = line.length > 0;
     if (!this.object.visible) return;
     this.object.material.opacity = opacity;
-    const positions: number[] = [];
     const posts = postsOn(line, built);
+    const beams = 2 * ((1 + RAILS.length) * (line.length / PIECE) + posts.length);
+    const positions = this.roomFor(beams);
+    let at = 0;
     for (const side of [-1, 1]) {
-      for (const { low, high, depth } of [KERB, ...RAILS]) {
-        const middle = side * (this.inner + KERB.depth / 2);
+      const middle = side * (this.inner + KERB.depth / 2);
+      for (const shape of [KERB, ...RAILS]) {
         for (let i = 0; i < line.length; i += PIECE) {
-          const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = line.slice(i, i + PIECE);
-          beam(positions, x0 < x1 ? [x0, y0, x1, y1] : [x1, y1, x0, y0], low, high, middle, depth);
+          const [x0, y0, x1, y1] = [line[i], line[i + 1], line[i + 2], line[i + 3]] as Ends;
+          if (x0 < x1) at = writeBeam(positions, at, x0, y0, x1, y1, shape, middle);
+          else at = writeBeam(positions, at, x1, y1, x0, y0, shape, middle);
         }
       }
       for (const { x, y } of posts) {
-        const [left, right] = [x - POST.depth / 2, x + POST.depth / 2];
-        const middle = side * (this.inner + KERB.depth / 2);
-        beam(positions, [left, y, right, y], POST.low, POST.high, middle, POST.depth);
+        const half = POST.depth / 2;
+        at = writeBeam(positions, at, x - half, y, x + half, y, POST, middle);
       }
     }
-    this.object.geometry.dispose();
+    const { geometry } = this.object;
+    geometry.setDrawRange(0, beams * FACES * 6);
+    geometry.getAttribute('position').needsUpdate = true;
+  }
+
+  /** Kept from frame to frame, because a new one for each takes phones too long. */
+  private roomFor(beams: number): Float32Array {
+    const { geometry } = this.object;
+    const known = geometry.getAttribute('position') as BufferAttribute | undefined;
+    if (known && known.count >= beams * FACES * 4) return known.array as Float32Array;
+    const faces = Math.ceil(1.5 * beams) * FACES;
+    const positions = new Float32Array(faces * 4 * 3);
+    const corners = new Uint32Array(faces * 6);
+    for (let face = 0; face < faces; face++) {
+      corners.set(
+        [0, 1, 2, 0, 2, 3].map((corner) => 4 * face + corner),
+        6 * face,
+      );
+    }
+    geometry.dispose();
     this.object.geometry = new BufferGeometry();
-    this.object.geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    const attribute = new BufferAttribute(positions, 3).setUsage(DynamicDrawUsage);
+    this.object.geometry.setAttribute('position', attribute);
+    this.object.geometry.setIndex(new BufferAttribute(corners, 1));
+    return positions;
   }
 }
+
+type Ends = [number, number, number, number];
 
 /**
  * Where posts stand: at even steps along the built road, and at each end of the line, which breaks
@@ -88,27 +120,49 @@ export function postsOn(line: RoadLine, built: RoadLine): { x: number; y: number
     }
   }
   for (const { x, y, count } of ends.values()) {
+    if (count > 1) continue;
     const isNear = posts.some((post) => Math.hypot(post.x - x, post.y - y) < CROWDED);
-    if (count === 1 && !isNear) posts.push({ x, y });
+    if (!isNear) posts.push({ x, y });
   }
   return posts;
 }
 
-/** The faces of a beam that can be seen or throw a shadow. It goes from left to right. */
-function beam(
-  positions: number[],
-  [x0, y0, x1, y1]: readonly [number, number, number, number],
-  low: number,
-  high: number,
+const FACES = 3;
+
+/**
+ * Writes the front, top and back of a beam from left to right. Its underside and ends are left out,
+ * because they are hardly seen. Returns where the next one goes.
+ */
+function writeBeam(
+  positions: Float32Array,
+  at: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  { low, high, depth }: typeof KERB,
   middle: number,
-  depth: number,
-): void {
+): number {
   const [front, back] = [middle + depth / 2, middle - depth / 2];
-  const face = (...corners: [number, number, number][]) => {
-    for (const i of [0, 1, 2, 0, 2, 3]) positions.push(...(corners[i] ?? []));
+  let next = at;
+  const corner = (x: number, y: number, z: number) => {
+    positions[next++] = x;
+    positions[next++] = y;
+    positions[next++] = z;
   };
-  const [a, b, c, d] = [y0 + low, y1 + low, y1 + high, y0 + high];
-  face([x0, a, front], [x1, b, front], [x1, c, front], [x0, d, front]);
-  face([x0, d, front], [x1, c, front], [x1, c, back], [x0, d, back]);
-  face([x1, b, back], [x0, a, back], [x0, d, back], [x1, c, back]);
+  corner(x0, y0 + low, front);
+  corner(x1, y1 + low, front);
+  corner(x1, y1 + high, front);
+  corner(x0, y0 + high, front);
+
+  corner(x0, y0 + high, front);
+  corner(x1, y1 + high, front);
+  corner(x1, y1 + high, back);
+  corner(x0, y0 + high, back);
+
+  corner(x1, y1 + low, back);
+  corner(x0, y0 + low, back);
+  corner(x0, y0 + high, back);
+  corner(x1, y1 + high, back);
+  return next;
 }
