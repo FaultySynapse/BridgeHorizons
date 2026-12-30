@@ -33,6 +33,7 @@ class SlowEngine {
     _width: number,
     achievements: Achievement[] = [],
     route?: Route,
+    parts?: boolean,
   ): Promise<Evaluation | null> {
     return new Promise((resolve, reject) => {
       this.waiting.push(() => {
@@ -44,8 +45,7 @@ class SlowEngine {
         resolve({
           members: structure.members.map(({ material }) => ({
             material,
-            outline: new Float64Array(),
-            holes: [],
+            areas: [{ outline: new Float64Array(), holes: [] }],
             middles: [],
             axis: [],
           })),
@@ -59,6 +59,7 @@ class SlowEngine {
                 ramps: new Float64Array(),
               }
             : null,
+          parts: parts ? [] : null,
         });
       });
     });

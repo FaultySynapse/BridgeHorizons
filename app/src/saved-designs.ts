@@ -63,6 +63,12 @@ export function parseStructure(text: string | null): Structure | null {
       saved.joints.every(
         ({ between, near, joint }) => between.length === 2 && isPoint(near) && joint.type,
       ) &&
+      (saved.trims ?? []).every(
+        ({ member, inside, beside, nth, of }) =>
+          [member, nth, of].every(Number.isInteger) &&
+          Array.isArray(inside) &&
+          Array.isArray(beside),
+      ) &&
       saved.members.every(
         ({ material, curve, stations }) =>
           material in MATERIALS &&
