@@ -1,6 +1,17 @@
 import { expect, test } from 'vitest';
 import type { Point } from '../../engine';
-import { areaOf, axisOf, hull, length, minus, signedArea, stretches, strip, tidy } from './plane';
+import {
+  areaOf,
+  axisOf,
+  cutUp,
+  hull,
+  length,
+  minus,
+  signedArea,
+  stretches,
+  strip,
+  tidy,
+} from './plane';
 
 const box = (left: number, low: number, right: number, high: number): Point[] => [
   { x: left, y: low },
@@ -54,4 +65,10 @@ test('finds places along a bent middle line, with the height there', () => {
   expect(axis.length).toBe(8);
   expect(axis.at(6)).toMatchObject({ at: { x: 4, y: 2 }, way: { x: 0, y: 1 }, height: 2 });
   expect(axis.nearest({ x: 5, y: 1 }).s).toBeCloseTo(5);
+});
+
+test('cuts up an open line', () => {
+  const [line] = stretches(box(-5, 0, 5, 1), [areaOf(box(-1, 0.5, 1, 4))], 'inside');
+  const parts = line ? cutUp(line, [areaOf(box(-0.5, 0, 0.25, 4))], 'outside') : [];
+  expect(parts.map(({ points }) => long(points))).toEqual([0.75, 0.5]);
 });

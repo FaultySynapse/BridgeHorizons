@@ -6,7 +6,6 @@ import { BRACING_COLOR } from './colours';
 import { castShadows } from './daylight';
 import { dress } from './dress/dress';
 import { DressedView } from './dress/dressed-view';
-import { makesOf } from './dress/makes';
 import { cutBackIn, meetingsOf } from './dress/meetings';
 import type { Dress } from './dress/pieces';
 import { layOut, type Place, type Room } from './layout';
@@ -77,8 +76,11 @@ export class BridgeView {
     const passing = meetings
       .filter(({ craft }) => craft === 'passing')
       .map(({ host, guest }) => [host.member, guest.member] as const);
+    const slim = new Set(
+      meetings.flatMap(({ craft, guest }) => (craft === 'plated' ? [guest.member] : [])),
+    );
     const materials = all.map(({ material }) => material);
-    const places = layOut(materials, passing, this.room, makesOf(all, meetings));
+    const places = layOut(materials, passing, this.room, slim);
     const roads = new Set(road.members);
 
     // Not to the draft, whose bars would jump about as it is drawn.

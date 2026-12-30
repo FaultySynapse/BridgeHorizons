@@ -230,7 +230,14 @@ test('has two sides, and brings all members to the front', () => {
 
 test('shows what the bridge is made of only while colours do not stand for values', () => {
   const { view: v, surface } = view();
-  const stud = { kind: 'bolt', members: [1], at: { x: 1, y: 0.25 }, z: 2, radius: 0.03 } as const;
+  const stud = {
+    kind: 'bolt',
+    members: [1],
+    at: { x: 1, y: 0.25 },
+    z: 2,
+    back: 1.5,
+    radius: 0.03,
+  } as const;
   v.setForm({ ...form, dress: { ...form.dress, studs: [stud] } });
   v.setMesh(pair);
   v.setResult(still);
@@ -241,8 +248,8 @@ test('shows what the bridge is made of only while colours do not stand for value
   };
   const layers = { stress: false, strain: false, exaggeration: 1, outline: false, forces: false };
   v.setLayers(layers);
-  // One on each side.
-  expect(bolts()).toEqual([2]);
+  // On both faces of the member, on each side.
+  expect(bolts()).toEqual([4]);
   expect(surface.visible).toBe(false);
   v.setLayers({ ...layers, stress: true });
   expect(bolts()).toEqual([]);

@@ -5,7 +5,6 @@ import {
   areaOf,
   centreOf,
   cross,
-  dot,
   hasRoom,
   hull,
   isIn,
@@ -18,10 +17,6 @@ import {
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. They say nothing about strength. */
 const BOLT_SPACING = 0.19;
 const BOLT_EDGE = 0.075;
-const WOOD_SPACING = 0.4;
-const WOOD_EDGE = 0.1;
-/** The most in a row, so that large joints get larger gaps and not hundreds of bolts. */
-const MOST = 9;
 /** Room between a plate and the edges of what it is on. */
 const MARGIN = 0.03;
 
@@ -78,7 +73,9 @@ function reachOf(role: Role, roles: readonly Role[]): number {
 const STRAP = { wide: 0.42, reach: 0.75, end: 0.11, spacing: 0.24 };
 
 /** A strap along each member from where they meet, and the bolts in it. */
-export function strapsOver(roles: readonly Role[]): { area: MemberArea; bolts: Point[] }[] {
+export function strapsOver(
+  roles: readonly Role[],
+): { member: number; area: MemberArea; bolts: Point[] }[] {
   const seen = new Set<number>();
   return roles.flatMap((role) => {
     const { member, axis, on, ends } = role;
@@ -115,7 +112,7 @@ export function strapsOver(roles: readonly Role[]): { area: MemberArea; bolts: P
         if (Math.abs(s - on.s) > 0.7 * bare) bolts.push(axis.at(s).at);
       }
     }
-    return [{ area, bolts }];
+    return [{ member, area, bolts }];
   });
 }
 
@@ -153,26 +150,6 @@ function sizeOf({ outline }: MemberArea): Point {
   const points = pointsOf(outline);
   const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
   return { x: Math.max(...xs) - Math.min(...xs), y: Math.max(...ys) - Math.min(...ys) };
-}
-
-/** Bolts through wood, in rows that line up with it. */
-export function boltsThrough({ on }: Role, region: MemberArea): Point[] {
-  const ring = pointsOf(region.outline);
-  const middle = centreOf(ring);
-  const steps = (axis: Point) => {
-    const values = ring.map((at) => dot(minus(at, middle), axis));
-    const [low, high] = [Math.min(...values) + WOOD_EDGE, Math.max(...values) - WOOD_EDGE];
-    if (high <= low) return [(low + high) / 2];
-    const count = Math.min(MOST, Math.max(1, Math.round((high - low) / WOOD_SPACING)));
-    return Array.from({ length: count + 1 }, (_, i) => low + (i * (high - low)) / count);
-  };
-  const side = left(on.way);
-  const spots = steps(on.way).flatMap((u) =>
-    steps(side).map((v) => add(add(middle, on.way, u), side, v)),
-  );
-  const roomy = spots.filter((at) => hasRoom(at, region, 0.8 * WOOD_EDGE));
-  if (roomy.length > 0) return roomy;
-  return isIn(middle, region) ? [middle] : [];
 }
 
 /** A plate across a member where it goes into concrete, seen from its edge. */

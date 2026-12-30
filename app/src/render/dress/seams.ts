@@ -31,7 +31,7 @@ export function seamsIn(
   host: MemberShape,
   guest: MemberShape,
   { outline }: MemberArea,
-  over: readonly MemberShape[],
+  over: readonly MemberArea[],
 ): Stretch[] {
   const ring = pointsOf(outline);
   const isNear = (axis: 'x' | 'y', at: Point) => {

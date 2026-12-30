@@ -63,7 +63,6 @@ export function bothSides(parts: readonly Triangles[], surface: Surface, look: L
 }
 
 const BOLT = new MeshStandardMaterial({ color: 0xa4adb1, metalness: 0.75, roughness: 0.38 });
-const PEG = new MeshStandardMaterial({ color: 0x6f431d, roughness: 0.75 });
 /** Shared by all, so nobody may dispose of them. They point at the player, and are 1 m in size. */
 const HEAD = new CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2);
 const ROUND = new CylinderGeometry(0.94, 1, 1, 14).rotateX(Math.PI / 2);
@@ -77,10 +76,9 @@ const PARTS = {
     { shape: HEAD, material: BOLT, wide: 1, high: 0.055 },
     { shape: ROUND, material: BOLT, wide: 1.9, high: 0.014 },
   ],
-  peg: [{ shape: ROUND, material: PEG, wide: 1, high: 0.03 }],
 };
 
-/** Bolts and pegs, on both sides of the bridge. */
+/** Bolts, on both sides of the bridge. */
 export class StudView {
   readonly object = new Group();
   private readonly parts: {
@@ -91,7 +89,7 @@ export class StudView {
   }[];
 
   constructor(studs: readonly Stud[]) {
-    this.parts = (['bolt', 'lag', 'peg'] as const).flatMap((kind) => {
+    this.parts = (['bolt', 'lag'] as const).flatMap((kind) => {
       const some = studs.filter((stud) => stud.kind === kind);
       if (some.length === 0) return [];
       return PARTS[kind].map(({ shape, material, wide, high }) => {
@@ -114,7 +112,7 @@ export class StudView {
         const { x, y } = placeOf(stud);
         matrix.makeScale(wide * stud.radius, wide * stud.radius, high);
         const out = stud.z + 0.45 * high;
-        const back = stud.back === undefined ? out : stud.back - 0.45 * high;
+        const back = stud.back - 0.45 * high;
         for (const [k, z] of [out, -out, back, -back].entries()) {
           matrix.setPosition(x, y, z);
           mesh.setMatrixAt(4 * i + k, matrix);

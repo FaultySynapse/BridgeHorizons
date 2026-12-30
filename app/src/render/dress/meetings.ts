@@ -14,15 +14,15 @@ export interface Role {
 
 /** PLACEHOLDER (#159): how a joint is made, from its type and its materials. */
 export type Craft =
-  /** Merged wood: the guest ends in a tail that locks into the host. */
-  | 'dovetail'
-  /** Bolted wood: the guest ends in a tab in a slot, held by pegs. */
-  | 'pegged'
-  /** Merged steel: one shape, with one edge around it. */
+  /** Merged wood: fingers of the guest are glued into the host. */
+  | 'glued up'
+  /** Bolted wood: iron straps along all that meet. */
+  | 'strapped'
+  /** Merged steel: cut to fit and welded, with one flange around it all. */
   | 'welded'
   /** Bolted steel, or wood that ends at steel: plates over both sides. */
   | 'plated'
-  /** Steel that goes into wood, or passes it. */
+  /** Steel that goes into wood, or passes it: an opening with a plate around it. */
   | 'housed'
   /** Anything with concrete, which goes around it. */
   | 'cast'
@@ -135,6 +135,6 @@ function craftOf(
   if (type === 'glued' || type === 'slide') return 'fitted';
   if (host === 'concrete' || guest === 'concrete') return 'cast';
   if (host !== guest) return guest === 'timber' && isEnd ? 'plated' : 'housed';
-  if (host === 'timber') return type === 'merged' ? 'dovetail' : 'pegged';
+  if (host === 'timber') return type === 'merged' ? 'glued up' : 'strapped';
   return type === 'bolted' ? 'plated' : 'welded';
 }

@@ -41,7 +41,7 @@ test('a press finds the member in front, and never the draft, the bracing or bol
 });
 
 test('only a road closes the space between the two sides', () => {
-  const between = new Raycaster(new Vector3(1.3, 50, 0), new Vector3(0, -1, 0));
+  const between = new Raycaster(new Vector3(1.3, 50, 0.1), new Vector3(0, -1, 0));
   for (const material of ['steel', 'concrete', 'timber'] as const) {
     for (const isRoad of [true, false]) {
       const view = new BridgeView(ROOM);

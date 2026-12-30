@@ -31,7 +31,7 @@ What works now, as a placeholder:
 - Members lie in one layer, and joints look as [described below](#joints-and-members). A circle goes through all that it holds.
 - A concrete deck is solid. A steel or timber one is a plate on beams.
 - Kerbs and railings line both sides of a road on the bridge. They have no strength and nothing hits them. Where the road breaks, so do they.
-- Joints and profiles are only for looks. The number of bolts or pegs says nothing about strength. They are hidden while stress or strain is shown, to leave the colours free.
+- Joints and profiles are only for looks. The number of bolts says nothing about strength. They are hidden while stress or strain is shown, to leave the colours free.
 - Check and Test show the same shape, and joints and bracing move with it. Where a member breaks, its profile breaks too. A bar disappears when what it ties together breaks apart.
 - While stress or strain is shown, all members come to the front, so that the one [closer to its limit](testing.md) is seen where they overlap. The far side is a little darker.
 - Timber is glued from boards that follow its bends, concrete shows the marks of its boards, and steel is painted. The sun throws shadows. The road is asphalt with a white line on both sides.
@@ -43,17 +43,25 @@ What works now, as a placeholder:
 
 ## Joints and members
 
-A first set of rules for v to react to. They grew out of v's ideas above.
+What v has said of trial pictures so far:
 
-- **Wood** is a beam of glued boards. **Steel** is a girder with flanges and ribs, or a box if it is slender. **Concrete** is solid and the thickest, and steel is the thinnest.
+- Members that meet in one place are aware of each other.
+- Merged steel is cut and welded. Plates lie on both sides of a beam. Steel looks best with flanges.
+- Bolts have heads, and are for joints with metal, not between wood alone. Modern wood has small metal fixtures.
+- Steel enters wood between two halves of it, or through a section with metal plates and an opening.
+- Wooden members are thick.
+
+What we made of it, for v to react to:
+
+- **Wood** is a beam of glued boards. **Steel** is a girder with flanges and ribs. **Concrete** is solid and the thickest, and steel is the thinnest.
 - The member that ends at a joint goes into the one that runs on. If neither or both end there, a member does as it does at its other joints, so that a bridge looks regular. After that, the more slender one goes in.
-- Joints are symmetric about the member that goes in.
+- Where several meet, each ends at the next, and joints that are close share a plate.
 
 | | Merged | Bolted |
 | --- | --- | --- |
-| Wood and wood | A dovetail | A tab in a slot, with wooden pegs |
-| Steel and steel | Welded: one flange goes around both | A plate over both, with bolts |
-| Steel that ends in wood | | It goes into the wood, with bolts through |
+| Wood and wood | Glued with fingers | Iron straps along each member |
+| Steel and steel | Cut and welded, with rounded corners | A plate over both, with bolts |
+| Steel in wood | | An opening with an iron plate around it |
 | Wood that ends at steel | | A steel plate over both, with bolts |
 | Concrete | One piece | The other goes into it, with a steel collar |
 
@@ -62,7 +70,8 @@ A first set of rules for v to react to. They grew out of v's ideas above.
 
 ## Open
 
-- Do these joints and members look natural? v has [pictures](https://github.com/FaultySynapse/BridgeHorizons/issues/159) to react to.
+- [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
+- [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)
 
 - [How should members look that pass each other in one layer?](https://github.com/FaultySynapse/BridgeHorizons/issues/167)
 

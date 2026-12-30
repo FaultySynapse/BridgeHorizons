@@ -3,6 +3,7 @@ import type { JointShape, JointType, MaterialId, MemberShape } from '../../engin
 import { layOut } from '../layout';
 import { dress } from './dress';
 import { cutBackIn, meetingsOf } from './meetings';
+import type { Dress, Surface } from './pieces';
 import { isIn, pointsOf } from './plane';
 
 const ROOM = { front: 3, inner: 2, thickness: 0.6 };
@@ -32,44 +33,97 @@ function box(
   };
 }
 
-/** A beam with a post that ends in the middle of it. */
-function made(beam: MaterialId, post: MaterialId, type: JointType['type'], road: number[] = []) {
-  const members = [box(beam, [-5, -0.5, 5, 0.5]), box(post, [-0.3, 0, 0.3, 4])];
-  const joints = [
-    {
-      between: [{ member: 0 }, { member: 1 }],
-      joint: { type, kept: null },
-      region: { outline: new Float64Array([-0.3, 0, 0.3, 0, 0.3, 0.5, -0.3, 0.5]), holes: [] },
-      kept: { member: 0 },
-    } as unknown as JointShape,
-  ];
+type Between = readonly [host: number, guest: number, region: readonly number[]];
+const POST: Between = [0, 1, [-0.3, 0, 0.3, 0, 0.3, 0.5, -0.3, 0.5]];
+
+function dressed(
+  members: MemberShape[],
+  type: JointType['type'],
+  between: readonly Between[],
+  road: number[] = [],
+) {
+  const joints = between.map(
+    ([a, b, outline]) =>
+      ({
+        between: [{ member: a }, { member: b }],
+        joint: { type, kept: null },
+        region: { outline: new Float64Array(outline), holes: [] },
+        kept: { member: a },
+      }) as unknown as JointShape,
+  );
   const meetings = meetingsOf(members, joints);
   const materials = members.map(({ material }) => material);
   const places = layOut(materials, [], ROOM);
   return dress(members, meetings, places, new Set(road), cutBackIn(joints));
 }
+
+/** A beam with a post that ends in the middle of it. */
+const made = (beam: MaterialId, post: MaterialId, type: JointType['type'], road?: number[]) =>
+  dressed([box(beam, [-5, -0.5, 5, 0.5]), box(post, [-0.3, 0, 0.3, 4])], type, [POST], road);
 const count = <T>(all: readonly T[], isWanted: (one: T) => boolean) => all.filter(isWanted).length;
 
-test('merged wood ends in a tail that gets wider, and bolted wood in a tab with pegs', () => {
-  const widthsOf = (type: 'merged' | 'bolted') => {
-    const { pieces } = made('timber', 'timber', type);
-    // In front of everything else.
-    const front = Math.max(...pieces.map((piece) => piece.front));
-    const end = pieces.find((piece) => piece.front === front);
-    const points = pointsOf(end?.area.outline ?? []);
-    const low = Math.min(...points.map(({ y }) => y));
-    const wide = (some: typeof points) =>
-      Math.max(...some.map(({ x }) => x)) - Math.min(...some.map(({ x }) => x));
-    return [wide(points.filter(({ y }) => y === low)), wide(points.filter(({ y }) => y > low))];
-  };
-  const [tail = 0, neck = 0] = widthsOf('merged');
-  expect(tail).toBeGreaterThan(1.4 * neck);
-  const [tab = 0, shoulder = 0] = widthsOf('bolted');
-  expect(tab).toBeCloseTo(shoulder);
-  expect(made('timber', 'timber', 'merged').studs).toEqual([]);
-  const pegs = made('timber', 'timber', 'bolted').studs;
-  expect(pegs.length).toBeGreaterThan(0);
-  for (const { kind } of pegs) expect(kind).toBe('peg');
+const span = (values: readonly number[]) => Math.max(...values) - Math.min(...values);
+const pick = ({ pieces }: Dress, surface: Surface) =>
+  pieces.filter((piece) => piece.surface === surface);
+
+test('merged wood is glued with fingers, half of them in each', () => {
+  const { pieces, studs } = made('timber', 'timber', 'merged');
+  expect(studs).toEqual([]);
+  const front = Math.max(...pick({ pieces } as Dress, 'timber').map((piece) => piece.front));
+  const [fingers, ...more] = pieces.filter((p) => p.surface === 'timber' && p.front === front);
+  expect(more).toEqual([]);
+  const points = pointsOf(fingers?.area.outline ?? []);
+  const tips = points.filter(({ y }) => y < 0.45);
+  expect(tips.length).toBeGreaterThan(3);
+  // They run with the grain of the post, which goes up.
+  const [[u0 = 0] = [], [u1 = 0] = []] = [0, 1].map((y) => fingers?.grain({ x: 0, y }) ?? []);
+  expect(Math.abs(u1 - u0)).toBeCloseTo(1);
+  expect(pick({ pieces } as Dress, 'gap')).toHaveLength(1);
+});
+
+test('bolted wood has an iron strap along each member, on both faces', () => {
+  const found = made('timber', 'timber', 'bolted');
+  const straps = pick(found, 'iron').map(({ area }) => pointsOf(area.outline));
+  expect(straps).toHaveLength(2);
+  const [level, upright] = straps;
+  expect(span(level?.map(({ x }) => x) ?? [])).toBeGreaterThan(1);
+  expect(span(upright?.map(({ y }) => y) ?? [])).toBeGreaterThan(0.6);
+  // The upright one reaches the other, and neither goes past the wood.
+  expect(Math.min(...(upright?.map(({ y }) => y) ?? []))).toBeCloseTo(0);
+  expect(found.studs).toHaveLength(6);
+  const [low, high] = [2.7 - 0.204, 2.7 + 0.204];
+  for (const { kind, z, back } of found.studs) {
+    expect(kind).toBe('lag');
+    expect(z).toBeGreaterThan(high);
+    expect(back).toBeLessThan(low);
+  }
+});
+
+test('merged steel has a weld where it is cut, and none inside of another member', () => {
+  const [weld, ...more] = pick(made('steel', 'steel', 'merged'), 'weld');
+  expect(more).toEqual([]);
+  const points = pointsOf(weld?.area.outline ?? []);
+  for (const { y } of points) expect(Math.abs(y - 0.5)).toBeLessThan(0.05);
+  expect(span(points.map(({ x }) => x))).toBeCloseTo(0.6);
+
+  // Two posts side by side that overlap: their own seam ends at the beam.
+  const members = [
+    box('steel', [-5, -0.5, 5, 0.5]),
+    box('steel', [-0.3, 0, 0.3, 4]),
+    box('steel', [0.2, 0, 0.6, 4]),
+  ];
+  const all = pick(
+    dressed(members, 'merged', [
+      POST,
+      [0, 2, [0.2, 0, 0.6, 0, 0.6, 0.5, 0.2, 0.5]],
+      [1, 2, [0.2, 0, 0.3, 0, 0.3, 4, 0.2, 4]],
+    ]),
+    'weld',
+  );
+  expect(all).toHaveLength(3);
+  for (const { area } of all) {
+    expect(Math.min(...pointsOf(area.outline).map(({ y }) => y))).toBeGreaterThan(0.45);
+  }
 });
 
 test('bolted steel gets a plate with bolts, and merged steel does not', () => {
@@ -103,16 +157,59 @@ test('merged steel has flanges only around the shape as a whole', () => {
   }
 });
 
-test('steel goes into wood, which hides its end and shows bolts', () => {
-  const { pieces, studs } = made('timber', 'steel', 'bolted');
-  const [wood] = pieces.filter(({ surface }) => surface === 'timber');
-  const steel = pieces.filter(({ surface }) => surface === 'steel');
-  for (const { front } of steel) expect(front).toBeLessThan(wood?.front ?? 0);
-  for (const { z } of studs) expect(z).toBe(wood?.front);
-  expect(studs.length).toBeGreaterThan(0);
-  // The other way around, a plate holds the wood.
-  const { pieces: other } = made('steel', 'timber', 'bolted');
-  expect(count(other, ({ surface }) => surface === 'plate')).toBe(1);
+test('steel shows in an opening in wood, with one plate around all that is close', () => {
+  const beam = box('timber', [-5, -0.5, 5, 0.5]);
+  const post = (x: number) => box('steel', [x - 0.2, 0, x + 0.2, 4]);
+  const at = (guest: number, x: number): Between => [
+    0,
+    guest,
+    [x - 0.2, 0, x + 0.2, 0, x + 0.2, 0.5, x - 0.2, 0.5],
+  ];
+  const found = dressed([beam, post(0), post(0.5), post(3)], 'bolted', [
+    at(1, 0),
+    at(2, 0.5),
+    at(3, 3),
+  ]);
+  const wood = Math.max(...pick(found, 'timber').map(({ front }) => front));
+  const plates = pick(found, 'iron').filter(({ twinAbout }) => twinAbout !== undefined);
+  expect(plates).toHaveLength(2);
+  for (const { front, area } of plates) {
+    expect(front).toBeGreaterThan(wood);
+    // Within the wood.
+    for (const { y } of pointsOf(area.outline)) expect(Math.abs(y)).toBeLessThan(0.5);
+  }
+  for (const x of [0, 0.5, 3]) {
+    const face = pick(found, 'steel').filter(
+      ({ area, front }) => front > wood && isIn({ x, y: 0.2 }, area),
+    );
+    expect(face).toHaveLength(1);
+  }
+  for (const { kind, at } of found.studs) {
+    expect(kind).toBe('lag');
+    expect(plates.some(({ area }) => isIn(at, area))).toBe(true);
+  }
+});
+
+test('openings in beams that are close to each other each have a plate of their own', () => {
+  const members = [
+    box('timber', [-5, -0.5, 5, 0.5]),
+    box('timber', [-5, 0.7, 5, 1.7]),
+    box('steel', [-0.2, -2, 0.2, 4]),
+  ];
+  const at = (host: number, low: number): Between => [
+    host,
+    2,
+    [-0.2, low, 0.2, low, 0.2, low + 1, -0.2, low + 1],
+  ];
+  const plates = pick(dressed(members, 'bolted', [at(0, -0.5), at(1, 0.7)]), 'iron')
+    .filter(({ twinAbout }) => twinAbout !== undefined)
+    .map(({ members }) => members[0]);
+  expect(plates.sort()).toEqual([0, 1]);
+});
+
+test('a plate holds wood that ends at steel', () => {
+  const { pieces } = made('steel', 'timber', 'bolted');
+  expect(count(pieces, ({ surface }) => surface === 'plate')).toBe(1);
 });
 
 test('merged members also lie on the material of each other, which is there only once', () => {

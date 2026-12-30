@@ -87,8 +87,8 @@ test('how a joint is made follows from its type and materials', () => {
   const craft = (host: MaterialId, guest: MaterialId, made: JointShape) =>
     meetingsOf([deck(host), post(0, guest)], [made])[0]?.craft;
   const at: At = [0, 0];
-  expect(craft('timber', 'timber', merged(0, 1, at))).toBe('dovetail');
-  expect(craft('timber', 'timber', bolted(0, 1, at))).toBe('pegged');
+  expect(craft('timber', 'timber', merged(0, 1, at))).toBe('glued up');
+  expect(craft('timber', 'timber', bolted(0, 1, at))).toBe('strapped');
   expect(craft('steel', 'steel', merged(0, 1, at))).toBe('welded');
   expect(craft('steel', 'steel', bolted(0, 1, at))).toBe('plated');
   expect(craft('steel', 'timber', bolted(0, 1, at))).toBe('plated');

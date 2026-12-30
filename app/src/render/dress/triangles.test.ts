@@ -66,3 +66,12 @@ test('a face alone has only its front', () => {
   expect(faces.length).toBeGreaterThan(0);
   for (const { a, normal } of faces) expect([a.z, normal.z]).toEqual([1.5, 1]);
 });
+
+test('a twin is the mirror image on the other face, and also faces outwards', () => {
+  const plate = { ...piece, area: { outline, holes: [] }, back: 1, front: 1.25 };
+  const faces = facesOf(trianglesOf({ ...plate, twinAbout: 0.5 }));
+  expect(faces.reduce((sum, { volume }) => sum + volume, 0)).toBeCloseTo(2 * 4 * 0.25);
+  const depths = faces.flatMap(({ a, b, c }) => [a.z, b.z, c.z]);
+  expect([Math.min(...depths), Math.max(...depths)]).toEqual([-0.25, 1.25]);
+  for (const { way, normal } of faces) expect(way.dot(normal)).toBeCloseTo(1);
+});

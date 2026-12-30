@@ -147,7 +147,7 @@ test('a plate stays flat and stiff, and turns with its place and its bolts', () 
     heldAt: { x: 1.5, y: 0.5 },
   };
   const at = { x: 1.5, y: 2.5 };
-  const bolt = { kind: 'bolt', members: [0], at, z: 2, radius: 0.03 } as const;
+  const bolt = { kind: 'bolt', members: [0], at, z: 2, back: 1, radius: 0.03 } as const;
   const { heldAt } = plate;
   const view = new MovingDress();
   const mesh = beam(false);

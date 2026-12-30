@@ -28,15 +28,15 @@ export interface Piece {
   readonly heldAt?: Point;
 }
 
-/** The head of a bolt in steel or in wood, or the end of a wooden peg. */
+/** The head of a bolt in steel or in wood. */
 export interface Stud {
-  readonly kind: 'bolt' | 'lag' | 'peg';
+  readonly kind: 'bolt' | 'lag';
   readonly members: readonly [number, ...number[]];
   readonly at: Point;
   /** How far the surface under it is from the middle of the bridge, in metres. */
   readonly z: number;
-  /** The same for one on the other face, which looks the other way. */
-  readonly back?: number;
+  /** The same for its twin on the other face, which looks the other way. */
+  readonly back: number;
   readonly radius: number;
   /** Where the plate that it is on is held, if it is on one. */
   readonly heldAt?: Point;

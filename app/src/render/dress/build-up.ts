@@ -39,12 +39,6 @@ export function solid({ shape, place, grain, members }: Built): Piece[] {
     bends,
     members,
   };
-  if (place.gap) {
-    const { back, front, gap } = place;
-    // Each has its rounded edges on the outside.
-    const half = { ...body, back: gap.front, front, twinAbout: (back + front) / 2 };
-    return [half];
-  }
   if (axis.length > 1 || material !== 'steel') return [body];
   // A pin with a nut on it.
   const middle = axis[0]?.position ?? { x: 0, y: 0 };
