@@ -15,8 +15,8 @@ export function watchForProblems(page: Page): string[] {
 }
 
 /**
- * For tests that look at the whole bridge: on the shortest phones, the panels cover some of it
- * (#175). `layout.spec.ts` looks after those.
+ * For tests that look at the whole bridge. On the shortest phones the panels cover some of it, which
+ * no test checks until #175 is solved.
  */
 export const tallEnough = {
   viewport: async (
