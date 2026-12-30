@@ -55,7 +55,9 @@ test('tells what a pass lets the player open', () => {
 test('the map follows the tree', () => {
   // One that is no longer in the game still counts as a point, but not as one of this scenario.
   const map = mapOf(tree, gapWith('sturdy', 'gone'), tree[1].scenario);
-  expect(map).toMatchObject({ id: 'gap', earned: 1, total: 5, current: false });
+  expect(map).toMatchObject({ id: 'gap', current: false });
+  // The safety margin is the second of the five.
+  expect(map.achievements.map(({ earned }) => earned)).toEqual([false, true, false, false, false]);
   expect(map.next.map(({ id }) => id)).toEqual(['river', 'hill']);
   const [river, hill] = map.next;
   expect(river).toMatchObject({ current: true, afterName: 'GAP', href: '?scenario=river' });
