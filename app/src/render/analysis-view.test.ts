@@ -2,15 +2,12 @@ import {
   type BufferAttribute,
   InstancedMesh,
   type LineSegments,
-  type Material,
   type Mesh,
-  type MeshStandardMaterial,
   Raycaster,
   Vector3,
 } from 'three';
 import { expect, test } from 'vitest';
 import { AnalysisView } from './analysis-view';
-import { lookOf } from './materials';
 import { StressMaterial } from './stress-material';
 import { stripeCoordinate } from './stress-scale';
 
@@ -93,7 +90,7 @@ test('moves every copy of a node by the enlarged displacement, and back', () => 
   expect(outline.visible).toBe(false);
 });
 
-test('colours by the newest result, or plainly when stress is off', () => {
+test('colours by the newest result, or not at all when stress is off', () => {
   const { view: v, surface } = view();
   v.setMesh(mesh);
   v.setLayers({ stress: true, strain: false, exaggeration: 1, outline: true, forces: false });
@@ -114,7 +111,7 @@ test('colours by the newest result, or plainly when stress is off', () => {
   expect(surface.material).toBeInstanceOf(StressMaterial);
   expect(v.coloured).toBe(true);
   v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: true, forces: false });
-  expect(surface.material).not.toBeInstanceOf(StressMaterial);
+  expect(surface.visible).toBe(false);
   expect(v.coloured).toBe(false);
 });
 
@@ -204,10 +201,9 @@ const form = {
     { back: 1, front: 1.5 },
     { back: 1.5, front: 2 },
   ],
-  materials: ['steel', 'timber'] as const,
-  grains: [],
+  key: 'first',
+  dress: { pieces: [], studs: [], cutBack: new Map() },
   ties: [],
-  bolts: [],
 };
 
 /** The depths of the faces that a ray from the front goes in at, nearest first. */
@@ -217,16 +213,12 @@ function depths(surface: Mesh): number[] {
   return hits.map(({ point }) => Math.round(point.z * 1e6) / 1e6);
 }
 
-test('has two sides with layers, which come to the front while colours stand for values', () => {
+test('has two sides, and brings all members to the front', () => {
   const { view: v, surface } = view();
   v.setForm(form);
   v.setMesh(pair);
   v.setResult(still);
-  const layers = { stress: false, strain: false, exaggeration: 1, outline: false, forces: false };
-  v.setLayers(layers);
-  expect(volume(surface)).toBeCloseTo(2 * 2 * (0.5 + 0.5));
-  expect(depths(surface)).toEqual([2, 1.5, -1, -1.5]);
-  v.setLayers({ ...layers, stress: true });
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
   expect(depths(surface)).toEqual([2, 2, -1, -1.5]);
   expect(volume(surface)).toBeCloseTo(2 * 2 * (1 + 0.5));
   const at = surface.geometry.getAttribute('position');
@@ -234,47 +226,36 @@ test('has two sides with layers, which come to the front while colours stand for
   for (let i = 0; i < at.count; i++) {
     expect(stripe.getX(i)).toBeCloseTo(stripeCoordinate(at.getX(i), at.getY(i), at.getZ(i)));
   }
-  v.setLayers(layers);
-  expect(depths(surface)).toEqual([2, 1.5, -1, -1.5]);
 });
 
-test('shows bolts only while colours do not stand for values', () => {
-  const { view: v } = view();
-  v.setForm({ ...form, bolts: [{ member: 1, at: { x: 1, y: 0.25 }, z: 2 }] });
+test('shows what the bridge is made of only while colours do not stand for values', () => {
+  const { view: v, surface } = view();
+  const stud = { kind: 'bolt', members: [1], at: { x: 1, y: 0.25 }, z: 2, radius: 0.03 } as const;
+  v.setForm({ ...form, dress: { ...form.dress, studs: [stud] } });
   v.setMesh(pair);
   v.setResult(still);
   const bolts = () => {
-    const shown: InstancedMesh[] = [];
-    v.object.traverseVisible((o) => void (o instanceof InstancedMesh && shown.push(o)));
-    return shown.map(({ count }) => count);
+    const shown = new Set<number>();
+    v.object.traverseVisible((o) => void (o instanceof InstancedMesh && shown.add(o.count)));
+    return [...shown];
   };
   const layers = { stress: false, strain: false, exaggeration: 1, outline: false, forces: false };
   v.setLayers(layers);
+  // One on each side.
   expect(bolts()).toEqual([2]);
+  expect(surface.visible).toBe(false);
   v.setLayers({ ...layers, stress: true });
   expect(bolts()).toEqual([]);
+  expect(surface.visible).toBe(true);
 });
 
-test('gives every copy of a node its stress, and every face the surface of its material', () => {
+test('gives every copy of a node its stress', () => {
   const { view: v, surface } = view();
   v.setForm(form);
   v.setMesh(pair);
-  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
-  v.setResult({ ...still, stress: new Float32Array(16).fill(0.25, 0, 8).fill(0.75, 8) });
-  const { geometry } = surface;
-  const materials = surface.material as Material[];
-  const parts = geometry.groups.map(({ start, count, materialIndex }) => {
-    const vertices = geometry.index?.array.slice(start, start + count) ?? [];
-    const members = new Set([...vertices].map((vertex) => Math.floor((vertex % 8) / 4)));
-    const { map } = materials[materialIndex ?? 0] as MeshStandardMaterial;
-    return { members: [...members], isSteel: map === lookOf('steel').map };
-  });
-  expect(parts).toEqual([
-    { members: [0], isSteel: true },
-    { members: [1], isSteel: false },
-  ]);
   v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
-  const shares = geometry.getAttribute('shares');
+  v.setResult({ ...still, stress: new Float32Array(16).fill(0.25, 0, 8).fill(0.75, 8) });
+  const shares = surface.geometry.getAttribute('shares');
   expect(shares.count).toBe(8 * 8);
   for (let i = 0; i < shares.count; i++) expect(shares.getX(i)).toBe(i % 8 < 4 ? 0.25 : 0.75);
 });
@@ -291,22 +272,18 @@ test('every normal has a length, which shadows need', () => {
 
 test('takes on a new form while it shows a result', () => {
   const { view: v, surface } = view();
-  v.setForm({ ...form, places: [form.places[1], form.places[0]].flatMap((place) => place ?? []) });
+  v.setForm(form);
   v.setMesh(pair);
-  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
+  v.setLayers({ stress: true, strain: false, exaggeration: 1, outline: false, forces: false });
   v.setResult({ ...still, displacements: new Float32Array(16).fill(-0.1) });
-  v.setForm({ ...form, places: [{ back: 0, front: 1.2 }, form.places[1]].flatMap((p) => p ?? []) });
+  const other = { ...form, key: 'second', places: form.places.map((p) => ({ ...p, back: 0 })) };
+  v.setForm(other);
   expect(v.object.visible).toBe(true);
-  expect(depths(surface)).toEqual([2, 1.2, 0, -1.5]);
+  expect(depths(surface)).toEqual([2, 2, 0, 0]);
   // Still where the result moved it.
   expect(surface.geometry.getAttribute('position').getX(1)).toBeCloseTo(1.9);
   const { geometry } = surface;
-  v.setForm(
-    structuredClone({
-      ...form,
-      places: [{ back: 0, front: 1.2 }, form.places[1]].flatMap((p) => p ?? []),
-    }),
-  );
+  v.setForm({ ...other });
   expect(surface.geometry).toBe(geometry);
 });
 

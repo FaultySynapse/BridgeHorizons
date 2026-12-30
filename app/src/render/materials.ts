@@ -1,6 +1,6 @@
 import type { MeshStandardMaterialParameters, Texture } from 'three';
 import type { MaterialId } from '../engine';
-import { noise, SIZE, texture } from './textures';
+import { noise, random, SIZE, texture } from './textures';
 
 /**
  * PLACEHOLDER (#17): materials made up from noise, tuned by eye. Their pictures are in metres, so
@@ -31,18 +31,58 @@ function concrete(): Look {
   return { map, bumpMap, bumpScale: 0.6, roughness: 0.92, metalness: 0 };
 }
 
+/** Boards glued on top of each other, each made longer with zigzag joints. */
+const BOARDS = 8;
+
 function timber(): Look {
-  const grain = noise(11, [3, 40], 4);
-  const metres = [2.4, 1.2] as const;
-  const isGap = (y: number) => onLine(y, 4, 2);
-  const map = texture(metres, 'colours', (pixel, _, y) => {
-    const tone = (0.62 + 0.75 * (grain[pixel] ?? 0)) * (isGap(y) ? 0.45 : 1);
-    return [168 * tone, 120 * tone, 76 * tone];
-  });
-  const bumpMap = texture(metres, 'values', (pixel, _, y) =>
-    grey(isGap(y) ? 0 : 255 * (grain[pixel] ?? 0)),
+  const size = 512;
+  const grain = noise(11, [4, 64], 4, size);
+  const metres = [4.8, 1.2] as const;
+  const next = random(5);
+  const boards = Array.from({ length: BOARDS }, () => ({
+    tone: 0.9 + 0.2 * next(),
+    red: 0.97 + 0.06 * next(),
+    shift: Math.floor(size * next()),
+    joint: Math.floor(size * next()),
+  }));
+  const high = size / BOARDS;
+  const at = (x: number, y: number) => {
+    const board = boards[Math.floor(y / high)] ?? { tone: 1, red: 1, shift: 0, joint: 0 };
+    const inside = y % high;
+    // Fingers along the board, seen from the side.
+    const zigzag = 3 * Math.abs((((inside / high) * 5) % 1) - 0.5) * 2;
+    const past = (x - board.joint + size) % size;
+    const isJoint = Math.abs(past - 4 - zigzag) < 0.9;
+    // Each half of a board is from another tree.
+    const other = past < size / 2 ? 0 : 97;
+    const fibre =
+      grain[((y * 1 + other * 3) % size) * size + ((x + board.shift + other) % size)] ?? 0;
+    return { board, fibre, isLine: inside < 1, isJoint, other };
+  };
+  const map = texture(
+    metres,
+    'colours',
+    (_, x, y) => {
+      const { board, fibre, isLine, isJoint, other } = at(x, y);
+      const tone =
+        (0.6 + 0.8 * fibre) *
+        board.tone *
+        (other ? 0.95 : 1.03) *
+        (isLine ? 0.62 : isJoint ? 0.72 : 1);
+      return [178 * tone * board.red, 127 * tone, 78 * tone];
+    },
+    size,
   );
-  return { map, bumpMap, bumpScale: 1.2, roughness: 0.8, metalness: 0 };
+  const bumpMap = texture(
+    metres,
+    'values',
+    (_, x, y) => {
+      const { fibre, isLine, isJoint } = at(x, y);
+      return grey(isLine || isJoint ? 40 : 90 + 165 * fibre);
+    },
+    size,
+  );
+  return { map, bumpMap, bumpScale: 1, roughness: 0.78, metalness: 0 };
 }
 
 function steel(): Look {

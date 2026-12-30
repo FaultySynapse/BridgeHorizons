@@ -1,0 +1,59 @@
+import type { MemberArea, Point } from '../../engine';
+import type { Grain } from '../grain';
+
+/** What surrounds something in the design plane. */
+export type Box = readonly [left: number, low: number, right: number, high: number];
+
+export type Surface = 'timber' | 'steel' | 'concrete' | 'plate' | 'gap' | 'glue';
+
+/** A flat part of a bridge, on the near side. The far side has its mirror image. */
+export interface Piece {
+  readonly surface: Surface;
+  readonly area: MemberArea;
+  /** Distances from the middle of the bridge, in metres. */
+  readonly back: number;
+  readonly front: number;
+  /** How much is taken off the front edges, in metres. */
+  readonly chamfer?: number;
+  readonly grain: Grain;
+  /** Whether the grain bends, so that long triangles would not follow it. */
+  readonly bends?: boolean;
+  /** Leaves out all but the front, for a face that lies on another. */
+  readonly faceOnly?: boolean;
+  /** The member that it belongs to, by index, and then others whose material it may also lie on. */
+  readonly members: readonly [number, ...number[]];
+  /** Where it is held, if it is stiff. Any other piece bends and breaks with the material under it. */
+  readonly heldAt?: Point;
+}
+
+/** The head of a bolt, or the end of a wooden peg. */
+export interface Stud {
+  readonly kind: 'bolt' | 'peg';
+  readonly members: readonly [number, ...number[]];
+  readonly at: Point;
+  /** How far the surface under it is from the middle of the bridge, in metres. */
+  readonly z: number;
+  readonly radius: number;
+  /** Where the plate that it is on is held, if it is on one. */
+  readonly heldAt?: Point;
+}
+
+/** Puts things together that have the same key, in the order in which they first come up. */
+export function grouped<T, Key>(all: readonly T[], keyOf: (one: T) => Key): Map<Key, T[]> {
+  const groups = new Map<Key, T[]>();
+  for (const one of all) {
+    const key = keyOf(one);
+    const group = groups.get(key);
+    if (group) group.push(one);
+    else groups.set(key, [one]);
+  }
+  return groups;
+}
+
+/** All that one side of a bridge is made of. */
+export interface Dress {
+  readonly pieces: readonly Piece[];
+  readonly studs: readonly Stud[];
+  /** Around where members leave room for others, by index. Their pieces do not show it. */
+  readonly cutBack: ReadonlyMap<number, readonly Box[]>;
+}

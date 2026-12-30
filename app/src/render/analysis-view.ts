@@ -4,19 +4,14 @@ import {
   Group,
   LineBasicMaterial,
   LineSegments,
-  type Material,
   Mesh,
-  MeshStandardMaterial,
   type Raycaster,
 } from 'three';
-import type { AnalysisMesh, AnalysisResult, MaterialId } from '../engine';
+import type { AnalysisMesh, AnalysisResult } from '../engine';
 import { boundaryEdges } from './boundary';
 import type { Form } from './bridge-view';
 import { castShadows } from './daylight';
-import { type Grain, grainOf } from './grain';
-import type { Place } from './layout';
-import { lookOf } from './materials';
-import { MovingBolts } from './moving-bolts';
+import { MovingDress } from './dress/moving-dress';
 import { MovingBracing } from './moving-bracing';
 import { type Spot, type SpotValues, spotAt, valuesAt } from './spot';
 import { StressMaterial } from './stress-material';
@@ -49,18 +44,16 @@ const FAR_SHADE = 0.88;
 /**
  * Draws an analysed structure, coloured by stress or strain and moved by the loads.
  *
- * It is not lit, so that the front matches the legend exactly. Darker sides show the depth. It has
- * the two sides that the bridge has. While colours stand for values, all members come forward to the
- * front, so that where they overlap, the one closer to the end of the scale is seen.
+ * Colours are not lit, so that the front matches the legend exactly. Darker sides show the depth. It
+ * has the two sides that the bridge has. All members come forward to the front, so that where they
+ * overlap, the one closer to the end of the scale is seen. Without colours, it shows what the bridge
+ * is made of.
  */
 export class AnalysisView {
   /** Visible only when there is something to show. */
   readonly object = new Group();
   private readonly width: number;
-  private readonly byValue = new StressMaterial();
-  /** Made when first shown, because their pictures take a moment. */
-  private byMaterial: MeshStandardMaterial[] | null = null;
-  private readonly surface = new Mesh<BufferGeometry, Material | Material[]>(new BufferGeometry());
+  private readonly surface = new Mesh(new BufferGeometry(), new StressMaterial());
   private readonly outline = new LineSegments(
     new BufferGeometry(),
     new LineBasicMaterial({
@@ -72,19 +65,12 @@ export class AnalysisView {
     }),
   );
   private readonly bracing = new MovingBracing();
-  private readonly bolts = new MovingBolts();
+  private readonly dressed = new MovingDress();
+  /** Whether that has yet to take on the newest mesh and form. */
+  private isDressOld = false;
   private form: Form | null = null;
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
-  private slabs: Slabs = {
-    count: 0,
-    places: [],
-    kinds: [],
-    grains: [],
-    front: 0,
-    mirrored: false,
-    forward: false,
-  };
   private fullStrain = 1;
   private layers: Layers = {
     stress: false,
@@ -100,7 +86,7 @@ export class AnalysisView {
     // Movement changes the bounds on every update, and the structure is rarely out of view.
     this.surface.frustumCulled = false;
     castShadows(this.surface);
-    this.object.add(this.surface, this.outline, this.bracing.object, this.bolts.object);
+    this.object.add(this.surface, this.outline, this.bracing.object, this.dressed.object);
     this.update();
   }
 
@@ -159,10 +145,11 @@ export class AnalysisView {
    * is shown, and has to be of the same members then.
    */
   setForm(form: Form): void {
-    const isSame = JSON.stringify(form) === JSON.stringify(this.form);
-    this.form = form;
+    const isSame = form.key === this.form?.key;
     // Comes with every preview of a member being drawn.
-    if (isSame || !this.mesh) return;
+    if (isSame) return;
+    this.form = form;
+    if (!this.mesh) return;
     this.build();
     this.update();
   }
@@ -181,12 +168,11 @@ export class AnalysisView {
     this.outline.geometry.dispose();
     if (mesh) {
       const edges = boundaryEdges(mesh.triangles);
-      this.slabs = slabsOf(mesh, form, this.width);
-      this.surface.geometry = solid(mesh, edges, this.slabs);
+      this.surface.geometry = solid(mesh, edges, slabsOf(mesh, form, this.width));
       this.outline.geometry = frontLines(mesh, edges, this.width);
     }
     this.bracing.set(mesh, form?.ties ?? []);
-    this.bolts.set(mesh, form?.bolts ?? []);
+    this.isDressOld = true;
   }
 
   setResult(result: AnalysisResult): void {
@@ -217,80 +203,52 @@ export class AnalysisView {
       mesh !== null && result !== null && (stress || strain || exaggeration > 0);
     if (!mesh || !result || !this.object.visible) return;
 
-    moveSolid(this.surface.geometry, mesh, result, exaggeration);
     this.bracing.move(result, exaggeration);
-    const forward = stress || strain;
-    // They would cover the colours where these matter most.
-    this.bolts.object.visible = !forward;
-    if (!forward) this.bolts.move(result, exaggeration);
-    if (forward !== this.slabs.forward) {
-      this.slabs.forward = forward;
-      spreadSolid(this.surface.geometry, this.slabs, mesh.nodes);
+    const isColoured = stress || strain;
+    this.surface.visible = isColoured;
+    // Bolts and plates would cover the colours where these matter most.
+    this.dressed.object.visible = !isColoured;
+    if (isColoured) {
+      moveSolid(this.surface.geometry, mesh, result, exaggeration);
+    } else {
+      if (this.isDressOld) this.dressed.set(mesh, this.form?.dress ?? null);
+      this.isDressOld = false;
+      this.dressed.move(result, exaggeration);
     }
     if (stress) colourSolid(this.surface.geometry, result.stress, 1, Infinity);
     // Strain has no limit to pass, so it never gets the stripes.
     else if (strain) {
       colourSolid(this.surface.geometry, result.strain, this.fullStrain, BELOW_LIMIT);
     }
-    if (!forward) this.byMaterial ??= surfaces();
-    this.surface.material = forward || !this.byMaterial ? this.byValue : this.byMaterial;
     this.outline.visible = outline;
   }
 }
 
-/** How the solid is spread out across. The lists have one for each node. */
+/** How the solid is spread out across. */
 interface Slabs {
-  readonly count: number;
-  readonly places: readonly Place[];
-  /** Which of the surfaces it has. */
-  readonly kinds: readonly number[];
-  readonly grains: readonly Grain[];
-  /** The front of everything. */
+  /** How far each node reaches towards the middle of the bridge. */
+  readonly backs: readonly number[];
+  /** The front of everything. All members reach to it, so that they compete to be seen. */
   readonly front: number;
   /** Whether there is a second slab on the far side. */
   readonly mirrored: boolean;
-  /** Whether all members reach to the front, so that they compete to be seen. */
-  forward: boolean;
 }
-
-const KINDS: readonly MaterialId[] = ['steel', 'concrete', 'timber'];
-/**
- * The surfaces while colours stand for nothing: one for each material, and one for what has none.
- * They are flat, so that they need no normals, which would have to change with every movement.
- */
-function surfaces(): MeshStandardMaterial[] {
-  const flat = { flatShading: true };
-  return [
-    ...KINDS.map((material) => new MeshStandardMaterial({ ...lookOf(material), ...flat })),
-    new MeshStandardMaterial({ color: 0xa9b4bf, ...flat }),
-  ];
-}
-const NO_GRAIN: Grain = ({ x, y }) => [x, y];
 
 function slabsOf({ nodes, triangles, members }: AnalysisMesh, form: Form | null, width: number) {
-  const count = nodes.length / 2;
   const front = width / 2;
-  const mirrored = form !== null && members !== undefined;
-  const places = new Array<Place>(count).fill({ back: -front, front });
-  const kinds = new Array<number>(count).fill(KINDS.length);
-  const grains = new Array<Grain>(count).fill(NO_GRAIN);
-  if (form && members) {
-    let triangle = 0;
-    members.forEach((end, member) => {
-      const place = form.places[member] ?? { back: 0, front };
-      const material = form.materials[member];
-      const kind = material ? KINDS.indexOf(material) : KINDS.length;
-      const grain = grainOf(form.grains[member] ?? []);
-      for (; triangle < end; triangle++) {
-        for (const node of triangles.subarray(3 * triangle, 3 * triangle + 3)) {
-          places[node] = place;
-          kinds[node] = kind;
-          grains[node] = grain;
-        }
+  const slabs = {
+    backs: new Array<number>(nodes.length / 2).fill(-front),
+    front,
+    mirrored: form !== null && members !== undefined,
+  };
+  let triangle = 0;
+  for (const [member, end] of (form && members ? members : []).entries()) {
+    for (; triangle < end; triangle++) {
+      for (const node of triangles.subarray(3 * triangle, 3 * triangle + 3)) {
+        slabs.backs[node] = form?.places[member]?.back ?? 0;
       }
-    });
+    }
   }
-  const slabs: Slabs = { count, places, kinds, grains, front, mirrored, forward: false };
   return slabs;
 }
 
@@ -299,57 +257,46 @@ function slabsOf({ nodes, triangles, members }: AnalysisMesh, form: Form | null,
 const COPIES = 4;
 
 /** How far each copy of a node is from the middle. The far slab is the near one, turned over. */
-function depthOf({ count, places, front, forward }: Slabs, vertex: number): number {
-  const copy = Math.floor(vertex / count);
-  const place = places[vertex % count];
-  const outer = forward ? front : (place?.front ?? front);
-  const inner = place?.back ?? -front;
-  const isFar = copy >= COPIES;
+function depthOf({ backs, front }: Slabs, vertex: number): number {
+  const copy = Math.floor(vertex / backs.length);
+  const back = backs[vertex % backs.length] ?? -front;
   const isFrontOfSlab = copy % 2 === 0;
-  if (isFar) return isFrontOfSlab ? -inner : -outer;
-  return isFrontOfSlab ? outer : inner;
+  if (copy >= COPIES) return isFrontOfSlab ? -back : -front;
+  return isFrontOfSlab ? front : back;
 }
 
 function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, slabs: Slabs) {
-  const { count, mirrored } = slabs;
-  const vertices = (mirrored ? 2 : 1) * COPIES * count;
+  const count = slabs.backs.length;
+  const vertices = (slabs.mirrored ? 2 : 1) * COPIES * count;
   const positions = new Float32Array(vertices * 3);
   const shades = new Float32Array(vertices);
+  const stripes = new Float32Array(vertices);
   const normals = new Float32Array(vertices * 3);
-  const alongGrain = new Float32Array(vertices * 2);
   for (let vertex = 0; vertex < vertices; vertex++) {
     const node = vertex % count;
     const [x, y] = [nodes[2 * node] ?? 0, nodes[2 * node + 1] ?? 0];
-    positions[3 * vertex] = x;
-    positions[3 * vertex + 1] = y;
+    const z = depthOf(slabs, vertex);
+    positions.set([x, y, z], 3 * vertex);
     const copy = Math.floor(vertex / count);
     shades[vertex] = (copy % COPIES < 2 ? 1 : SIDE_SHADE) * (copy < COPIES ? 1 : FAR_SHADE);
-    const isRim = copy % COPIES >= 2;
-    // The first copies come first, and are faces.
-    const [along, across] =
-      vertex < count
-        ? (slabs.grains[node] ?? NO_GRAIN)({ x, y })
-        : [alongGrain[2 * node] ?? 0, alongGrain[2 * node + 1] ?? 0];
-    alongGrain[2 * vertex] = along;
-    alongGrain[2 * vertex + 1] = isRim ? across + depthOf(slabs, vertex) : across;
-    // Only shadows use these, to stay off the faces that throw them. Rims share those of the faces,
-    // because a normal of no length would spoil shadows on some graphics cards.
+    // Only shadows use these, to stay off the faces that throw them. All have some length, because
+    // one of none would spoil shadows on some graphics cards.
     normals[3 * vertex + 2] = copy % 2 === 0 ? 1 : -1;
+    // Stripes follow the material, not the space it moves through.
+    stripes[vertex] = stripeCoordinate(x, y, z);
   }
 
-  // Sorted by surface, because each is drawn in one go.
-  const sorted: number[][] = [...KINDS, null].map(() => []);
-  const listOf = (node: number) => sorted[slabs.kinds[node] ?? KINDS.length] ?? [];
+  const index: number[] = [];
   for (let first = 0; first < vertices; first += COPIES * count) {
     for (let i = 0; i < triangles.length; i += 3) {
       const [a = 0, b = 0, c = 0] = triangles.subarray(i, i + 3);
       const [front, back] = [first, first + count];
-      listOf(a).push(front + a, front + b, front + c, back + a, back + c, back + b);
+      index.push(front + a, front + b, front + c, back + a, back + c, back + b);
     }
     for (let i = 0; i < edges.length; i += 2) {
       const [a = 0, b = 0] = edges.subarray(i, i + 2);
       const [front, back] = [first + 2 * count, first + 3 * count];
-      listOf(a).push(front + a, back + a, back + b, front + a, back + b, front + b);
+      index.push(front + a, back + a, back + b, front + a, back + b, front + b);
     }
   }
 
@@ -357,32 +304,10 @@ function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, slabs: Sl
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   geometry.setAttribute('shade', new BufferAttribute(shades, 1));
   geometry.setAttribute('normal', new BufferAttribute(normals, 3));
-  geometry.setAttribute('uv', new BufferAttribute(alongGrain, 2));
-  geometry.setAttribute('stripe', new BufferAttribute(new Float32Array(vertices), 1));
+  geometry.setAttribute('stripe', new BufferAttribute(stripes, 1));
   geometry.setAttribute('shares', new BufferAttribute(new Float32Array(vertices * 2), 2));
-  geometry.setIndex(sorted.flat());
-  let from = 0;
-  for (const [kind, { length }] of sorted.entries()) {
-    if (length > 0) geometry.addGroup(from, length, kind);
-    from += length;
-  }
-  spreadSolid(geometry, slabs, nodes);
+  geometry.setIndex(index);
   return geometry;
-}
-
-/** Puts every copy of the nodes at its depth. */
-function spreadSolid(geometry: BufferGeometry, slabs: Slabs, nodes: ArrayLike<number>): void {
-  const positions = geometry.getAttribute('position');
-  const stripes = geometry.getAttribute('stripe');
-  for (let vertex = 0; vertex < positions.count; vertex++) {
-    const node = vertex % slabs.count;
-    const z = depthOf(slabs, vertex);
-    positions.setZ(vertex, z);
-    // Stripes follow the material, not the space it moves through.
-    stripes.setX(vertex, stripeCoordinate(nodes[2 * node] ?? 0, nodes[2 * node + 1] ?? 0, z));
-  }
-  positions.needsUpdate = true;
-  stripes.needsUpdate = true;
 }
 
 function moveSolid(

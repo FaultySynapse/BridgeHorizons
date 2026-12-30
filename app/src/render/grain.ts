@@ -24,7 +24,9 @@ export function grainOf(axis: readonly Station[]): Grain {
     for (const { start, way, length, from } of pieces) {
       const [dx, dy] = [x - start.x, y - start.y];
       const along = Math.min(length, Math.max(0, dx * way.x + dy * way.y));
-      const distance = Math.hypot(dx - along * way.x, dy - along * way.y);
+      // Squared, because this runs for every corner of what is drawn, at every change.
+      const [px, py] = [dx - along * way.x, dy - along * way.y];
+      const distance = px * px + py * py;
       if (distance >= nearest) continue;
       nearest = distance;
       found = [from + along, dy * way.x - dx * way.y];
