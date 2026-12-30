@@ -280,11 +280,36 @@ test('steel is not rounded off on the outside of a bend', () => {
   expect(Math.max(...xs)).toBeLessThan(0.33);
 });
 
+test.each(['steel', 'timber'] as const)('all that is left of cut %s is shown', (material) => {
+  const [one, two] = [box(material, [-5, 0, -2, 1]), box(material, [2, 0, 5, 1])];
+  const cut = { ...box(material, [-5, 0, 5, 1]), areas: [...one.areas, ...two.areas] };
+  const { pieces } = dressed([cut], 'merged', []);
+  const bodies = pieces.filter(({ isBody }) => isBody);
+  // Close to the edge, where steel has a flange in front of its web.
+  for (const at of [-3.3, 3.3].map((x) => ({ x, y: 0.97 }))) {
+    expect(bodies.filter(({ area }) => isIn(at, area))).toHaveLength(1);
+    const shown = pieces.filter(({ area }) => isIn(at, area));
+    expect(shown).toHaveLength(material === 'steel' ? 2 : 1);
+  }
+});
+
+test('a pin without its middle has no nut', () => {
+  const pin = box('steel', [-0.2, -0.2, 0.2, 0.2]);
+  const whole = { ...pin, axis: [{ position: { x: 0, y: 0 }, height: 0.4 }] };
+  const cut = { ...whole, areas: box('steel', [-0.2, -0.2, -0.1, 0.2]).areas };
+  const count = (member: MemberShape) => dressed([member], 'merged', []).pieces.length;
+  expect([count(whole), count(cut)]).toEqual([3, 1]);
+});
+
 test('a road reaches from side to side', () => {
   for (const material of ['steel', 'timber', 'concrete'] as const) {
     const backs = (road: number[]) =>
       made(material, 'steel', 'bolted', road).pieces.map(({ back }) => back);
     expect(Math.min(...backs([0])), material).toBe(0);
     expect(Math.min(...backs([])), material).toBeGreaterThan(ROOM.inner);
+    if (material === 'concrete') continue;
+    // What lies between the sides does not count as the member, so a break does not show there.
+    const bodies = made(material, 'steel', 'bolted', [0]).pieces.filter(({ isBody }) => isBody);
+    expect(Math.min(...bodies.map(({ back }) => back)), material).toBeGreaterThan(ROOM.inner);
   }
 });

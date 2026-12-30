@@ -176,7 +176,9 @@ test('a member with a part cut away has a gap, without anything floating in it',
       view.set({ members: [shape], draft: null, joints: [], road });
     set(whole);
     expect(view.memberUnder(lookAt(0, 0))).toBe(0);
+    const { key } = view.form;
     set(cut);
+    expect(view.form.key).not.toBe(key);
     expect(view.memberUnder(lookAt(0, 0))).toBeNull();
     expect(view.memberUnder(lookAt(-6, 0))).toBe(0);
     expect(view.memberUnder(lookAt(6, 0))).toBe(0);
