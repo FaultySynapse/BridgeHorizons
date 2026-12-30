@@ -26,7 +26,7 @@ pub use analysis::{Analysis, Loaded, Standing};
 pub use crossing::{Crossing, CrossingRecording};
 pub use error::SimError;
 pub use forces::OutsideForce;
-pub use results::{AnalysisMesh, AnalysisResult, Share, Stretch};
+pub use results::{AnalysisMesh, AnalysisResult, BondState, Share, Stretch};
 pub use road::with_road;
 pub use test_run::{FRAMES_PER_SECOND, Force, Frame, LoadCase, OwnWeightOnly, Recording, TestRun};
 pub use trial::Trial;

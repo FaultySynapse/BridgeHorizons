@@ -7,7 +7,7 @@
 use std::f64::consts::TAU;
 
 use bh_fea::{Element, Mesh, Vec2};
-use bh_model::{Joint, JointType, ModelError, PartId, Point, Site, Structure};
+use bh_model::{Joint, ModelError, PartId, Point, Site, Structure};
 
 use crate::carve::Cut;
 use crate::sweep::{ACROSS, Swept, sweep};
@@ -74,11 +74,11 @@ pub(crate) fn mesh_shape(
     }
     let mut swept = sweep(shape, 0)?;
     let around = |joint: &Joint| -> Option<Circle> {
-        let slides = matches!(joint.joint, JointType::Slide { .. });
+        let cuts = joint.joint.cuts_back();
         let PartId::Member(kept) = joint.kept else {
             return None;
         };
-        (slides && joint.between.contains(&part) && joint.kept != part)
+        (cuts && joint.between.contains(&part) && joint.kept != part)
             .then(|| structure.members[kept].as_circle().map(Circle::new))
             .flatten()
     };

@@ -4,6 +4,7 @@
 //! Units are SI. The design plane is x right, y up.
 
 mod achievements;
+mod bond;
 mod cost;
 mod curve;
 mod error;
@@ -20,6 +21,7 @@ mod site;
 mod vehicle;
 
 pub use achievements::{Achievement, Design, Standing, TestSoFar};
+pub use bond::Bond;
 pub use cost::structure_cost;
 pub use curve::CurveType;
 pub use error::ModelError;

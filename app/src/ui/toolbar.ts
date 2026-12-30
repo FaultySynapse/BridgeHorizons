@@ -67,7 +67,7 @@ export interface ToolbarActions {
   removePoint(): void;
   removeMember(): void;
   setJoint(type: JointType['type']): void;
-  /** Lets the other part of a sliding joint keep the space they share. */
+  /** Lets the other part of a glued or sliding joint keep the space they share. */
   keepOther(): void;
   addLoad(): void;
   /** `direction` is 1 for heavier and -1 for lighter. */
@@ -89,6 +89,7 @@ const CURVE_NAMES: Record<Drawable, string> = { straight: 'Straight', smooth: 'S
 const JOINT_NAMES: Record<JointType['type'], string> = {
   merged: 'Merged',
   bolted: 'Bolted',
+  glued: 'Glued',
   slide: 'Sliding',
   separate: 'No interaction',
 };
@@ -96,6 +97,7 @@ const JOINT_NAMES: Record<JointType['type'], string> = {
 const JOINT_HINTS: Record<JointType['type'], string> = {
   merged: 'They are one solid piece here',
   bolted: 'Both are kept whole and held together',
+  glued: 'They are glued along the marked edge, and it can come off',
   slide: 'They slide along the marked edge and can lift off',
   separate: 'They pass each other without touching',
 };
@@ -238,7 +240,7 @@ export class Toolbar {
         option.hidden = option.disabled = !choices.includes(option.value as JointType['type']);
       }
       this.joint.value = type;
-      this.keepOther.hidden = type !== 'slide';
+      this.keepOther.hidden = type !== 'glued' && type !== 'slide';
     }
 
     const { loads } = state;

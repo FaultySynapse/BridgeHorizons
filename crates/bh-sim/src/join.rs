@@ -1,7 +1,7 @@
 //! Ties meshes together where they overlap.
 
-use bh_fea::{MaterialPoint, Mesh, Stiffness, Tie, Vec2};
-use bh_model::{Joint, Point};
+use bh_fea::{Bond, MaterialPoint, Mesh, Spot, Stiffness, Tie, Vec2};
+use bh_model::{Joint, JointType, Material, Point};
 
 use crate::sweep::ACROSS;
 
@@ -22,31 +22,73 @@ pub(crate) struct Body {
     pub mesh: Mesh,
     /// Its first element in the whole mesh.
     pub first_element: usize,
-    pub youngs_modulus: f64,
+    pub material: Material,
     /// How much of the full thickness each element has as far as the body itself goes. Less than 1
     /// where it lies over itself, so that its layers add up to one solid. It is held to others by
     /// that much, even where it makes room for them.
     pub shares: Vec<f64>,
 }
 
-/// Holds two bodies together as their joints say. `joints` are all those between the two.
-pub(crate) fn connect(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> Vec<Tie> {
-    if joints.is_empty() {
+/// Makes two bodies one where they are merged. `joints` are all those between the two.
+pub(crate) fn merge(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> Vec<Tie> {
+    if joints.iter().all(|j| j.joint != JointType::Merged) {
         return Vec::new();
     }
-    let mut ties = weld(a, b, thickness);
-    // Ties that hold all over stay only in rigid joints. The two may also touch elsewhere, which
-    // joins nothing.
-    let reach = OFF_THE_MESH * element_size(&a.mesh).min(element_size(&b.mesh)).sqrt();
-    ties.retain(|tie| {
-        let [x, y] = position(a, b, tie.a);
-        let distance = |joint: &&&Joint| joint.region.distance_to(Point { x, y });
-        (joints.iter())
-            .map(|joint| (distance(&joint), joint.joint))
-            .min_by(|i, j| i.0.total_cmp(&j.0))
-            .is_some_and(|(distance, joint)| distance <= reach && joint.is_rigid())
+    let softer = (a.material.youngs_modulus).min(b.material.youngs_modulus);
+    let ties = weld(a, b, |body, element| {
+        tie_stiffness(softer, thickness * body.shares[element])
     });
-    ties
+    in_joints(ties, a, b, joints)
+        .filter(|(_, joint)| joints[*joint].joint == JointType::Merged)
+        .map(|(tie, _)| tie)
+        .collect()
+}
+
+/// The bolts between two bodies, with which of `joints` each lot is in. `joints` are all those
+/// between the two.
+pub(crate) fn bolt(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> Vec<(usize, Bond)> {
+    let bolted: Vec<usize> = (0..joints.len())
+        .filter(|&joint| joints[joint].joint == JointType::Bolted)
+        .collect();
+    let bolts = JointType::Bolted.bond(&a.material, &b.material);
+    let (Some(bolts), false) = (bolts, bolted.is_empty()) else {
+        return Vec::new();
+    };
+    let ties = weld(a, b, |body, element| {
+        let area = area(&corners(&body.mesh, element));
+        bolts.stiffness * area * thickness * body.shares[element]
+    });
+    let mut spots = vec![Vec::new(); joints.len()];
+    for (tie, joint) in in_joints(ties, a, b, joints) {
+        spots[joint].push(Spot { tie, facing: None });
+    }
+    (bolted.into_iter())
+        .map(|joint| {
+            let spots = std::mem::take(&mut spots[joint]);
+            let limit = bolts.limit();
+            (joint, Bond { spots, limit })
+        })
+        .filter(|(_, bond)| !bond.spots.is_empty())
+        .collect()
+}
+
+/// Each tie with which of the joints it is in. The two bodies may also touch elsewhere, which joins
+/// nothing.
+fn in_joints(
+    ties: Vec<Tie>,
+    a: &Body,
+    b: &Body,
+    joints: &[&Joint],
+) -> impl Iterator<Item = (Tie, usize)> {
+    let reach = OFF_THE_MESH * element_size(&a.mesh).min(element_size(&b.mesh)).sqrt();
+    (ties.into_iter()).filter_map(move |tie| {
+        let [x, y] = position(a, b, tie.a);
+        (joints.iter().enumerate())
+            .map(|(i, joint)| (joint.region.distance_to(Point { x, y }), i))
+            .min_by(|i, j| i.0.total_cmp(&j.0))
+            .filter(|(distance, _)| *distance <= reach)
+            .map(|(_, joint)| (tie, joint))
+    })
 }
 
 /// Where a point of either body is.
@@ -62,8 +104,9 @@ fn position(a: &Body, b: &Body, at: MaterialPoint) -> Vec2 {
         .position(at.element - body.first_element, at.local)
 }
 
-/// Holds two bodies together over the area they share. Touching edges share none.
-fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
+/// Ties two bodies together over the area they share. Touching edges share none. `stiffness` is that
+/// of the ties over a whole element of either.
+fn weld(a: &Body, b: &Body, stiffness: impl Fn(&Body, usize) -> f64) -> Vec<Tie> {
     let (all_a, all_b) = (Bounds::of(&a.mesh.nodes), Bounds::of(&b.mesh.nodes));
     if !all_a.meets(&all_b) {
         return Vec::new();
@@ -75,7 +118,6 @@ fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
         (b, a, all_a)
     };
     let coarse_bounds = element_bounds(&coarse.mesh);
-    let softer = fine.youngs_modulus.min(coarse.youngs_modulus);
     let mut ties = Vec::new();
     for (element, bounds) in element_bounds(&fine.mesh).iter().enumerate() {
         if !bounds.meets(&shared) {
@@ -84,7 +126,7 @@ fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
         let near: Vec<usize> = (0..coarse_bounds.len())
             .filter(|&e| coarse_bounds[e].meets(bounds))
             .collect();
-        let stiffness = tie_stiffness(softer, thickness * fine.shares[element]);
+        let stiffness = stiffness(fine, element);
         ties.extend(tie_element(fine, element, coarse, &near, stiffness));
     }
     ties
@@ -119,7 +161,7 @@ pub(crate) fn fuse(body: &mut Body, thickness: f64) -> Vec<Tie> {
         let larger: Vec<usize> = (layers[e].iter().copied())
             .filter(|&f| (sizes[e], e) < (sizes[f], f))
             .collect();
-        let stiffness = tie_stiffness(body.youngs_modulus, thickness * body.shares[e]);
+        let stiffness = tie_stiffness(body.material.youngs_modulus, thickness * body.shares[e]);
         ties.extend(tie_element(body, e, body, &larger, stiffness));
     }
     ties
@@ -148,7 +190,8 @@ pub(crate) fn close(body: &Body, thickness: f64) -> Vec<Tie> {
     };
     let (origin, direction) = line(long);
     // Per length instead of per area, so over the depth instead of its square.
-    let stiffness = TIE_STIFFNESS * body.youngs_modulus * thickness / (ACROSS * ALONG.len()) as f64;
+    let stiffness =
+        TIE_STIFFNESS * body.material.youngs_modulus * thickness / (ACROSS * ALONG.len()) as f64;
     (0..ACROSS)
         .flat_map(|row| ALONG.map(|along| (row, along)))
         .map(|(row, along)| {
@@ -355,7 +398,7 @@ impl Bounds {
 
 #[cfg(test)]
 mod tests {
-    use bh_model::{JointType, Outline, PartId};
+    use bh_model::{JointType, MaterialId, Outline, PartId};
 
     use super::*;
 
@@ -365,9 +408,20 @@ mod tests {
         Body {
             mesh: Mesh::mapped(2 * length, 2, 0, shape),
             first_element: 0,
-            youngs_modulus,
+            material: Material {
+                youngs_modulus,
+                ..MaterialId::Steel.properties()
+            },
             shares: vec![1.0; 2 * length * 2],
         }
+    }
+
+    /// Ties as stiff as those of a merged joint.
+    fn weld(a: &Body, b: &Body, thickness: f64) -> Vec<Tie> {
+        let softer = (a.material.youngs_modulus).min(b.material.youngs_modulus);
+        super::weld(a, b, |body, element| {
+            tie_stiffness(softer, thickness * body.shares[element])
+        })
     }
 
     fn total(ties: &[Tie]) -> f64 {
@@ -424,18 +478,18 @@ mod tests {
         let left = joint(JointType::Merged, (0.0, 2.0), Point { x: 1.0, y: 0.75 });
         let right = joint(JointType::Separate, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
 
-        let ties = connect(&below, &above, &[&left, &right], 3.0);
+        let ties = merge(&below, &above, &[&left, &right], 3.0);
         assert!((ties.iter()).all(|tie| position(&below, &above, tie.a)[0] < 2.0));
         // Half a metre deep and two metres long.
         let expected = 1000.0 * 1e9 / 4.0 / 0.25 * 3.0;
         assert!((total(&ties) / expected - 1.0).abs() < 1e-6);
 
-        assert!(connect(&below, &above, &[], 3.0).is_empty());
+        assert!(merge(&below, &above, &[], 3.0).is_empty());
         let apart = [left, right].map(|j| Joint {
             joint: JointType::Separate,
             ..j
         });
-        assert!(connect(&below, &above, &[&apart[0], &apart[1]], 3.0).is_empty());
+        assert!(merge(&below, &above, &[&apart[0], &apart[1]], 3.0).is_empty());
     }
 
     #[test]
@@ -446,9 +500,16 @@ mod tests {
         above.mesh.append(&bar([5.0, 0.5], 3, 1e9).mesh);
         above.first_element = below.mesh.elements.len();
         let right = joint(JointType::Bolted, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
-        let ties = connect(&below, &above, &[&right], 1.0);
-        assert!(!ties.is_empty());
-        assert!((ties.iter()).all(|tie| position(&below, &above, tie.a)[0] > 4.9));
+        let [(0, bond)] = &bolt(&below, &above, &[&right], 1.0)[..] else {
+            panic!("one lot of bolts");
+        };
+        assert!((bond.spots.iter()).all(|s| position(&below, &above, s.tie.a)[0] > 4.9));
+        // Over one and a half square metres, 1 m wide.
+        let ties: Vec<Tie> = bond.spots.iter().map(|spot| spot.tie).collect();
+        let strength = MaterialId::Steel.properties().compressive_strength;
+        let holds = total(&ties) * bond.limit / (2.0 * strength * 1.5);
+        assert!((holds - 1.0).abs() < 1e-6, "{holds}");
+        assert!(merge(&below, &above, &[&right], 1.0).is_empty());
     }
 
     #[test]

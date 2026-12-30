@@ -36,7 +36,7 @@ It knows nothing about vehicles, pass criteria or playback.
 
 [`TestRun`](../../crates/bh-sim/src/test_run.rs) in `bh-sim` does this for a drawn structure on its site.
 
-- **Start:** at rest under its own weight. Loose members start as built and fall, rather than being an error as they are for the stress analysis. If something can swing or buckles, everything starts as built and the weight comes on over a second. That sways a long flexible structure, so one close to its limit may break where it would have stood.
+- **Start:** at rest under its own weight. Loose members start as built and fall, rather than being an error as they are for the stress analysis. If something can swing, buckles or would tear off, everything starts as built and the weight comes on over a second. That sways a long flexible structure, so one close to its limit may break where it would have stood.
 - **Loads** implement `LoadCase`. Before every step they are given the structure, with the position and speed of its surface, and answer with forces at points on it. [Vehicles](vehicle.md) are one.
 - **`record`** computes the next few frames, 30 for each second. Ask for a few at a time to play while computing. A break adds a new mesh and an extra frame, with the pieces still in place, so that playback can blend any two frames on one mesh.
 - **Whether it is passed** is up to a `Judge` in [`rules.rs`](../../crates/bh-model/src/rules.rs), which knows nothing of the simulation. Show it every moment from the start, such as those of `CrossingRecording::moments`. Each outcome has the time it was decided, so that playback can reveal it then. [`Trial`](../../crates/bh-sim/src/trial.rs) does this for a whole test: it runs the crossing, keeps the `Score` of goal and achievements, and ends two seconds after the verdict. If `is_stuck` and the verdict is undecided, the test says nothing about the design.
@@ -63,6 +63,14 @@ Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each st
 - **Nothing is ever removed**, so mass is kept, and joints and loads stay attached to the same material. Loads must be made again after a break, because there are new nodes.
 - Pieces pass through each other. v has said that is fine.
 
+## Letting go
+
+Code: [`bond.rs`](../../crates/bh-fea/src/bond.rs). Call `let_go` after each step.
+
+- **Each spot of a [bond](analysis.md#bonds) goes on its own.** In every step, the worst spots of each joint that are past their limit let go, with those within 10% of them. The rest takes over in the next step. So a joint peels from an end, and an even pull opens it all at once.
+- **The parts stay whole and the mesh stays the same.** Glued parts then push and slide, as their contacts were there all along.
+- No rest is accepted that a bond could not hold.
+
 ## Accuracy
 
 [`motion.rs`](../../crates/bh-fea/tests/motion.rs) runs in CI and states each tolerance.
@@ -88,6 +96,8 @@ Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each st
 | Bar pulled past its limit: length under load, and after | 0.01% |
 | Cantilever loaded to 1.1–1.4 times where it first gives way: droop, against plastic theory | 4% |
 
+[`bond.rs`](../../crates/bh-fea/tests/bond.rs) pulls on a lap joint. It holds at 95% of its strength by theory and comes apart at 105%. Drawn joints that are pulled evenly [let go](../../crates/bh-sim/tests/test_run.rs) between 80% and 102% of their area times the strength.
+
 A [drawn steel beam](../../crates/bh-sim/tests/test_run.rs) built in at both ends stands at 90% of the load at which plastic theory says it collapses. At 120% it sags more than three times as far, and stays bent.
 
 ## Speed
@@ -106,7 +116,8 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 ## Limits
 
-- Joints never break. Members break beside them ([#90](https://github.com/FaultySynapse/BridgeHorizons/issues/90)).
+- Merged joints never break. Members break beside them.
+- Glue and bolts snap, and do not stretch first ([#122](https://github.com/FaultySynapse/BridgeHorizons/issues/122)). Parts fall through each other where bolts have failed.
 - Stress at the sharp corner of a joint grows as the mesh is refined, so the load at which a member breaks there depends on the mesh.
 - Members resist breaking where the lines across them are tilted by more than about 53°, as they can be near very sharp corners.
 - A corner that belongs to one element is not judged. A member held all across its end breaks one element away from there, at slightly more than its true strength.

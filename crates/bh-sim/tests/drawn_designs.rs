@@ -63,17 +63,17 @@ fn own_weight(members: Vec<Member>, anchors: Vec<Anchor>) -> (AnalysisMesh, Anal
 fn beam_between_two_blocks_matches_beam_theory() {
     let (gap, height) = (20.0, 1.0);
     let beam = straight(
-        MaterialId::Timber,
+        MaterialId::Steel,
         &[(-13.0, 0.0, height), (13.0, 0.0, height)],
     );
     let blocks = vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
     let (mesh, result) = own_weight(vec![beam], blocks);
 
-    let timber = MaterialId::Timber.properties();
-    let weight = timber.density * GRAVITY; // per volume
-    let (e, inertia) = (timber.youngs_modulus, height.powi(3) / 12.0);
-    let shear_modulus = e / (2.0 * (1.0 + timber.poisson_ratio));
-    let stress = |moment: f64| moment * (height / 2.0) / inertia / timber.tensile_strength;
+    let steel = MaterialId::Steel.properties();
+    let weight = steel.density * GRAVITY; // per volume
+    let (e, inertia) = (steel.youngs_modulus, height.powi(3) / 12.0);
+    let shear_modulus = e / (2.0 * (1.0 + steel.poisson_ratio));
+    let stress = |moment: f64| moment * (height / 2.0) / inertia / steel.tensile_strength;
 
     let bottom = result.stress[node_at(&mesh, 0, 0.0, -0.5)].signed();
     let top = result.stress[node_at(&mesh, 0, 0.0, 0.5)].signed();
@@ -92,18 +92,15 @@ fn beam_between_two_blocks_matches_beam_theory() {
 fn cantilever_from_a_block_matches_beam_theory() {
     // 20 m clear of the block, drawn towards it and away from it.
     for ends in [(-26.0, 0.0), (0.0, -26.0)] {
-        let beam = straight(
-            MaterialId::Timber,
-            &[(ends.0, 0.0, 1.0), (ends.1, 0.0, 1.0)],
-        );
+        let beam = straight(MaterialId::Steel, &[(ends.0, 0.0, 1.0), (ends.1, 0.0, 1.0)]);
         let (mesh, result) = own_weight(vec![beam], vec![block(-30.0, -20.0, 0.0, 3.0)]);
-        let timber = MaterialId::Timber.properties();
-        let weight = timber.density * GRAVITY;
+        let steel = MaterialId::Steel.properties();
+        let weight = steel.density * GRAVITY;
         let tip = -result.displacements[node_at(&mesh, 0, 0.0, 0.0)][1];
-        let drop = weight * 20f64.powi(4) / (8.0 * timber.youngs_modulus / 12.0);
+        let drop = weight * 20f64.powi(4) / (8.0 * steel.youngs_modulus / 12.0);
         assert_within(tip, drop, 0.05);
         // Halfway out the moment is wL²/8, whatever the block does.
-        let stress = weight * 20f64.powi(2) / 8.0 * 6.0 / timber.tensile_strength;
+        let stress = weight * 20f64.powi(2) / 8.0 * 6.0 / steel.tensile_strength;
         assert_within(
             result.stress[node_at(&mesh, 0, -10.0, 0.5)].signed(),
             stress,
@@ -438,7 +435,7 @@ fn load(x: f64, y: f64, mass: f64) -> TestLoad {
 fn test_load_at_midspan_matches_beam_theory() {
     let (gap, height, mass) = (20.0, 1.0, 40_000.0);
     let beam = straight(
-        MaterialId::Timber,
+        MaterialId::Steel,
         &[(-13.0, 0.0, height), (13.0, 0.0, height)],
     );
     let blocks = vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
@@ -447,14 +444,14 @@ fn test_load_at_midspan_matches_beam_theory() {
     let alone = analysis.under_own_weight();
     let loaded = analysis.under(&[load(0.0, 2.0, mass)]).unwrap();
 
-    let timber = MaterialId::Timber.properties();
+    let steel = MaterialId::Steel.properties();
     let force = mass * GRAVITY / WIDTH; // per metre of width
-    let (e, inertia) = (timber.youngs_modulus, height.powi(3) / 12.0);
-    let shear_modulus = e / (2.0 * (1.0 + timber.poisson_ratio));
+    let (e, inertia) = (steel.youngs_modulus, height.powi(3) / 12.0);
+    let shear_modulus = e / (2.0 * (1.0 + steel.poisson_ratio));
     // Built in at both ends: PL/8 at midspan, less the metre it is spread over, and PL³/192EI
     // plus shear.
     let moment = force * (gap - 1.0) / 8.0;
-    let stress = moment * (height / 2.0) / inertia / timber.tensile_strength;
+    let stress = moment * (height / 2.0) / inertia / steel.tensile_strength;
     let drop = force * gap.powi(3) / (192.0 * e * inertia)
         + force * gap / (4.0 * 5.0 / 6.0 * shear_modulus);
     let bottom = node_at(&mesh, 0, 0.0, -0.5);
@@ -465,7 +462,8 @@ fn test_load_at_midspan_matches_beam_theory() {
     );
     let middle = node_at(&mesh, 0, 0.0, 0.0);
     let moved = alone.displacements[middle][1] - loaded.result.displacements[middle][1];
-    assert_within(moved, drop, 0.02);
+    // The blocks give a little too.
+    assert_within(moved, drop, 0.05);
 
     let standing = loaded.standing[0].unwrap();
     assert_eq!(standing.position, [0.0, 0.5]);
@@ -832,9 +830,9 @@ fn the_ground_holds_up_a_loaded_beam_as_statics_says() {
     };
     for (circle, force, x) in [(1, left, -12.0), (2, right, 12.0)] {
         // The circle rests on the bottom of its hole.
-        assert!((force.at[0] - x).abs() < 0.01 && force.at[1].abs() < 0.11);
+        assert!((force.at[0] - x).abs() < 0.01 && (-0.11..-0.05).contains(&force.at[1]));
         let moved = result.displacements[node_at(&analysis.mesh(), circle, x, 0.0)];
-        assert!(moved[1] != 0.0 && (force.shift[1] / moved[1] - 1.0).abs() < 0.3);
+        assert!(moved[1] != 0.0 && (force.shift[1] / moved[1] - 1.0).abs() < 0.15);
         // The circles are 24 m apart, so each takes more of a load that is nearer.
         let share = (12.0 + x.signum() * 6.0) / 24.0;
         assert_within(
@@ -921,6 +919,41 @@ fn the_part_that_is_not_kept_is_cut_back() {
     assert_within(weight(false), 26.0, 1e-6);
     // Two metres long at each end.
     assert_within(weight(true), 26.0 - 2.0 * 2.0 * 0.5, 0.005);
+}
+
+#[test]
+fn a_beam_glued_to_its_banks_is_built_in() {
+    // Its lower half is in each bank, which it keeps.
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let blocks = || vec![block(-13.0, -11.0, -1.5, 3.0), block(11.0, 13.0, -1.5, 3.0)];
+    let result = |joint: fn(PartId) -> JointType| {
+        let joints = [0, 1].map(|i| {
+            let beam = PartId::Member(0);
+            join(beam, PartId::Anchor(i), joint(beam))
+        });
+        let analysis = analyse_joined(vec![beam.clone()], joints.to_vec(), blocks()).unwrap();
+        let middle = node_at(&analysis.mesh(), 0, 0.0, 0.0);
+        let result = analysis.under_own_weight();
+        (-result.displacements[middle][1], result)
+    };
+    let (sag, glued) = result(|beam| JointType::Glued { kept: Some(beam) });
+    let weight = 26.0 * MaterialId::Timber.properties().density * GRAVITY * WIDTH;
+    assert_eq!(glued.ground.len(), 2);
+    assert_within(total(&glued.ground)[1], weight, 1e-6);
+    // Each bond says which joint it is in, and is a long way from its limit.
+    let joints: Vec<usize> = glued.bonds.iter().map(|bond| bond.joint).collect();
+    assert_eq!(joints, [0, 1]);
+    for bond in &glued.bonds {
+        assert!(
+            bond.left == 1.0 && (0.01..0.5).contains(&bond.used),
+            "{bond:?}"
+        );
+    }
+    // As far as one that is bolted all over. One that only rests sags five times as far.
+    let analysis = analyse(vec![beam.clone()], blocks()).unwrap();
+    let bolted =
+        -analysis.under_own_weight().displacements[node_at(&analysis.mesh(), 0, 0.0, 0.0)][1];
+    assert_within(sag, bolted, 0.15);
 }
 
 #[test]

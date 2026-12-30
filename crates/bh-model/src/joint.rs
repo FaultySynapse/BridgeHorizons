@@ -5,12 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Combine, combine, distance_to_ring, edges, intersection};
-use crate::{MaterialId, Member, ModelError, Outline, Point, Site, Structure};
+use crate::{Bond, Material, MaterialId, Member, ModelError, Outline, Point, Site, Structure};
 
 /// Overlaps thinner than this share of the thinner part's height only touch. Curves are drawn as
 /// short straight edges, so two that run along each other would otherwise be joined in many slivers.
 const TOUCHING: f64 = 0.02;
-/// A place on an edge counts as in what is inside it, up to rounding. In metres.
+/// A place this close to the edge of a region counts as inside it. In metres.
 const ON_THE_EDGE: f64 = 1e-6;
 
 /// Something that can be joined, by its index in the structure or on the site.
@@ -30,6 +30,13 @@ pub enum JointType {
     /// Both keep all of their material and are held to each other all over. The bolts themselves
     /// are left out, as if their size and spacing had been chosen well.
     Bolted,
+    /// One keeps the shared space, and the other is cut back to its edge and glued on there. Where
+    /// the glue has let go, they are as in a sliding joint.
+    #[serde(rename_all = "camelCase")]
+    Glued {
+        /// As for [`JointType::Slide`].
+        kept: Option<PartId>,
+    },
     /// One keeps the shared space, and the other is cut back to its edge. There they push on each
     /// other, but slide along without friction and can lift off.
     #[serde(rename_all = "camelCase")]
@@ -45,7 +52,12 @@ pub enum JointType {
 impl JointType {
     /// Every type that can join two materials, the one it is until the player chooses first.
     pub fn choices(a: MaterialId, b: MaterialId) -> Vec<Self> {
-        let mut choices = vec![Self::Bolted, Self::Slide { kept: None }, Self::Separate];
+        let mut choices = vec![
+            Self::Bolted,
+            Self::Glued { kept: None },
+            Self::Slide { kept: None },
+            Self::Separate,
+        ];
         // PLACEHOLDER: only the same material is similar.
         if a == b {
             choices.insert(0, Self::Merged);
@@ -58,11 +70,28 @@ impl JointType {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }
 
-    /// Whether it holds the two parts to each other all over.
-    pub fn is_rigid(self) -> bool {
+    /// Whether only one of the two keeps the space they share.
+    pub fn cuts_back(self) -> bool {
         match self {
-            Self::Merged | Self::Bolted => true,
-            Self::Slide { .. } | Self::Separate => false,
+            Self::Glued { .. } | Self::Slide { .. } => true,
+            Self::Merged | Self::Bolted | Self::Separate => false,
+        }
+    }
+
+    /// The one that the player chose to keep the shared space.
+    fn chosen_to_keep(self) -> Option<PartId> {
+        match self {
+            Self::Glued { kept } | Self::Slide { kept } => kept,
+            Self::Merged | Self::Bolted | Self::Separate => None,
+        }
+    }
+
+    /// What holds two materials together, if it is something that can fail.
+    pub fn bond(self, a: &Material, b: &Material) -> Option<Bond> {
+        match self {
+            Self::Bolted => Some(Bond::bolts(a, b)),
+            Self::Glued { .. } => Some(Bond::GLUE),
+            Self::Merged | Self::Slide { .. } | Self::Separate => None,
         }
     }
 
@@ -71,7 +100,7 @@ impl JointType {
     /// PLACEHOLDER: untuned.
     pub fn cost(self) -> f64 {
         match self {
-            Self::Merged | Self::Bolted | Self::Slide { .. } => 500.0,
+            Self::Merged | Self::Bolted | Self::Glued { .. } | Self::Slide { .. } => 500.0,
             Self::Separate => 0.0,
         }
     }
@@ -105,7 +134,7 @@ pub struct Joint {
     pub region: Outline,
     /// The one that would keep the shared space in a joint where only one does.
     pub kept: PartId,
-    /// Where the other one is cut back to in a sliding joint, as straight pieces of the edge of the
+    /// Where the other one is cut back to in a glued or sliding joint, as straight pieces of the edge of the
     /// one that is kept. Empty in a joint of another type.
     pub edge: Vec<[Point; 2]>,
     /// The types it could be. The first is what it is until the player chooses.
@@ -168,13 +197,13 @@ pub fn displaced(joints: &[Joint], members: usize) -> Vec<Vec<Outline>> {
         .collect()
 }
 
-/// The space a part gives up to those that slide along it, as shapes that can overlap.
+/// The space a part gives up to those glued to it or sliding along it, as shapes that can overlap.
 ///
 /// PLACEHOLDER: where three parts overlap, space can be given up to one that itself gives it up to
 /// the third, and then nothing is there (#81).
 pub fn cut_back(joints: &[Joint], part: PartId) -> Vec<Outline> {
     (joints.iter())
-        .filter(|joint| matches!(joint.joint, JointType::Slide { .. }))
+        .filter(|joint| joint.joint.cuts_back())
         .filter(|joint| joint.between.contains(&part) && joint.kept != part)
         .map(|joint| joint.region.clone())
         .collect()
@@ -344,14 +373,12 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
             continue;
         }
         joint.joint = setting.joint;
-        if let JointType::Slide { kept } = setting.joint {
-            joint.kept = kept
-                .filter(|kept| joint.between.contains(kept))
-                .unwrap_or(joint.kept);
-        }
+        joint.kept = (setting.joint.chosen_to_keep())
+            .filter(|kept| joint.between.contains(kept))
+            .unwrap_or(joint.kept);
     }
     for joint in &mut joints {
-        if let JointType::Slide { .. } = joint.joint {
+        if joint.joint.cuts_back() {
             let (mut keeps, mut cut) = if joint.kept == a.id { (a, b) } else { (b, a) };
             // Nothing would be left of a part inside the other, so that one makes room instead.
             // Of two that are the same, the player's choice stays.
@@ -620,6 +647,19 @@ mod tests {
         let by_post = cross(Timber, Some(Beam(1)));
         assert!((length(&by_post[0]) - 2.5).abs() < 1e-9);
         assert_eq!(cut_back(&by_post, Beam(1)), []);
+        // Glue changes nothing about that.
+        let setting = JointSetting {
+            between: [Beam(1), Beam(0)],
+            near: at(4.0, 0.0),
+            joint: JointType::Glued {
+                kept: Some(Beam(1)),
+            },
+        };
+        let mut members = vec![straight(&[(0.0, 0.0), (10.0, 0.0)])];
+        members.push(straight(&[(4.0, -5.0), (4.0, 0.25)]));
+        let glued = joints_of(members, vec![setting]);
+        assert_eq!((glued[0].kept, &glued[0].edge), (Beam(1), &by_post[0].edge));
+        assert_eq!(cut_back(&glued, Beam(0)), cut_back(&by_post, Beam(0)));
         for (joints, given_up) in [(by_beam, [0.0, 0.75]), (by_post, [0.75, 0.0])] {
             for (area, expected) in areas_given_up(&joints, 2).iter().zip(given_up) {
                 assert!((area - expected).abs() < 1e-6, "{area}");
@@ -676,7 +716,7 @@ mod tests {
         let all = joints_of(members(5.0), vec![]);
         for joint in &all {
             assert_eq!(joint.choices[0], joint.joint);
-            assert_eq!(joint.choices.len(), 4);
+            assert_eq!(joint.choices.len(), 5);
         }
         // Both beams make room for it, and nobody pays for that space twice.
         let area = circle(0.0, 0.0, 0.4).area().unwrap();

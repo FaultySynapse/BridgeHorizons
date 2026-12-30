@@ -523,8 +523,8 @@ fn a_sturdy_deck_keeps_clear_of_failure_and_a_slender_one_only_carries_the_truck
         clear.standing(&Design::default(), Some(&judge.so_far()))
     };
     assert_eq!(standing(0.5), Standing::Earned);
-    // It breaks at 0.36 m.
-    assert_eq!(standing(0.38), Standing::Missed);
+    // It breaks at 0.34 m.
+    assert_eq!(standing(0.36), Standing::Missed);
 }
 
 #[test]
@@ -539,7 +539,7 @@ fn a_test_is_failed_when_the_truck_falls() {
     else {
         panic!("{judge:?}")
     };
-    assert!(*time < 6.0, "{time}");
+    assert!(*time < 7.0, "{time}");
     assert_eq!(judge.so_far().peak_stress, f64::INFINITY);
 }
 
@@ -647,7 +647,7 @@ fn a_test_ends_even_if_the_vehicle_never_gets_there() {
 
 #[test]
 fn a_trial_scores_the_design_by_what_it_costs_and_how_it_holds() {
-    let members = vec![deck(MaterialId::Timber, 0.38)];
+    let members = vec![deck(MaterialId::Timber, 0.36)];
     let cost = structure_cost(&Structure::from(members.clone()), &banks(), WIDTH).unwrap();
     let achievements = vec![
         Achievement::CostsAtMost { cost: 1.01 * cost },

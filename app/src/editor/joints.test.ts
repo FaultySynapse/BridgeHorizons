@@ -71,16 +71,25 @@ test('choosing a type again replaces the first choice', () => {
   expect(other.structure.joints).toHaveLength(4);
 });
 
-test('the part that is kept in a sliding joint follows its member', () => {
+test.each(['glued', 'slide'] as const)(
+  'the part that is kept in a %s joint follows its member',
+  (type) => {
+    const place = { between: [first, third], near: at(0) } as const;
+    const cut = setJoint(DESIGN, place, { type, kept: third });
+    expect(cut.structure.joints[1]?.joint).toEqual({ type, kept: third });
+    expect(setJoint(cut, place, { type, kept: third })).toBe(cut);
+    expect(setJoint(cut, place, { type, kept: first })).not.toBe(cut);
+    expect(setJoint(cut, place, { type, kept: null })).not.toBe(cut);
+    // The third moves up when the second goes.
+    const { joints } = removeMember(cut).structure;
+    expect(joints[0]?.joint).toEqual({ type, kept: second });
+  },
+);
+
+test('a glued joint is not a sliding one, even if the same part is kept', () => {
   const place = { between: [first, third], near: at(0) } as const;
-  const slides = setJoint(DESIGN, place, { type: 'slide', kept: third });
-  expect(slides.structure.joints[1]?.joint).toEqual({ type: 'slide', kept: third });
-  expect(setJoint(slides, place, { type: 'slide', kept: third })).toBe(slides);
-  expect(setJoint(slides, place, { type: 'slide', kept: first })).not.toBe(slides);
-  expect(setJoint(slides, place, { type: 'slide', kept: null })).not.toBe(slides);
-  // The third moves up when the second goes.
-  const { joints } = removeMember(slides).structure;
-  expect(joints[0]?.joint).toEqual({ type: 'slide', kept: second });
+  const glued = setJoint(DESIGN, place, { type: 'glued', kept: third });
+  expect(setJoint(glued, place, { type: 'slide', kept: third })).not.toBe(glued);
 });
 
 test('the other part of a sliding joint is the one that is not kept', () => {
@@ -89,10 +98,10 @@ test('the other part of a sliding joint is the one that is not kept', () => {
   expect(notKept({ ...joint, kept: ground })).toBe(first);
 });
 
-test('choosing a sliding joint stores which part is kept', () => {
+test.each(['glued', 'slide'] as const)('choosing a %s joint stores which part is kept', (type) => {
   const joint = { between: [first, second], kept: second } as JointShape;
-  expect(chosen(joint, { type: 'slide', kept: null })).toEqual({ type: 'slide', kept: second });
-  expect(chosen(joint, { type: 'slide', kept: first })).toEqual({ type: 'slide', kept: first });
+  expect(chosen(joint, { type, kept: null })).toEqual({ type, kept: second });
+  expect(chosen(joint, { type, kept: first })).toEqual({ type, kept: first });
   expect(chosen(joint, { type: 'bolted' })).toEqual({ type: 'bolted' });
 });
 

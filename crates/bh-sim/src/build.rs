@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use bh_fea::{Axis, Contact, FeaError, IsotropicElastic, Loads, Mesh, Model, Section};
+use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Spot};
 use bh_model::{
     Joint, JointType, Material, Member, ModelError, Outline, PartError, PartId, Site, Structure,
     displaced, joints,
@@ -11,9 +11,10 @@ use bh_model::{
 
 use crate::SimError;
 use crate::carve::{Cut, area, carve, share_inside};
-use crate::contact::{Touching, touch};
-use crate::join::{Body, close, connect, fuse};
+use crate::contact::{Edge, Touching, touch};
+use crate::join::{Body, bolt, close, fuse, merge};
 use crate::overlaps::Overlaps;
+use crate::results::BondState;
 use crate::road::{paved, surfacing};
 use crate::round::mesh_shape;
 use crate::surface::{Side, Ways};
@@ -50,6 +51,8 @@ pub(crate) struct Parts {
     overlaps: Overlaps,
     /// The sides of members that a road surface lies on.
     paved: Vec<Side>,
+    /// For each of the model's bonds, its joint, counted as [`joints`] does, and its spots as built.
+    bonded: Vec<(usize, usize)>,
 }
 
 /// `width` is the out-of-plane size of the structure in metres.
@@ -76,6 +79,8 @@ pub(crate) fn build(
     let mut sizes = Vec::new();
     let mut kept: Vec<bool> = Vec::new();
     let mut paved: Vec<Side> = Vec::new();
+    // The joint that each of the model's bonds is in.
+    let mut bonded: Vec<usize> = Vec::new();
     for (index, shape) in shapes.enumerate() {
         let first_section = model.sections.len();
         // Anchors never make room.
@@ -101,9 +106,15 @@ pub(crate) fn build(
         }
         for (other_index, other) in bodies.iter().enumerate() {
             let between = [part_id(other_index), part_id(index)];
-            let joints: Vec<&Joint> = joints.iter().filter(|j| j.between == between).collect();
-            model.ties.extend(connect(other, &body, &joints, width));
-            if model.ties.len() > MAX_TIES {
+            let (numbers, joints): (Vec<usize>, Vec<&Joint>) = (joints.iter().enumerate())
+                .filter(|(_, joint)| joint.between == between)
+                .unzip();
+            model.ties.extend(merge(other, &body, &joints, width));
+            for (joint, bond) in bolt(other, &body, &joints, width) {
+                model.bonds.push(bond);
+                bonded.push(numbers[joint]);
+            }
+            if model.all_ties().count() > MAX_TIES {
                 return Err(SimError::TooMuchOverlap);
             }
         }
@@ -126,7 +137,13 @@ pub(crate) fn build(
         bodies.push(body);
     }
     drop_offcuts(&model, &parts, member_count, &sizes, &mut kept);
-    model.contacts = contacts(&model, &bodies, &joints, member_count, &kept, width);
+    for (joint, edge) in edges(&model, &bodies, &joints, member_count, &kept, width) {
+        model.contacts.extend(edge.contacts);
+        if let Some(bond) = edge.bond {
+            model.bonds.push(bond);
+            bonded.push(joint);
+        }
+    }
     remove_elements(&mut model, &mut parts, &mut paved, &kept);
     let index = |part: PartId| match part {
         PartId::Member(member) => member,
@@ -139,6 +156,9 @@ pub(crate) fn build(
         member_count,
         overlaps,
         paved,
+        bonded: (bonded.into_iter())
+            .zip(model.bonds.iter().map(|bond| bond.spots.len()))
+            .collect(),
     };
     Ok((model, parts))
 }
@@ -150,30 +170,30 @@ fn is_free_to_turn(circle: PartId, joints: &[Joint]) -> bool {
         .all(|joint| matches!(joint, JointType::Slide { .. } | JointType::Separate))
 }
 
-/// What the parts of each sliding joint do to each other.
-fn contacts(
+/// How the parts of each joint that cuts one of them back are held to each other, with its number.
+fn edges(
     model: &Model,
     bodies: &[Body],
     joints: &[Joint],
     member_count: usize,
     kept: &[bool],
     width: f64,
-) -> Vec<Contact> {
+) -> Vec<(usize, Edge)> {
     let body_of = |part: PartId| match part {
         PartId::Member(member) => &bodies[member],
         PartId::Anchor(anchor) => &bodies[member_count + anchor],
     };
     let touching = |part: PartId| {
         let body = body_of(part);
-        Touching::new(&body.mesh, body.first_element, body.youngs_modulus, kept)
+        Touching::new(&body.mesh, body.first_element, body.material, kept)
     };
-    (joints.iter())
-        .filter(|joint| matches!(joint.joint, JointType::Slide { .. }))
-        .flat_map(|joint| {
+    (joints.iter().enumerate())
+        .filter(|(_, joint)| joint.joint.cuts_back())
+        .map(|(number, joint)| {
             let [a, b] = joint.between;
             let cut = if joint.kept == a { b } else { a };
             let (kept, cut) = (touching(joint.kept), touching(cut));
-            touch(&model.mesh, joint, &kept, &cut, width)
+            (number, touch(&model.mesh, joint, &kept, &cut, width))
         })
         .collect()
 }
@@ -298,7 +318,11 @@ fn remove_elements(model: &mut Model, parts: &mut [Part], paved: &mut Vec<Side>,
     model
         .ties
         .retain(|tie| kept[tie.a.element] && kept[tie.b.element]);
-    for tie in &mut model.ties {
+    for bond in &mut model.bonds {
+        (bond.spots).retain(|Spot { tie, .. }| kept[tie.a.element] && kept[tie.b.element]);
+    }
+    let of_bonds = model.bonds.iter_mut().flat_map(|bond| &mut bond.spots);
+    for tie in (model.ties.iter_mut()).chain(of_bonds.map(|spot| &mut spot.tie)) {
         tie.a.element = new_element[tie.a.element];
         tie.b.element = new_element[tie.b.element];
     }
@@ -366,6 +390,20 @@ impl Parts {
             .flat_map(|side| {
                 let [a, middle, b] = side.nodes(mesh);
                 [[a, middle], [middle, b]]
+            })
+            .collect()
+    }
+
+    /// How each bond of the model fares, as it is now. `used` is how much each takes.
+    pub fn bonds(&self, model: &Model, used: &[f64]) -> Vec<BondState> {
+        (self.bonded.iter())
+            .zip(&model.bonds)
+            .zip(used)
+            .map(|((&(joint, spots), bond), &used)| BondState {
+                joint,
+                used,
+                // One that a cut left nothing of holds nothing.
+                left: bond.spots.len() as f64 / spots.max(1) as f64,
             })
             .collect()
     }
@@ -464,7 +502,7 @@ fn mesh_body(
         shares: vec![1.0; mesh.elements.len()],
         mesh,
         first_element,
-        youngs_modulus: material.youngs_modulus,
+        material,
     };
     // The solver refuses a folded mesh, so do not spend time on one.
     if (0..kept.len()).all(|e| !kept[e] || !body.mesh.is_inverted(e)) {

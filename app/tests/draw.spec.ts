@@ -200,6 +200,7 @@ test('drags small dots to bend a member and to extend it', async ({
   const straight = await cost(page).textContent();
   const drag = await startDrag(page, hasTouch, across(0), 0.5);
   await drag.to(across(0), 0.35);
+  await expect(page.getByText(/^Point height/)).toBeVisible();
   await drag.lift();
   await expect(cost(page)).not.toHaveText(straight ?? '');
   await expect(hint(page)).toHaveText(/drag a dot/);

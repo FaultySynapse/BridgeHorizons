@@ -29,11 +29,14 @@ impl CrossingRecording {
             time: frame.time,
             vehicles: vec![vehicle.progress()],
             loads: Vec::new(),
-            stress: if frame.mesh > 0 {
+            stress: if frame.mesh > 0 || frame.result.bonds.iter().any(|bond| bond.left < 1.0) {
                 // It can break and be relieved between two frames.
                 f64::INFINITY
             } else {
-                (frame.result.stress.iter()).fold(0.0, |most, s| s.worst().max(most))
+                let of_bonds = frame.result.bonds.iter().map(|bond| bond.used);
+                (frame.result.stress.iter().map(|share| share.worst()))
+                    .chain(of_bonds)
+                    .fold(0.0, f64::max)
             },
         })
     }

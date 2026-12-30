@@ -1,10 +1,10 @@
-//! Lets the parts of sliding joints push on each other.
+//! Lets the parts of glued and sliding joints push on each other, and glues them.
 
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
-use bh_fea::{Contact, MaterialPoint, Mesh, Side, Vec2};
-use bh_model::{Joint, Point};
+use bh_fea::{Bond, Contact, MaterialPoint, Mesh, Side, Spot, Stiffness, Tie, Vec2};
+use bh_model::{Joint, Material, Point};
 
 use crate::carve::{area, outer_sides, side_nodes};
 use crate::sweep::ACROSS;
@@ -23,7 +23,7 @@ const MOST: f64 = 80.0;
 pub(crate) struct Touching {
     /// Its elements that are there.
     pub elements: Vec<usize>,
-    pub youngs_modulus: f64,
+    pub material: Material,
     /// Unbroken stretches of its outside, anticlockwise, and whether each closes into a ring.
     pub outside: Vec<(Vec<(usize, Side)>, bool)>,
 }
@@ -31,12 +31,12 @@ pub(crate) struct Touching {
 impl Touching {
     /// `is_kept` tells for each element of the whole mesh whether it is there. `body` is the part's
     /// own mesh, which starts at `first_element` of the whole one.
-    pub fn new(body: &Mesh, first_element: usize, youngs_modulus: f64, is_kept: &[bool]) -> Self {
+    pub fn new(body: &Mesh, first_element: usize, material: Material, is_kept: &[bool]) -> Self {
         Self {
             elements: (first_element..first_element + body.elements.len())
                 .filter(|&e| is_kept[e])
                 .collect(),
-            youngs_modulus,
+            material,
             outside: outside(body, |e| is_kept[first_element + e])
                 .into_iter()
                 .map(|(line, is_closed)| {
@@ -48,23 +48,31 @@ impl Touching {
     }
 }
 
-/// The contacts of one sliding joint, given the part that is kept and the one that is cut back.
+/// How the part that is cut back is held to the edge of the one that is kept.
+#[derive(Default)]
+pub(crate) struct Edge {
+    pub contacts: Vec<Contact>,
+    /// Its glue, if any.
+    pub bond: Option<Bond>,
+}
+
+/// The edge of one joint, given the part that is kept and the one that is cut back.
 pub(crate) fn touch(
     mesh: &Mesh,
     joint: &Joint,
     kept: &Touching,
     cut: &Touching,
     width: f64,
-) -> Vec<Contact> {
+) -> Edge {
     if cut.elements.is_empty() || kept.elements.is_empty() {
-        return Vec::new();
+        return Edge::default();
     }
     let size_of = |part: &Touching| {
         let total: f64 = part.elements.iter().map(|&e| area(mesh, e)).sum();
         (total / part.elements.len() as f64).sqrt()
     };
     let size = size_of(cut);
-    let softer = kept.youngs_modulus.min(cut.youngs_modulus);
+    let softer = (kept.material.youngs_modulus).min(cut.material.youngs_modulus);
     // A hair outside of the space that is kept, so that it is in what is left of the other.
     let step = 1e-4 * size;
     let runs = runs(&joint.edge);
@@ -72,20 +80,32 @@ pub(crate) fn touch(
     // Along a long edge few enough to stay fast, and along a short one always enough.
     let widest = (size.min(size_of(kept)) / POINTS).max(whole / MOST);
     let mut contacts = Vec::new();
+    let glue = joint.joint.bond(&kept.material, &cut.material);
+    let mut spots = Vec::new();
     for run in &runs {
         let length = length(run);
         let count = (length / widest).ceil().max(FEWEST);
         let spacing = length / count;
         let mut points: Vec<Vec<MaterialPoint>> = vec![Vec::new(); kept.outside.len()];
         for (at, normal) in spread(run, spacing) {
-            let beside = [-step, step]
-                .map(|s| [at[0] + s * normal[0], at[1] + s * normal[1]])
-                .into_iter()
-                .find(|&[x, y]| !joint.region.contains(Point { x, y }))
-                .unwrap_or(at);
+            let outwards = [normal, normal.map(|c| -c)].into_iter().find(|&[x, y]| {
+                let [x, y] = [at[0] + step * x, at[1] + step * y];
+                !joint.region.contains(Point { x, y })
+            });
+            let beside = outwards.map_or(at, |[x, y]| [at[0] + step * x, at[1] + step * y]);
             let near = nearest_line(mesh, &kept.outside, at);
             if let (Some(line), Some(point)) = (near, find(mesh, cut, beside)) {
                 points[line].push(point);
+            }
+            // Both at the very same place, or the two would seem to come apart when they turn.
+            if let (Some(glue), Some(a), Some(b)) =
+                (glue, find(mesh, cut, at), find(mesh, kept, at))
+            {
+                let stiffness = Stiffness::uniform(glue.stiffness * spacing * width);
+                spots.push(Spot {
+                    tie: Tie { a, b, stiffness },
+                    facing: outwards,
+                });
             }
         }
         let touching = points.into_iter().zip(&kept.outside);
@@ -98,7 +118,11 @@ pub(crate) fn touch(
             },
         ));
     }
-    contacts
+    let bond = glue.filter(|_| !spots.is_empty()).map(|glue| Bond {
+        spots,
+        limit: glue.limit(),
+    });
+    Edge { contacts, bond }
 }
 
 fn length(run: &[[Point; 2]]) -> f64 {

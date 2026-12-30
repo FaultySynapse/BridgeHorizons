@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::bond::most_used;
 use crate::contact::{Follower, Push, Touch, TurningPush};
 use crate::crack::Seams;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation};
@@ -45,7 +46,7 @@ const REST_TRIES: usize = 30;
 pub enum MotionError {
     /// The model or an input cannot be used.
     Model(FeaError),
-    /// No shape at rest was found under these loads. Usually a part is loose or buckles, but
+    /// No shape at rest was found under these loads. Usually a part is loose, buckles or tears off, but
     /// extremely slender parts can also bend too far to follow in one go.
     NoRest,
     /// The next moment could not be found, however short the step.
@@ -347,7 +348,16 @@ impl Motion {
         }
     }
 
-    /// Prepares for the next step after the mesh has changed.
+    /// Takes out the spots of each bond that have failed.
+    pub(crate) fn take_out(&mut self, failed: &[Vec<bool>]) {
+        for (bond, failed) in self.model.bonds.iter_mut().zip(failed) {
+            let mut failed = failed.iter();
+            (bond.spots).retain(|_| !failed.next().expect("one for each spot"));
+        }
+        self.reconnected();
+    }
+
+    /// Prepares for the next step after the mesh or what holds it has changed.
     pub(crate) fn reconnected(&mut self) {
         let pairs = touching(&self.model, &self.followers, &self.now.displacements);
         self.make_room(&pairs);
@@ -393,15 +403,15 @@ impl Motion {
                 .find(presses)?;
             f.rest(&self.model, &self.now.displacements)
         });
-        (self.model.ties.iter().copied())
+        (self.model.all_ties().copied())
             .chain(rests.map(|rest| rest.tie))
             .collect()
     }
 
     /// Moves straight to where the structure stays at rest under these loads. Takes no time.
     ///
-    /// Parts that nothing stops from turning are refused, even if they would hang still. On an
-    /// error, nothing has changed.
+    /// Parts that nothing stops from turning are refused, even if they would hang still. So is a rest
+    /// that would tear a bond. On an error, nothing has changed.
     pub fn rest(&mut self, loads: &Loads) -> Result<(), MotionError> {
         self.check(loads)?;
         if find_loose_node(
@@ -454,6 +464,12 @@ impl Motion {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
                 self.make_room_at(&u);
                 Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
+                if most_used(&self.model, &u)
+                    .into_iter()
+                    .any(|used| used > 1.0)
+                {
+                    return Err(MotionError::NoRest);
+                }
                 self.now = State {
                     stresses: self.settle(&u),
                     displacements: u,
@@ -862,7 +878,7 @@ impl Motion {
                 force[nodes[i / 2]][i % 2] -= stiffness * turned * turn;
             }
         }
-        for tie in &self.model.ties {
+        for tie in self.model.all_ties() {
             let weights = tie_weights(&self.model, tie.a, tie.b);
             let mut gap = [0.0; 2];
             for (node, weight) in weights {
@@ -1037,7 +1053,7 @@ impl Equations {
             let stiffness = Stiffness::uniform(0.0);
             Tie { a, b, stiffness }
         });
-        let ties: Vec<Tie> = model.ties.iter().copied().chain(links).collect();
+        let ties: Vec<Tie> = model.all_ties().copied().chain(links).collect();
         let (of_node, count) = number_equations(model, &ties);
         let mut entries = Vec::new();
         for e in &model.mesh.elements {
@@ -1049,7 +1065,7 @@ impl Equations {
         }
         let from_elements = entries.len();
         let mut tie_values = Vec::new();
-        for tie in &model.ties {
+        for tie in model.all_ties() {
             let weights = tie_weights(model, tie.a, tie.b);
             for (a, wa) in weights {
                 for (b, wb) in weights {
@@ -1175,6 +1191,7 @@ mod tests {
                 stiffness: 1.0,
             }],
             rollers: vec![],
+            bonds: vec![],
         };
         let mut motion = Motion::new(model, &[1.0], 0.0).unwrap();
         let elements = &motion.model.mesh.elements;

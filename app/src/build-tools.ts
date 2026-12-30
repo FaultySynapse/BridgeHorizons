@@ -208,7 +208,7 @@ export class BuildTools implements PointerInputHandlers {
     const choice = drawn && choiceFor(this.options.editor.design, drawn);
     // One that no longer suits the materials has no effect.
     if (!choice || !drawn.choices.some(({ type }) => type === choice.type)) return drawn;
-    const kept = (choice.type === 'slide' && choice.kept) || drawn.kept;
+    const kept = ('kept' in choice && choice.kept) || drawn.kept;
     return { ...drawn, joint: choice, kept };
   }
 

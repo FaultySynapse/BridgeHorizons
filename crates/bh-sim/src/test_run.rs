@@ -24,7 +24,8 @@ const FRICTION_TIME: f64 = 0.002;
 /// How much more stress a material takes as it gives way, as a share of its stiffness. PLACEHOLDER:
 /// about right for steel. Much less would stretch it all at one place.
 const HARDENING: f64 = 0.01;
-/// Seconds over which weight comes on when the structure cannot rest: a part can swing, or buckles.
+/// Seconds over which weight comes on when the structure cannot rest: a part can swing,
+/// buckles or tears off.
 /// Letting go all at once would load it twice as hard.
 const EASE_IN: f64 = 1.0;
 
@@ -100,8 +101,8 @@ pub struct TestRun {
 
 impl TestRun {
     /// Starts with the structure at rest under its own weight. Loose parts are not an error here:
-    /// they start as built, and fall. If something buckles, or can swing from what holds it,
-    /// everything starts as built.
+    /// they start as built, and fall. If something buckles, tears off, or can swing from what holds
+    /// it, everything starts as built.
     pub fn new(structure: &Structure, site: &Site, width: f64) -> Result<Self, SimError> {
         let (model, parts) = build(structure, site, width)?;
         let materials = parts.section_materials();
@@ -215,6 +216,7 @@ impl TestRun {
                     .expect("a load case presses on points of the structure it was given");
             }
             self.motion.step(&loads, STEP)?;
+            self.motion.let_go();
             if self.motion.crack(&self.strengths)? > 0 {
                 self.weight = self.parts.weight(self.motion.model());
             }
@@ -304,6 +306,7 @@ impl TestRun {
                 self.motion.displacements(),
                 &self.motion.pushes(),
             ),
+            bonds: (self.parts).bonds(self.motion.model(), &self.motion.bonds_used()),
         }
     }
 
@@ -349,6 +352,7 @@ impl TestRun {
                 weights: self.weights(&displacements, last.time),
                 displacements,
                 ground: last.result.ground.clone(),
+                bonds: last.result.bonds.clone(),
             },
         })
     }
