@@ -54,7 +54,7 @@ test('a bridge that carries the truck passes, once playback gets there', async (
   await expect(verdict(page)).toBeHidden();
   await expect(goals(page).getByText('Passed')).toBeVisible();
   await expect(mark(page, /across/)).toHaveAccessibleName('open');
-  await press(page, 'Build');
+  await press(page, 'Design');
   await expect(verdict(page)).toBeHidden();
 });
 

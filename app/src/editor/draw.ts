@@ -8,6 +8,13 @@ export function beginMember(design: Design, { material, curve }: MemberStyle): D
   return { ...design, draft: { material, curve, stations: [] }, selection: null, joint: null };
 }
 
+/** Changes what the draft is made of, and its curve. */
+export function restyleDraft(design: Design, { material, curve }: MemberStyle): Design {
+  const { draft } = design;
+  if (!draft || (draft.material === material && draft.curve === curve)) return design;
+  return { ...design, draft: { ...draft, material, curve } };
+}
+
 /** Adds a point to the draft. Placing the last point twice finishes the member, as does one of a circle. */
 export function placePoint(design: Design, position: Point, height: number): Design {
   const { draft } = design;
