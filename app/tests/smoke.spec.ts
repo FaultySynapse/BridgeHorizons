@@ -1,12 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { watchForProblems } from './drawing';
 
 test('loads the engine and draws the view', async ({ page }) => {
-  const problems: string[] = [];
-  page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(message.text());
-  });
-
+  const problems = watchForProblems(page);
   await page.goto('./');
 
   await expect(page.getByText(/^Cost \$\d/)).toBeVisible();

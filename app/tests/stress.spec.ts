@@ -158,7 +158,7 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect(page.locator('.hint')).toHaveText(/nothing stops member 2 from falling/);
   await expect(layers(page)).toBeHidden();
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(true);
-  expect(await glows(page, 0.52, 0.5)).toBe(false);
+  await expect.poll(() => glows(page, 0.52, 0.5)).toBe(false);
   // Build shows no results, so nothing is wrong there.
   await press(page, 'Build');
   await expect(page.locator('.hint')).not.toHaveText(/nothing stops/);
