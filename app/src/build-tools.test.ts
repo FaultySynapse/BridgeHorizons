@@ -66,6 +66,7 @@ function setup(design: Design = DESIGN, joints: JointShape[] = []) {
         .map(({ y, isCircle, sides: [left = 0, right = 0] }) => ({
           material: 'steel',
           middles: isCircle ? [] : [{ position: at(5, y), height: 1 }],
+          axis: [],
           outline: new Float64Array([left, y + 0.5, right, y + 0.5, right, y - 0.5, left, y - 0.5]),
           holes: [],
         })),
