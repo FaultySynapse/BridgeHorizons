@@ -19,7 +19,7 @@ The player should feel they are shaping material, not assembling sticks.
 
 Asked for on 2026-12-30, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
-- **Tools** fit the controls to the task: build, joint, shape and [test loads](testing.md). With none active, the player selects and changes what is there. ([#151](https://github.com/FaultySynapse/BridgeHorizons/issues/151))
+- **Tools** fit the controls to the task: build, joint, shape and [test loads](testing.md). With none active, the player can select a member or a joint and change it. ([#151](https://github.com/FaultySynapse/BridgeHorizons/issues/151))
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there. Curve type and material stay in view and can change at any moment. ([#154](https://github.com/FaultySynapse/BridgeHorizons/issues/154))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
