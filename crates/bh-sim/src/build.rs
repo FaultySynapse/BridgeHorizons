@@ -10,8 +10,10 @@ use bh_model::{
 };
 
 use crate::SimError;
-use crate::join::{Body, close, connect, fuse};
+use crate::join::{Body, area, close, connect, corners, fuse};
 use crate::overlaps::Overlaps;
+use crate::road::{paved, surfacing};
+use crate::surface::{Side, Ways};
 use crate::sweep::{ACROSS, Swept, sweep};
 
 /// m/s²
@@ -31,6 +33,10 @@ pub(crate) struct Part {
     pub elements: Range<usize>,
     /// More than one if the member lies over itself or makes room for others.
     pub sections: Range<usize>,
+    /// What each of its sections weighs, in kg/m³, with the road surface that lies on it.
+    pub densities: Vec<f64>,
+    /// Whether vehicles drive on it.
+    pub road: bool,
 }
 
 /// What the parts of a model are. The model itself goes to a solver.
@@ -39,6 +45,8 @@ pub(crate) struct Parts {
     all: Vec<Part>,
     member_count: usize,
     overlaps: Overlaps,
+    /// The sides of members that a road surface lies on.
+    paved: Vec<Side>,
 }
 
 /// `width` is the out-of-plane size of the structure in metres.
@@ -65,12 +73,13 @@ pub(crate) fn build(
         let first_section = model.sections.len();
         // Anchors never make room.
         let gone = gone.get(index).map_or(&[][..], Vec::as_slice);
-        let (body, laps) = mesh_body(shape, gone, &mut model, width).map_err(|reason| {
-            blame(PartError {
-                part: part_id(index),
-                reason,
-            })
-        })?;
+        let (body, laps, densities) =
+            mesh_body(shape, gone, &mut model, width).map_err(|reason| {
+                blame(PartError {
+                    part: part_id(index),
+                    reason,
+                })
+            })?;
         // An anchor is held along one edge, which must be in one piece.
         if let (true, Some(anchor)) = (laps, index.checked_sub(member_count)) {
             return Err(SimError::Anchor { anchor });
@@ -89,6 +98,8 @@ pub(crate) fn build(
             nodes: nodes - body.mesh.nodes.len()..nodes,
             elements: elements - body.mesh.elements.len()..elements,
             sections: first_section..model.sections.len(),
+            densities,
+            road: shape.road,
         });
         bodies.push(body);
     }
@@ -101,10 +112,15 @@ pub(crate) fn build(
     };
     let elements = parts.iter().map(|part| part.elements.clone()).collect();
     let overlaps = Overlaps::new(elements, &joints, |joint| joint.between.map(index));
+    let paved = (parts[..member_count].iter())
+        .filter(|part| part.road)
+        .flat_map(|part| paved(&model.mesh, part.elements.clone()))
+        .collect();
     let parts = Parts {
         all: parts,
         member_count,
         overlaps,
+        paved,
     };
     Ok((model, parts))
 }
@@ -114,6 +130,13 @@ impl Parts {
     pub fn section_materials(&self) -> Vec<Material> {
         (self.all.iter())
             .flat_map(|part| part.sections.clone().map(|_| part.material))
+            .collect()
+    }
+
+    /// What each of the model's sections weighs, in kg/m³.
+    pub fn section_densities(&self) -> Vec<f64> {
+        (self.all.iter())
+            .flat_map(|part| part.densities.iter().copied())
             .collect()
     }
 
@@ -131,6 +154,28 @@ impl Parts {
         &self.all[..self.member_count]
     }
 
+    /// What vehicles can drive on: members that are road, and the ground.
+    pub fn ways(&self) -> Ways {
+        Ways {
+            overlaps: self.overlaps.clone(),
+            ignored: (self.members().iter())
+                .filter(|part| !part.road)
+                .map(|part| part.elements.clone())
+                .collect(),
+        }
+    }
+
+    /// The nodes along the road surface, in pairs that lie next to each other. The mesh must be that
+    /// of the model built with these parts, though it may have broken since.
+    pub fn along_road(&self, mesh: &Mesh) -> Vec<[usize; 2]> {
+        (self.paved.iter())
+            .flat_map(|side| {
+                let [a, middle, b] = side.nodes(mesh);
+                [[a, middle], [middle, b]]
+            })
+            .collect()
+    }
+
     /// Which of them pass each other.
     pub fn overlaps(&self) -> &Overlaps {
         &self.overlaps
@@ -139,11 +184,11 @@ impl Parts {
     /// The weight of everything. The model must be the one built with these parts,
     /// though it may have broken since.
     pub fn weight(&self, model: &Model) -> Loads {
-        let materials = self.section_materials();
+        let densities = self.section_densities();
         let mut weight = Loads::new(model);
         weight
             .body(model, |e| {
-                let density = materials[model.mesh.elements[e].section].density;
+                let density = densities[model.mesh.elements[e].section];
                 [0.0, -density * GRAVITY]
             })
             .expect("densities are finite and the loads belong to this model");
@@ -179,13 +224,14 @@ impl Parts {
 }
 
 /// Meshes a member or anchor and adds it to the model, not yet joined to any other. Its material is
-/// left out in `gone`, where another's takes its place. Also tells whether it lies over itself.
+/// left out in `gone`, where another's takes its place. Also tells whether it lies over itself, and
+/// what each of its sections weighs in kg/m³.
 fn mesh_body(
     shape: &Member,
     gone: &[Outline],
     model: &mut Model,
     width: f64,
-) -> Result<(Body, bool), ModelError> {
+) -> Result<(Body, bool, Vec<f64>), ModelError> {
     let material = shape.material.properties();
     let Swept {
         mesh,
@@ -208,23 +254,35 @@ fn mesh_body(
         }
     }
     let first_section = model.sections.len();
-    let mut shares: Vec<f64> = Vec::new();
+    let surfacing = if shape.road {
+        surfacing(&body.mesh)
+    } else {
+        vec![0.0; body.mesh.elements.len()]
+    };
+    // The share of the thickness and the density of each section.
+    let mut sections: Vec<(f64, f64)> = Vec::new();
     for e in 0..body.mesh.elements.len() {
         let share = body.shares[e] * (1.0 - share_inside(&body.mesh, e, gone)).max(LEFT_OVER);
-        let section = shares.iter().position(|s| *s == share).unwrap_or_else(|| {
-            shares.push(share);
-            shares.len() - 1
+        // The surface is spread over the element below it, so that it moves and falls with it.
+        let density = material.density + surfacing[e] / (share * area(&corners(&body.mesh, e)));
+        let found = (sections.iter()).position(|section| *section == (share, density));
+        let section = found.unwrap_or_else(|| {
+            sections.push((share, density));
+            sections.len() - 1
         });
         body.mesh.elements[e].section = first_section + section;
     }
     let elastic = IsotropicElastic::new(material.youngs_modulus, material.poisson_ratio)
         .expect("every material has usable constants");
-    model.sections.extend(shares.iter().map(|share| Section {
-        material: elastic,
-        thickness: width * share,
-    }));
+    model
+        .sections
+        .extend(sections.iter().map(|(share, _)| Section {
+            material: elastic,
+            thickness: width * share,
+        }));
     model.mesh.append(&body.mesh);
-    Ok((body, laps))
+    let densities = sections.into_iter().map(|(_, density)| density).collect();
+    Ok((body, laps, densities))
 }
 
 /// How much of an element lies in any of some regions.
@@ -281,6 +339,7 @@ mod tests {
     #[test]
     fn material_a_member_shares_with_itself_weighs_once() {
         let shape = |curve, height: f64, points: &[(f64, f64)]| Member {
+            road: false,
             material: MaterialId::Timber,
             curve,
             stations: (points.iter())
@@ -309,7 +368,7 @@ mod tests {
             shape(Smooth, 1.0, &coil),
         ] {
             let mut model = Model::default();
-            let (_, laps) = mesh_body(&member, &[], &mut model, 2.0).unwrap();
+            let (_, laps, _) = mesh_body(&member, &[], &mut model, 2.0).unwrap();
             assert!(laps);
             let volume: f64 = (model.mesh.elements.iter())
                 .map(|e| {

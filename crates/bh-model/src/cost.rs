@@ -39,6 +39,7 @@ mod tests {
             height: 0.5,
         };
         Member {
+            road: false,
             material,
             curve: CurveType::Straight,
             stations: vec![station(0.0), station(10.0)],

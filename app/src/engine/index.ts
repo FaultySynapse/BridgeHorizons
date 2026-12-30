@@ -11,6 +11,7 @@ import type {
   HeightProfile,
   Member,
   ProfileRequest,
+  Route,
   Site,
   Structure,
   TestLoad,
@@ -42,6 +43,7 @@ export type {
   Outline,
   PartId,
   Point,
+  Road,
   Route,
   Site,
   Standing,
@@ -60,14 +62,15 @@ export type {
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */
 export interface Engine {
   /**
-   * Shape and cost of a structure on its site, and which achievements it could still earn. Safe to
-   * call on every edit: resolves to `null` if a newer call replaced this one before it started.
+   * Shape and cost of a structure on its site, which achievements it could still earn, and the road
+   * that vehicles on a route would take. Safe to call on every edit: resolves to `null` if a newer call replaced this one before it started.
    */
   evaluate(
     structure: Structure,
     site: Site,
     width: number,
     achievements?: Achievement[],
+    route?: Route,
   ): Promise<Evaluation | null>;
 
   /**
@@ -86,6 +89,7 @@ export interface Engine {
     loads: readonly TestLoad[],
     site: Site,
     width: number,
+    route: Route,
   ): Promise<Analysis | null>;
 
   /**
@@ -114,14 +118,14 @@ export function startEngine(): Engine {
   let analyses: LatestClient<AnalysisRequest, AnalysisReply> | undefined;
   let lastMesh: AnalysisMesh | null = null;
   return {
-    evaluate: (structure, site, width, achievements = []) =>
-      evaluations.request({ structure, site, width, achievements }),
+    evaluate: (structure, site, width, achievements = [], route) =>
+      evaluations.request({ structure, site, width, achievements, route }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
-    async analyse(structure, loads, site, width) {
+    async analyse(structure, loads, site, width, route) {
       analyses ??= new LatestClient(
         new Worker(new URL('./analysis-worker.ts', import.meta.url), { type: 'module' }),
       );
-      const reply = await analyses.request({ structure, loads, site, width });
+      const reply = await analyses.request({ structure, loads, site, width, route });
       if (!reply?.possible) return reply;
       const mesh = reply.mesh ?? lastMesh;
       if (!mesh) throw new Error('The engine sent results without a mesh');

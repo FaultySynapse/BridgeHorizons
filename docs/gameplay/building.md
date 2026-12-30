@@ -13,6 +13,7 @@ The player should feel they are shaping material, not assembling sticks.
 - A pin is not a joint of its own. A tool makes it easy to add a circle that slides against what is around it. Its size spreads the load, and its centre is what things turn about.
 - The player should not have to draw matching edges, or waste material, to make parts slide.
 - A member that crosses itself, or is too thick for its bends, becomes one solid shape. Nothing is counted twice where it meets itself. Some limits are fine.
+- The player selects which members are road. A road surface adds weight. It should be predictable where vehicles drive, though the game may pick a deck if there is none. Road will also change how the bridge looks later.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
@@ -34,7 +35,7 @@ Height profiles so far: constant, tapered, and arched, which is deep at the ends
 
 One limit remains: a smooth member that turns straight back along its own line can be refused. The player is told near which point.
 
-Some materials bring their own settings, such as preload or a road deck.
+Some materials bring their own settings, such as preload.
 
 How we read v's five joints, to be tried out:
 
@@ -52,6 +53,8 @@ What works now, as a placeholder:
 - The selected member shows small dots between its points and past each end. Dragging one adds a point there, so the player can bend a member further or make it longer. A press that does not drag means what is next to or under the dot.
 - On an upright phone, the controls for the selected member leave a level bridge and its dots in view. They are in one row that scrolls sideways. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
+- Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
+- If no member is road, the game picks the flattest way across, with as few members as that takes. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - Minus and plus change the height at the selected point, or of the whole member when no point is selected.
 - Undo steps back one point at a time, even into a finished or cancelled member.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to how it was before the change.
@@ -79,6 +82,7 @@ Joints so far, as a placeholder:
 - [How should players set a member's height?](https://github.com/FaultySynapse/BridgeHorizons/issues/32)
 - [What if an arched profile on three or more points has none near the middle?](https://github.com/FaultySynapse/BridgeHorizons/issues/29)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
+- [Should a road start with a ramp, and should its surface cost money?](https://github.com/FaultySynapse/BridgeHorizons/issues/112)
 - [Does the player control how wide the structure is?](https://github.com/FaultySynapse/BridgeHorizons/issues/15)
 
 Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.

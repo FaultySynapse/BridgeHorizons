@@ -15,6 +15,7 @@ const WIDTH: f64 = 4.0;
 
 fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
     Member {
+        road: false,
         material,
         curve: CurveType::Straight,
         stations: points

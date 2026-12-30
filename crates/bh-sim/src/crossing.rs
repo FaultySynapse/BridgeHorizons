@@ -4,6 +4,7 @@ use bh_fea::Motion;
 use bh_model::{Moment, Route, Site, Structure, Vehicle};
 
 use crate::SimError;
+use crate::road::with_road;
 use crate::test_run::{Recording, TestRun};
 use crate::vehicle::{MovingVehicle, VehicleState};
 
@@ -39,7 +40,8 @@ impl CrossingRecording {
 }
 
 impl Crossing {
-    /// Starts like [`TestRun::new`], with the vehicle about to leave the road.
+    /// Starts like [`TestRun::new`], with the vehicle about to leave the ground. If no member is marked
+    /// as road, it is that of [`with_road`].
     pub fn new(
         structure: &Structure,
         site: &Site,
@@ -50,9 +52,13 @@ impl Crossing {
         if !(vehicle.is_usable() && route.is_usable()) {
             return Err(SimError::InvalidVehicle);
         }
-        let run = TestRun::new(structure, site, width)?;
+        let run = match with_road(structure, site, route) {
+            Ok(structure) => TestRun::new(&structure, site, width)?,
+            // This says which member is at fault.
+            Err(_) => TestRun::new(structure, site, width)?,
+        };
         Ok(Self {
-            vehicle: MovingVehicle::new(vehicle, route, run.overlaps().clone()),
+            vehicle: MovingVehicle::new(vehicle, route, run.ways()),
             run,
             started: false,
         })

@@ -7,10 +7,10 @@ use bh_model::{Site, Structure};
 use crate::SimError;
 use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
-use crate::overlaps::Overlaps;
 use crate::results::{
     AnalysisMesh, AnalysisResult, Share, Stretch, TRIANGLES, node_count, share_of_limit,
 };
+use crate::surface::Ways;
 
 /// Playback blends between frames, so it can look smoother than this.
 pub const FRAMES_PER_SECOND: usize = 30;
@@ -106,7 +106,7 @@ impl TestRun {
         let (model, parts) = build(structure, site, width)?;
         let materials = parts.section_materials();
         let of_members = parts.member_sections();
-        let densities: Vec<f64> = materials.iter().map(|m| m.density).collect();
+        let densities = parts.section_densities();
         let mut strengths: Vec<Strength> = (materials.iter())
             .map(|m| Strength {
                 tension: m.tensile_strength,
@@ -165,9 +165,9 @@ impl TestRun {
         &self.motion
     }
 
-    /// Which parts of the structure pass each other.
-    pub(crate) fn overlaps(&self) -> &Overlaps {
-        self.parts.overlaps()
+    /// What vehicles can drive on.
+    pub(crate) fn ways(&self) -> Ways {
+        self.parts.ways()
     }
 
     /// Whether the simulation had to give up. No more frames will come.
@@ -274,6 +274,9 @@ impl TestRun {
                 .flat_map(|e| TRIANGLES.map(|t| t.map(|i| number(e.nodes[i]))))
                 .collect(),
             members: members.iter().map(|m| m.nodes.clone()).collect(),
+            road: (self.parts.along_road(mesh).into_iter())
+                .map(|nodes| nodes.map(number))
+                .collect(),
         }
     }
 

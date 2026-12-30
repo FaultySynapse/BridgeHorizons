@@ -45,7 +45,9 @@ function send(message: TestMessage, transfer: Transferable[] = []): void {
 /** The core copies each array into its own buffer, which is never shared. */
 function buffers({ meshes, frames }: TestRecording): Transferable[] {
   return [
-    ...meshes.flatMap(({ nodes, triangles }) => [nodes.buffer, triangles.buffer]),
+    ...meshes.flatMap(({ nodes, triangles, road }) =>
+      [nodes, triangles, ...(road ? [road] : [])].map(({ buffer }) => buffer),
+    ),
     ...frames.flatMap(({ stress, strain, displacements, weights, ground }) =>
       [stress, strain, displacements, weights, ground].map(({ buffer }) => buffer),
     ),

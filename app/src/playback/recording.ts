@@ -49,6 +49,7 @@ export class Recording {
     for (const mesh of meshes) {
       this.meshes.push(mesh);
       this.bytes += mesh.nodes.byteLength + mesh.triangles.byteLength;
+      this.bytes += mesh.road?.byteLength ?? 0;
     }
     for (const frame of frames) {
       this.check(frame);

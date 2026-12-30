@@ -300,8 +300,9 @@ test('strain takes the place of stress, with a scale of its own, in Check and in
   // The top of the beam is pulled longer where it leaves the bank.
   const reddest = async () => {
     const colours = await Promise.all(
-      [0.2, 0.24, 0.28].map((x) =>
-        colourAt(page, x, page.viewportSize()?.width === 1280 ? 0.46 : 0.487),
+      // On the front face, just under the road surface.
+      [0.2, 0.24, 0.28].flatMap((x) =>
+        [0.47, 0.476, 0.482, 0.488, 0.494].map((y) => colourAt(page, x, y)),
       ),
     );
     return Math.max(...colours.map(([r, , b]) => r - b));

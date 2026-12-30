@@ -2,7 +2,7 @@
 
 use bh_model::{
     Anchor, CurveType, JointSetting, JointType, MaterialId, Member, ModelError, PartId, Point,
-    Site, Station, Structure, TestLoad,
+    ROAD_MASS, Site, Station, Structure, TestLoad,
 };
 use bh_sim::{Analysis, AnalysisMesh, AnalysisResult, OutsideForce, SimError};
 
@@ -11,6 +11,7 @@ const WIDTH: f64 = 4.0;
 
 fn member(material: MaterialId, curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
     Member {
+        road: false,
         material,
         curve,
         stations: points
@@ -754,6 +755,46 @@ fn a_load_stands_on_a_deck_that_the_ground_passes() {
         let analysis = analyse_joined(vec![beam.clone()], vec![joint], blocks()).unwrap();
         let loaded = analysis.under(&[load(12.0, 0.6, 1e3)]).unwrap();
         assert_within(loaded.standing[0].unwrap().position[1], height, 1e-6);
+    }
+}
+
+#[test]
+fn a_road_surface_adds_its_weight_along_the_top() {
+    // Up a slope, then down a curve on the other side, with an end that faces up.
+    let slope = straight(MaterialId::Timber, &[(-13.0, 0.0, 0.5), (0.0, 5.0, 1.5)]);
+    let curve = member(
+        MaterialId::Timber,
+        CurveType::Smooth,
+        &[(-12.0, 0.0, 1.0), (0.0, 3.0, 1.0), (12.0, 0.0, 1.0)],
+    );
+    let blocks = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    let weight = |member: &Member, road| {
+        let member = Member {
+            road,
+            ..member.clone()
+        };
+        let analysis = analyse(vec![member], blocks()).unwrap();
+        let [weight] = analysis.under_own_weight().weights[..] else {
+            panic!("one member has one weight");
+        };
+        (-weight.newtons[1] / GRAVITY, analysis.mesh())
+    };
+    // The top of the slope spreads away from its middle line by half the change in height.
+    let along = 13f64.hypot(5.0);
+    // A circle through the three points has a radius of 25.5 m. Its top is half a metre further out.
+    let arc = 2.0 * (12.0f64 / 25.5).asin() * 26.0;
+    for (member, top) in [(slope, along.hypot(0.5)), (curve, arc)] {
+        let (bare, mesh) = weight(&member, false);
+        assert!(mesh.road.is_empty());
+        let (paved, mesh) = weight(&member, true);
+        assert_within(paved - bare, ROAD_MASS * top * WIDTH, 0.005);
+        let length: f64 = (mesh.road.iter())
+            .map(|&[a, b]| {
+                let [a, b] = [mesh.nodes[a], mesh.nodes[b]];
+                (a[0] - b[0]).hypot(a[1] - b[1])
+            })
+            .sum();
+        assert_within(length, top, 0.005);
     }
 }
 

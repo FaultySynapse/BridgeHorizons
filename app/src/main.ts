@@ -17,6 +17,7 @@ import {
   selectedHeights,
   selectedMember,
   setJoint,
+  setRoad,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
@@ -110,32 +111,29 @@ const editor = new Editor(EMPTY_DESIGN, () => {
 });
 let drawn: Drawn = { members: [], shapes: [], joints: [] };
 let problem: string | null = null;
+/** Whether the game picked the road, because the player marked none. */
+let roadPicked = false;
 /** What the design could still earn. */
 let withinReach: AchievementStanding[] = CHALLENGE.achievements.map(() => 'possible');
-const shapes = new LiveShapes(
-  engine,
-  editor,
-  SITE,
-  STRUCTURE_WIDTH,
-  CHALLENGE.achievements,
-  (latest) => {
-    drawn = {
-      members: latest.subject.members,
-      shapes: latest.members,
-      joints: latest.joints,
-    };
-    problem = latest.problem;
-    viewport.setMembers(latest.members);
-    viewport.setDraft(latest.active);
-    showHandles();
-    showAnalysis();
-    hud.setCost(latest.cost);
-    withinReach = latest.achievements;
-    showScore();
-    showToolbar();
-    tools.membersDrawn();
-  },
-);
+const shapes = new LiveShapes(engine, editor, SITE, STRUCTURE_WIDTH, CHALLENGE, (latest) => {
+  drawn = {
+    members: latest.subject.members,
+    shapes: latest.members,
+    joints: latest.joints,
+  };
+  problem = latest.problem;
+  viewport.setMembers(latest.members);
+  viewport.setDraft(latest.active);
+  roadPicked = latest.road.picked && latest.road.members.length > 0;
+  viewport.setRoad(latest.road);
+  showHandles();
+  showAnalysis();
+  hud.setCost(latest.cost);
+  withinReach = latest.achievements;
+  showScore();
+  showToolbar();
+  tools.membersDrawn();
+});
 const tools = new BuildTools({
   editor,
   camera: viewport,
@@ -210,7 +208,7 @@ const player: TestPlayer = new TestPlayer({
 });
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
-const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, () => {
+const ownWeight = new OwnWeight(engine, SITE, STRUCTURE_WIDTH, CHALLENGE.route, () => {
   // Not `show`, because no shapes have changed, and asking again would clear a message about them.
   showAnalysis();
   showToolbar();
@@ -258,6 +256,7 @@ const toolbar = new Toolbar(dock, FIRST_STYLE, {
   restyle: (style) => editor.apply((design) => restyle(design, style)),
   changeHeight: (direction) =>
     editor.apply((design) => changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT)),
+  toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
   setJoint(type) {
@@ -384,7 +383,6 @@ function settled(): boolean {
 
 /** What to say about the test, or an empty string. */
 function testNote(): string {
-  if (modes.rules.results !== 'test') return '';
   const { status } = designTest;
   switch (status.state) {
     case 'none':
@@ -396,6 +394,10 @@ function testNote(): string {
     case 'refused':
       return `Cannot be tested: ${status.reason}`;
   }
+}
+
+function roadNote(): string {
+  return roadPicked ? 'No member is marked as road, so the game picked one' : '';
 }
 
 function show(): void {
@@ -419,7 +421,7 @@ function showToolbar(): void {
   const { joint } = tools;
   toolbar.update({
     editing: modes.rules.edit,
-    note: testNote(),
+    note: modes.rules.results === 'test' ? testNote() : roadNote(),
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),
@@ -453,6 +455,7 @@ function selectedState(): SelectedState | null {
   return {
     material: member.material,
     curve: member.curve,
+    road: member.road ?? false,
     heights,
     profile: profiles.current,
     point: typeof design.selection?.point === 'number',

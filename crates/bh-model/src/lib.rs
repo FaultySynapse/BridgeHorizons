@@ -28,7 +28,7 @@ pub use height::HeightProfile;
 pub use joint::{Joint, JointSetting, JointType, PartError, PartId, displaced, joints};
 pub use load::TestLoad;
 pub use material::{Material, MaterialId};
-pub use member::{Member, Station, Structure};
+pub use member::{Member, ROAD_MASS, Station, Structure};
 pub use outline::{EdgePoint, Outline, Strip};
 pub use rules::{Judge, Moment, Outcome, PassRule, Progress, Reason, Verdict};
 pub use score::{Challenge, Decided, Report, Score};

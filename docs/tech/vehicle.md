@@ -12,7 +12,13 @@ Built for [#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6). Code: 
 
 ## What it drives on
 
-Players cannot say yet which members are road, so this is a placeholder ([#67](https://github.com/FaultySynapse/BridgeHorizons/issues/67)). Before the test, `find_road` picks the way that gets furthest along the route, and of those the one that goes up and down least. It can pass through a post or an arch that comes up through the deck, since these can stand beside the road, but each metre of that counts as a metre up. A member set to [no interaction](../gameplay/building.md) with the road there costs nothing to pass and never stops the vehicle. [`overlaps.rs`](../../crates/bh-sim/src/overlaps.rs) decides this, for test loads too. Once the road has broken, wheels take it where it has gone, or anything else within reach.
+Members marked as road (`Member::road`), and the ground. It takes no notice of anything else, so other members stand beside the road and never carry or stop it. A piece of road stays road wherever it falls.
+
+If no member is marked, [`with_road`](../../crates/bh-sim/src/road.rs) marks some before anything is simulated. It takes the way that gets furthest along the route, then the one that goes up and down least, and of the members on it only those that are needed. If something too high stands in the way, that is marked too, so that the vehicle stops at it. The pick depends only on the drawing, so Build, Check and Test all show and weigh the same road.
+
+A road surface weighs `ROAD_MASS` for each square metre of top. It makes the elements under it denser, so it moves and falls with them. `AnalysisMesh::road` has the nodes along it for drawing, also after a break.
+
+Among several road members, `find_road` picks the way by the same rule. It can pass through a road member that comes up through another, but each metre of that counts as a metre up. A member set to [no interaction](../gameplay/building.md) with the one it is on costs nothing to pass. [`overlaps.rs`](../../crates/bh-sim/src/overlaps.rs) decides this, for test loads too.
 
 Wheels roll over gaps in the road of up to 0.6 m, which members that meet at an angle leave between their square ends. Over a wider hole a wheel drops, and then gets back only onto an edge up to 0.3 m above it, which is about what a wheel can roll over. So on a level road away from the banks, the app's truck clears 1 m at 4 m/s but falls into it at 2 m/s, and falls into 2 m at up to 6 m/s. On a slope or right at a bank it can fall into 1 m at 4 m/s. The end of a member counts as a step, not as a slope.
 
