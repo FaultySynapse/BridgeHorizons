@@ -191,21 +191,21 @@ fn edges(
         let body = body_of(part);
         Touching::new(&body.mesh, body.first_element, body.material, kept)
     };
+    // The space that a part leaves to others in all joints but one.
+    let gives_up = |part: PartId, but: usize| -> Vec<&Outline> {
+        (joints.iter().enumerate())
+            .filter(|(other, joint)| *other != but && joint.joint.cuts_back())
+            .filter(|(_, joint)| joint.between.contains(&part) && joint.kept != part)
+            .map(|(_, joint)| &joint.region)
+            .collect()
+    };
     (joints.iter().enumerate())
         .filter(|(_, joint)| joint.joint.cuts_back())
         .map(|(number, joint)| {
             let [a, b] = joint.between;
-            let cut = if joint.kept == a { b } else { a };
-            let (kept, cut) = (touching(joint.kept), touching(cut));
-            let gone: Vec<&Outline> = (joints.iter().enumerate())
-                .filter(|(other, joint)| *other != number && joint.joint.cuts_back())
-                .filter(|(_, other)| {
-                    [a, b]
-                        .iter()
-                        .any(|p| other.between.contains(p) && other.kept != *p)
-                })
-                .map(|(_, other)| &other.region)
-                .collect();
+            let cut_part = if joint.kept == a { b } else { a };
+            let (kept, cut) = (touching(joint.kept), touching(cut_part));
+            let gone = [joint.kept, cut_part].map(|part| gives_up(part, number));
             (number, touch(&model.mesh, joint, &kept, &cut, &gone, width))
         })
         .collect()

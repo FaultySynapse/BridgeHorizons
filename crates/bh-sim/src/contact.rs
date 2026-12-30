@@ -59,13 +59,13 @@ pub(crate) struct Edge {
 }
 
 /// The edge of one joint, given the part that is kept and the one that is cut back. `gone` is what
-/// either of them gives up in other joints, where there is nothing to glue.
+/// each of them, in that order, gives up in other joints. There is nothing to glue there.
 pub(crate) fn touch(
     mesh: &Mesh,
     joint: &Joint,
     kept: &Touching,
     cut: &Touching,
-    gone: &[&Outline],
+    [gone_from_kept, gone_from_cut]: &[Vec<&Outline>; 2],
     width: f64,
 ) -> Edge {
     if cut.elements.is_empty() || kept.elements.is_empty() {
@@ -104,8 +104,12 @@ pub(crate) fn touch(
                 points[line].push(point);
             }
             // Both at the very same place, or the two would seem to come apart when they turn.
-            let [x, y] = at;
-            if glue.is_none() || gone.iter().any(|gone| gone.contains(Point { x, y })) {
+            // Each on its own side, because what is gone can end right at the edge.
+            let within = [2.0 * at[0] - beside[0], 2.0 * at[1] - beside[1]];
+            let is_gone = |gone: &[&Outline], [x, y]: Vec2| {
+                gone.iter().any(|gone| gone.contains(Point { x, y }))
+            };
+            if glue.is_none() || is_gone(gone_from_kept, within) || is_gone(gone_from_cut, beside) {
                 continue;
             }
             places += 1;

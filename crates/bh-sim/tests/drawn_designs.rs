@@ -1370,6 +1370,51 @@ fn glue_that_a_third_part_cuts_away_holds_nothing() {
 }
 
 #[test]
+fn glue_on_what_is_let_into_the_ground_is_not_glue_on_the_ground() {
+    // As before, but the post is let into the bank and glued there, and bolted to the beam.
+    let (beam, post, bank) = (PartId::Member(0), PartId::Member(1), PartId::Anchor(0));
+    for slope in [0.0, 0.3] {
+        for (x, width, left) in [
+            (0.0, 2.0, 4.0),
+            (0.0, 3.0, 3.0),
+            (1.0, 3.0, 3.0),
+            (1.0, 4.0, 2.0),
+        ] {
+            let along = |x: f64, y: f64, height: f64| (x, y + slope * x, height);
+            let lying = straight(
+                MaterialId::Timber,
+                &[along(-3.0, 0.4, 1.0), along(3.0, 0.4, 1.0)],
+            );
+            let standing = straight(MaterialId::Steel, &[(x, -2.0, width), (x, 3.0, width)]);
+            let ground = Anchor {
+                body: straight(
+                    MaterialId::Concrete,
+                    &[along(-10.0, -3.0, 6.0), along(10.0, -3.0, 6.0)],
+                ),
+            };
+            let joints = vec![
+                join(beam, bank, JointType::Glued { kept: Some(bank) }),
+                join(beam, post, JointType::Bolted),
+                join(post, bank, JointType::Glued { kept: None }),
+            ];
+            let site = Site {
+                anchors: vec![ground],
+            };
+            let members = vec![lying, standing];
+            let run = TestRun::new(&Structure { members, joints }, &site, WIDTH).unwrap();
+            // Bolts come first, then glue in the order of the joints.
+            let [_, bond, _] = &run.structure().model().bonds[..] else {
+                panic!("three bonds");
+            };
+            let stiffness: f64 = bond.spots.iter().map(|s| s.tie.stiffness.xx).sum();
+            let length = left * 1f64.hypot(slope);
+            // Within one of about twenty places along the edge.
+            assert_within(stiffness * bond.limit, 10e6 * length * WIDTH, 0.06);
+        }
+    }
+}
+
+#[test]
 fn bolts_through_what_is_cut_away_are_no_bond() {
     // A timber beam ends in a post that keeps the space. A piece in the post is bolted to that end.
     let post = straight(MaterialId::Steel, &[(0.0, -5.0, 2.0), (0.0, 1.0, 2.0)]);
