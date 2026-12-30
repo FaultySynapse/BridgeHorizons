@@ -264,7 +264,7 @@ export class Viewport {
     this.points.set(points);
     this.additions.set(additions);
     this.cursor.set(cursor ? [cursor] : []);
-    this.requestFrame();
+    this.requestFrame(false);
   }
 
   /**
@@ -441,7 +441,7 @@ export class Viewport {
   }
 
   /** Where a point is on screen. It is on the drawing plane unless `z` says otherwise. */
-  private pixelAt({ x, y }: Point, z = this.width / 2): Pixel {
+  pixelAt({ x, y }: Point, z = this.width / 2): Pixel {
     const { clientWidth, clientHeight } = this.renderer.domElement;
     const place = new Vector3(x, y, z).project(this.camera);
     return { x: ((place.x + 1) / 2) * clientWidth, y: ((1 - place.y) / 2) * clientHeight };

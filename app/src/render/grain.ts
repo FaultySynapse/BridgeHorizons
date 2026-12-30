@@ -4,12 +4,20 @@ import type { Point, Station } from '../engine';
 /** Tells how far along a member a place is, and how far from its middle, in metres. */
 export type Grain = (at: Point) => readonly [along: number, across: number];
 
+interface Piece {
+  readonly start: Point;
+  readonly way: Point;
+  readonly length: number;
+  /** Metres along the member before it. */
+  readonly from: number;
+}
+
 /** The grain of a member, which follows its bends. A circle has it straight across. */
 export function grainOf(axis: readonly Station[]): Grain {
   const [first] = axis;
   if (!first || axis.length === 1) return ({ x, y }) => [x, y];
   let passed = 0;
-  const pieces = axis.slice(1).flatMap(({ position: end }, i) => {
+  const pieces = axis.slice(1).flatMap(({ position: end }, i): Piece[] => {
     const start = axis[i]?.position ?? end;
     const length = Math.hypot(end.x - start.x, end.y - start.y);
     if (length === 0) return [];
@@ -18,18 +26,35 @@ export function grainOf(axis: readonly Station[]): Grain {
     passed += length;
     return [piece];
   });
+  // Plain numbers, because this runs for every corner of what is drawn, at every change.
+  const count = pieces.length;
+  const [xs, ys] = [pieces.map(({ start }) => start.x), pieces.map(({ start }) => start.y)];
+  const [ux, uy] = [pieces.map(({ way }) => way.x), pieces.map(({ way }) => way.y)];
   return ({ x, y }) => {
     let nearest = Infinity;
-    let found: readonly [number, number] = [0, 0];
-    for (const { start, way, length, from } of pieces) {
-      const [dx, dy] = [x - start.x, y - start.y];
-      const along = Math.min(length, Math.max(0, dx * way.x + dy * way.y));
-      const distance = Math.hypot(dx - along * way.x, dy - along * way.y);
+    let found = 0;
+    let reached = 0;
+    for (let i = 0; i < count; i++) {
+      const dx = x - (xs[i] as number);
+      const dy = y - (ys[i] as number);
+      const wx = ux[i] as number;
+      const wy = uy[i] as number;
+      const { length } = pieces[i] as Piece;
+      let along = dx * wx + dy * wy;
+      if (along < 0) along = 0;
+      else if (along > length) along = length;
+      const px = dx - along * wx;
+      const py = dy - along * wy;
+      const distance = px * px + py * py;
       if (distance >= nearest) continue;
       nearest = distance;
-      found = [from + along, dy * way.x - dx * way.y];
+      found = i;
+      reached = along;
     }
-    return found;
+    const piece = pieces[found];
+    if (!piece) return [0, 0];
+    const { start, way, from } = piece;
+    return [from + reached, (y - start.y) * way.x - (x - start.x) * way.y];
   };
 }
 

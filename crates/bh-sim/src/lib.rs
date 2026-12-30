@@ -5,6 +5,7 @@
 
 mod analysis;
 mod build;
+mod cables;
 mod carve;
 mod contact;
 mod crossing;
@@ -17,6 +18,7 @@ mod ramps;
 mod results;
 mod road;
 mod round;
+mod shapes;
 mod surface;
 mod sweep;
 mod test_run;

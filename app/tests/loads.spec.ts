@@ -185,7 +185,7 @@ test('stress and deflection go down as a member gets thicker, with the load stil
   const before = await sag(page);
   await page.mouse.click(...place(page, 0.44, before));
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
-  const reading = page.locator('.reading');
+  const reading = page.locator('.reading:not(.held)');
   await expect(reading).toHaveText(/% tension/);
   const share = Number.parseInt(await reading.innerText(), 10);
   // Results stay on screen all the way.

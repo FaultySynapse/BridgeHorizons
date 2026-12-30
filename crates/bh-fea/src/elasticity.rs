@@ -97,6 +97,14 @@ impl IsotropicElastic {
 }
 
 impl Stress {
+    pub(crate) fn plus(self, other: Self) -> Self {
+        Self {
+            xx: self.xx + other.xx,
+            yy: self.yy + other.yy,
+            xy: self.xy + other.xy,
+        }
+    }
+
     /// Von Mises equivalent stress for plane stress.
     pub fn von_mises(&self) -> f64 {
         (self.xx * self.xx - self.xx * self.yy + self.yy * self.yy + 3.0 * self.xy * self.xy).sqrt()

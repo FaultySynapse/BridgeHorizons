@@ -1,9 +1,7 @@
 import { expect, test } from 'vitest';
 import type { JointSetting, Member } from '../engine';
 import {
-  additionsTo,
   addPoint,
-  beginMember,
   canRemovePoint,
   changeHeight,
   type Design,
@@ -18,6 +16,7 @@ import {
   select,
   selectedHeights,
   setRoad,
+  startMember,
 } from '.';
 
 const at = (x: number, y = 0) => ({ x, y });
@@ -54,21 +53,6 @@ test('a point cannot move onto its neighbour, or without being selected', () => 
   }
   const whole = design(null);
   expect(movePoint(whole, at(7))).toBe(whole);
-});
-
-test('a member can gain a point between two others and past either end', () => {
-  const bent = member([0, 1], [4, 2]);
-  bent.stations.push({ position: at(4, 6), height: 3 });
-  const middles = [
-    { position: at(2), height: 1.5 },
-    { position: at(4, 3), height: 2.5 },
-  ];
-  expect(additionsTo(bent, middles, 2)).toEqual([
-    { index: 0, station: { position: at(-2), height: 1 } },
-    { index: 1, station: middles[0] },
-    { index: 2, station: middles[1] },
-    { index: 3, station: { position: at(4, 8), height: 3 } },
-  ]);
 });
 
 test('adding a point selects it and leaves the choices for joints alone', () => {
@@ -144,7 +128,7 @@ test('selecting leaves no undo step, and undo restores what was selected', () =>
 });
 
 test('nothing can be selected while drawing, or where there is no member', () => {
-  const drawing = beginMember(design(null), { material: 'steel', curve: 'smooth' });
+  const drawing = startMember(design(null), { material: 'steel', curve: 'smooth' }, at(3));
   expect(drawing.selection).toBeNull();
   expect(select(drawing, { member: 0, point: null })).toBe(drawing);
   const before = design(null);

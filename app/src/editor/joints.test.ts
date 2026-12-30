@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest';
 import type { JointSetting, JointShape, Member, PartId } from '../engine';
 import {
+  addMember,
   changeHeight,
   chosen,
   type Design,
   EMPTY_DESIGN,
-  finishMember,
   movePoint,
   notKept,
   removeMember,
@@ -46,7 +46,7 @@ test('changing or adding a member keeps the choices for joints', () => {
     movePoint(DESIGN, at(3, 3)),
     changeHeight(DESIGN, 1, 0.25),
     replaceMember(DESIGN, before, member(9)),
-    finishMember({ ...DESIGN, selection: null, draft: member(5) }),
+    addMember(DESIGN, member(5)),
   ]) {
     expect(after).not.toBe(DESIGN);
     expect(after.structure.joints).toBe(joints);
@@ -112,7 +112,11 @@ test('only one of a joint and a member is selected', () => {
   expect(selectJoint(joint, place)).toBe(joint);
   expect(select(joint, null).joint).toBeNull();
   expect(select(joint, { member: 0, point: null }).joint).toBeNull();
-  const drawing = { ...DESIGN, selection: null, draft: member(5) };
+  const drawing = {
+    ...DESIGN,
+    selection: null,
+    draft: { material: 'steel', curve: 'straight', start: at(5) },
+  } as const;
   expect(selectJoint(drawing, place)).toBe(drawing);
 });
 

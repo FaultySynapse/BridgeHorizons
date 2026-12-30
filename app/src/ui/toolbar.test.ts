@@ -17,7 +17,8 @@ const STATE: ToolbarState = {
   editing: true,
   tool: 'modify',
   note: 'A note',
-  build: { style: { material: 'steel', curve: 'straight' }, pointsPlaced: 0, canFinish: false },
+  newStyle: { material: 'steel', curve: 'straight' },
+  started: false,
   selected: null,
   joint: null,
   hasJoints: true,
@@ -31,7 +32,19 @@ const STATE: ToolbarState = {
 
 test('says what the active tool is waiting for', () => {
   expect(hintFor(STATE)).toBe('A note');
-  expect(hintFor({ ...STATE, tool: 'build' })).toBe('Choose where the member starts');
+  expect(hintFor({ ...STATE, tool: 'build' })).toBe('Drag from where the member starts to its end');
+  expect(hintFor({ ...STATE, tool: 'build', started: true })).toBe('Press where it ends');
+  const selected = {
+    ...STATE.newStyle,
+    heights: [1, 1] as [number, number],
+    road: false,
+    point: false,
+    profile: null,
+    canRemovePoint: false,
+  };
+  const drawn = { ...STATE, tool: 'build' as const, selected: { ...selected, isNew: true } };
+  expect(hintFor(drawn)).toMatch(/draw the next one/);
+  expect(hintFor({ ...STATE, selected: { ...selected, isNew: false } })).toMatch(/to bend it$/);
   expect(hintFor({ ...STATE, tool: 'shape' })).toMatch(/where parts should turn/);
   expect(hintFor({ ...STATE, tool: 'load' })).toBe('Press where a load should stand');
   expect(hintFor({ ...STATE, tool: 'joint' })).toMatch(/Press a joint/);
@@ -41,7 +54,7 @@ test('says what the active tool is waiting for', () => {
 test('a problem comes first, and one with own weight waits while something is added', () => {
   const state = { ...STATE, ownWeightProblem: 'it is loose' };
   expect(hintFor({ ...state, tool: 'joint' })).toBe('Cannot show weight: it is loose');
-  expect(hintFor({ ...state, tool: 'build' })).toBe('Choose where the member starts');
+  expect(hintFor({ ...state, tool: 'build' })).toBe('Drag from where the member starts to its end');
   expect(hintFor({ ...state, tool: 'build', problem: 'too thick' })).toBe(
     'Not possible: too thick',
   );

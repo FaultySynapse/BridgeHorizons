@@ -1,66 +1,61 @@
 import type { Member, Point } from '../engine';
-import { type Design, isCircle, type MemberStyle, samePoint } from './design';
+import { removeMember, restyle } from './adjust';
+import { type Design, type MemberStyle, samePoint } from './design';
 
 // Edits for drawing a new member.
 
-export function beginMember(design: Design, { material, curve }: MemberStyle): Design {
-  if (design.draft) return design;
-  return { ...design, draft: { material, curve, stations: [] }, selection: null, joint: null };
+/** Places the start of a new member. One that was drawn before this counts as done. */
+export function startMember(design: Design, style: MemberStyle, start: Point): Design {
+  const { material, curve } = style;
+  const draft = { material, curve, start };
+  return { ...design, draft, selection: null, isNew: false, joint: null };
 }
 
-/** Changes what the draft is made of, and its curve. */
-export function restyleDraft(design: Design, { material, curve }: MemberStyle): Design {
-  const { draft } = design;
-  if (!draft || (draft.material === material && draft.curve === curve)) return design;
-  return { ...design, draft: { ...draft, material, curve } };
+/** The member between two places, or null if they are the same. */
+export function memberBetween(
+  { material, curve }: MemberStyle,
+  start: Point,
+  end: Point,
+  height: number,
+): Member | null {
+  if (samePoint(start, end)) return null;
+  return { material, curve, stations: [start, end].map((position) => ({ position, height })) };
 }
 
-/** Adds a point to the draft. Placing the last point twice finishes the member, as does one of a circle. */
-export function placePoint(design: Design, position: Point, height: number): Design {
-  const { draft } = design;
-  if (!draft) return design;
-  if (endsAt(draft, position)) return finishMember(design);
-  const longer = { ...design, draft: extend(draft, position, height) };
-  return isCircle(draft) ? finishMember(longer) : longer;
+/** Adds a new member and selects it, so that the player can shape it before going on. */
+export function addNewMember(design: Design, member: Member): Design {
+  return { ...addMember(design, member), isNew: true };
 }
 
-export function canFinish({ draft }: Design): boolean {
-  return draft !== null && hasShape(draft);
-}
-
-/** Adds the draft to the structure and selects it, ready to be adjusted. */
-export function finishMember(design: Design): Design {
-  const { structure, draft } = design;
-  if (!draft || !canFinish(design)) return design;
+/** Adds a member that needs nothing more, and selects it. */
+export function addMember({ structure }: Design, member: Member): Design {
   return {
-    structure: { ...structure, members: [...structure.members, draft] },
+    structure: { ...structure, members: [...structure.members, member] },
     draft: null,
     selection: { member: structure.members.length, point: null },
+    isNew: false,
     joint: null,
   };
 }
 
-export function cancelMember(design: Design): Design {
+/** The player is done with drawing the new member. It stays selected. */
+export function confirmMember(design: Design): Design {
+  return design.isNew ? { ...design, isNew: false } : design;
+}
+
+/** Takes back the new member, or the start of one. */
+export function dropMember(design: Design): Design {
+  return design.isNew ? removeMember(design) : dropDraft(design);
+}
+
+export function dropDraft(design: Design): Design {
   return design.draft ? { ...design, draft: null } : design;
 }
 
-/** The draft as it would look with a point at the cursor, or null if it has no shape yet. */
-export function previewDraft(design: Design, cursor: Point | null, height: number): Member | null {
-  const { draft } = design;
-  if (!draft) return null;
-  const preview = cursor && !endsAt(draft, cursor) ? extend(draft, cursor, height) : draft;
-  return hasShape(preview) ? preview : null;
-}
-
-function hasShape(member: Member): boolean {
-  return member.stations.length >= (isCircle(member) ? 1 : 2);
-}
-
-function extend(member: Member, position: Point, height: number): Member {
-  return { ...member, stations: [...member.stations, { position, height }] };
-}
-
-function endsAt(member: Member, position: Point): boolean {
-  const last = member.stations.at(-1);
-  return last !== undefined && samePoint(last.position, position);
+/** Changes what is being drawn. */
+export function restyleNew(design: Design, { material, curve }: MemberStyle): Design {
+  const { draft, isNew } = design;
+  if (isNew) return restyle(design, { material, curve });
+  if (!draft || (draft.material === material && draft.curve === curve)) return design;
+  return { ...design, draft: { ...draft, material, curve } };
 }
