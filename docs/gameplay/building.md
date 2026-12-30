@@ -13,7 +13,7 @@ The player should feel they are shaping material, not assembling sticks.
 - A pin is not a joint of its own. A tool makes it easy to add a circle that slides against what is around it. Its size spreads the load, and its centre is what things turn about.
 - The player should not have to draw matching edges, or waste material, to make parts slide.
 - A member that crosses itself, or is too thick for its bends, becomes one solid shape. Nothing is counted twice where it meets itself. Some limits are fine.
-- The player selects which members are road. Every bridge needs a road. Its surface adds weight, and is free. It should be predictable where vehicles drive, though the game may pick a deck if there is none. Road will also change how the bridge looks later.
+- The player selects which members are road. Every bridge needs a road. Its surface adds weight, and is free. It should be predictable where vehicles drive, though the game may pick a deck if the player marks none. Road will also change how the bridge looks later.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
