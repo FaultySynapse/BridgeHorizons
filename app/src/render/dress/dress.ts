@@ -267,7 +267,7 @@ export function dress(
       pieces.push({ ...on, surface: 'iron', area, back: under.front - 0.01, front });
       for (const at of bolts) {
         const [z, back] = [front, 2 * twinAbout - front];
-        studs.push({ kind: 'lag', members, at, z, back, radius: 0.036, heldAt });
+        studs.push({ kind: 'lag', members, at, z, back, radius: boltFor(owner), heldAt });
       }
     }
   }
@@ -282,6 +282,10 @@ export function dress(
   );
   return { pieces, studs: seen, cutBack };
 }
+
+/** Smaller on slender wood. */
+const boltFor = ({ shape: { axis } }: Built) =>
+  Math.min(0.036, 0.09 * Math.min(...axis.map(({ height }) => height)));
 
 const middleOf = ({ back, front }: { back: number; front: number }) => (back + front) / 2;
 
@@ -341,7 +345,7 @@ function openingsIn(cluster: readonly Meeting[], built: readonly Built[], studs:
   for (const s of [low + 0.12, high - 0.12]) {
     for (const row of rows) {
       const [at, back] = [spotAt(s, row), 2 * twinAbout - front];
-      studs.push({ kind: 'lag', members, at, z: front, back, radius: 0.036, heldAt });
+      studs.push({ kind: 'lag', members, at, z: front, back, radius: boltFor(beam), heldAt });
     }
   }
   slots.forEach(({ steel, area }, i) => {

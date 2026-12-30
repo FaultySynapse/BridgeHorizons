@@ -111,7 +111,7 @@ export function strapsOver(roles: readonly Role[]): { area: MemberArea; bolts: P
     ] as const) {
       if (ends && end === tip) continue;
       for (const k of [0, 1]) {
-        const s = end + inwards * (STRAP.end + k * STRAP.spacing);
+        const s = end + inwards * Math.min(1, on.height / 0.45) * (STRAP.end + k * STRAP.spacing);
         if (Math.abs(s - on.s) > 0.7 * bare) bolts.push(axis.at(s).at);
       }
     }
