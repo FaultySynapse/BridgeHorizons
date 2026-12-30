@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { JointSetting, JointShape, Member, PartId } from '../engine';
 import {
   changeHeight,
+  chosen,
   type Design,
   EMPTY_DESIGN,
   finishMember,
@@ -86,6 +87,13 @@ test('the other part of a sliding joint is the one that is not kept', () => {
   const joint = { between: [first, ground], kept: first } as JointShape;
   expect(notKept(joint)).toBe(ground);
   expect(notKept({ ...joint, kept: ground })).toBe(first);
+});
+
+test('choosing a sliding joint stores which part is kept', () => {
+  const joint = { between: [first, second], kept: second } as JointShape;
+  expect(chosen(joint, { type: 'slide', kept: null })).toEqual({ type: 'slide', kept: second });
+  expect(chosen(joint, { type: 'slide', kept: first })).toEqual({ type: 'slide', kept: first });
+  expect(chosen(joint, { type: 'bolted' })).toEqual({ type: 'bolted' });
 });
 
 test('only one of a joint and a member is selected', () => {

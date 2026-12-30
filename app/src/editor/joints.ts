@@ -57,6 +57,14 @@ export function setJoint(design: Design, { between, near }: JointPlace, joint: J
   return { ...design, structure: { ...structure, joints } };
 }
 
+/**
+ * One of the joint's choices, with what the player sees now written down. Else which of two alike is
+ * kept could change with their order.
+ */
+export function chosen({ kept }: JointShape, choice: JointType): JointType {
+  return choice.type === 'slide' ? { ...choice, kept: choice.kept ?? kept } : choice;
+}
+
 /** The other part of a joint than the one that keeps the shared space. */
 export function notKept({ between: [a, b], kept }: JointShape): PartId {
   return samePart(a, kept) ? b : a;

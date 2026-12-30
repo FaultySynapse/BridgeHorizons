@@ -1038,3 +1038,41 @@ fn a_beam_that_one_bank_holds_never_falls_off_the_other() {
         );
     }
 }
+
+#[test]
+fn a_post_leaves_the_thin_end_of_a_deck_that_it_cuts() {
+    let deck = straight(
+        MaterialId::Timber,
+        &[
+            (-14.0, 0.0, 1.5),
+            (0.0, 0.0, 1.5),
+            (1.0, 0.0, 0.5),
+            (14.0, 0.0, 0.5),
+        ],
+    );
+    let post = straight(MaterialId::Timber, &[(2.0, -7.5, 0.6), (2.0, 3.0, 0.6)]);
+    let banks = vec![
+        block(-16.0, -10.0, -1.5, 3.0),
+        block(10.0, 16.0, -1.5, 3.0),
+        block(-2.0, 8.0, -8.0, 2.0),
+    ];
+    let slides = slide(PartId::Member(0), PartId::Member(1), PartId::Member(1));
+    let analysis = analyse_joined(vec![deck, post], vec![slides], banks).unwrap();
+    let volume = 21.0 + 1.0 + 6.5 - 0.6 * 0.5 + 0.6 * 10.5;
+    let weight = -total(&analysis.under_own_weight().weights)[1];
+    let expected = MaterialId::Timber.properties().density * GRAVITY * WIDTH * volume;
+    assert_within(weight, expected, 0.01);
+}
+
+#[test]
+fn of_two_that_are_the_same_the_chosen_one_is_kept() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let banks = vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    for kept in 0..2 {
+        let slides = slide(PartId::Member(0), PartId::Member(1), PartId::Member(kept));
+        let beams = vec![beam.clone(), beam.clone()];
+        let analysis = analyse_joined(beams, vec![slides], banks.clone()).unwrap();
+        assert!(!analysis.mesh().members[kept].is_empty());
+        assert!(analysis.mesh().members[1 - kept].is_empty());
+    }
+}
