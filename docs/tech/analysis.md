@@ -80,7 +80,6 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - Where parts slide, one is [cut back](../../crates/bh-sim/src/carve.rs) to the edge of the other. Its nodes near the edge move onto it, and each element is then kept or left out whole. So the edge is smooth, though a corner in it is cut off by up to half an element, and a layer thinner than about a third of an element can be lost. The two only [push](../../crates/bh-sim/src/contact.rs), as if a thin layer of the softer one lay between them.
    - A circle gets its own round mesh, and [finer elements](../../crates/bh-sim/src/round.rs) in rings around it in what it goes through, because stress there changes over a distance that goes with its size. They share the nodes of the coarser ones further out. A circle without room for them, at an edge or end or close to another one, only cuts the coarse mesh as any other part would.
    - A circle that nothing else holds is free to spin where it lies, which would count as loose. A slight resistance to turning holds it while everything is at rest.
-   - A pinned joint has a single tie, so both parts can turn about it. The elements around it spread its force.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
 3. Hold the underside of each anchor.
@@ -95,7 +94,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | --- | --- |
 | Beam built in at both ends: midspan stress, deflection | 1%, 1% |
 | Cantilever: tip deflection | 1% |
-| Beam on two pins with a load near one: what each pin holds | 0.1% |
+| Beam on two circles with a load near one: what each holds | 0.1% |
 | Test load on the first beam at midspan: added stress, deflection | 1%, 1% |
 | Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |
@@ -104,10 +103,9 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Bar hanging from a circle: greatest push, against 0.85 × 4P/(πDt) | 5% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
 | Beam that slides on two banks: midspan stress | 3% |
-| Beam on two pins: midspan stress, deflection | under 0.1% |
+| Beam on two circles: midspan deflection | 1% |
 | Two merged beams, against one as deep: weight, sag, edge stress | 0.1%, 2%, 2% |
-| Beam on two pins: midspan strain, along and across | 1%, 2% |
-| Two bars leaning on each other, pinned at three points: push along them | under 0.1% |
+| Beam on two circles: midspan strain, along and across | 1%, 2% |
 | Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
 
 ## How it extends

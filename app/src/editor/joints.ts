@@ -71,7 +71,6 @@ export function notKept({ between: [a, b], kept }: JointShape): PartId {
 }
 
 function sameType(a: JointType, b: JointType): boolean {
-  if (a.type === 'pinned' && b.type === 'pinned') return samePoint(a.at, b.at);
   if (a.type === 'slide' && b.type === 'slide') {
     return a.kept && b.kept ? samePart(a.kept, b.kept) : a.kept === b.kept;
   }

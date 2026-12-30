@@ -50,7 +50,6 @@ import {
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   LOWEST_HEIGHT,
-  PIN_STEP,
   SHOWN_MOVEMENT,
   SITE,
   SLENDER_SHARE,
@@ -143,7 +142,6 @@ const tools = new BuildTools({
   editor,
   camera: viewport,
   gridStep: GRID_STEP,
-  pinStep: PIN_STEP,
   height: DEFAULT_HEIGHT,
   circle: CIRCLE,
   extension: EXTENSION,
@@ -422,7 +420,7 @@ function show(): void {
   shapes.refresh(tools.subject);
 }
 
-/** What the player can take hold of: points, joints and pins. */
+/** What the player can take hold of: points and joints. */
 function showHandles(): void {
   const { points, current, additions } = tools.handles;
   viewport.setPoints(points, current, additions);
@@ -474,7 +472,7 @@ function selectedState(): SelectedState | null {
     road: member.road ?? false,
     heights,
     profile: profiles.current,
-    point: typeof design.selection?.point === 'number',
+    point: typeof tools.dragged.selection?.point === 'number',
     canRemovePoint: canRemovePoint(design),
   };
 }

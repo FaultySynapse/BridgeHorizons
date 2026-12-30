@@ -3,7 +3,7 @@
 use crate::ModelError;
 use crate::curve::Piece;
 use crate::geometry::{
-    Point, centroid, crosses_itself, distance_to_ring, inside, polygon_area, union, widest_level,
+    Point, centroid, crosses_itself, distance_to_ring, inside, polygon_area, union,
 };
 use crate::height::HeightCurve;
 
@@ -337,16 +337,6 @@ impl Outline {
     /// The middle of its area, which can be outside it.
     pub(crate) fn centroid(&self) -> Point {
         centroid(self.rings())
-    }
-
-    /// A point inside: the middle of its area, or else of the widest part level with that.
-    pub(crate) fn inner_point(&self) -> Point {
-        let middle = self.centroid();
-        if self.contains(middle) {
-            return middle;
-        }
-        let x = widest_level(self.rings(), middle.y).unwrap_or(middle.x);
-        Point { x, y: middle.y }
     }
 }
 

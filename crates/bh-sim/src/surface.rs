@@ -615,7 +615,6 @@ mod tests {
                 between: [PartId::Member(0), PartId::Member(1)],
                 near: to,
                 joint,
-                pin: to,
                 region: Outline {
                     boundary: corners.map(|(x, y)| Point { x, y }).to_vec(),
                     holes: vec![],

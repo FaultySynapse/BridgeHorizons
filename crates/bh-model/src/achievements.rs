@@ -209,25 +209,27 @@ mod tests {
         };
         use MaterialId::{Concrete, Timber};
         let (member, ground) = (PartId::Member(1), PartId::Anchor(0));
-        let pin = JointType::Pinned { at: None };
         assert_eq!(standing(Concrete, &[]), Standing::Possible);
         assert_eq!(standing(Timber, &[]), Standing::Missed);
-        assert_eq!(standing(Timber, &[(member, pin)]), Standing::Possible);
+        assert_eq!(
+            standing(Timber, &[(member, JointType::Separate)]),
+            Standing::Possible
+        );
         let bolted = [(ground, JointType::Bolted)];
         assert_eq!(standing(Concrete, &bolted), Standing::Missed);
     }
 
     #[test]
-    fn a_pin_counts_wherever_it_is() {
-        let no_pins = Achievement::WithoutJoints {
-            joint: JointType::Pinned { at: None },
+    fn a_sliding_joint_counts_whatever_it_keeps() {
+        let no_slides = Achievement::WithoutJoints {
+            joint: JointType::Slide { kept: None },
         };
-        let at = Some(Point { x: 1.0, y: 2.0 });
+        let kept = Some(PartId::Member(1));
         let design = Design {
-            joints: vec![JointType::Pinned { at }],
+            joints: vec![JointType::Slide { kept }],
             ..Design::default()
         };
-        assert_eq!(no_pins.standing(&design, None), Standing::Missed);
+        assert_eq!(no_slides.standing(&design, None), Standing::Missed);
         assert_eq!(NO_BOLTS.standing(&design, None), Standing::Possible);
     }
 

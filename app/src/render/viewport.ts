@@ -116,7 +116,6 @@ export class Viewport {
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
   private readonly joints = new JointView();
-  private readonly pins = new Markers(12, 0xffffff);
   private readonly cursor = new Markers(22, 0xe0701a);
   private readonly mark = new Markers(10, 0x1d2733);
   private readonly width: number;
@@ -156,7 +155,6 @@ export class Viewport {
     this.points.object.position.z = width / 2;
     this.additions.object.position.z = width / 2;
     this.joints.object.position.z = width / 2;
-    this.pins.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
     this.forces.object.position.z = width / 2;
     this.scene.add(
@@ -172,7 +170,6 @@ export class Viewport {
       this.vehicle.object,
       this.forces.object,
       this.joints.object,
-      this.pins.object,
       this.additions.object,
       this.points.object,
       this.cursor.object,
@@ -278,9 +275,6 @@ export class Viewport {
   /** The joints to mark, and the one of them that is selected. */
   setJoints(joints: readonly JointShape[], selected: JointShape | null): void {
     this.joints.set(joints, selected);
-    // The selected one has its pin shown as the current point.
-    const pinned = joints.filter((joint) => joint.joint.type === 'pinned' && joint !== selected);
-    this.pins.set(pinned.map(({ pin }) => pin));
     this.requestFrame();
   }
 

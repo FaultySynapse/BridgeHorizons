@@ -100,7 +100,6 @@ mod tests {
             between: [PartId::Member(0), PartId::Member(1)],
             near: Point { x, y: 0.0 },
             joint,
-            pin: Point { x, y: 0.0 },
             region: Outline {
                 boundary: [(x, 0.0), (x + 1.0, 0.0), (x + 1.0, 1.0), (x, 1.0)]
                     .map(|(x, y)| Point { x, y })

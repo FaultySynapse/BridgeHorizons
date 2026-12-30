@@ -91,7 +91,6 @@ const JOINT_NAMES: Record<JointType['type'], string> = {
   bolted: 'Bolted',
   slide: 'Sliding',
   separate: 'No interaction',
-  pinned: 'Pinned',
 };
 
 const JOINT_HINTS: Record<JointType['type'], string> = {
@@ -99,7 +98,6 @@ const JOINT_HINTS: Record<JointType['type'], string> = {
   bolted: 'Both are kept whole and held together',
   slide: 'They slide along the marked edge and can lift off',
   separate: 'They pass each other without touching',
-  pinned: 'They turn about the pin. Drag it to move it',
 };
 
 const PROFILE_NAMES: Record<HeightProfile['type'], string> = {

@@ -17,7 +17,6 @@ import {
   selectedJoint,
   selectedMember,
   selectJoint,
-  setJoint,
   sizeHandle,
   snapToGrid,
 } from './editor';
@@ -49,8 +48,6 @@ export interface BuildToolsOptions {
   editor: Editor;
   camera: Camera;
   gridStep: number;
-  /** Where pins can go, in metres apart. */
-  pinStep: number;
   /** Height of a new point. */
   height: number;
   /** For circles: the diameter of a new one, its steps and the least, and the grid for centres. */
@@ -86,9 +83,8 @@ interface Drag {
   /** Where the dragged point was, and where it would go. */
   readonly start: Point;
   readonly to: Point;
-  /** What is dragged: the pin of a joint, a point that is added, the size of a circle, or else
+  /** What is dragged: a point that is added, the size of a circle, or else
    * the selected point. */
-  readonly joint: JointShape | null;
   readonly addition: Addition | null;
   /** The diameter of the circle when the drag began. */
   readonly size: number | null;
@@ -152,8 +148,6 @@ export class BuildTools implements PointerInputHandlers {
   get handles(): { points: Point[]; current: Point | null; additions: Point[] } {
     if (!this.options.canEdit()) return { points: [], current: null, additions: [] };
     const { design } = this.options.editor;
-    const pin = this.drag?.joint ? this.drag.to : this.pinned?.pin;
-    if (pin) return { points: [], current: pin, additions: [] };
     const { dragged } = this;
     const shaped = design.draft ?? selectedMember(dragged);
     const points = shaped?.stations.map(({ position }) => position) ?? [];
@@ -169,7 +163,7 @@ export class BuildTools implements PointerInputHandlers {
   /** The design as it would be if the drag ended here. The same design if that changes nothing. */
   get dragged(): Design {
     const { design } = this.options.editor;
-    return this.drag && !this.drag.joint ? this.endDrag(design, this.drag) : design;
+    return this.drag ? this.endDrag(design, this.drag) : design;
   }
 
   /** Moves or adds the point that was dragged, or changes the size of the circle. */
@@ -214,16 +208,8 @@ export class BuildTools implements PointerInputHandlers {
     const choice = drawn && choiceFor(this.options.editor.design, drawn);
     // One that no longer suits the materials has no effect.
     if (!choice || !drawn.choices.some(({ type }) => type === choice.type)) return drawn;
-    const at = choice.type === 'pinned' ? choice.at : null;
-    const pin = at && isInside(drawn.region, at) ? at : drawn.pin;
     const kept = (choice.type === 'slide' && choice.kept) || drawn.kept;
-    return { ...drawn, joint: choice, pin, kept };
-  }
-
-  /** The selected joint if it has a pin. */
-  private get pinned(): JointShape | null {
-    const { joint } = this;
-    return joint?.joint.type === 'pinned' ? joint : null;
+    return { ...drawn, joint: choice, kept };
   }
 
   /** Whether what is drawn has all the members of the design, and in the same order. */
@@ -246,11 +232,6 @@ export class BuildTools implements PointerInputHandlers {
       return true;
     }
     const from = camera.pointAt(at);
-    const { pinned } = this;
-    if (from && pinned && pointWithin([pinned.pin], from, this.reachAt(at, REACH)) !== null) {
-      this.drag = { ...startDrag(from, pinned.pin), joint: pinned, again: true };
-      return true;
-    }
     if (from && (this.grabSize(at, from) || this.grabAddition(at, from))) return true;
     const { selection } = editor.design;
     const points = this.handles.points;
@@ -308,19 +289,15 @@ export class BuildTools implements PointerInputHandlers {
     this.drag = null;
     this.placing = false;
     if (drag) {
-      const { joint, addition, size, again } = drag;
+      const { addition, size, again } = drag;
       if (moved) {
         const to = this.dragTarget(drag, at);
-        if (!joint) editor.apply((design) => this.endDrag(design, { ...drag, to, moved }));
-        else if (!samePoint(to, drag.start)) {
-          editor.apply((design) => setJoint(design, joint, { type: 'pinned', at: to }));
-        }
+        editor.apply((design) => this.endDrag(design, { ...drag, to, moved }));
       } else if (addition || size !== null) {
         this.pressDot(at);
       } else if (again) {
-        // Points and pins lie on joints, so pressing one again goes on to what is under it.
-        if (joint) this.tap(at);
-        else if (this.upToDate && !this.pressCircle(at)) this.pressJoint(at);
+        // Points lie on joints, so pressing one again goes on to what is under it.
+        if (this.upToDate && !this.pressCircle(at)) this.pressJoint(at);
       }
     } else if (placing) {
       const point = this.gridPointAt(at);
@@ -479,14 +456,11 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   /** Moves by as much as the pointer did, so that a point does not jump to an off-centre press. */
-  private dragTarget({ from, start, to, joint, size }: Drag, at: ScreenPoint): Point {
+  private dragTarget({ from, start, size }: Drag, at: ScreenPoint): Point {
     const now = this.options.camera.pointAt(at) ?? from;
     const moved = { x: start.x + now.x - from.x, y: start.y + now.y - from.y };
     if (size !== null) return moved;
-    if (!joint) return snapToGrid(moved, this.pointStep);
-    // A pin stops at the edge of its joint.
-    const pin = snapToGrid(moved, this.options.pinStep);
-    return isInside(joint.region, pin) ? pin : to;
+    return snapToGrid(moved, this.pointStep);
   }
 
   /**
@@ -516,6 +490,5 @@ export class BuildTools implements PointerInputHandlers {
 
 /** A drag that has yet to move, of the selected point unless told otherwise. */
 function startDrag(from: Point, start: Point): Drag {
-  const other = { joint: null, addition: null, size: null };
-  return { from, start, to: start, ...other, moved: false, again: false };
+  return { from, start, to: start, addition: null, size: null, moved: false, again: false };
 }

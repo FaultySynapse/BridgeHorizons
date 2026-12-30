@@ -47,7 +47,6 @@ function setup(design: Design = DESIGN, joints: JointShape[] = []) {
       fitView: vi.fn(),
     },
     gridStep: 1,
-    pinStep: 0.25,
     height: 1,
     circle: { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 },
     get extension() {
@@ -225,7 +224,7 @@ test('a dot dragged back to its place still adds a point', () => {
 });
 
 test('pressing a dot without dragging adds nothing, and means what is under it', () => {
-  const joint = jointAt(5, 5, 'bolted', 0);
+  const joint = jointAt(5, 5, 0);
   const { editor, tools } = setup(SELECTED, [joint]);
   const press = (x: number) => {
     expect(tools.grab(pixel(x, 5))).toBe(true);
@@ -257,7 +256,7 @@ test('between a point and a dot, the nearer goes first, but a press on the point
 });
 
 test('a press that misses a point towards a dot still selects the point, then its joint', () => {
-  const joint = jointAt(0, 5, 'bolted', 0);
+  const joint = jointAt(0, 5, 0);
   const { editor, tools, mode } = setup(SELECTED, [joint]);
   mode.extension = 0.5;
   const press = () => {
@@ -392,17 +391,16 @@ test('a press on a point changes nothing until it moves', () => {
   expect(tools.subject.active).not.toBeNull();
 });
 
-/** A joint a metre wide and half a metre high, with its pin in the middle. */
-function jointAt(x: number, y: number, type: 'bolted' | 'pinned', anchor: number): JointShape {
+/** A bolted joint a metre wide and half a metre high. */
+function jointAt(x: number, y: number, anchor: number): JointShape {
   const [left, right, low, high] = [x - 0.5, x + 0.5, y - 0.25, y + 0.25];
   return {
     between: [{ member: 1 }, { anchor }],
     near: at(x, y),
-    joint: type === 'bolted' ? { type } : { type, at: null },
-    pin: at(x, y),
+    joint: { type: 'bolted' },
     kept: { member: 1 },
     edge: [],
-    choices: [{ type: 'bolted' }, { type: 'separate' }, { type: 'pinned', at: null }],
+    choices: [{ type: 'bolted' }, { type: 'slide', kept: null }, { type: 'separate' }],
     region: {
       outline: new Float64Array([left, low, right, low, right, high, left, high]),
       holes: [],
@@ -412,11 +410,7 @@ function jointAt(x: number, y: number, type: 'bolted' | 'pinned', anchor: number
 
 test('pressing a place again goes through its joints and then to the member', () => {
   // The third is out of reach.
-  const joints = [
-    jointAt(5, 5, 'bolted', 0),
-    jointAt(5.4, 5, 'bolted', 1),
-    jointAt(8, 5, 'bolted', 2),
-  ];
+  const joints = [jointAt(5, 5, 0), jointAt(5.4, 5, 1), jointAt(8, 5, 2)];
   const { editor, tools } = setup(DESIGN, joints);
   for (const joint of joints.slice(0, 2)) {
     tools.tap(pixel(5, 5));
@@ -434,7 +428,7 @@ test('pressing a place again goes through its joints and then to the member', ()
 });
 
 test('a joint under a point of the selected member is reached by pressing the point again', () => {
-  const joint = jointAt(10, 5, 'bolted', 0);
+  const joint = jointAt(10, 5, 0);
   const { editor, tools } = setup(SELECTED, [joint]);
   const press = () => {
     tools.grab(pixel(10, 5));
@@ -447,7 +441,7 @@ test('a joint under a point of the selected member is reached by pressing the po
 });
 
 test('joints wait until what is drawn has the members of the design', () => {
-  const joint = jointAt(5, 5, 'bolted', 0);
+  const joint = jointAt(5, 5, 0);
   const { editor, tools, draw } = setup(DESIGN, [joint]);
   const members = [...DESIGN.structure.members];
   editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
@@ -457,49 +451,15 @@ test('joints wait until what is drawn has the members of the design', () => {
   expect(tools.joint).toBe(joint);
 });
 
-test('dragging a pin moves it in small steps and never out of its joint', () => {
-  const joint = jointAt(5, 5, 'pinned', 0);
-  const { editor, tools } = setup(DESIGN, [joint]);
-  tools.tap(pixel(5, 5));
-  expect(tools.handles).toEqual({ points: [], current: at(5, 5), additions: [] });
-  tools.grab(pixel(5, 5));
-  tools.move(pixel(5.3, 5), true);
-  expect(tools.handles.current).toEqual(at(5.25, 5));
-  // The member stays as it is meanwhile.
-  expect(tools.subject.active).toBeNull();
-  tools.move(pixel(7, 5), true);
-  tools.drop(pixel(7, 5), true);
-  expect(editor.design.structure.joints).toEqual([
-    { between: joint.between, near: joint.near, joint: { type: 'pinned', at: at(5.25, 5) } },
-  ]);
-  editor.undo();
-  expect(editor.design.structure.joints).toEqual([]);
-});
-
-test('the pin of a bolted joint cannot be dragged', () => {
-  const { tools } = setup(DESIGN, [jointAt(5, 5, 'bolted', 0)]);
-  tools.tap(pixel(5, 5));
-  expect(tools.handles.current).toBeNull();
-  expect(tools.grab(pixel(5, 5))).toBe(false);
-});
-
-test('a short press on a pin goes on to the member', () => {
-  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 'pinned', 0)]);
-  tools.tap(pixel(5, 5));
-  expect(tools.grab(pixel(5, 5))).toBe(true);
-  tools.drop(pixel(5, 5), false);
-  expect(editor.design).toMatchObject({ selection: { member: 1, point: null }, joint: null });
-});
-
 test('a joint under the press goes before one that is only near', () => {
-  const joints = [jointAt(4, 5, 'bolted', 0), jointAt(5.1, 5, 'bolted', 1)];
+  const joints = [jointAt(4, 5, 0), jointAt(5.1, 5, 1)];
   const { tools } = setup(DESIGN, joints);
   tools.tap(pixel(4.65, 5));
   expect(tools.joint).toBe(joints[1]);
 });
 
 test('pressing a point again does not select a joint that is out of date', () => {
-  const { editor, tools, draw } = setup(SELECTED, [jointAt(10, 5, 'bolted', 0)]);
+  const { editor, tools, draw } = setup(SELECTED, [jointAt(10, 5, 0)]);
   const press = () => {
     tools.grab(pixel(10, 5));
     tools.drop(pixel(10, 5), false);
@@ -514,29 +474,17 @@ test('pressing a point again does not select a joint that is out of date', () =>
   expect(editor.design.joint).not.toBeNull();
 });
 
-test('a pin can go along the edge of its joint, however that is rounded', () => {
-  const joint = jointAt(5, 5, 'pinned', 0);
-  const [left, right] = [4.5, 5.5];
-  const top = 5 - 1e-12;
-  joint.region.outline = new Float64Array([left, 4.5, right, 4.5, right, top, left, top]);
-  const { tools } = setup(DESIGN, [joint]);
-  tools.tap(pixel(5, 4.8));
-  tools.grab(pixel(5, 5));
-  tools.move(pixel(5.25, 5), true);
-  expect(tools.handles.current).toEqual(at(5.25, 5));
-});
-
 test('a new choice shows before it is drawn', () => {
-  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 'bolted', 0)]);
+  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 0)]);
   tools.tap(pixel(5, 5));
   const { joint } = tools;
   if (!joint) throw new Error('No joint');
-  editor.apply((design) => setJoint(design, joint, { type: 'pinned', at: at(5.25, 5) }));
-  expect(tools.joint).toMatchObject({ joint: { type: 'pinned' }, pin: at(5.25, 5) });
+  editor.apply((design) => setJoint(design, joint, { type: 'slide', kept: { anchor: 0 } }));
+  expect(tools.joint).toMatchObject({ joint: { type: 'slide' }, kept: { anchor: 0 } });
 });
 
 test('a choice that does not suit the materials is not shown', () => {
-  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 'bolted', 0)]);
+  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 0)]);
   tools.tap(pixel(5, 5));
   const { joint } = tools;
   if (!joint) throw new Error('No joint');
@@ -622,11 +570,20 @@ describe('circles', () => {
         ...withCircle(circleAt(10, 5), false),
         selection: { member: 2, point: 1 },
       },
-      [jointAt(10, 5, 'bolted', 0)],
+      [jointAt(10, 5, 0)],
     );
     tools.grab(pixel(10, 5));
     tools.drop(pixel(10, 5), false);
     expect(editor.design.selection).toEqual({ member: 0, point: null });
+  });
+
+  test('a press near a circle selects it', () => {
+    const { editor, tools } = setup(withCircle(circleAt(3, 5), false));
+    // The side is 0.25 m from its centre, and 40 pixels are a metre.
+    tools.tap(pixel(3.45, 5));
+    expect(editor.design.selection?.member).toBe(0);
+    tools.tap(pixel(3.6, 5));
+    expect(editor.design.selection?.member).toBe(2);
   });
 
   test('circles inside each other are each reached', () => {
@@ -647,7 +604,7 @@ describe('circles', () => {
   ])(
     'pressing goes on from a circle drawn %s the member to its joints and the member',
     (_, order, circle) => {
-      const joints = [jointAt(3, 5, 'bolted', 0), jointAt(3.1, 5, 'bolted', 1)];
+      const joints = [jointAt(3, 5, 0), jointAt(3.1, 5, 1)];
       const all = [...DESIGN.structure.members, circleAt(3, 5)];
       const members = order.flatMap((index) => all[index] ?? []);
       const { editor, tools } = setup({ ...DESIGN, structure: { members, joints: [] } }, joints);

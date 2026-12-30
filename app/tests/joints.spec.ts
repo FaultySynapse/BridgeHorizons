@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, press, startDrag } from './drawing';
+import { drawBridge, drawStrongBridge, press } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
   await expect(cost(page)).not.toHaveText('Cost $0');
 });
 
-test('chooses a pinned joint, which changes the cost, and undoes it', async ({
+test('chooses no interaction, which changes the cost, and undoes it', async ({
   page,
   hasTouch,
 }) => {
@@ -33,8 +33,8 @@ test('chooses a pinned joint, which changes the cost, and undoes it', async ({
   await pressLeftJoint(page, hasTouch);
   await expect(type(page)).toHaveValue('bolted');
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
-  await type(page).selectOption('pinned');
-  await expect(hint(page)).toHaveText(/turn about the pin/);
+  await type(page).selectOption('separate');
+  await expect(hint(page)).toHaveText(/pass each other/);
   await expect(cost(page)).not.toHaveText(bolted ?? '');
   await press(page, 'Undo');
   await expect(type(page)).toHaveValue('bolted');
@@ -47,22 +47,6 @@ test('pressing a joint again selects the member under it', async ({ page, hasTou
   await pressLeftJoint(page, hasTouch);
   await expect(type(page)).toBeHidden();
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
-});
-
-test('dragging the pin is one step to undo', async ({ page, hasTouch }) => {
-  await pressLeftJoint(page, hasTouch);
-  await type(page).selectOption('pinned');
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  // The pin starts in the middle of the joint.
-  const { x, y } = leftJoint(page);
-  const drag = await startDrag(page, hasTouch, x / width, y / height);
-  await drag.to(x / width + 0.04, y / height);
-  await drag.lift();
-  await expect(type(page)).toHaveValue('pinned');
-  await press(page, 'Undo');
-  await expect(type(page)).toHaveValue('pinned');
-  await press(page, 'Undo');
-  await expect(type(page)).toHaveValue('bolted');
 });
 
 test('similar materials start out merged, and others cannot be', async ({ page, hasTouch }) => {

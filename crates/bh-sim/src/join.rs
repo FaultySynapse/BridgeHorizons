@@ -1,7 +1,7 @@
 //! Ties meshes together where they overlap.
 
 use bh_fea::{MaterialPoint, Mesh, Stiffness, Tie, Vec2};
-use bh_model::{Joint, JointType, Point};
+use bh_model::{Joint, Point};
 
 use crate::sweep::ACROSS;
 
@@ -35,10 +35,6 @@ pub(crate) fn connect(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> 
         return Vec::new();
     }
     let mut ties = weld(a, b, thickness);
-    let pins: Vec<Tie> = (joints.iter())
-        .filter(|joint| matches!(joint.joint, JointType::Pinned { .. }))
-        .filter_map(|joint| pin(a, b, joint.pin, &ties, thickness))
-        .collect();
     // Ties that hold all over stay only in rigid joints. The two may also touch elsewhere, which
     // joins nothing.
     let reach = OFF_THE_MESH * element_size(&a.mesh).min(element_size(&b.mesh)).sqrt();
@@ -50,42 +46,7 @@ pub(crate) fn connect(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> 
             .min_by(|i, j| i.0.total_cmp(&j.0))
             .is_some_and(|(distance, joint)| distance <= reach && joint.is_rigid())
     });
-    ties.extend(pins);
     ties
-}
-
-/// A single tie, which lets both bodies turn about it. It is as stiff as the ties of one element in
-/// a rigid joint. The elements around it spread its force, about as a real pin of a quarter of the
-/// depth would.
-///
-/// `ties` are those of a rigid joint. The nearest gives the place if a mesh does not quite reach the
-/// pin, as at the inside of a tight curve. None if there are none.
-fn pin(a: &Body, b: &Body, at: Point, ties: &[Tie], thickness: f64) -> Option<Tie> {
-    let at = [at.x, at.y];
-    let find = |body: &Body| {
-        let element_at = |e| {
-            let local = body.mesh.locate(e, at)?;
-            let element = body.first_element + e;
-            Some(MaterialPoint { element, local })
-        };
-        (0..body.mesh.elements.len())
-            .filter(|&e| Bounds::of_element(&body.mesh, e).meets(&Bounds { min: at, max: at }))
-            .find_map(element_at)
-    };
-    let (a_point, b_point) = find(a).zip(find(b)).or_else(|| {
-        let distance = |tie: &&Tie| {
-            let [x, y] = position(a, b, tie.a);
-            (x - at[0]).hypot(y - at[1])
-        };
-        let nearest = (ties.iter()).min_by(|i, j| distance(i).total_cmp(&distance(j)))?;
-        Some((nearest.a, nearest.b))
-    })?;
-    let softer = a.youngs_modulus.min(b.youngs_modulus);
-    Some(Tie {
-        a: a_point,
-        b: b_point,
-        stiffness: Stiffness::uniform(tie_stiffness(softer, thickness)),
-    })
 }
 
 /// Where a point of either body is.
@@ -394,7 +355,7 @@ impl Bounds {
 
 #[cfg(test)]
 mod tests {
-    use bh_model::{Outline, PartId};
+    use bh_model::{JointType, Outline, PartId};
 
     use super::*;
 
@@ -437,13 +398,12 @@ mod tests {
         }
     }
 
-    fn joint(joint: JointType, (left, right): (f64, f64), pin: Point) -> Joint {
+    fn joint(joint: JointType, (left, right): (f64, f64), near: Point) -> Joint {
         let corners = [(left, 0.5), (right, 0.5), (right, 1.0), (left, 1.0)];
         Joint {
             between: [PartId::Member(0), PartId::Member(1)],
-            near: pin,
+            near,
             joint,
-            pin,
             kept: PartId::Member(0),
             edge: vec![],
             region: Outline {
@@ -461,22 +421,14 @@ mod tests {
         let mut above = bar([0.0, 0.5], 2, 1e9);
         above.mesh.append(&bar([5.0, 0.5], 3, 1e9).mesh);
         above.first_element = below.mesh.elements.len();
-        let pinned = JointType::Pinned { at: None };
         let left = joint(JointType::Merged, (0.0, 2.0), Point { x: 1.0, y: 0.75 });
-        let right = joint(pinned, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
+        let right = joint(JointType::Separate, (5.0, 8.0), Point { x: 6.0, y: 0.75 });
 
         let ties = connect(&below, &above, &[&left, &right], 3.0);
-        let (pins, others): (Vec<&Tie>, Vec<&Tie>) =
-            (ties.iter()).partition(|tie| position(&below, &above, tie.a)[0] > 2.0);
-        assert_eq!(pins.len(), 1);
-        for end in [pins[0].a, pins[0].b] {
-            let [x, y] = position(&below, &above, end);
-            assert!((x - 6.0).hypot(y - 0.75) < 1e-9);
-        }
-        let all: Vec<Tie> = others.into_iter().copied().collect();
+        assert!((ties.iter()).all(|tie| position(&below, &above, tie.a)[0] < 2.0));
         // Half a metre deep and two metres long.
         let expected = 1000.0 * 1e9 / 4.0 / 0.25 * 3.0;
-        assert!((total(&all) / expected - 1.0).abs() < 1e-6);
+        assert!((total(&ties) / expected - 1.0).abs() < 1e-6);
 
         assert!(connect(&below, &above, &[], 3.0).is_empty());
         let apart = [left, right].map(|j| Joint {
@@ -497,20 +449,6 @@ mod tests {
         let ties = connect(&below, &above, &[&right], 1.0);
         assert!(!ties.is_empty());
         assert!((ties.iter()).all(|tie| position(&below, &above, tie.a)[0] > 4.9));
-    }
-
-    #[test]
-    fn a_pin_just_off_the_mesh_moves_to_the_nearest_place_both_have() {
-        let (below, mut above) = (bar([0.0, 0.0], 4, 1e9), bar([0.0, 0.5], 4, 1e9));
-        above.first_element = below.mesh.elements.len();
-        let pinned = JointType::Pinned { at: None };
-        let off = joint(pinned, (0.0, 4.0), Point { x: 3.0, y: 0.45 });
-        let ties = connect(&below, &above, &[&off], 1.0);
-        assert_eq!(ties.len(), 1);
-        for end in [ties[0].a, ties[0].b] {
-            let [x, y] = position(&below, &above, end);
-            assert!((x - 3.0).hypot(y - 0.5) < 0.2, "{x}, {y}");
-        }
     }
 
     #[test]

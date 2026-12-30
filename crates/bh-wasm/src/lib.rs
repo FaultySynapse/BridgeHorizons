@@ -55,7 +55,6 @@ struct JointShape {
     between: [PartId; 2],
     near: Point,
     joint: JointType,
-    pin: Point,
     kept: PartId,
     /// Both ends of each piece, one after the other.
     edge: Vec<f64>,
@@ -73,7 +72,6 @@ pub fn structure_joints(structure: JsValue, site: JsValue) -> Result<JsValue, Js
             between: joint.between,
             near: joint.near,
             joint: joint.joint,
-            pin: joint.pin,
             kept: joint.kept,
             edge: joint.edge.iter().flat_map(|piece| flatten(piece)).collect(),
             choices: joint.choices,

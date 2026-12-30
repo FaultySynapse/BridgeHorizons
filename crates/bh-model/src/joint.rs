@@ -1,20 +1,16 @@
 //! Where members overlap each other or the ground, and how each overlap is joined.
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::geometry::{Combine, combine, distance_to_ring, edges, intersection, segments_nearest};
+use crate::geometry::{Combine, combine, distance_to_ring, edges, intersection};
 use crate::{MaterialId, Member, ModelError, Outline, Point, Site, Structure};
 
 /// Overlaps thinner than this share of the thinner part's height only touch. Curves are drawn as
 /// short straight edges, so two that run along each other would otherwise be joined in many slivers.
 const TOUCHING: f64 = 0.02;
-/// Centrelines closer than this share of the thinner part's height count as meeting. Points placed
-/// on a curve are often this far from where the curve is drawn.
-const MEETING: f64 = 0.01;
-/// A pin on the edge of a joint counts as in it, up to rounding. In metres. A member often ends at its pin.
+/// A place on an edge counts as in what is inside it, up to rounding. In metres.
 const ON_THE_EDGE: f64 = 1e-6;
 
 /// Something that can be joined, by its index in the structure or on the site.
@@ -44,25 +40,12 @@ pub enum JointType {
     },
     /// They pass each other, and neither knows of the other.
     Separate,
-    /// Held at one point, and free to turn about it.
-    ///
-    /// PLACEHOLDER: until sliding joints around a circle replace it (#89).
-    Pinned {
-        /// Where the player put the pin. It goes to the default place if there is none, or if it is
-        /// no longer in the joint.
-        at: Option<Point>,
-    },
 }
 
 impl JointType {
     /// Every type that can join two materials, the one it is until the player chooses first.
     pub fn choices(a: MaterialId, b: MaterialId) -> Vec<Self> {
-        let mut choices = vec![
-            Self::Bolted,
-            Self::Slide { kept: None },
-            Self::Separate,
-            Self::Pinned { at: None },
-        ];
+        let mut choices = vec![Self::Bolted, Self::Slide { kept: None }, Self::Separate];
         // PLACEHOLDER: only the same material is similar.
         if a == b {
             choices.insert(0, Self::Merged);
@@ -79,7 +62,7 @@ impl JointType {
     pub fn is_rigid(self) -> bool {
         match self {
             Self::Merged | Self::Bolted => true,
-            Self::Slide { .. } | Self::Separate | Self::Pinned { .. } => false,
+            Self::Slide { .. } | Self::Separate => false,
         }
     }
 
@@ -90,7 +73,6 @@ impl JointType {
         match self {
             Self::Merged | Self::Bolted | Self::Slide { .. } => 500.0,
             Self::Separate => 0.0,
-            Self::Pinned { .. } => 1000.0,
         }
     }
 }
@@ -120,8 +102,6 @@ pub struct Joint {
     /// Names this joint in a [`JointSetting`].
     pub near: Point,
     pub joint: JointType,
-    /// Where the pin is, or where it would go in a joint of another type.
-    pub pin: Point,
     pub region: Outline,
     /// The one that would keep the shared space in a joint where only one does.
     pub kept: PartId,
@@ -333,7 +313,6 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
             between: [a.id, b.id],
             near: region.centroid(),
             joint: default(&region),
-            pin: default_pin(&region, a, b, MEETING * height_at(&region)),
             kept: stiffer.id,
             edge: Vec::new(),
             choices: choices_for(&region),
@@ -365,11 +344,6 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
             continue;
         }
         joint.joint = setting.joint;
-        if let JointType::Pinned { at: Some(at) } = setting.joint
-            && joint.region.distance_to(at) <= ON_THE_EDGE
-        {
-            joint.pin = at;
-        }
         if let JointType::Slide { kept } = setting.joint {
             joint.kept = kept
                 .filter(|kept| joint.between.contains(kept))
@@ -404,31 +378,6 @@ fn edge_inside(region: &Outline, shape: &Outline) -> Vec<[Point; 2]> {
         .filter(|&(a, b)| !on_the_edge((a + b) * 0.5))
         .map(|(a, b)| [a, b])
         .collect()
-}
-
-/// Where the centrelines meet, so that several members that meet at one point turn about that
-/// point. If they do not meet in the joint, its middle.
-fn default_pin(region: &Outline, a: &Part, b: &Part, meeting: f64) -> Point {
-    let middle = region.centroid();
-    let to_middle = |p: &Point| (*p - middle).length();
-    // Only the steps near the region matter, and a curve has many.
-    let (low, high) = region.bounds();
-    let near = |part: &Part| -> Vec<(Point, Point)> {
-        let apart = |from: f64, to: f64, low: f64, high: f64| {
-            from.max(to) < low - 2.0 * meeting || from.min(to) > high + 2.0 * meeting
-        };
-        (part.centreline.windows(2))
-            .map(|s| (s[0].0, s[1].0))
-            .filter(|(p, q)| !apart(p.x, q.x, low.x, high.x) && !apart(p.y, q.y, low.y, high.y))
-            .collect()
-    };
-    let (of_a, of_b) = (near(a), near(b));
-    let nearest = |p: &Point, q: &Point| -> Ordering { to_middle(p).total_cmp(&to_middle(q)) };
-    of_a.iter()
-        .flat_map(|&s| (of_b.iter()).filter_map(move |&t| segments_nearest(s, t, meeting, middle)))
-        .filter(|&p| region.distance_to(p) <= meeting)
-        .min_by(nearest)
-        .unwrap_or_else(|| region.inner_point())
 }
 
 #[cfg(test)]
@@ -466,11 +415,11 @@ mod tests {
         joints(&structure, &Site::default()).unwrap()
     }
 
-    fn pinned(between: [PartId; 2], near: Point, at: Option<Point>) -> JointSetting {
+    fn separate(between: [PartId; 2], near: Point) -> JointSetting {
         JointSetting {
             between,
             near,
-            joint: JointType::Pinned { at },
+            joint: JointType::Separate,
         }
     }
 
@@ -491,8 +440,6 @@ mod tests {
         assert_eq!(found[0].joint, JointType::Merged);
         assert!((found[0].region.area() - 0.5).abs() < 1e-9);
         assert_at(found[0].near, at(4.0, -0.25));
-        // The post ends on the middle of the beam.
-        assert_at(found[0].pin, at(4.0, 0.0));
     }
 
     #[test]
@@ -540,52 +487,6 @@ mod tests {
         let found = joints(&structure, &site).unwrap();
         let between: Vec<_> = found.iter().map(|j| j.between).collect();
         assert_eq!(between, [[Beam(0), Ground(0)], [Beam(0), Ground(1)]]);
-        // The middle of where it rests, because the centrelines do not meet.
-        assert_at(found[0].pin, at(3.5, -0.25));
-    }
-
-    #[test]
-    fn members_that_meet_at_a_point_share_their_pin() {
-        let members = vec![
-            straight(&[(-5.0, 0.0), (5.0, 0.0)]),
-            straight(&[(-3.0, -4.0), (0.0, 0.0)]),
-            straight(&[(4.0, -4.0), (0.0, 0.0)]),
-            shape(
-                CurveType::Smooth,
-                0.6,
-                &[(0.0, 0.0), (3.0, 4.0), (9.0, 5.0)],
-            ),
-        ];
-        let found = joints_of(members, vec![]);
-        assert_eq!(found.len(), 6);
-        for joint in found {
-            assert_at(joint.pin, at(0.0, 0.0));
-        }
-    }
-
-    #[test]
-    fn a_pin_is_always_inside_its_joint() {
-        // Lapped along their length: in the middle of the lap.
-        let lapped = vec![
-            straight(&[(0.0, 0.0), (6.0, 0.0)]),
-            straight(&[(4.0, 0.0), (9.0, 0.0)]),
-        ];
-        assert_at(joints_of(lapped, vec![])[0].pin, at(5.0, 0.0));
-        // Also when one is not quite level.
-        let lapped = vec![
-            straight(&[(0.0, 0.0), (6.0, 0.0)]),
-            straight(&[(4.0, 0.0), (9.0, 0.001)]),
-        ];
-        assert!((joints_of(lapped, vec![])[0].pin - at(5.0, 0.0)).length() < 0.01);
-        // The overlap is a thin arc whose middle is outside it.
-        let arc = |y: f64| {
-            let points = [(-10.0, y), (0.0, y + 10.0), (10.0, y)];
-            shape(CurveType::Smooth, 1.0, &points)
-        };
-        let found = joints_of(vec![arc(0.0), arc(0.3)], vec![]);
-        assert_eq!(found.len(), 1);
-        assert!(!found[0].region.contains(found[0].near));
-        assert!(found[0].region.contains(found[0].pin));
     }
 
     #[test]
@@ -595,33 +496,35 @@ mod tests {
         let u = |x: f64| straight(&[(x, 3.0), (x, -4.0), (x + 5.0, -4.0), (x + 5.0, 3.0)]);
         let types = |x: f64, settings: Vec<JointSetting>| {
             let mut found = joints_of(vec![beam(), u(x)], settings);
-            found.sort_by(|a, b| a.pin.x.total_cmp(&b.pin.x));
+            found.sort_by(|a, b| a.near.x.total_cmp(&b.near.x));
             assert_eq!(found.len(), 2);
             [found[0].joint, found[1].joint]
         };
-        let pin = JointType::Pinned { at: None };
-        let right = pinned([Beam(1), Beam(0)], at(7.0, 0.0), None);
+        let right = separate([Beam(1), Beam(0)], at(7.0, 0.0));
         for x in [2.0, 3.0, 1.0] {
-            assert_eq!(types(x, vec![right]), [JointType::Merged, pin]);
+            assert_eq!(
+                types(x, vec![right]),
+                [JointType::Merged, JointType::Separate]
+            );
         }
         // Two settings never land on one joint.
-        let further_right = pinned([Beam(0), Beam(1)], at(9.0, 0.0), None);
-        assert_eq!(types(2.0, vec![further_right, right]), [pin, pin]);
+        let further_right = separate([Beam(0), Beam(1)], at(9.0, 0.0));
+        let both = types(2.0, vec![further_right, right]);
+        assert_eq!(both, [JointType::Separate; 2]);
         // One for parts that do not overlap, or do not exist, waits.
         for between in [[Beam(0), Beam(5)], [Beam(0), Ground(0)]] {
-            let idle = pinned(between, at(7.0, 0.0), None);
+            let idle = separate(between, at(7.0, 0.0));
             assert_eq!(types(2.0, vec![idle]), [JointType::Merged; 2]);
         }
     }
 
     #[test]
-    fn a_pin_stays_when_a_member_gains_and_loses_points() {
+    fn a_choice_stays_when_a_member_gains_and_loses_points() {
         let post = straight(&[(4.0, -5.0), (4.0, 0.0)]);
-        let place = at(4.25, -0.25);
-        let setting = pinned([Beam(0), Beam(1)], at(4.0, -0.25), Some(place));
-        let pins = |beam: &[(f64, f64)]| -> Vec<Point> {
+        let setting = separate([Beam(0), Beam(1)], at(4.0, -0.25));
+        let types = |beam: &[(f64, f64)]| -> Vec<JointType> {
             let found = joints_of(vec![straight(beam), post.clone()], vec![setting]);
-            found.iter().map(|joint| joint.pin).collect()
+            found.iter().map(|joint| joint.joint).collect()
         };
         for beam in [
             &[(0.0, 0.0), (10.0, 0.0)][..],
@@ -630,25 +533,10 @@ mod tests {
             &[(0.0, 0.0), (4.0, 0.0), (10.0, 2.0)],
             &[(-2.0, 0.0), (0.0, 0.0), (10.0, 0.0)],
         ] {
-            assert_eq!(pins(beam), [place]);
+            assert_eq!(types(beam), [JointType::Separate]);
         }
         // The beam now passes over the post, and the choice waits.
-        assert_eq!(pins(&[(0.0, 0.0), (4.0, 3.0), (10.0, 0.0)]), []);
-    }
-
-    #[test]
-    fn a_pin_goes_where_the_player_put_it_while_that_is_in_the_joint() {
-        let pin = |place: Point| {
-            let members = vec![
-                straight(&[(0.0, 0.0), (10.0, 0.0)]),
-                straight(&[(4.0, -5.0), (4.0, 5.0)]),
-            ];
-            let setting = pinned([Beam(0), Beam(1)], at(4.0, 0.0), Some(place));
-            joints_of(members, vec![setting])[0].pin
-        };
-        assert_eq!(pin(at(4.3, -0.4)), at(4.3, -0.4));
-        assert_at(pin(at(4.6, 0.0)), at(4.0, 0.0));
-        assert_at(pin(at(f64::NAN, 0.0)), at(4.0, 0.0));
+        assert_eq!(types(&[(0.0, 0.0), (4.0, 3.0), (10.0, 0.0)]), []);
     }
 
     #[test]
@@ -788,7 +676,7 @@ mod tests {
         let all = joints_of(members(5.0), vec![]);
         for joint in &all {
             assert_eq!(joint.choices[0], joint.joint);
-            assert_eq!(joint.choices.len(), 5);
+            assert_eq!(joint.choices.len(), 4);
         }
         // Both beams make room for it, and nobody pays for that space twice.
         let area = circle(0.0, 0.0, 0.4).area().unwrap();

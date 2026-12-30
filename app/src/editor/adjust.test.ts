@@ -75,7 +75,7 @@ test('adding a point selects it and leaves the choices for joints alone', () => 
   const setting: JointSetting = {
     between: [{ member: 0 }, { member: 1 }],
     near: at(0),
-    joint: { type: 'pinned', at: at(0.25) },
+    joint: { type: 'separate' },
   };
   const before = design(null);
   before.structure.joints.push(setting);
