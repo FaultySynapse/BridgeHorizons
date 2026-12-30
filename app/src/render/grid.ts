@@ -23,6 +23,8 @@ export class Grid {
 
   constructor(step: number) {
     this.step = step;
+    // Also over water, which is see-through as well.
+    for (const lines of [this.minor, this.major]) lines.renderOrder = 1;
     this.object.add(this.minor, this.major);
   }
 

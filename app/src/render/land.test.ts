@@ -15,6 +15,11 @@ test('the outermost ground belongs to the banks, and a pier does not', () => {
   // Just above the foot of the pier, which reaches down to -7.
   expect(land?.water).toBeGreaterThan(-7);
   expect(land?.water).toBeLessThan(-6);
+  // The banks end above that, and would float.
+  expect(land?.footings).toEqual([
+    { left: 10, right: 14, top: -2 },
+    { left: -14, right: -10, top: -4 },
+  ]);
 });
 
 test('one part of ground has one bank, and none has no land', () => {

@@ -25,7 +25,7 @@ import type { MemberArea } from '../engine';
 import { hazeUniforms, hazy, setFade } from './haze';
 import { type Bank, landAround } from './land';
 import type { Room } from './layout';
-import { asphalt } from './materials';
+import { asphalt, lookOf } from './materials';
 import { noise, random, SIZE, texture } from './textures';
 
 /** PLACEHOLDER (#17): a river between two banks, with trees and hills, for every site. In metres. */
@@ -37,6 +37,8 @@ const TREES = 90;
 const CROWNS = 3;
 /** How much paler the scenery is while colours on the bridge stand for values. */
 const FADED = 0.78;
+/** Darker than what can be built on. */
+const FOOTING_TINT = 0x9a968c;
 
 /** What is around the bridge. It is only looked at: nothing can be built on it or run into it. */
 export class Scenery {
@@ -69,6 +71,15 @@ export class Scenery {
       this.surroundings.add(...landOf(bank, land.water, room, surfaces));
       this.surroundings.add(treesOn(bank, surfaces.leaves));
     }
+    for (const { left, right, top } of land.footings) {
+      const [width, height, depth] = [right - left, top - land.water + 1, 1.99 * room.front];
+      const block = new BoxGeometry(width, height, depth);
+      inMetres(block, width, height, depth);
+      block.translate((left + right) / 2, top - height / 2, 0);
+      const footing = new Mesh(block, surfaces.footing);
+      footing.receiveShadow = true;
+      this.surroundings.add(footing);
+    }
     this.surroundings.add(waterAt(land.water, surfaces.water));
     this.surroundings.add(...hills(land.water, surfaces.hills));
   }
@@ -89,6 +100,7 @@ interface Surfaces {
   readonly earth: Material;
   readonly road: Material;
   readonly water: Material;
+  readonly footing: Material;
   readonly leaves: Material;
   readonly hills: Material;
 }
@@ -110,9 +122,9 @@ function makeSurfaces({ inner }: Room): Surfaces {
   const far = shades(blades, [96, 112, 70], 0.75, 0.45);
   far.repeat.set(30, 5);
   // The crests catch the sky. Real reflections would take phones too long over so much of the view.
-  const water = texture([14, 7], 'colours', (pixel) => {
+  const water = texture([9, 5], 'colours', (pixel) => {
     const crest = (waves[pixel] ?? 0) ** 2;
-    return [52 + 110 * crest, 78 + 115 * crest, 90 + 125 * crest];
+    return [48 + 50 * crest, 72 + 52 * crest, 82 + 56 * crest];
   });
   // Sharper than this is hardly seen, and takes longer to draw.
   for (const map of [grass, earth, leaves, far, water]) map.anisotropy = 2;
@@ -121,7 +133,12 @@ function makeSurfaces({ inner }: Room): Surfaces {
     earth: hazy(new MeshLambertMaterial({ map: earth })),
     road: hazy(new MeshLambertMaterial({ map: asphalt(2 * inner) })),
     // What is built under water still shows a little.
-    water: hazy(new MeshLambertMaterial({ map: water, transparent: true, opacity: 0.88 })),
+    water: hazy(
+      new MeshLambertMaterial({ map: water, transparent: true, opacity: 0.88, depthWrite: false }),
+    ),
+    footing: hazy(
+      new MeshLambertMaterial({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }),
+    ),
     leaves: hazy(new MeshLambertMaterial({ map: leaves })),
     hills: hazy(new MeshLambertMaterial({ map: far })),
   };

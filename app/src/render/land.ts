@@ -12,8 +12,17 @@ export interface Bank {
 
 export interface Land {
   readonly banks: readonly Bank[];
+  /** What stands above the water, and needs something to stand on. */
+  readonly footings: readonly Footing[];
   /** The height of the water. */
   readonly water: number;
+}
+
+export interface Footing {
+  readonly left: number;
+  readonly right: number;
+  /** Where the ground that the player builds on ends. */
+  readonly top: number;
 }
 
 /** How far the water is above the lowest ground, in metres. */
@@ -46,5 +55,9 @@ export function landAround(ground: readonly MemberArea[]): Land | null {
   if (rightmost !== leftmost) {
     banks.push({ side: 1, inner: rightmost.left, outer: rightmost.right, top: rightmost.top });
   }
-  return { banks, water: Math.min(...parts.map(({ bottom }) => bottom)) + DEPTH };
+  const water = Math.min(...parts.map(({ bottom }) => bottom)) + DEPTH;
+  const footings = parts
+    .filter(({ bottom }) => bottom > water)
+    .map(({ left, right, bottom }) => ({ left, right, top: bottom }));
+  return { banks, footings, water };
 }
