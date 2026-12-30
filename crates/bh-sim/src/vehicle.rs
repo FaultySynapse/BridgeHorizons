@@ -4,6 +4,7 @@ use bh_fea::{Motion, Vec2};
 use bh_model::{Progress, Route, Vehicle};
 
 use crate::build::GRAVITY;
+use crate::overlaps::Overlaps;
 use crate::surface::{CLIMB, Ground, Surface};
 use crate::test_run::{Force, LoadCase};
 
@@ -38,6 +39,11 @@ const CALM: f64 = 0.8;
 /// to for one. Much faster and a truck flips over where a steep member leaves the bank.
 const THROW: f64 = 1.5;
 const CRAWL: f64 = 1.5;
+/// The highest edge that a wheel gets back onto after it has dropped into a hole, in metres. About
+/// what the size of a wheel lets it roll over.
+const CATCH: f64 = 0.3;
+/// Road further below a wheel than this does not count as the bottom of a hop, in metres.
+const DEEP: f64 = 3.0;
 /// Rise per metre from which a surface is the end of a member and not a slope. A wheel gets up it as
 /// it does a step, without being pushed back.
 const FACE: f64 = 1.9;
@@ -124,6 +130,7 @@ pub(crate) struct MovingVehicle {
     centre_height: f64,
     speed: f64,
     route: Route,
+    overlaps: Overlaps,
     /// Found once the structure is known.
     surface: Option<Surface>,
     time: f64,
@@ -137,6 +144,8 @@ struct Axle {
     mass: f64,
     /// Where the wheel stood at the last step, or `None` if it was in the air.
     stood: Option<Stood>,
+    /// Whether it has left the road where there is none below, and has not stood since.
+    in_hole: bool,
     /// The last known movement of the surface under the wheel.
     shift: Vec2,
 }
@@ -157,7 +166,7 @@ impl MovingVehicle {
     /// Starts at speed on the road that leads to the structure, far enough back to stop at its end.
     ///
     /// The vehicle and the route must be usable.
-    pub fn new(vehicle: &Vehicle, route: &Route) -> Self {
+    pub fn new(vehicle: &Vehicle, route: &Route, overlaps: Overlaps) -> Self {
         let centre = vehicle.centre();
         let height = vehicle.centre_height;
         let position = [route.from.x - centre, route.from.y + height];
@@ -172,6 +181,7 @@ impl MovingVehicle {
                     height: route.from.y,
                     pressed: SAG,
                 }),
+                in_hole: false,
                 shift: [0.0; 2],
             })
             .collect();
@@ -194,6 +204,7 @@ impl MovingVehicle {
             centre_height: height,
             speed: vehicle.speed,
             route: *route,
+            overlaps,
             surface: None,
             time: 0.0,
             spin: 0.0,
@@ -214,7 +225,8 @@ impl MovingVehicle {
 
     /// Moves on by `duration` seconds and returns what the wheels do to the structure.
     fn advance(&mut self, structure: &Motion, duration: f64) -> Vec<Force> {
-        let surface = (self.surface).get_or_insert_with(|| Surface::new(structure, &self.route));
+        let surface = (self.surface)
+            .get_or_insert_with(|| Surface::new(structure, &self.overlaps, &self.route));
         surface.follow(structure);
         let state = &self.state;
         let velocity = state.velocity;
@@ -233,6 +245,10 @@ impl MovingVehicle {
             };
             // Hanging free, the spring is as long as it gets.
             let hanging = along(self.centre_height + SAG);
+            if axle.stood.is_none() && !road_below(surface, structure, &self.route, hanging) {
+                axle.in_hole = true;
+            }
+            let reach = if axle.in_hole { CATCH } else { CLIMB };
             let ground = (cos > TIPPED)
                 .then(|| {
                     ground_under(
@@ -241,6 +257,7 @@ impl MovingVehicle {
                         &self.route,
                         hanging,
                         axle.stood.as_ref(),
+                        reach,
                         duration,
                     )
                 })
@@ -276,6 +293,7 @@ impl MovingVehicle {
             let limit = HARDEST * axle.mass * GRAVITY;
             let pressing = (stiffness * pressed + damping * pressing_in).clamp(0.0, limit);
             axle.stood = Some(Stood { height, pressed });
+            axle.in_hole = false;
             contacts.push(Some(Contact { ground, pressing }));
             wheels.push(Wheel {
                 bottom: [hanging[0], height],
@@ -379,6 +397,13 @@ fn fixed_road(route: &Route, x: f64, between: [f64; 2]) -> Option<Ground> {
         })
 }
 
+/// Whether a wheel in the air can come down on the road.
+fn road_below(surface: &Surface, structure: &Motion, route: &Route, hanging: Vec2) -> bool {
+    let between = [hanging[1] - DEEP, hanging[1] + CATCH];
+    fixed_road(route, hanging[0], between).is_some()
+        || (surface.under_wheel(structure, hanging[0], between, 0.0)).is_some_and(|g| g.is_road)
+}
+
 /// What is under a wheel whose lowest point hangs at `hanging` when nothing holds it. It may be out
 /// of reach a little further down.
 fn ground_under(
@@ -387,12 +412,13 @@ fn ground_under(
     route: &Route,
     hanging: Vec2,
     stood: Option<&Stood>,
+    reach: f64,
     duration: f64,
 ) -> Option<Ground> {
     let from = stood.map_or(hanging[1], |s| s.height.max(hanging[1]));
     // Looks lower than it reaches, so that a wheel that bounces off a deck comes back to it instead
     // of landing on something steep that comes up through the deck there.
-    let between = [hanging[1] - CLIMB, from + CLIMB];
+    let between = [hanging[1] - CLIMB, from + reach];
     let Some(road) = fixed_road(route, hanging[0], between) else {
         return surface.under_wheel(structure, hanging[0], between, duration);
     };
@@ -500,7 +526,11 @@ mod tests {
         let solver = Solver::new(model.clone()).unwrap();
         let mut structure = Motion::new(model, &[7850.0], 0.002).unwrap();
         let axles = [(0.0, 6e3), (4.0, 10e3), (5.2, 9e3)];
-        let mut moving = MovingVehicle::new(&vehicle(&axles, 3.0), &level(-LIP, SPAN + LIP));
+        let mut moving = MovingVehicle::new(
+            &vehicle(&axles, 3.0),
+            &level(-LIP, SPAN + LIP),
+            Overlaps::default(),
+        );
         // The road reaches exactly to the beam. Never stand where they meet.
         moving.state.position[0] = -LIP - 0.01 - moving.axles[0].ahead;
         let weight = 25e3 * GRAVITY;
@@ -545,7 +575,7 @@ mod tests {
             .body(structure.model(), |_| [0.0, -500.0 * GRAVITY])
             .unwrap();
         let slow = vehicle(&[(0.0, 3e3), (3.0, 3e3)], 0.01);
-        let mut moving = MovingVehicle::new(&slow, &level(0.0, 12.0));
+        let mut moving = MovingVehicle::new(&slow, &level(0.0, 12.0), Overlaps::default());
         moving.state.position[0] = 6.0;
         let mut presses = Vec::new();
         for step in 1..=1200 {
@@ -574,7 +604,7 @@ mod tests {
         model.mesh = Mesh::mapped(20, 1, 0, shape);
         model.supports.clear();
         let structure = Motion::new(model, &[7850.0], 0.0).unwrap();
-        let mut moving = MovingVehicle::new(vehicle, route);
+        let mut moving = MovingVehicle::new(vehicle, route, Overlaps::default());
         (1..=(seconds / STEP) as usize)
             .map(|step| {
                 let forces = moving.forces(&structure, step as f64 * STEP);
@@ -634,10 +664,31 @@ mod tests {
         model.supports.clear();
         let structure = Motion::new(model, &[7850.0], 0.0).unwrap();
         let route = level(0.0, 20.0);
-        let surface = Surface::new(&structure, &route);
+        let surface = Surface::new(&structure, &Overlaps::default(), &route);
         // The top of the arch is at 0.5 here.
-        let found = ground_under(&surface, &structure, &route, [4.5, 0.3], None, STEP).unwrap();
+        let found =
+            ground_under(&surface, &structure, &route, [4.5, 0.3], None, CLIMB, STEP).unwrap();
         assert!(found.height.abs() < 1e-9, "{found:?}");
+    }
+
+    #[test]
+    fn a_wheel_is_over_a_hole_where_no_road_is_near_below() {
+        let deck = |s: f64, t: f64| [2.0 + 8.0 * s, t - 1.0];
+        let mut model = beam(1.0, 1.0, 2e11);
+        model.mesh = Mesh::mapped(20, 1, 0, deck);
+        model.supports.clear();
+        let structure = Motion::new(model, &[7850.0], 0.0).unwrap();
+        // The bank ends 2 m before the deck.
+        let route = level(0.0, 20.0);
+        let mut surface = Surface::new(&structure, &Overlaps::default(), &route);
+        let over_road = |surface: &Surface, x, y| road_below(surface, &structure, &route, [x, y]);
+        // The road does not get to the deck, so nothing but the banks is road.
+        assert!(!over_road(&surface, 5.0, 0.5));
+        assert!(over_road(&surface, -1.0, 0.5) && over_road(&surface, 21.0, 0.5));
+        surface = Surface::new(&structure, &Overlaps::default(), &level(2.0, 20.0));
+        assert!(over_road(&surface, 5.0, 0.5) && over_road(&surface, 5.0, DEEP - 0.1));
+        assert!(!over_road(&surface, 5.0, DEEP + 0.1));
+        assert!(!over_road(&surface, 11.0, 0.5));
     }
 
     #[test]

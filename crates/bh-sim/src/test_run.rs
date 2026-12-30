@@ -7,6 +7,7 @@ use bh_model::{Site, Structure};
 use crate::SimError;
 use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
+use crate::overlaps::Overlaps;
 use crate::results::{
     AnalysisMesh, AnalysisResult, Share, Stretch, TRIANGLES, node_count, share_of_limit,
 };
@@ -162,6 +163,11 @@ impl TestRun {
     /// The structure as it is now.
     pub fn structure(&self) -> &Motion {
         &self.motion
+    }
+
+    /// Which parts of the structure pass each other.
+    pub(crate) fn overlaps(&self) -> &Overlaps {
+        self.parts.overlaps()
     }
 
     /// Whether the simulation had to give up. No more frames will come.

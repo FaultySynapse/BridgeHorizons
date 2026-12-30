@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use bh_fea::{MaterialPoint, Mesh};
 use bh_model::{Point, TestLoad};
 
+use crate::overlaps::Overlaps;
+
 /// Metres along the structure that a load presses on. A single point would press infinitely hard.
 ///
 /// PLACEHOLDER: about the length of road under a heavy axle pair.
@@ -29,6 +31,7 @@ pub(crate) struct Surface<'a> {
     mesh: &'a Mesh,
     /// An element, and the number of its side: 0 is the bottom, then anticlockwise.
     sides: Vec<(usize, usize)>,
+    overlaps: &'a Overlaps,
 }
 
 /// Where a side meets a vertical line.
@@ -40,7 +43,7 @@ struct Crossing {
 }
 
 impl<'a> Surface<'a> {
-    pub fn of(mesh: &'a Mesh) -> Self {
+    pub fn of(mesh: &'a Mesh, overlaps: &'a Overlaps) -> Self {
         // A side is told apart by the node in its middle, which only a neighbour shares.
         let mut open = BTreeMap::new();
         for (element, e) in mesh.elements.iter().enumerate() {
@@ -54,6 +57,7 @@ impl<'a> Surface<'a> {
         Self {
             mesh,
             sides: open.into_values().collect(),
+            overlaps,
         }
     }
 
@@ -79,7 +83,8 @@ impl<'a> Surface<'a> {
         Some(Footing { middle, spread })
     }
 
-    /// The open surface at `x` that faces up and is nearest to a height.
+    /// The open surface at `x` that faces up and is nearest to a height. What passes it does not
+    /// cover it.
     fn nearest_top(&self, x: f64, height: f64) -> Option<(f64, MaterialPoint)> {
         let mut crossings: Vec<Crossing> = (self.sides.iter())
             .flat_map(|&(element, number)| self.cross(element, number, x))
@@ -93,19 +98,19 @@ impl<'a> Surface<'a> {
                 crossings.swap(i - 1, i);
             }
         }
-        let mut inside = 0;
+        let mut descent = self.overlaps.descend();
         let mut best: Option<(f64, MaterialPoint)> = None;
         for crossing in crossings {
             if !crossing.top {
-                inside -= 1;
+                descent.leave(crossing.at.element);
                 continue;
             }
             let nearer =
                 best.is_none_or(|(b, _)| (crossing.height - height).abs() < (b - height).abs());
-            if inside == 0 && nearer {
+            let covered = descent.enter(crossing.at.element, [x, crossing.height]);
+            if !covered && nearer {
                 best = Some((crossing.height, crossing.at));
             }
-            inside += 1;
         }
         best
     }
@@ -162,7 +167,7 @@ mod tests {
             mass: 1.0,
         };
         let place = |at: MaterialPoint| mesh.position(at.element, at.local);
-        (Surface::of(mesh).under(&load))
+        (Surface::of(mesh, &Overlaps::default()).under(&load))
             .map(|f| (place(f.middle), f.spread.into_iter().map(place).collect()))
     }
 

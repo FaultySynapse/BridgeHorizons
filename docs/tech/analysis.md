@@ -81,7 +81,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
 3. Hold the underside of each anchor.
-4. Load it with its own weight. [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else.
+4. Load it with its own weight. [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else. Members that ignore each other do not cover each other.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
 6. Report strain in the directions where the material becomes longest and shortest. It is measured against the shape as built, with what has given way.
 7. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground. A merged or bolted joint also twists the member, which is not reported.

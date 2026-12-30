@@ -705,6 +705,59 @@ fn members_that_ignore_each_other_do_not_hold_each_other() {
 }
 
 #[test]
+fn a_load_stands_on_a_deck_that_a_post_passes() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let post = straight(MaterialId::Timber, &[(0.0, -5.0, 1.0), (0.0, 5.0, 1.0)]);
+    let blocks = || {
+        vec![
+            block(-16.0, -10.0, 0.0, 3.0),
+            block(10.0, 16.0, 0.0, 3.0),
+            block(-3.0, 3.0, -5.0, 3.0),
+        ]
+    };
+    let mass = 10e3;
+    let press = |joint, y: f64| {
+        let joint = JointSetting {
+            joint,
+            ..pin(PartId::Member(0), PartId::Member(1))
+        };
+        let pair = vec![beam.clone(), post.clone()];
+        let analysis = analyse_joined(pair, vec![joint], blocks()).unwrap();
+        let loaded = analysis.under(&[load(0.0, y, mass)]).unwrap();
+        // How much more the ground under the post holds.
+        let before = analysis.under_own_weight().ground;
+        let taken =
+            loaded.result.ground.last().unwrap().newtons[1] - before.last().unwrap().newtons[1];
+        let height = loaded.standing[0].unwrap().position[1];
+        (height, taken / (mass * GRAVITY))
+    };
+    // The post takes nothing of what stands on the deck, and all of what stands on itself.
+    for (y, height, share) in [(0.6, 0.5, 0.0), (4.0, 5.0, 1.0)] {
+        let (found, taken) = press(JointType::Separate, y);
+        assert_within(found, height, 1e-6);
+        assert!((taken - share).abs() < 1e-6, "{taken}");
+    }
+    // Where they are one solid, the deck is inside the post.
+    assert_within(press(JointType::Merged, 0.6).0, 5.0, 1e-6);
+}
+
+#[test]
+fn a_load_stands_on_a_deck_that_the_ground_passes() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    // Low on the left, where it holds the deck, and high on the right.
+    let blocks = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 6.0)];
+    for (joint, height) in [(JointType::Separate, 0.5), (JointType::Bolted, 3.0)] {
+        let joint = JointSetting {
+            joint,
+            ..pin(PartId::Member(0), PartId::Anchor(1))
+        };
+        let analysis = analyse_joined(vec![beam.clone()], vec![joint], blocks()).unwrap();
+        let loaded = analysis.under(&[load(12.0, 0.6, 1e3)]).unwrap();
+        assert_within(loaded.standing[0].unwrap().position[1], height, 1e-6);
+    }
+}
+
+#[test]
 fn a_member_that_can_turn_on_its_only_pin_is_not_held() {
     let beam = straight(MaterialId::Steel, &[(-4.0, 0.0, 1.0), (8.0, 0.0, 1.0)]);
     let ground = vec![block(-6.0, -2.0, 0.0, 3.0)];
