@@ -347,12 +347,12 @@ fn drives_up_a_step_after_clearing_a_hole() {
 
 #[test]
 fn a_member_that_ignores_the_deck_is_not_in_the_way() {
-    // Both are road. Wider than it rises above the deck, so that going over it is less effort than hiding in it.
-    // Its own ground holds it from below.
+    // Both are road. It is so wide that going over it is less effort than hiding in it. Its own ground
+    // holds it from below.
     let pillar = member(
         MaterialId::Steel,
         CurveType::Straight,
-        &[(0.0, -8.0, 4.0), (0.0, 1.3, 4.0)],
+        &[(0.0, -8.0, 8.0), (0.0, 1.3, 8.0)],
     );
     let mut site = banks();
     site.anchors.push(Anchor {
@@ -687,4 +687,66 @@ fn a_goal_that_makes_no_sense_is_refused() {
     };
     let trial = Trial::new(&Structure::default(), &banks(), WIDTH, &challenge);
     assert_eq!(trial.err(), Some(SimError::InvalidGoal));
+}
+
+#[test]
+fn the_picked_road_is_the_flattest_with_few_members() {
+    let steel = |curve, points: &[(f64, f64)], height: f64| {
+        let points: Vec<_> = points.iter().map(|&(x, y)| (x, y, height)).collect();
+        member(MaterialId::Steel, curve, &points)
+    };
+    use CurveType::{Smooth, Straight};
+    let picked = |members: &[&Member]| -> Vec<bool> {
+        let members: Vec<Member> = members.iter().map(|&m| m.clone()).collect();
+        let structure = with_road(&Structure::from(members), &banks(), &ROUTE).unwrap();
+        structure.members.iter().map(|m| m.road).collect()
+    };
+    let level = steel(Straight, &[(-13.0, 0.0), (13.0, 0.0)], 1.0);
+    // One member would do, but goes up and down more.
+    let arch = steel(Smooth, &[(-12.0, 0.0), (0.0, 4.0), (12.0, 0.0)], 1.0);
+    let prop = steel(Straight, &[(10.0, -2.0), (3.0, 2.0)], 0.75);
+    let bent = steel(Straight, &[(-11.0, -1.0), (12.0, 1.0), (6.0, -1.0)], 1.5);
+    assert_eq!(picked(&[&arch, &prop, &bent]), [false, false, true]);
+    let low = steel(Smooth, &[(-13.0, -2.0), (0.0, 1.0), (13.0, -2.0)], 1.0);
+    assert_eq!(picked(&[&level, &low]), [true, false]);
+    // A deck level with the banks, under an arch.
+    let flush = steel(Straight, &[(-13.0, -0.5), (13.0, -0.5)], 1.0);
+    let over = steel(Smooth, &[(-12.0, -1.0), (0.0, 1.0), (12.0, -1.0)], 1.0);
+    assert_eq!(picked(&[&flush, &over]), [true, false]);
+    // The patch saves a sharp dip, though that is not deep. The rest is level with the banks.
+    let dip = [-13.0, -1.0, 0.0, 1.0, 13.0].map(|x| (x, if x == 0.0 { -0.7 } else { -0.5 }));
+    let dip = steel(Straight, &dip, 1.0);
+    let patch = steel(Straight, &[(-1.5, -0.45), (1.5, -0.45)], 1.0);
+    assert_eq!(picked(&[&dip, &patch]), [true, true]);
+    // Here it saves going down 2 m and up again. That is less sharp than the step at the banks.
+    let valley = [
+        (-13.0, 0.0),
+        (-9.0, 0.0),
+        (0.0, -2.0),
+        (9.0, 0.0),
+        (13.0, 0.0),
+    ];
+    let valley = steel(Straight, &valley, 1.0);
+    let bridge = steel(Straight, &[(-9.0, 0.0), (9.0, 0.0)], 1.0);
+    assert_eq!(picked(&[&valley, &bridge]), [true, true]);
+    // The same in any order.
+    let left = steel(Straight, &[(-13.0, 0.0), (0.0, 0.0)], 1.0);
+    let right = steel(Straight, &[(0.0, 0.0), (13.0, 0.0)], 1.0);
+    assert_eq!(picked(&[&left, &right, &level]), [false, false, true]);
+    assert_eq!(picked(&[&level, &right, &left]), [true, false, false]);
+}
+
+#[test]
+fn a_road_that_breaks_keeps_its_surface() {
+    let recording = record(vec![deck(MaterialId::Timber, 0.2)], &truck(20.0), 3.0);
+    let meshes = &recording.structure.meshes;
+    assert!(meshes.len() > 1, "nothing broke");
+    for mesh in meshes {
+        assert_eq!(mesh.road.len(), meshes[0].road.len());
+        // From left to right or back, 26 m in all.
+        let length: f64 = (mesh.road.iter())
+            .map(|&[a, b]| (mesh.nodes[a][0] - mesh.nodes[b][0]).abs())
+            .sum();
+        assert!((length - 26.0).abs() < 0.01, "{length}");
+    }
 }

@@ -63,7 +63,8 @@ export type {
 export interface Engine {
   /**
    * Shape and cost of a structure on its site, which achievements it could still earn, and the road
-   * that vehicles on a route would take. Safe to call on every edit: resolves to `null` if a newer call replaced this one before it started.
+   * that vehicles on a route would take. Safe to call on every edit: resolves to `null` if a newer
+   * call replaced this one before it started.
    */
   evaluate(
     structure: Structure,

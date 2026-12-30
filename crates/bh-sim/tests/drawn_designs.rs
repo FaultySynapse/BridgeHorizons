@@ -799,6 +799,32 @@ fn a_road_surface_adds_its_weight_along_the_top() {
 }
 
 #[test]
+fn a_road_surface_is_not_counted_twice() {
+    let ends = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)];
+    let weight = |members: Vec<Member>| {
+        let analysis = analyse(members, ends()).unwrap();
+        let weights = analysis.under_own_weight().weights;
+        -weights.iter().map(|w| w.newtons[1]).sum::<f64>() / GRAVITY
+    };
+    let added = |mut members: Vec<Member>| {
+        let bare = weight(members.clone());
+        members[0].road = true;
+        weight(members) - bare
+    };
+    // On a member that shares its material with another in the same place.
+    let beam = straight(MaterialId::Steel, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
+    let full = ROAD_MASS * 26.0 * WIDTH;
+    assert_within(added(vec![beam.clone(), beam.clone()]), full, 0.005);
+    // Where a member folds back over itself, only its outside has a surface: the upper arm is on top.
+    let folded = straight(
+        MaterialId::Steel,
+        &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0), (-13.0, 0.4, 1.0)],
+    );
+    let top = added(vec![folded]) / (ROAD_MASS * WIDTH);
+    assert!((25.5..27.5).contains(&top), "{top}");
+}
+
+#[test]
 fn a_member_that_can_turn_on_its_only_pin_is_not_held() {
     let beam = straight(MaterialId::Steel, &[(-4.0, 0.0, 1.0), (8.0, 0.0, 1.0)]);
     let ground = vec![block(-6.0, -2.0, 0.0, 3.0)];

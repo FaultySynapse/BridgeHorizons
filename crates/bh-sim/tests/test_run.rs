@@ -304,7 +304,11 @@ fn one_failure_leads_to_the_next() {
 
 #[test]
 fn a_loose_member_falls_and_the_rest_stands() {
-    let loose = straight(MaterialId::Steel, &[(-4.0, 6.0, 0.5), (4.0, 6.0, 0.5)]);
+    // A road surface has mass as well as weight, so it falls no faster.
+    let loose = Member {
+        road: true,
+        ..straight(MaterialId::Timber, &[(-4.0, 6.0, 0.5), (4.0, 6.0, 0.5)])
+    };
     let mut run = start(vec![beam(MaterialId::Steel), loose], banks());
     let recording = run.record(60, &mut OwnWeightOnly);
     assert_eq!(recording.meshes.len(), 1);

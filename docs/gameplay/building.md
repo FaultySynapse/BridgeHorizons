@@ -54,7 +54,7 @@ What works now, as a placeholder:
 - On an upright phone, the controls for the selected member leave a level bridge and its dots in view. They are in one row that scrolls sideways. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
-- If no member is road, the game picks the flattest way across, with as few members as that takes. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
+- If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - Minus and plus change the height at the selected point, or of the whole member when no point is selected.
 - Undo steps back one point at a time, even into a finished or cancelled member.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to how it was before the change.

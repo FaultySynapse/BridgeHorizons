@@ -198,6 +198,8 @@ pub(crate) struct Way {
     pub road: BTreeSet<Side>,
     /// How far along the route it gets.
     pub end: f64,
+    /// Metres that it goes up and down, with what else counts as that.
+    pub effort: f64,
     /// Where something too high to drive up stands in the way, if the road ends at one.
     pub wall: Option<f64>,
     /// An element of what stands there.
@@ -205,6 +207,10 @@ pub(crate) struct Way {
     /// Places where the road bends, and by how much.
     pub bends: Vec<(f64, f64)>,
 }
+
+/// What a metre inside something else counts for, in metres up or down. Enough to keep to the top of
+/// a deck instead of a beam buried in it, and little enough to pass an arch instead of driving over it.
+const HIDDEN: f64 = 0.25;
 
 /// A surface at one place along the route, as a choice for the driver.
 struct Choice {
@@ -214,7 +220,7 @@ struct Choice {
     hidden: bool,
     /// How many places further on the road from here can lead.
     reach: usize,
-    /// Metres up and down on the way there, and metres hidden.
+    /// Metres up and down on the way there, with [`HIDDEN`] and gaps counted in.
     effort: f64,
     /// How many places further on the next choice is, and which one there.
     next: Option<(usize, usize)>,
@@ -222,12 +228,11 @@ struct Choice {
 
 /// The road is the way that gets furthest along the route, and of those the one with the least
 /// going up and down. It may run through things that come up through it, such as a post or an
-/// arch, since these can stand beside the road. But it counts every metre of that as a metre up,
-/// unless the player let the two pass each other.
+/// arch, since these can stand beside the road. But that counts as going up a little, unless the
+/// player let the two pass each other.
 ///
 /// Also says where a wall ends it, so that a vehicle stops there instead of driving into the inside
 /// of a deck. Where the road just ends, it does not stop.
-///
 pub(crate) fn find_road(
     structure: &impl Pose,
     overlaps: &Overlaps,
@@ -265,7 +270,7 @@ pub(crate) fn find_road(
                     continue;
                 }
                 let reach = next.reach + 1 + skipped;
-                let hidden = if next.hidden { LOOK } else { 0.0 };
+                let hidden = if next.hidden { HIDDEN * LOOK } else { 0.0 };
                 // Skipping is only worth it where going down and up again is further.
                 let effort = next.effort + change + hidden + 2.0 * skipped as f64 * LOOK;
                 if reach > choice.reach || (reach == choice.reach && effort < choice.effort) {
@@ -307,6 +312,7 @@ pub(crate) fn find_road(
         return Way {
             road,
             end: route.to.x,
+            effort: choices[0][0].effort,
             wall: None,
             blocker: None,
             bends,
@@ -328,6 +334,7 @@ pub(crate) fn find_road(
     Way {
         road,
         end: x(heights.len() - 1),
+        effort: choices[0][0].effort,
         wall,
         blocker,
         bends,
@@ -626,12 +633,23 @@ mod tests {
 
     #[test]
     fn a_break_opens_new_sides() {
-        let mut structure = motion(&[&|s, t| [6.0 * s, t]]);
-        let mut surface = road_over(&structure, [0.0, 0.0], [6.0, 0.0]);
+        // The second one is not for vehicles, before and after.
+        let mut structure = motion(&[&|s, t| [6.0 * s, t], &|s, t| [6.0 * s, t - 3.0]]);
+        let each = structure.mesh().elements.len() / 2;
+        let ways = Ways {
+            ignored: std::iter::once(each..2 * each).collect(),
+            ..Ways::default()
+        };
+        let [from, to] = [0.0, 6.0].map(|x| Point { x, y: 0.0 });
+        let mut surface = Surface::new(&structure, &ways, &Route { from, to });
         let before = surface.open.len();
         let mut pull = Loads::new(structure.model());
-        pull.body(structure.model(), |e| [if e < 6 { -1e6 } else { 1e6 }, 0.0])
-            .unwrap();
+        pull.body(structure.model(), |e| match e {
+            _ if e >= each => [0.0; 2],
+            _ if e < each / 2 => [-1e6, 0.0],
+            _ => [1e6, 0.0],
+        })
+        .unwrap();
         structure.step(&pull, 0.01).unwrap();
         let weak = Strength {
             tension: 1.0,
