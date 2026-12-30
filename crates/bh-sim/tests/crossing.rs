@@ -734,6 +734,35 @@ fn the_picked_road_is_the_flattest_with_few_members() {
     let right = steel(Straight, &[(0.0, 0.0), (13.0, 0.0)], 1.0);
     assert_eq!(picked(&[&left, &right, &level]), [false, false, true]);
     assert_eq!(picked(&[&level, &right, &left]), [true, false, false]);
+    let smooth = Member {
+        curve: CurveType::Smooth,
+        ..level.clone()
+    };
+    assert_ne!(picked(&[&level, &smooth])[0], picked(&[&smooth, &level])[0]);
+}
+
+#[test]
+fn the_picked_road_passes_what_ignores_it() {
+    let level = deck(MaterialId::Steel, 1.0);
+    let arch = [(-13.0, 0.0, 1.0), (0.0, 1.0, 1.0), (13.0, 0.0, 1.0)];
+    let arch = member(MaterialId::Steel, CurveType::Smooth, &arch);
+    let post = [(20.0, 0.0, 1.0), (20.0, 3.0, 1.0)];
+    let post = member(MaterialId::Steel, CurveType::Straight, &post);
+    let picked = |joint| -> Vec<bool> {
+        let structure = Structure {
+            members: vec![post.clone(), level.clone(), arch.clone()],
+            joints: vec![JointSetting {
+                between: [PartId::Member(1), PartId::Member(2)],
+                near: Point { x: 0.0, y: 0.5 },
+                joint,
+            }],
+        };
+        let structure = with_road(&structure, &banks(), &ROUTE).unwrap();
+        structure.members.iter().map(|m| m.road).collect()
+    };
+    // A low arch along the deck is about as flat as passing through it.
+    assert_eq!(picked(JointType::Merged), [false, false, true]);
+    assert_eq!(picked(JointType::Separate), [false, true, false]);
 }
 
 #[test]

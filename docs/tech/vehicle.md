@@ -50,7 +50,7 @@ In the app, `TestFrame` can carry the vehicle, playback blends it, and [`vehicle
 
 ## Limits
 
-- All its numbers, such as grip and springs, are placeholders at the top of `vehicle.rs`. It drives up steps of up to 1.1 m, which is enough for a deck 2 m high drawn level with the bank. It stops in front of anything higher. Right after a steep way down or up, it can also fail to get up a step of more than about 0.7 m, because a wheel in the air counts as over a hole there.
+- All its numbers, such as grip and springs, are placeholders at the top of `vehicle.rs`. It drives up steps of up to 1.1 m, which is enough for a deck 2 m high drawn level with the bank. It stops in front of anything higher. But it counts the slanted end of a tilted deck as a slope, and tips over there ([#114](https://github.com/FaultySynapse/BridgeHorizons/issues/114)). Right after a steep way down or up, it can also fail to get up a step of more than about 0.7 m, because a wheel in the air counts as over a hole there.
 - A step from the bank onto the deck gives a jolt of up to about two and a half times its weight. A deck drawn level with the bank does not.
 - It slows down for bends and steps in the road, but only as the road was before the test. The app's truck gets over a peak where straight members rise by 25°, or an arch that rises 4 m over 12 m. On steeper ones it tips over backwards ([#72](https://github.com/FaultySynapse/BridgeHorizons/issues/72)).
 - A vehicle that has tipped too far falls through everything, even the ground.

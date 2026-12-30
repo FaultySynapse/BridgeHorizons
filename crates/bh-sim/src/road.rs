@@ -72,6 +72,7 @@ fn by_shape(a: &Member, b: &Member) -> Ordering {
         (member.stations.iter())
             .flat_map(|s| [s.position.x, s.position.y, s.height])
             .chain([member.material.properties().density])
+            .chain([f64::from(member.curve as u8)])
             .collect()
     };
     let (a, b) = (numbers(a), numbers(b));
