@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::curve::Piece;
 use crate::outline::{Centreline, HEIGHT_STEPS, Outline, Strip, outline, strips};
-use crate::{CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Point};
+use crate::{CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Point, Trim};
 
 /// A point the player placed, with the member's height there.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -33,14 +33,17 @@ pub struct Structure {
     pub members: Vec<Member>,
     /// The player's choices, for some of the joints. [`crate::joints`] finds them all.
     pub joints: Vec<JointSetting>,
+    /// The parts of members that the player has cut away. [`crate::member_parts`] finds them all.
+    #[serde(default)]
+    pub trims: Vec<Trim>,
 }
 
-/// Every joint is of the default type.
+/// Every joint is of the default type, and nothing is trimmed.
 impl From<Vec<Member>> for Structure {
     fn from(members: Vec<Member>) -> Self {
         Self {
             members,
-            joints: Vec::new(),
+            ..Self::default()
         }
     }
 }
@@ -87,7 +90,7 @@ impl Member {
     /// The member's solid shape in the design plane. Where it crosses itself or bends tightly, the
     /// parts merge into one.
     ///
-    /// This is the single source of a member's shape for cost, analysis and rendering.
+    /// This is the single source of a member's shape, before anything is [trimmed](Trim) from it.
     pub fn outline(&self) -> Result<Outline, ModelError> {
         self.validate()?;
         if let Some((centre, radius)) = self.as_circle() {

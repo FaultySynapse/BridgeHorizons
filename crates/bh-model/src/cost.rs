@@ -1,8 +1,10 @@
-use crate::joint::areas_given_up;
+use crate::joint::{areas_given_up, bodies};
 use crate::{ModelError, Site, Structure, joints};
 
 /// What a structure costs: each member's volume times its material's cost per volume, and a price
 /// for each joint, including those with the ground. Material that members do not both keep is paid once.
+///
+/// PLACEHOLDER: what is trimmed is free (#165).
 ///
 /// `width` is the out-of-plane size of the structure in metres.
 pub fn structure_cost(structure: &Structure, site: &Site, width: f64) -> Result<f64, ModelError> {
@@ -12,11 +14,12 @@ pub fn structure_cost(structure: &Structure, site: &Site, width: f64) -> Result<
     let joints = joints(structure, site)?;
     // Not `sum`, which gives -0 for an empty structure.
     let gone = areas_given_up(&joints, structure.members.len());
-    let materials = (structure.members.iter().zip(&gone)).try_fold(0.0, |total, (m, gone)| {
+    let bodies = bodies(structure, site)?;
+    let materials = (bodies.iter().zip(&gone)).fold(0.0, |total, (body, gone)| {
         // It cannot be less than nothing, up to rounding.
-        let area = (m.area()? - gone).max(0.0);
-        Ok::<f64, ModelError>(total + area * width * m.material.properties().cost_per_volume)
-    })?;
+        let area = (body.area() - gone).max(0.0);
+        total + area * width * body.material.properties().cost_per_volume
+    });
     Ok(joints
         .iter()
         .fold(materials, |total, joint| total + joint.joint.cost()))
