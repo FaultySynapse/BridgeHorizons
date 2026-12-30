@@ -7,6 +7,11 @@ export function formatCost(cost: number): string {
 /** For small numbers, whatever the unit. */
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
+/** A length in metres. */
+export function formatLength(metres: number): string {
+  return `${number.format(metres)} m`;
+}
+
 /** One height, or a range when they differ. */
 export function formatHeights([lowest, highest]: [number, number]): string {
   const [low, high] = [number.format(lowest), number.format(highest)];

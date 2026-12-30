@@ -1,11 +1,13 @@
 import {
-  cancelMember,
-  canFinish,
+  confirmMember,
   type Design,
-  finishMember,
+  dropDraft,
+  dropMember,
   type MemberStyle,
-  restyleDraft,
+  restyle,
+  restyleNew,
   select,
+  selectedMember,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type { JointShape, MemberPart } from '../engine';
@@ -17,7 +19,14 @@ import { type LoadOptions, LoadTool } from './load-tool';
 import { ModifyTool } from './modify-tool';
 import { ShapeTool } from './shape-tool';
 import { Targets } from './targets';
-import type { Handles, Tool, ToolId, ToolOptions } from './tool';
+import {
+  type Handles,
+  NO_HANDLES,
+  type Span,
+  type Tool,
+  type ToolId,
+  type ToolOptions,
+} from './tool';
 import { TrimTool } from './trim-tool';
 
 export interface ToolboxOptions extends ToolOptions {
@@ -39,7 +48,6 @@ export interface ToolboxOptions extends ToolOptions {
 export class Toolbox implements PointerInputHandlers {
   private readonly options: ToolboxOptions;
   private readonly targets: Targets;
-  private readonly modify: ModifyTool;
   private readonly trim: TrimTool;
   private readonly tools: Record<ToolId, Tool>;
   private current: ToolId;
@@ -47,14 +55,12 @@ export class Toolbox implements PointerInputHandlers {
 
   constructor(options: ToolboxOptions) {
     this.options = options;
-    const { draft } = options.editor.design;
-    this.newStyle = draft ? styleOf(draft) : options.style;
+    this.newStyle = styleInHand(options.editor.design) ?? options.style;
     this.targets = new Targets(options);
-    this.modify = new ModifyTool(options, this.targets);
     this.trim = new TrimTool(options, this.targets);
     this.tools = {
-      modify: this.modify,
-      build: new BuildTool(options, () => this.newStyle),
+      modify: new ModifyTool(options, this.targets),
+      build: new BuildTool(options, this.targets, () => this.newStyle),
       joint: new JointTool(options, this.targets),
       shape: new ShapeTool(options, () => this.newStyle),
       trim: this.trim,
@@ -68,8 +74,8 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   /**
-   * Picks up a tool, or puts it down if it is the active one. A member that is being drawn is
-   * finished first if it can be, because the player did not ask to drop it.
+   * Picks up a tool, or puts it down if it is the active one. A new member is done then, because the
+   * player did not ask to drop it.
    */
   toggle(id: ToolId): void {
     this.pick(id === this.current ? 'modify' : id);
@@ -78,7 +84,8 @@ export class Toolbox implements PointerInputHandlers {
   pick(id: ToolId): void {
     if (!this.options.canEdit() || id === this.current) return;
     const { editor } = this.options;
-    editor.apply((design) => (canFinish(design) ? finishMember(design) : cancelMember(design)));
+    editor.apply(dropDraft);
+    editor.apply(confirmMember, false);
     this.switchTo(id);
     // What stays selected is only what the tool can change. A joint goes with its tool.
     const { selection, joint } = editor.design;
@@ -87,10 +94,16 @@ export class Toolbox implements PointerInputHandlers {
     this.options.onPreview();
   }
 
-  /** Goes back to having no tool, without the member that is being drawn. */
-  leave(): void {
-    this.options.editor.apply(cancelMember);
-    this.pick('modify');
+  /** Takes back the latest thing: the press under way, or else the new member, or else the tool. */
+  back(): void {
+    const { editor } = this.options;
+    const { design } = editor;
+    if (this.tool.busy) {
+      this.cancel();
+      return;
+    }
+    editor.apply(dropMember);
+    if (editor.design === design) this.pick('modify');
   }
 
   /** Undoes the last edit, or drops the newest press that still waits to become one. */
@@ -103,10 +116,15 @@ export class Toolbox implements PointerInputHandlers {
     return this.newStyle;
   }
 
-  /** Changes that, and the member that is being drawn. */
+  /** Changes that and the member that is being drawn, or only the selected one if there is no tool. */
   restyle(style: Partial<MemberStyle>): void {
+    const { editor } = this.options;
+    if (this.current === 'modify') {
+      editor.apply((design) => restyle(design, style));
+      return;
+    }
     this.newStyle = { ...this.newStyle, ...style };
-    this.options.editor.apply((design) => restyleDraft(design, this.newStyle));
+    editor.apply((design) => restyleNew(design, this.newStyle));
     this.options.onPreview();
   }
 
@@ -116,7 +134,7 @@ export class Toolbox implements PointerInputHandlers {
     this.tool.designChanged();
     this.switchTo(toolFor(design, this.current));
     // Such as after an undo. What is picked must be what is being drawn.
-    if (design.draft) this.newStyle = styleOf(design.draft);
+    this.newStyle = styleInHand(design) ?? this.newStyle;
   }
 
   /** Call when the finished members have been drawn. */
@@ -132,12 +150,17 @@ export class Toolbox implements PointerInputHandlers {
 
   get handles(): Handles {
     if (this.options.canEdit()) return this.tool.handles;
-    return { points: [], current: null, additions: [] };
+    return NO_HANDLES;
+  }
+
+  /** What to tell the size of while the player draws or drags, or null. */
+  get span(): Span | null {
+    return this.options.canEdit() ? this.tool.span : null;
   }
 
   /** The design as it would be if a drag ended here. The same design if that changes nothing. */
   get dragged(): Design {
-    return this.modify.dragged;
+    return this.tool.dragged;
   }
 
   /** The selected joint as last drawn, or null until it is. */
@@ -188,6 +211,7 @@ export class Toolbox implements PointerInputHandlers {
   pan(from: ScreenPoint, to: ScreenPoint): void {
     this.tool.viewMoved();
     this.options.camera.pan(from, to);
+    this.showSpan();
   }
 
   pinch(from: ScreenPoint, to: ScreenPoint, scale: number): void {
@@ -198,11 +222,18 @@ export class Toolbox implements PointerInputHandlers {
   zoom(at: ScreenPoint, scale: number): void {
     this.tool.viewMoved();
     this.options.camera.zoom(at, scale);
+    this.showSpan();
   }
 
   fitView(): void {
     this.tool.viewMoved();
     this.options.camera.fitView();
+    this.showSpan();
+  }
+
+  /** What is told beside a place moves with the view. The rest is drawn in it. */
+  private showSpan(): void {
+    if (this.span) this.options.onMarks();
   }
 
   private get tool(): Tool {
@@ -220,13 +251,15 @@ export class Toolbox implements PointerInputHandlers {
   }
 }
 
-function styleOf({ material, curve }: MemberStyle): MemberStyle {
-  return { material, curve };
+/** The style of what is being drawn, or null. */
+function styleInHand(design: Design): MemberStyle | null {
+  const drawing = design.isNew ? selectedMember(design) : design.draft;
+  return drawing && { material: drawing.material, curve: drawing.curve };
 }
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */
-function toolFor({ draft, selection, joint }: Design, current: ToolId): ToolId {
-  if (draft) return 'build';
+function toolFor({ draft, isNew, selection, joint }: Design, current: ToolId): ToolId {
+  if (draft || isNew) return 'build';
   if (selection) return 'modify';
   return joint && current !== 'joint' ? 'modify' : current;
 }

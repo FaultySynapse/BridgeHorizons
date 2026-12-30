@@ -27,8 +27,8 @@ export function watchForProblems(page: Page): string[] {
 }
 
 /**
- * Draws a level member between two places, given as fractions of the view, and lets go of it. Without
- * a material, it is of the one picked last.
+ * Draws a level member between two places, given as fractions of the view, and puts the tool down, which
+ * leaves the member selected. Without a material, it is of the one picked last.
  */
 export async function draw(
   page: Page,
@@ -37,11 +37,21 @@ export async function draw(
   y: number,
   material?: string,
 ): Promise<void> {
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await press(page, 'Build');
   if (material) await page.getByRole('combobox', { name: 'Material' }).selectOption(material);
-  for (const x of [from, to]) await page.mouse.click(x * width, y * height);
-  await press(page, 'Done');
+  await dragMouse(page, [from, y], [to, y]);
+  await press(page, 'Build');
+}
+
+/** Drags the mouse from one place to another, given as fractions of the view. */
+export async function dragMouse(
+  page: Page,
+  from: [number, number],
+  to: [number, number],
+): Promise<void> {
+  const drag = await startDrag(page, false, ...from);
+  await drag.to(...to);
+  await drag.lift();
 }
 
 /** A concrete beam across the gap, which its own weight bends more than concrete can take. */

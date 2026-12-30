@@ -1,14 +1,13 @@
 import { expect, test } from 'vitest';
 import type { Achievement, Evaluation, Point, Route, Site, Structure } from '../engine';
 import {
-  beginMember,
+  addNewMember,
   changeHeight,
+  type Design,
   Editor,
   EMPTY_DESIGN,
-  finishMember,
+  memberBetween,
   movePoint,
-  placePoint,
-  previewDraft,
   select,
 } from '.';
 import { LiveShapes, type Shapes } from './live-shapes';
@@ -80,7 +79,14 @@ class SlowEngine {
   }
 }
 
-/** A design with a draft of two points, 0 and 5, whose shapes are up to date. */
+const draw =
+  (from: Point, to: Point) =>
+  (design: Design): Design => {
+    const member = memberBetween(STEEL, from, to, 1);
+    return member ? addNewMember(design, member) : design;
+  };
+
+/** A design with one member from 0 to 5, whose shapes are up to date. */
 async function setup() {
   const engine = new SlowEngine();
   const shown: Shapes[] = [];
@@ -93,29 +99,28 @@ async function setup() {
     { achievements: [WOOD], route: ROUTE },
     (latest) => shown.push(latest),
   );
+  /** Shows another member, from 1 to the cursor. */
   const aim = (cursor: Point | null) =>
     live.refresh({
       members: editor.design.structure.members,
-      active: previewDraft(editor.design, cursor, 1),
+      active: cursor && memberBetween(STEEL, at(1), cursor, 1),
       joints: editor.design.structure.joints,
     });
-  editor.apply((design) => beginMember(design, STEEL));
-  for (const x of [0, 5]) editor.apply((design) => placePoint(design, at(x), 1));
+  editor.apply(draw(at(0), at(5)));
   await engine.answerAll();
   return { engine, editor, aim, latest: () => shown.at(-1) };
 }
 
-test('finishing twice while the engine is busy adds one member', async () => {
+test('asks one question at a time, and then about the newest design', async () => {
   const { engine, editor, aim, latest } = await setup();
   aim(at(9));
   await settle();
-  editor.apply(finishMember);
-  editor.apply(finishMember);
+  editor.apply(draw(at(1), at(9)));
   await settle();
   expect(engine.questions).toBe(1);
   await engine.answerAll();
-  expect(editor.design.structure.members).toHaveLength(1);
-  expect(latest()).toMatchObject({ active: null, problem: null, cost: 2 });
+  expect(editor.design.structure.members).toHaveLength(2);
+  expect(latest()).toMatchObject({ active: null, problem: null, cost: 4 });
 });
 
 test('a possible shape is not overwritten by the impossible one before it', async () => {
@@ -124,40 +129,32 @@ test('a possible shape is not overwritten by the impossible one before it', asyn
   await settle();
   aim(at(9));
   await engine.answerAll();
-  expect(latest()).toMatchObject({ problem: null, cost: 3 });
+  expect(latest()).toMatchObject({ problem: null, cost: 4 });
   expect(latest()?.active).not.toBeNull();
 });
 
 test('an impossible shape reports why, and still shows the finished members', async () => {
-  const { engine, editor, aim, latest } = await setup();
-  editor.apply(finishMember);
-  await engine.answerAll();
-  editor.apply((design) => beginMember(design, STEEL));
-  editor.apply((design) => placePoint(design, at(1), 1));
+  const { engine, aim, latest } = await setup();
   aim(IMPOSSIBLE);
   await engine.answerAll();
   expect(latest()).toMatchObject({ active: null, problem: 'it turns back too sharply', cost: 2 });
   expect(latest()?.members).toHaveLength(1);
 });
 
-test('an impossible member cannot be finished', async () => {
+test('an impossible member is taken back, and the one before it is new again', async () => {
   const { engine, editor, latest } = await setup();
-  editor.apply((design) => placePoint(design, IMPOSSIBLE, 1));
-  editor.apply(finishMember);
+  editor.apply(draw(at(5), IMPOSSIBLE));
   await engine.answerAll();
-  expect(editor.design.structure.members).toHaveLength(0);
-  expect(editor.design.draft?.stations).toHaveLength(3);
+  expect(editor.design).toMatchObject({ isNew: true, selection: { member: 0 } });
+  expect(editor.design.structure.members).toHaveLength(1);
   expect(latest()?.problem).toBe('it turns back too sharply');
 });
 
 test('undo during a check takes back the edit, and a late rejection changes nothing', async () => {
   const { engine, editor, latest } = await setup();
-  editor.apply((design) => placePoint(design, IMPOSSIBLE, 1));
-  await engine.answerAll();
-  editor.apply(finishMember);
+  editor.apply(draw(at(5), IMPOSSIBLE));
   await settle();
   expect(engine.questions).toBe(1);
-  editor.undo();
   editor.undo();
   const undone = editor.design;
   await engine.answerAll();
@@ -168,19 +165,17 @@ test('undo during a check takes back the edit, and a late rejection changes noth
 
 test('redoing an impossible edit that was never checked rolls it back', async () => {
   const { engine, editor, latest } = await setup();
-  editor.apply((design) => placePoint(design, IMPOSSIBLE, 1));
-  editor.apply(finishMember);
+  editor.apply(draw(at(5), IMPOSSIBLE));
   editor.undo();
   await engine.answerAll();
   editor.redo();
   await engine.answerAll();
-  expect(editor.design.structure.members).toHaveLength(0);
+  expect(editor.design.structure.members).toHaveLength(1);
   expect(latest()?.problem).toBe('it turns back too sharply');
 });
 
 test('a bad edit does not cost the good ones before it', async () => {
   const { engine, editor, latest } = await setup();
-  editor.apply(finishMember);
   editor.apply((design) => changeHeight(design, 1, 0));
   editor.apply((design) => select(design, { member: 0, point: 1 }), false);
   editor.apply((design) => movePoint(design, IMPOSSIBLE));
@@ -197,7 +192,6 @@ test('a bad edit does not cost the good ones before it', async () => {
 
 test('an impossible edit made while another is checked is still found', async () => {
   const { engine, editor } = await setup();
-  editor.apply(finishMember);
   editor.apply((design) => select(design, { member: 0, point: 1 }), false);
   await settle();
   editor.apply((design) => movePoint(design, IMPOSSIBLE));
@@ -207,7 +201,6 @@ test('an impossible edit made while another is checked is still found', async ()
 
 test('a rejected edit says why until something else happens', async () => {
   const { engine, editor, aim, latest } = await setup();
-  editor.apply(finishMember);
   await engine.answerAll();
   editor.apply((design) => ({
     ...design,
