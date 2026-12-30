@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { press, showStress } from './drawing';
+import { press, screenshot, showStress } from './drawing';
 
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 
@@ -7,7 +7,7 @@ const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 async function picture(page: Page): Promise<string> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const clip = { x: width * 0.2, y: height * 0.42, width: width * 0.6, height: height * 0.16 };
-  return (await page.screenshot({ clip })).toString('base64');
+  return (await screenshot(page, { clip })).toString('base64');
 }
 
 /** The whole loop of the game, with a finger where the device has a touch screen. */

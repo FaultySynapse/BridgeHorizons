@@ -1,8 +1,20 @@
-import type { Page } from '@playwright/test';
+import type { Page, PageScreenshotOptions } from '@playwright/test';
 
 /** Presses the button with exactly this name. */
 export const press = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
+
+/** Waits until the view shows everything that happened so far, which takes it until the next frame. */
+export const drawn = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+
+/** Takes a picture of what is drawn. Without the wait, it could show what was there before. */
+export async function screenshot(page: Page, options?: PageScreenshotOptions) {
+  await drawn(page);
+  return page.screenshot(options);
+}
 
 /** Fills up with what the page reports as errors, such as shaders that do not compile. */
 export function watchForProblems(page: Page): string[] {
@@ -69,7 +81,7 @@ export async function coloursDown(
   height: number,
 ): Promise<[number, number, number][]> {
   const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: Math.round(height) };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;

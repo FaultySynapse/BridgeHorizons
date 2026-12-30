@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawBridge, press } from './drawing';
+import { draw, drawBridge, press, screenshot } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
@@ -8,7 +8,7 @@ const removeLoad = (page: Page) => page.getByRole('button', { name: 'Remove load
 function picture(page: Page) {
   const [x, y] = place(page, 0.1, 0.35);
   const [width, height] = place(page, 0.8, 0.25);
-  return page.screenshot({ clip: { x, y, width, height } });
+  return screenshot(page, { clip: { x, y, width, height } });
 }
 
 /** The place in pixels, from fractions of the view. */
@@ -35,7 +35,7 @@ async function sag(page: Page): Promise<number> {
   const top = Math.round(height * 0.44);
   // Beside the load, and above the panels.
   const clip = { x: Math.round(width * 0.44), y: top, width: 1, height: Math.round(height * 0.2) };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   const lowest = await page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawBridge, press, showStress, startDrag } from './drawing';
+import { draw, drawBridge, press, screenshot, showStress, startDrag } from './drawing';
 
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const layer = (page: Page, name: string) => layers(page).getByRole('button', { name });
@@ -15,7 +15,7 @@ async function look(page: Page): Promise<{ seen: Seen; lowestRed: number }> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   // The beam between the banks. The panels and buttons stay outside it.
   const clip = { x: width * 0.2, y: height * 0.42, width: width * 0.6, height: height * 0.22 };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -48,7 +48,7 @@ const seen = async (page: Page) => (await look(page)).seen;
 async function colourAt(page: Page, x: number, y: number): Promise<[number, number, number]> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const clip = { x: Math.round(x * width), y: Math.round(y * height), width: 2, height: 2 };
-  const png = (await page.screenshot({ clip })).toString('base64');
+  const png = (await screenshot(page, { clip })).toString('base64');
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
