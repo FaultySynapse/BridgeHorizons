@@ -42,7 +42,7 @@ pub(crate) fn find_loose_node(model: &Model, ties: &[Tie], body_of: &[usize]) ->
     }
     // Pieces that meet at a single node are hinged there.
     for (bodies, &position) in at_node.iter().zip(&model.mesh.nodes) {
-        for &other in &bodies[1..] {
+        for &other in bodies.iter().skip(1) {
             for direction in [[1.0, 0.0], [0.0, 1.0]] {
                 restraint.hold(&[(bodies[0], position), (other, position)], direction);
             }
@@ -58,6 +58,81 @@ pub(crate) fn find_loose_node(model: &Model, ties: &[Tie], body_of: &[usize]) ->
         restraint.hold_turn(body_of[element]);
     }
     restraint.first_free().map(|body| nodes[body][0])
+}
+
+/// Like [`find_loose_node`], for a model of which only the elements that `stays` tells of are left.
+/// Only groups of joined pieces count of which `matters` says so for the elements that are not of a
+/// cable. Pieces of cable that are joined to nothing but each other never do.
+pub(crate) fn find_loose_solid(
+    model: &Model,
+    ties: &[Tie],
+    stays: &[bool],
+    matters: impl Fn(&[usize]) -> bool,
+) -> Option<usize> {
+    let mut is_solid = vec![true; stays.len()];
+    for &(element, _) in model.cables.iter().flat_map(|cable| &cable.elements) {
+        is_solid[element] = false;
+    }
+    let elements = &model.mesh.elements;
+    // What a solid part or the ground is linked to, through elements and ties.
+    let mut group: Vec<usize> = (0..model.mesh.nodes.len()).collect();
+    fn root(group: &mut [usize], mut i: usize) -> usize {
+        while group[i] != i {
+            group[i] = group[group[i]];
+            i = group[i];
+        }
+        i
+    }
+    let mut link = |a: usize, b: usize| {
+        let (a, b) = (root(&mut group, a), root(&mut group, b));
+        group[a] = b;
+    };
+    for (element, _) in elements.iter().zip(stays).filter(|(_, stays)| **stays) {
+        element.nodes[1..]
+            .iter()
+            .for_each(|&n| link(element.nodes[0], n));
+    }
+    let ties: Vec<Tie> = (ties.iter().copied())
+        .filter(|tie| stays[tie.a.element] && stays[tie.b.element])
+        .collect();
+    for tie in &ties {
+        link(
+            elements[tie.a.element].nodes[0],
+            elements[tie.b.element].nodes[0],
+        );
+    }
+    let mut solids: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for e in (0..elements.len()).filter(|&e| stays[e] && is_solid[e]) {
+        let of_group = solids.entry(root(&mut group, elements[e].nodes[0]));
+        of_group.or_default().push(e);
+    }
+    solids.retain(|_, solids| matters(solids));
+    let mut counts =
+        |e: usize| stays[e] && solids.contains_key(&root(&mut group, elements[e].nodes[0]));
+
+    let mut number = vec![None; elements.len()];
+    let mut left = Model::default();
+    left.mesh.nodes.clone_from(&model.mesh.nodes);
+    let mut is_used = vec![false; model.mesh.nodes.len()];
+    for (e, element) in elements.iter().enumerate() {
+        if counts(e) {
+            number[e] = Some(left.mesh.elements.len());
+            left.mesh.elements.push(*element);
+            element.nodes.iter().for_each(|&n| is_used[n] = true);
+        }
+    }
+    left.supports = (model.supports.iter().copied())
+        .filter(|&(node, _)| is_used[node])
+        .collect();
+    left.rollers = model.rollers.iter().filter_map(|&e| number[e]).collect();
+    let ties: Vec<Tie> = (ties.into_iter())
+        .filter_map(|mut tie| {
+            tie.a.element = number[tie.a.element]?;
+            tie.b.element = number[tie.b.element]?;
+            Some(tie)
+        })
+        .collect();
+    find_loose_node(&left, &ties, &bodies_by_element(&left))
 }
 
 /// The piece of the mesh each element is in, numbered from 0. Elements belong together if they share a whole side.

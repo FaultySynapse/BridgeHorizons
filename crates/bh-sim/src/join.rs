@@ -20,6 +20,8 @@ const OFF_THE_MESH: f64 = 0.1;
 /// One member's or anchor's share of the whole mesh.
 pub(crate) struct Body {
     pub mesh: Mesh,
+    /// Elements through its depth where it was swept.
+    pub across: usize,
     /// Its first element in the whole mesh.
     pub first_element: usize,
     pub material: Material,
@@ -171,14 +173,15 @@ pub(crate) fn fuse(body: &mut Body, thickness: f64) -> Vec<Tie> {
 pub(crate) fn close(body: &Body, thickness: f64) -> Vec<Tie> {
     /// Where the ties go along each element. More of them would lock the elements.
     const ALONG: [f64; 2] = [-0.577, 0.577];
-    let last_column = body.mesh.elements.len() - ACROSS;
+    let across = body.across;
+    let last_column = body.mesh.elements.len() - across;
     // The elements along each end, and the side of them that lies on it.
     let (start, end) = ((0, -1.0), (last_column, 1.0));
     let at = |(first, side): (usize, f64), row: usize, along: f64| {
         body.mesh.position(first + row, [side, along])
     };
     let line = |end| {
-        let [a, b] = [at(end, 0, -1.0), at(end, ACROSS - 1, 1.0)];
+        let [a, b] = [at(end, 0, -1.0), at(end, across - 1, 1.0)];
         (a, [b[0] - a[0], b[1] - a[1]])
     };
     let dot = |a: Vec2, b: Vec2| a[0] * b[0] + a[1] * b[1];
@@ -191,14 +194,14 @@ pub(crate) fn close(body: &Body, thickness: f64) -> Vec<Tie> {
     let (origin, direction) = line(long);
     // Per length instead of per area, so over the depth instead of its square.
     let stiffness =
-        TIE_STIFFNESS * body.material.youngs_modulus * thickness / (ACROSS * ALONG.len()) as f64;
-    (0..ACROSS)
+        TIE_STIFFNESS * body.material.youngs_modulus * thickness / (across * ALONG.len()) as f64;
+    (0..across)
         .flat_map(|row| ALONG.map(|along| (row, along)))
         .map(|(row, along)| {
             let [x, y] = at(short, row, along);
             let share = dot([x - origin[0], y - origin[1]], direction) / squared(long);
-            let rows = share.clamp(0.0, 1.0) * ACROSS as f64;
-            let other = (rows as usize).min(ACROSS - 1);
+            let rows = share.clamp(0.0, 1.0) * across as f64;
+            let other = (rows as usize).min(across - 1);
             let point = |(first, side): (usize, f64), row: usize, along: f64| MaterialPoint {
                 element: body.first_element + first + row,
                 local: [side, along],
@@ -406,6 +409,7 @@ mod tests {
     fn bar(from: Vec2, length: usize, youngs_modulus: f64) -> Body {
         let shape = |s: f64, t: f64| [from[0] + s * length as f64, from[1] + t];
         Body {
+            across: ACROSS,
             mesh: Mesh::mapped(2 * length, 2, 0, shape),
             first_element: 0,
             material: Material {
