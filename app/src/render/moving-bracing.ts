@@ -3,6 +3,7 @@ import type { AnalysisMesh, AnalysisResult, Point } from '../engine';
 import { barMesh, placeOf } from './bar-mesh';
 import type { Tie } from './bracing';
 import { BRACING_COLOR } from './colours';
+import { castShadows } from './daylight';
 
 /** A place on the mesh: a triangle, and how much each of its corners counts. */
 interface Held {
@@ -26,7 +27,11 @@ const GONE = new Matrix4().makeScale(0, 0, 0);
 /** Bracing that moves with an analysed structure. It takes no part in the analysis. */
 export class MovingBracing {
   readonly object = new Group();
-  private readonly surface = new MeshStandardMaterial({ color: BRACING_COLOR });
+  private readonly surface = new MeshStandardMaterial({
+    color: BRACING_COLOR,
+    metalness: 0.5,
+    roughness: 0.6,
+  });
   private bars: InstancedMesh | null = null;
   private mesh: AnalysisMesh | null = null;
   private held: HeldTie[] = [];
@@ -48,6 +53,7 @@ export class MovingBracing {
     this.bars = barMesh(ties.slice(0, this.held.length), this.surface);
     // Its bounds change with every movement.
     this.bars.frustumCulled = false;
+    castShadows(this.bars);
     this.object.add(this.bars);
   }
 

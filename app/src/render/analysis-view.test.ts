@@ -1,7 +1,16 @@
-import { type BufferAttribute, type LineSegments, type Mesh, Raycaster, Vector3 } from 'three';
+import {
+  type BufferAttribute,
+  type LineSegments,
+  type Material,
+  type Mesh,
+  type MeshStandardMaterial,
+  Raycaster,
+  Vector3,
+} from 'three';
 import { expect, test } from 'vitest';
 import { AnalysisView } from './analysis-view';
-import type { StressMaterial } from './stress-material';
+import { lookOf } from './materials';
+import { StressMaterial } from './stress-material';
 import { stripeCoordinate } from './stress-scale';
 
 /** A 2 m by 1 m rectangle of two triangles. */
@@ -85,7 +94,6 @@ test('moves every copy of a node by the enlarged displacement, and back', () => 
 
 test('colours by the newest result, or plainly when stress is off', () => {
   const { view: v, surface } = view();
-  const material = surface.material as StressMaterial;
   v.setMesh(mesh);
   v.setLayers({ stress: true, strain: false, exaggeration: 1, outline: true, forces: false });
   v.setResult(result);
@@ -102,10 +110,10 @@ test('colours by the newest result, or plainly when stress is off', () => {
     const stripe = surface.geometry.getAttribute('stripe').getX(4 * copy + 1);
     expect(stripe).toBeCloseTo(stripeCoordinate(2, 0, z));
   }
-  expect(material.coloured).toBe(true);
+  expect(surface.material).toBeInstanceOf(StressMaterial);
   expect(v.coloured).toBe(true);
   v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: true, forces: false });
-  expect(material.coloured).toBe(false);
+  expect(surface.material).not.toBeInstanceOf(StressMaterial);
   expect(v.coloured).toBe(false);
 });
 
@@ -195,7 +203,8 @@ const form = {
     { back: 1, front: 1.5 },
     { back: 1.5, front: 2 },
   ],
-  colours: [0xff0000, 0x00ff00],
+  materials: ['steel', 'timber'] as const,
+  grains: [],
   ties: [],
 };
 
@@ -227,20 +236,28 @@ test('has two sides with layers, which come to the front while colours stand for
   expect(depths(surface)).toEqual([2, 1.5, -1, -1.5]);
 });
 
-test('gives every copy of a node the colour of its material and its stress', () => {
+test('gives every copy of a node its stress, and every face the surface of its material', () => {
   const { view: v, surface } = view();
   v.setForm(form);
   v.setMesh(pair);
-  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
   v.setResult({ ...still, stress: new Float32Array(16).fill(0.25, 0, 8).fill(0.75, 8) });
-  const tint = surface.geometry.getAttribute('tint');
-  const shares = surface.geometry.getAttribute('shares');
-  expect(tint.count).toBe(8 * 8);
-  for (let i = 0; i < tint.count; i++) {
-    const isFirst = i % 8 < 4;
-    expect([tint.getX(i), tint.getY(i)]).toEqual(isFirst ? [1, 0] : [0, 1]);
-    expect(shares.getX(i)).toBe(isFirst ? 0.25 : 0.75);
-  }
+  const { geometry } = surface;
+  const materials = surface.material as Material[];
+  const parts = geometry.groups.map(({ start, count, materialIndex }) => {
+    const vertices = geometry.index?.array.slice(start, start + count) ?? [];
+    const members = new Set([...vertices].map((vertex) => Math.floor((vertex % 8) / 4)));
+    const { map } = materials[materialIndex ?? 0] as MeshStandardMaterial;
+    return { members: [...members], isSteel: map === lookOf('steel').map };
+  });
+  expect(parts).toEqual([
+    { members: [0], isSteel: true },
+    { members: [1], isSteel: false },
+  ]);
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
+  const shares = geometry.getAttribute('shares');
+  expect(shares.count).toBe(8 * 8);
+  for (let i = 0; i < shares.count; i++) expect(shares.getX(i)).toBe(i % 8 < 4 ? 0.25 : 0.75);
 });
 
 test('takes on a new form while it shows a result', () => {

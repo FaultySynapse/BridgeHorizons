@@ -1,9 +1,8 @@
 import {
+  ACESFilmicToneMapping,
   Box3,
   Color,
-  DirectionalLight,
   Group,
-  HemisphereLight,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
@@ -24,6 +23,8 @@ import type {
 } from '../engine';
 import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
+import { GROUND_TINT } from './colours';
+import { castShadows, Daylight, skyLight } from './daylight';
 import { sizeOf } from './deformation';
 import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
@@ -33,7 +34,8 @@ import { JointView } from './joint-view';
 import type { Room } from './layout';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
-import { memberGeometry } from './member-geometry';
+import { lookOf } from './materials';
+import { slabGeometry } from './member-geometry';
 import { movedRoad, topsOf } from './road-line';
 import { RoadView } from './road-view';
 import type { Spot } from './spot';
@@ -54,14 +56,14 @@ export interface SpotReading {
   values: [number, number];
 }
 
-/** PLACEHOLDER: a flat colour for the ground, until it has a realistic look (#17). */
-const GROUND_COLOR = 0x7d8a6a;
-
 /** PLACEHOLDER: a fixed view from slightly above, so that depth shows while level lines stay level (#26). */
 const VIEW_DIRECTION = new Vector3(0, 0.25, 1).normalize();
 
 /** PLACEHOLDER: length of the arrow for full force, as a share of the structure's size. */
 const FORCE_LENGTH = 0.13;
+
+/** How far around the structure and the ground shadows are drawn, in metres. */
+const SHADOW_ROOM = 3;
 
 /** The space shown when there is nothing to frame, in metres. */
 const EMPTY_BOUNDS = new Box3(new Vector3(-14, -5, 0), new Vector3(14, 5, 0));
@@ -75,6 +77,7 @@ const EMPTY_BOUNDS = new Box3(new Vector3(-14, -5, 0), new Vector3(14, 5, 0));
 export class Viewport {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
+  private readonly daylight = new Daylight();
   private readonly camera = new PerspectiveCamera(40);
   private readonly raycaster = new Raycaster();
   private readonly bridge: BridgeView;
@@ -137,8 +140,10 @@ export class Viewport {
     this.plane = new Plane(new Vector3(0, 0, 1), -width / 2);
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.scene.background = new Color(0xdfe9f1);
-    const sun = new DirectionalLight(0xffffff, 2.5);
-    sun.position.set(-4, 10, 8);
+    this.scene.environment = skyLight();
+    this.scene.environmentIntensity = 0.75;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
     this.analysis = new AnalysisView(width);
     this.road = new RoadView(2 * room.inner);
     this.loads = new LoadView(width);
@@ -154,8 +159,7 @@ export class Viewport {
     this.cursor.object.position.z = width / 2;
     this.forces.object.position.z = width / 2;
     this.scene.add(
-      new HemisphereLight(0xffffff, 0x8a8f94, 1.5),
-      sun,
+      this.daylight.object,
       this.grid.object,
       this.ground,
       this.bridge.object,
@@ -181,6 +185,7 @@ export class Viewport {
     this.shown = bridge;
     this.bridge.set(bridge);
     this.analysis.setForm(this.bridge.form);
+    this.placeShadows();
     this.showRoad();
   }
 
@@ -193,11 +198,13 @@ export class Viewport {
     }
     this.ground.clear();
     for (const anchor of anchors) {
-      const surface = new MeshStandardMaterial({ color: GROUND_COLOR });
-      this.ground.add(new Mesh(memberGeometry(anchor, this.width), surface));
+      const surface = new MeshStandardMaterial({ ...lookOf(anchor.material), color: GROUND_TINT });
+      this.ground.add(new Mesh(slabGeometry(anchor, -this.width / 2, this.width / 2), surface));
     }
+    this.ground.traverse(castShadows);
     this.bridge.setGround(anchors);
     this.analysis.setForm(this.bridge.form);
+    this.placeShadows();
     this.requestFrame();
   }
 
@@ -405,6 +412,12 @@ export class Viewport {
           });
     this.road.set(line, picked);
     this.requestFrame();
+  }
+
+  private placeShadows(): void {
+    const bounds = new Box3().expandByObject(this.ground).expandByObject(this.bridge.object);
+    // Room for what drives on top, and for what falls.
+    this.daylight.cover(bounds.isEmpty() ? bounds : bounds.expandByScalar(SHADOW_ROOM));
   }
 
   private showReading(): void {

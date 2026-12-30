@@ -1,5 +1,6 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { VehicleState } from '../engine';
+import { castShadows } from './daylight';
 import { drawnVehicle } from './vehicle-pose';
 
 /**
@@ -96,5 +97,6 @@ export class VehicleView {
       return new Mesh(wheel.rotateX(Math.PI / 2), RUBBER);
     });
     this.object.add(this.body, ...this.wheels);
+    this.object.traverse(castShadows);
   }
 }
