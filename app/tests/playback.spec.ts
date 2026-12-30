@@ -80,7 +80,8 @@ test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }
     await timeline(page).fill(moment);
     if (said) await expect(hint(page)).toHaveText(/purple has started to give way/);
     else await expect(hint(page)).toBeHidden();
-    expect(await isPurpleAt(page, x, y)).toBe(marked);
+    // The picture follows a frame later.
+    await expect.poll(() => isPurpleAt(page, x, y)).toBe(marked);
     // The message must not move what the player is about to press.
     expect(await playback(page).boundingBox()).toEqual(controls);
   }
@@ -95,7 +96,7 @@ test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }
   await timeline(page).fill('0.5');
   await pressButton(page, 'Build');
   await expect(hint(page)).not.toHaveText(/purple/);
-  expect(await isPurpleAt(page, x, y)).toBe(false);
+  await expect.poll(() => isPurpleAt(page, x, y)).toBe(false);
 });
 
 test('waits with the test until the shapes are known to be possible', async ({ page }) => {

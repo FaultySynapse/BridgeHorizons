@@ -285,7 +285,7 @@ test('a member can cross itself, and leaves a hole where it loops', async ({ pag
   await press(page, 'Done');
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
   // The middle of the loop is open, so pressing there deselects.
-  expect(await centreColour(page)).toBe(ground);
+  await expect.poll(() => centreColour(page)).toBe(ground);
   await tap(page, hasTouch, 0.5, 0.5);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
 });
