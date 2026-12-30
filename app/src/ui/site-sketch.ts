@@ -1,0 +1,89 @@
+import type { Point, Route, Site, Vehicle } from '../engine';
+
+/** Reaches past the edges of any picture. */
+const FAR = 300;
+/** Room for the vehicle and some sky, in metres. */
+const ABOVE = 5;
+const WHEEL = 0.55;
+
+/**
+ * A small picture of a place from the side, as SVG: its ground, the gap and what has to cross. It is
+ * to scale. Where its frame is wider than the site, there is more land.
+ */
+export function sketchSite({ anchors }: Site, { from, to }: Route, vehicle: Vehicle): string {
+  const outlines = anchors.map(({ body }) => outline(body.stations));
+  const xs = outlines.flat().map(({ x }) => x);
+  const tops = outlines.map((points) => Math.max(...points.map(({ y }) => y)));
+  // Where the road ends on either side.
+  const near = edge(outlines, from, Math.max);
+  const far = edge(outlines, to, Math.min);
+  const front = near - 1;
+  const length = Math.max(...vehicle.axles.map(({ position }) => position));
+  const left = Math.min(...xs, front - length - 3);
+  const right = Math.max(...xs);
+  const top = Math.max(from.y, to.y) + ABOVE;
+  const bank = Math.min(from.y, to.y);
+  const bottom = Math.min(bank - 6, ...tops.map((y) => y - 1.5));
+  const water = bank - 2.6;
+
+  const parts = [
+    hills(bank),
+    box('water', -FAR, FAR, water, -FAR),
+    box('earth', -FAR, near, from.y, -FAR),
+    box('earth', far, FAR, to.y, -FAR),
+    ...outlines.map((points) => shape('concrete', points)),
+    box('road', -FAR, near, from.y + 0.25, from.y - 0.25),
+    box('road', far, FAR, to.y + 0.25, to.y - 0.25),
+    `<path class="gap" d="M${near} ${-from.y}L${far} ${-to.y}"/>`,
+    truck(vehicle, front, from.y + 0.25, length),
+  ];
+  const view = `${left} ${-top} ${right - left} ${top - bottom}`;
+  return `<svg viewBox="${view}" aria-hidden="true">${parts.join('')}</svg>`;
+}
+
+function outline(stations: readonly { position: Point; height: number }[]): Point[] {
+  const side = (sign: number) =>
+    stations.map(({ position: { x, y }, height }) => ({ x, y: y + (sign * height) / 2 }));
+  return [...side(1), ...side(-1).reverse()];
+}
+
+/** How far the ground under the end of the road reaches, or that end itself if there is none. */
+function edge(outlines: Point[][], end: Point, pick: (...xs: number[]) => number): number {
+  const under = outlines.find((points) => {
+    const xs = points.map(({ x }) => x);
+    return Math.min(...xs) <= end.x && end.x <= Math.max(...xs);
+  });
+  return under ? pick(...under.map(({ x }) => x)) : end.x;
+}
+
+function box(kind: string, left: number, right: number, top: number, bottom: number): string {
+  return `<rect class="${kind}" x="${left}" y="${-top}" width="${right - left}" height="${top - bottom}"/>`;
+}
+
+function shape(kind: string, points: readonly Point[]): string {
+  return `<path class="${kind}" d="M${points.map(({ x, y }) => `${x} ${-y}`).join('L')}Z"/>`;
+}
+
+function hills(foot: number): string {
+  const row = (kind: string, start: number, width: number, height: number) => {
+    const count = Math.ceil((2 * FAR) / width);
+    const waves = `q${width / 4} ${-height} ${width / 2} 0t${width / 2} 0`.repeat(count);
+    return `<path class="${kind}" d="M${start - FAR} ${-foot - height / 2}${waves}V${FAR}H${-FAR}Z"/>`;
+  };
+  return row('hills', 3, 34, 3.2) + row('trees', 0, 13, 1.1);
+}
+
+/** Its cab is above the first axle, and what it carries above the others. */
+function truck({ axles }: Vehicle, front: number, road: number, length: number): string {
+  const wheels = axles.map(
+    ({ position }) =>
+      `<circle class="wheel" cx="${front - 1 - position}" cy="${-road - WHEEL}" r="${WHEEL}"/>`,
+  );
+  const cab = front - 2.1;
+  return [
+    box('bed', front - length - 1.9, cab - 0.2, road + 3, road + WHEEL + 0.3),
+    box('cab', cab, front, road + 2.7, road + WHEEL),
+    box('glass', front - 0.9, front, road + 2.3, road + 1.6),
+    ...wheels,
+  ].join('');
+}

@@ -1,4 +1,8 @@
+import type { Achievement, Route, Site, Vehicle } from '../engine';
 import type { Access } from '../progress';
+import { describeAchievement, nameAchievement } from './goal-text';
+import { type IconName, icon } from './icons';
+import { sketchSite } from './site-sketch';
 
 /** One scenario in the tree. */
 export interface MapEntry {
@@ -9,9 +13,12 @@ export interface MapEntry {
   afterName: string | null;
   /** The achievement points that it costs. */
   price: number;
-  /** How many of its achievements the player has, and how many there are. */
-  earned: number;
-  total: number;
+  /** What is optional in it, and whether the player has it. */
+  achievements: { what: Achievement; earned: boolean }[];
+  /** What its picture shows. */
+  site: Site;
+  route: Route;
+  vehicle: Vehicle;
   /** Whether the player is in it now. */
   current: boolean;
   /** Where a press on it goes. */
@@ -20,10 +27,21 @@ export interface MapEntry {
   next: MapEntry[];
 }
 
-/** PLACEHOLDER: the tree of scenarios as a plain list, until the interface is designed. */
+const STATE_ICONS: Record<Access['state'], IconName> = {
+  passed: 'check',
+  open: 'arrow',
+  forSale: 'star',
+  locked: 'lock',
+};
+
+/**
+ * The tree of scenarios as places on a map that fills the screen, with roads between them. A road is
+ * built once the scenario that it leads to is open.
+ */
 export class ScenarioMap {
   private readonly dialog = document.createElement('dialog');
   private readonly points = document.createElement('p');
+  private readonly warning = document.createElement('p');
   private readonly tree = document.createElement('div');
 
   private readonly onBuy: (id: string) => void;
@@ -37,16 +55,27 @@ export class ScenarioMap {
     heading.textContent = 'Scenarios';
     const close = document.createElement('button');
     close.type = 'button';
-    close.textContent = 'Close';
+    close.className = 'sign-button';
+    close.append(icon('close'), 'Close');
     close.addEventListener('click', () => this.dialog.close());
+    this.points.className = 'points';
+    this.warning.className = 'warning';
+    this.warning.textContent = 'This browser does not let the game save them';
+    const header = document.createElement('header');
+    header.className = 'sign';
+    header.append(heading, this.points, close, this.warning);
+    this.tree.className = 'tree';
     // Keys must not reach the design behind it.
     this.dialog.addEventListener('keydown', (event) => event.stopPropagation());
-    this.dialog.append(heading, this.points, this.tree, close);
+    this.dialog.append(header, this.tree);
     root.append(this.dialog);
   }
 
   open(): void {
     this.dialog.showModal();
+    this.tree
+      .querySelector('[aria-current]')
+      ?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   }
 
   /**
@@ -54,34 +83,65 @@ export class ScenarioMap {
    * another scenario.
    */
   update(points: number, first: MapEntry, lasts: boolean): void {
-    const warning = lasts ? '' : '. This browser does not let the game save them';
-    this.points.textContent = `You have ${describePoints(points)} to spend${warning}`;
+    const count = document.createElement('b');
+    count.append(icon('star'), String(points));
+    this.points.replaceChildren(count, ` achievement ${noun(points)} to spend`);
+    this.warning.hidden = lasts;
     this.tree.replaceChildren(this.list([first]));
   }
 
   private list(entries: MapEntry[]): HTMLUListElement {
     const element = document.createElement('ul');
-    element.append(...entries.map((entry) => this.item(entry)));
+    element.append(...entries.map((entry, i) => this.item(entry, entries.slice(i + 1))));
     return element;
   }
 
-  private item(entry: MapEntry): HTMLLIElement {
-    const { id, name, access, price, current, href, next } = entry;
+  /** `later` are those that the same scenario leads to, further on. */
+  private item(entry: MapEntry, later: MapEntry[]): HTMLLIElement {
     const element = document.createElement('li');
-    const isLink = (access.state === 'open' || access.state === 'passed') && !current;
-    const box = document.createElement(isLink ? 'a' : 'div');
-    if (box instanceof HTMLAnchorElement) box.href = href;
-    if (current) box.setAttribute('aria-current', 'true');
+    element.className = 'place';
+    if (entry.afterName !== null) {
+      element.classList.add('next');
+      element.append(road('to', isOpen(entry)));
+    }
+    if (later.length > 0) element.append(road('past', later.some(isOpen)));
+    element.append(this.stage(entry));
+    if (entry.next.length > 0) element.append(this.list(entry.next));
+    return element;
+  }
+
+  private stage(entry: MapEntry): HTMLElement {
+    const { id, name, access, price, achievements, current, href } = entry;
+    const box = document.createElement('div');
     box.className = 'stage';
     box.setAttribute('data-state', access.state);
+    if (current) box.setAttribute('aria-current', 'true');
+
+    const picture = document.createElement('div');
+    picture.className = 'picture';
+    picture.innerHTML = sketchSite(entry.site, entry.route, entry.vehicle);
+    if (current) {
+      const here = document.createElement('span');
+      here.className = 'here';
+      here.append(icon('pin'), 'You are here');
+      picture.append(here);
+    }
+
     const title = document.createElement('strong');
-    title.textContent = name;
-    const note = document.createElement('span');
-    note.textContent = `${current ? 'You are here. ' : ''}${describeAccess(entry)}`;
-    box.append(title, note);
+    title.className = 'sign';
+    // The link covers the whole box, but is only called by its name.
+    const link = document.createElement(isOpen(entry) && !current ? 'a' : 'span');
+    if (link instanceof HTMLAnchorElement) link.href = href;
+    link.textContent = name;
+    title.append(icon(STATE_ICONS[access.state]), link);
+
+    const note = document.createElement('p');
+    note.textContent = describeAccess(entry);
+    box.append(picture, title, note);
     if (access.state === 'forSale' && access.affordable) {
       const buy = document.createElement('button');
       buy.type = 'button';
+      buy.className = 'sign-button';
       buy.textContent = `Open for ${describePoints(price)}`;
       buy.addEventListener('click', () => {
         this.onBuy(id);
@@ -90,18 +150,67 @@ export class ScenarioMap {
       });
       box.append(buy);
     }
-    element.append(box);
-    if (next.length > 0) element.append(this.list(next));
-    return element;
+    if (achievements.length > 0) {
+      const tokens = document.createElement('ul');
+      tokens.className = 'tokens';
+      tokens.setAttribute('aria-label', 'Achievements');
+      tokens.append(...achievements.map(({ what, earned }) => token(what, earned)));
+      box.append(tokens);
+    }
+    return box;
   }
+}
+
+/** A medal, or the empty place for one. */
+function token(what: Achievement, earned: boolean): HTMLLIElement {
+  const element = document.createElement('li');
+  element.className = 'token';
+  element.setAttribute('data-earned', String(earned));
+  element.title = describeAchievement(what);
+  const disc = document.createElement('i');
+  disc.append(icon(tokenIcon(what)));
+  const short = document.createElement('span');
+  short.setAttribute('aria-hidden', 'true');
+  short.textContent = nameAchievement(what);
+  const full = document.createElement('span');
+  full.className = 'spoken';
+  full.textContent = `${describeAchievement(what)}, ${earned ? 'earned' : 'not earned'}`;
+  element.append(disc, short, full);
+  return element;
+}
+
+function tokenIcon(what: Achievement): IconName {
+  switch (what.type) {
+    case 'costsAtMost':
+      return 'cost';
+    case 'keepsClearOfFailure':
+      return 'margin';
+    case 'madeOnlyOf':
+      return what.materials[0] ?? 'concrete';
+    case 'withoutJoints':
+      return 'joints';
+  }
+}
+
+function road(way: 'to' | 'past', built: boolean): HTMLElement {
+  const element = document.createElement('i');
+  element.className = `way ${way}`;
+  element.toggleAttribute('data-built', built);
+  return element;
+}
+
+function isOpen({ access: { state } }: MapEntry): boolean {
+  return state === 'open' || state === 'passed';
 }
 
 /** Whether a scenario is open, and if not, what it takes. */
 export function describeAccess(entry: MapEntry): string {
-  const { access, afterName, price, earned, total } = entry;
+  const { access, afterName, price, achievements } = entry;
   switch (access.state) {
-    case 'passed':
-      return `Passed, with ${earned} of ${total} achievements`;
+    case 'passed': {
+      const earned = achievements.filter((achievement) => achievement.earned).length;
+      return `Passed, with ${earned} of ${achievements.length} achievements`;
+    }
     case 'open':
       return 'Not passed yet';
     case 'forSale':
@@ -114,5 +223,9 @@ export function describeAccess(entry: MapEntry): string {
 }
 
 export function describePoints(points: number): string {
-  return `${points} achievement ${points === 1 ? 'point' : 'points'}`;
+  return `${points} achievement ${noun(points)}`;
+}
+
+function noun(points: number): string {
+  return points === 1 ? 'point' : 'points';
 }

@@ -18,6 +18,15 @@ const WITHOUT_JOINTS: Record<JointType['type'], string> = {
   slide: 'Use no sliding joints',
 };
 
+/** The same in a word or two. */
+const NO_JOINTS: Record<JointType['type'], string> = {
+  merged: 'None merged',
+  bolted: 'No bolts',
+  separate: 'All joined',
+  glued: 'No glue',
+  slide: 'No sliding',
+};
+
 export function describeGoal(part: GoalPart): string {
   switch (part.type) {
     case 'vehiclesCross':
@@ -37,6 +46,20 @@ export function describeAchievement(achievement: Achievement): string {
       return `Use only ${achievement.materials.map((id) => MATERIALS[id]).join(' and ')}`;
     case 'withoutJoints':
       return WITHOUT_JOINTS[achievement.joint.type];
+  }
+}
+
+/** Short enough to go under a token. `describeAchievement` says it in full. */
+export function nameAchievement(achievement: Achievement): string {
+  switch (achievement.type) {
+    case 'costsAtMost':
+      return `Max ${formatCost(achievement.cost)}`;
+    case 'keepsClearOfFailure':
+      return `Max ${formatPercent(1 - achievement.margin)} stress`;
+    case 'madeOnlyOf':
+      return `Only ${achievement.materials.map((id) => MATERIALS[id]).join(', ')}`;
+    case 'withoutJoints':
+      return NO_JOINTS[achievement.joint.type];
   }
 }
 

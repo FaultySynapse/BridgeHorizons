@@ -31,7 +31,7 @@ async function open(page: Page, scenario = ''): Promise<void> {
 test('passing the first scenario opens the next, but not what costs points', async ({ page }) => {
   await open(page);
   await openMap(page);
-  await expect(map(page)).toContainText('You have 0 achievement points');
+  await expect(map(page)).toContainText('0 achievement points to spend');
   await expect(map(page).getByRole('link')).toHaveCount(0);
   await expect(map(page)).toContainText(
     'Locked. Pass First crossing, then pay 2 achievement points',
@@ -50,8 +50,12 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await expect(page.locator('.hint')).toHaveText('New under Goals, Scenarios: Heavy load');
 
   await openMap(page);
-  await expect(map(page)).toContainText('You have 1 achievement point');
+  await expect(map(page)).toContainText('1 achievement point to spend');
   await expect(map(page)).toContainText('Passed, with 1 of 5 achievements');
+  // Its tokens say what they are for, and which one the test earned.
+  const tokens = map(page).getByRole('list', { name: 'Achievements' }).first();
+  await expect(tokens.getByRole('listitem')).toHaveCount(5);
+  await expect(tokens.getByText(/, earned$/)).toHaveCount(1);
   await expect(map(page).getByRole('link')).toHaveCount(1);
   await map(page).getByRole('link', { name: 'Heavy load' }).click();
   await expect(page).toHaveURL(/scenario=heavy-load$/);
@@ -65,10 +69,10 @@ test('points pay for a branch, which has its own ground and materials', async ({
   await startWith(page, { 'first-crossing': ['thrifty', 'timber'] });
   await open(page);
   await openMap(page);
-  await expect(map(page)).toContainText('You have 2 achievement points to spend');
+  await expect(map(page)).toContainText('2 achievement points to spend');
   await expect(map(page).getByRole('link', { name: 'Step up' })).toHaveCount(0);
   await press(page, 'Open for 2 achievement points');
-  await expect(map(page)).toContainText('You have 0 achievement points to spend');
+  await expect(map(page)).toContainText('0 achievement points to spend');
   await expect(map(page).getByRole('link', { name: 'Step up' })).toBeFocused();
   await map(page).getByRole('link', { name: 'Step up' }).click();
   await expect(page).toHaveURL(/scenario=step-up$/);
@@ -161,7 +165,9 @@ test('the map fits on a narrow phone, and keys do not reach the design behind it
   const box = await map(page).boundingBox();
   expect(box?.x).toBeGreaterThanOrEqual(0);
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
-  expect(await map(page).evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+  const fits = (part: Element) => part.scrollWidth <= part.clientWidth;
+  expect(await map(page).evaluate(fits)).toBe(true);
+  expect(await map(page).locator('.tree').evaluate(fits)).toBe(true);
   // The drawn member is selected.
   await page.keyboard.press('Delete');
   await press(page, 'Close');

@@ -37,16 +37,21 @@ export function newlyOpen(tree: Tree, before: Progress, now: Progress): string[]
 export function mapOf(tree: Tree, progress: Progress, current: Scenario): MapEntry {
   const entry = (stage: Stage): MapEntry => {
     const { scenario, after, price } = stage;
-    const { id, name, achievements } = scenario;
-    const keys = Object.keys(achievements);
+    const { id, name, site, task, achievements } = scenario;
+    const earned = progress.passed[id]?.achievements ?? [];
     return {
       id,
       name,
       access: accessTo(id, stage, progress),
       afterName: tree.find((other) => other.scenario.id === after)?.scenario.name ?? null,
       price,
-      earned: keys.filter((key) => progress.passed[id]?.achievements.includes(key)).length,
-      total: keys.length,
+      achievements: Object.entries(achievements).map(([key, what]) => ({
+        what,
+        earned: earned.includes(key),
+      })),
+      site,
+      route: task.route,
+      vehicle: task.vehicle,
       current: scenario === current,
       href: `?${new URLSearchParams({ [PARAMETER]: id })}`,
       next: tree.filter((other) => other.after === id).map(entry),
