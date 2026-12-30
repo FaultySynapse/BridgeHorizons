@@ -350,7 +350,10 @@ fn joints_between(a: &Part, b: &Part, settings: &[JointSetting]) -> Vec<Joint> {
                 .unwrap_or(joint.kept);
             let (mut keeps, mut cut) = if joint.kept == a.id { (a, b) } else { (b, a) };
             // Nothing would be left of a part inside the other, so that one makes room instead.
-            if joint.region.area() > (1.0 - TOUCHING) * cut.outline.area() {
+            // Of two that are the same, the player's choice stays.
+            let is_inside =
+                |part: &Part| joint.region.area() > (1.0 - TOUCHING) * part.outline.area();
+            if is_inside(cut) && !is_inside(keeps) {
                 (keeps, cut) = (cut, keeps);
             }
             joint.kept = keeps.id;

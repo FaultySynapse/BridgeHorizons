@@ -77,6 +77,8 @@ impl From<FeaError> for MotionError {
 pub struct Motion {
     model: Model,
     elements: Vec<LargeElement>,
+    /// The speed of sound in each section, in m/s.
+    sound: Vec<f64>,
     equations: Equations,
     /// Seconds. See [`Friction::time`].
     friction_time: f64,
@@ -168,6 +170,9 @@ impl Motion {
             followers,
             seams: Seams::new(&model.mesh),
             copied_from: (0..model.mesh.nodes.len()).collect(),
+            sound: (model.sections.iter().zip(densities))
+                .map(|(section, density)| (section.material.youngs_modulus() / density).sqrt())
+                .collect(),
             model,
             elements,
             friction_time,
@@ -580,9 +585,12 @@ impl Motion {
         let Some(displacements) = self.find_balance(&step, guess) else {
             return false;
         };
-        let velocities = (displacements.iter().zip(&step.past_velocity))
+        let velocities: Vec<Vec2> = (displacements.iter().zip(&step.past_velocity))
             .map(|(u, past)| [0, 1].map(|c| rate * u[c] + past[c]))
             .collect();
+        if self.is_false(&velocities) {
+            return false;
+        }
         let stresses = self.settle(&displacements);
         self.before = std::mem::replace(
             &mut self.now,
@@ -596,6 +604,23 @@ impl Motion {
         self.time += duration;
         self.work.steps += 1;
         true
+    }
+
+    /// Whether a balance is one that nothing could have reached, such as with parts pushed through
+    /// each other. A hit or a break changes speeds by the share of the speed of sound that the
+    /// material is strained by, so by far less than this.
+    fn is_false(&self, velocities: &[Vec2]) -> bool {
+        const STRAIN: f64 = 0.05;
+        if self.followers.is_empty() {
+            return false;
+        }
+        (self.model.mesh.elements.iter()).any(|element| {
+            let sound = self.sound[element.section];
+            element.nodes.iter().any(|&n| {
+                let [new, old] = [velocities[n], self.now.velocities[n]];
+                (new[0] - old[0]).hypot(new[1] - old[1]) > STRAIN * sound
+            })
+        })
     }
 
     /// Makes the yielding in a new shape final, and returns the stress it leaves.

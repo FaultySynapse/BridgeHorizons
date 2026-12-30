@@ -259,7 +259,22 @@ impl Solver {
         for (rest, &newtons) in self.rests.iter().zip(&settled.apart) {
             self.part(&mut loads, rest, newtons);
         }
-        Ok(self.solve_touching(&loads))
+        let solution = self.solve_touching(&loads);
+        // Rounding can leave a loose part a hold that is next to nothing.
+        let size = self.size();
+        match (solution.displacements.iter()).position(|[x, y]| x.hypot(*y) > size) {
+            Some(node) => Err(FeaError::Unstable { node }),
+            None => Ok(solution),
+        }
+    }
+
+    /// The diagonal of the box around the structure.
+    fn size(&self) -> f64 {
+        let size = [0, 1].map(|c| {
+            let along = || self.model.mesh.nodes.iter().map(|node| node[c]);
+            along().fold(f64::MIN, f64::max) - along().fold(f64::MAX, f64::min)
+        });
+        size[0].hypot(size[1])
     }
 
     /// A node on a part that has come loose.
@@ -267,11 +282,7 @@ impl Solver {
         /// Without a point that opens by this share of the structure's size, nothing has moved far
         /// enough to be loose. One that balances on a point is not loose either until then.
         const FAR: f64 = 0.01;
-        let size = [0, 1].map(|c| {
-            let along = || self.model.mesh.nodes.iter().map(|node| node[c]);
-            along().fold(f64::MIN, f64::max) - along().fold(f64::MAX, f64::min)
-        });
-        let far = FAR * size[0].hypot(size[1]);
+        let far = FAR * self.size();
         let points = || self.rests.iter().zip(apart).zip(rests);
         if points()
             .all(|((rest, newtons), rests)| *rests || newtons / (SOFT * rest.stiffness) < far)

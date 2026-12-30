@@ -1015,3 +1015,26 @@ fn what_slides_is_held_up_by_as_much_as_it_weighs() {
     }
     assert!(held > 20, "only {held} stand");
 }
+
+/// However deep it lies in the other bank, one bank alone holds the beam.
+#[test]
+fn a_beam_that_one_bank_holds_never_falls_off_the_other() {
+    for case in 0..72 {
+        let (height, level) = (
+            0.3 + 0.1 * (case / 12) as f64,
+            0.05 * (case % 12) as f64 - 0.3,
+        );
+        let beam = straight(
+            MaterialId::Steel,
+            &[(-14.0, level, height), (14.0, level, height)],
+        );
+        let banks = vec![block(-16.0, -10.0, -1.5, 3.0), block(10.0, 16.0, -1.5, 3.0)];
+        let slides = slide(PartId::Member(0), PartId::Anchor(0), PartId::Anchor(0));
+        let analysis = analyse_joined(vec![beam], vec![slides], banks);
+        assert!(
+            analysis.is_ok(),
+            "{:?} at {level}, {height} deep",
+            analysis.err()
+        );
+    }
+}

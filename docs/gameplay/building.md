@@ -61,7 +61,7 @@ Joints so far, as a placeholder:
 
 - Every overlap is joined, between members and with the ground. It starts out **merged** if both are of the same material, and **bolted** if not. Only the same material counts as similar.
 - The player can choose **bolted**, **sliding** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default.
-- In a **sliding** joint a button changes which of the two keeps the space. The edge that they slide along is marked. The ground can make room too. A member that lies inside another always keeps its space. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
+- In a **sliding** joint a button changes which of the two keeps the space. The edge that they slide along is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - Two members that ignore each other show in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
 - A **pinned** joint, which stays until the circle replaces it, holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.

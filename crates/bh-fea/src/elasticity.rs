@@ -80,6 +80,10 @@ impl IsotropicElastic {
         })
     }
 
+    pub fn youngs_modulus(&self) -> f64 {
+        self.youngs_modulus
+    }
+
     /// Plane-stress constitutive law: stress from strain.
     pub fn stress(&self, strain: Strain) -> Stress {
         let (e, nu) = (self.youngs_modulus, self.poisson_ratio);

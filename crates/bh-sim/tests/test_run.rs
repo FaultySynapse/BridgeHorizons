@@ -710,7 +710,7 @@ fn a_part_slides_down_another_and_falls_off_its_end() {
 }
 
 #[test]
-fn a_beam_that_tips_on_a_post_gains_no_more_than_it_falls() {
+fn a_beam_that_tips_on_a_post_is_not_shot_off_it() {
     // Found by trying random designs: a deep block on a post in a beam, all loose on each other.
     let timber = |curve, points: &[(f64, f64, f64)]| Member {
         curve,
