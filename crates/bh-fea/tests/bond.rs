@@ -171,7 +171,7 @@ fn glued(angle: f64) -> Model {
         })
         .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
         .collect();
-    let (_, block) = mesh.append(&Mesh::mapped(2, 2, 0, |s, t| turn(s, t)));
+    let (_, block) = mesh.append(&Mesh::mapped(2, 2, 0, turn));
     let spots = (0..6)
         .map(|i| {
             let (column, along) = (i / 3, 2.0 * ((i % 3) as f64 + 0.5) / 3.0 - 1.0);
