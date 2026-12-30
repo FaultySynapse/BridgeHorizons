@@ -177,9 +177,11 @@ test('says when the browser does not let it save', async ({ page }) => {
       },
     });
   });
-  await page.goto('./');
   // The choice to leave the surroundings out cannot be read either, and they take seconds to draw.
-  await expect(page.getByText('Cost $0')).toBeVisible({ timeout: 30_000 });
+  test.slow();
+  const slowly = { timeout: 30_000 };
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible(slowly);
   await openMap(page);
-  await expect(map(page)).toContainText('This browser does not let the game save them');
+  await expect(map(page)).toContainText('This browser does not let the game save them', slowly);
 });
