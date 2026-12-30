@@ -100,6 +100,11 @@ export abstract class Tool {
   /** Forgets everything about the current press. Also called when the tool is put down. */
   cancel(): void {}
 
+  /** Drops the newest press that still waits to be an edit. Returns whether there was one. */
+  takeBack(): boolean {
+    return false;
+  }
+
   /** The design has changed. */
   designChanged(): void {}
 

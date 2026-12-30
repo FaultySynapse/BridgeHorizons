@@ -310,7 +310,7 @@ const commands = {
   removeMember: () => editor.apply(removeMember),
   undo: () => {
     if (profiles.cancel()) showToolbar();
-    else editor.undo();
+    else tools.undo();
   },
   redo: () => editor.redo(),
   playPause: () => {

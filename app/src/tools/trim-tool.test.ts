@@ -102,3 +102,14 @@ test('quick presses all count, also after one that hits nothing', () => {
   draw();
   expect(editor.design.structure.trims).toEqual([trim(1), trim(0)]);
 });
+
+test('undo takes back the newest press first, also while it waits', () => {
+  const { editor, tools, draw } = trimming([part(0, 0, 0), part(1, 0, 5)]);
+  tools.tap(pixel(1, 5));
+  tools.tap(pixel(1, 0));
+  tools.undo();
+  draw();
+  expect(editor.design.structure.trims).toEqual([trim(1)]);
+  tools.undo();
+  expect(editor.design.structure).toBe(DESIGN.structure);
+});

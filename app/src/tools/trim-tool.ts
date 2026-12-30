@@ -54,6 +54,10 @@ export class TrimTool extends Tool {
     }
   }
 
+  override takeBack(): boolean {
+    return this.waitingTaps.pop() !== undefined;
+  }
+
   override cancel(): void {
     this.waitingTaps = [];
     this.place = null;

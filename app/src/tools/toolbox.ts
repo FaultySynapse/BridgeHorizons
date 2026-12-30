@@ -83,6 +83,11 @@ export class Toolbox implements PointerInputHandlers {
     this.pick('modify');
   }
 
+  /** Undoes the last edit, or drops the newest press that still waits to become one. */
+  undo(): void {
+    if (!this.tool.takeBack()) this.options.editor.undo();
+  }
+
   /** What new members are made of, and their curve. */
   get style(): MemberStyle {
     return this.newStyle;
