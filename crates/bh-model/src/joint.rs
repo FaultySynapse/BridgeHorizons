@@ -1,7 +1,7 @@
 //! Where members overlap each other or the ground, and how each overlap is joined.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -123,12 +123,19 @@ pub struct Joint {
 pub fn displaced(joints: &[Joint], members: usize) -> Vec<Vec<Outline>> {
     type Region = Vec<Vec<Vec<Point>>>;
     let mut merged: BTreeMap<(usize, usize), Region> = BTreeMap::new();
+    // Pairs with a joint that is not merged. All others have nothing to gain from being linked
+    // through a third, and looking costs seconds where twenty members meet.
+    let mut held_otherwise: BTreeSet<(usize, usize)> = BTreeSet::new();
     for joint in joints {
-        if let (JointType::Merged, [PartId::Member(a), PartId::Member(b)]) =
-            (joint.joint, joint.between)
-        {
+        let [PartId::Member(a), PartId::Member(b)] = joint.between else {
+            continue;
+        };
+        let pair = (a.min(b), a.max(b));
+        if joint.joint == JointType::Merged {
             let region = joint.region.rings().map(<[Point]>::to_vec).collect();
-            (merged.entry((a.min(b), a.max(b))).or_default()).push(region);
+            merged.entry(pair).or_default().push(region);
+        } else {
+            held_otherwise.insert(pair);
         }
     }
     // Links each two that are merged through others. Once `through` has had its turn, every place
@@ -143,6 +150,9 @@ pub fn displaced(joints: &[Joint], members: usize) -> Vec<Vec<Outline>> {
             .collect();
         for (i, (a, to_a)) in linked.iter().enumerate() {
             for (b, to_b) in &linked[i + 1..] {
+                if !held_otherwise.contains(&(*a, *b)) {
+                    continue;
+                }
                 let both = combine(to_a, to_b, Combine::Both);
                 if !both.is_empty() {
                     let region = merged.entry((*a, *b)).or_default();
@@ -581,6 +591,22 @@ mod tests {
         assert!(first == 0.0 && (second - 5.0).abs() < 1e-6);
         found[0].joint = JointType::Bolted;
         assert_eq!(areas(&found), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn shapes_stay_simple_where_many_members_merge() {
+        let beams = (0..20)
+            .map(|i| {
+                let (sin, cos) = (f64::from(i) * 9f64.to_radians()).sin_cos();
+                straight(&[(-10.0 * cos, -10.0 * sin), (10.0 * cos, 10.0 * sin)])
+            })
+            .collect();
+        let gone = displaced(&joints_of(beams, vec![]), 20);
+        let corners: usize = (gone.iter().flatten())
+            .map(|gone| gone.rings().map(<[Point]>::len).sum::<usize>())
+            .sum();
+        // Tens of thousands of slivers would make every edit slow.
+        assert!(corners < 1000, "{corners}");
     }
 
     #[test]
