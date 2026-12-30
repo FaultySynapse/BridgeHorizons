@@ -14,6 +14,7 @@ const WITHOUT_JOINTS: Record<JointType['type'], string> = {
   merged: 'Use no merged joints',
   bolted: 'Use no bolted joints',
   separate: 'Join everything that overlaps',
+  slide: 'Use no sliding joints',
   pinned: 'Use no pinned joints',
 };
 

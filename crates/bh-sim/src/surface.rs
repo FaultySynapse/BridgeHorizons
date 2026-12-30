@@ -610,6 +610,8 @@ mod tests {
         let wall_if = |joint| {
             let corners = [(3.0, -1.0), (4.0, -1.0), (4.0, 0.0), (3.0, 0.0)];
             let joint = Joint {
+                kept: PartId::Member(0),
+                edge: vec![],
                 between: [PartId::Member(0), PartId::Member(1)],
                 near: to,
                 joint,

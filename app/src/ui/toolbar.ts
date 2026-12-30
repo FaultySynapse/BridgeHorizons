@@ -62,6 +62,8 @@ export interface ToolbarActions {
   removePoint(): void;
   removeMember(): void;
   setJoint(type: JointType['type']): void;
+  /** Lets the other part of a sliding joint keep the space they share. */
+  keepOther(): void;
   addLoad(): void;
   /** `direction` is 1 for heavier and -1 for lighter. */
   changeLoad(direction: 1 | -1): void;
@@ -82,6 +84,7 @@ const CURVE_NAMES: Record<CurveType, string> = { straight: 'Straight', smooth: '
 const JOINT_NAMES: Record<JointType['type'], string> = {
   merged: 'Merged',
   bolted: 'Bolted',
+  slide: 'Sliding',
   separate: 'No interaction',
   pinned: 'Pinned',
 };
@@ -89,6 +92,7 @@ const JOINT_NAMES: Record<JointType['type'], string> = {
 const JOINT_HINTS: Record<JointType['type'], string> = {
   merged: 'They are one solid piece here',
   bolted: 'Both are kept whole and held together',
+  slide: 'They slide along the marked edge and can lift off',
   separate: 'They pass each other without touching',
   pinned: 'They turn about the pin. Drag it to move it',
 };
@@ -115,6 +119,7 @@ export class Toolbar {
   private readonly curve = picker('Curve', CURVE_NAMES);
   private readonly joints = row();
   private readonly joint = picker('Joint type', JOINT_NAMES);
+  private readonly keepOther: HTMLButtonElement;
   private readonly material = picker('Material', MATERIAL_NAMES);
   private readonly draw: HTMLButtonElement;
   private readonly finish: HTMLButtonElement;
@@ -151,7 +156,8 @@ export class Toolbar {
     this.joint.addEventListener('change', () => {
       actions.setJoint(this.joint.value as JointType['type']);
     });
-    this.joints.append('Joint', this.joint);
+    this.keepOther = button('Keep the other', actions.keepOther);
+    this.joints.append('Joint', this.joint, this.keepOther);
 
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
@@ -221,6 +227,7 @@ export class Toolbar {
         option.hidden = option.disabled = !choices.includes(option.value as JointType['type']);
       }
       this.joint.value = type;
+      this.keepOther.hidden = type !== 'slide';
     }
 
     const { loads } = state;

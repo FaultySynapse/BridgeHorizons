@@ -41,7 +41,7 @@ How we read v's five joints, to be tried out:
 
 - Merged members have the material they share once, in weight and in price. Bolted members keep and pay for both, because both are there.
 - In a glued or sliding joint the other member is cut back to the edge of the one that is kept, so nobody pays twice. It starts with the stiffer material kept.
-- Sliding is only offered where that edge is straight or a circular arc. A part that slides past its end runs off and can fall. There is no friction yet.
+- A sliding part follows the whole edge of the one that is kept. Where that has a corner, such as a beam that ends inside a bank, it is stopped one way. A part that slides past an end runs off and can fall. There is no friction yet. For now it falls through anything that it has no joint with.
 - Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
 - The circle that replaces a pin is a real member with its own material and price. The members it goes through slide around it and ignore each other.
 
@@ -63,7 +63,8 @@ What works now, as a placeholder:
 Joints so far, as a placeholder:
 
 - Every overlap is joined, between members and with the ground. It starts out **merged** if both are of the same material, and **bolted** if not. Only the same material counts as similar.
-- The player can choose **bolted** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default.
+- The player can choose **bolted**, **sliding** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default.
+- In a **sliding** joint a button changes which of the two keeps the space. The edge that they slide along is marked. The ground can make room too. A member that lies inside another always keeps its space. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - Two members that ignore each other show in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
 - A **pinned** joint, which stays until the circle replaces it, holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.

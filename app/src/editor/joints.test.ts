@@ -6,6 +6,7 @@ import {
   EMPTY_DESIGN,
   finishMember,
   movePoint,
+  notKept,
   removeMember,
   replaceMember,
   select,
@@ -67,6 +68,24 @@ test('choosing a type again replaces the first choice', () => {
   // Another place where the same two meet.
   const other = setJoint(DESIGN, { ...place, near: at(9) }, { type: 'bolted' });
   expect(other.structure.joints).toHaveLength(4);
+});
+
+test('the part that is kept in a sliding joint follows its member', () => {
+  const place = { between: [first, third], near: at(0) } as const;
+  const slides = setJoint(DESIGN, place, { type: 'slide', kept: third });
+  expect(slides.structure.joints[1]?.joint).toEqual({ type: 'slide', kept: third });
+  expect(setJoint(slides, place, { type: 'slide', kept: third })).toBe(slides);
+  expect(setJoint(slides, place, { type: 'slide', kept: first })).not.toBe(slides);
+  expect(setJoint(slides, place, { type: 'slide', kept: null })).not.toBe(slides);
+  // The third moves up when the second goes.
+  const { joints } = removeMember(slides).structure;
+  expect(joints[0]?.joint).toEqual({ type: 'slide', kept: second });
+});
+
+test('the other part of a sliding joint is the one that is not kept', () => {
+  const joint = { between: [first, ground], kept: first } as JointShape;
+  expect(notKept(joint)).toBe(ground);
+  expect(notKept({ ...joint, kept: ground })).toBe(first);
 });
 
 test('only one of a joint and a member is selected', () => {

@@ -302,6 +302,7 @@ impl TestRun {
                 self.motion.model(),
                 &self.parts,
                 self.motion.displacements(),
+                &self.motion.pushes(),
             ),
         }
     }

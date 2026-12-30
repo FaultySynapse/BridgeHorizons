@@ -13,7 +13,10 @@ export function renumberJoints(
   };
   return joints.flatMap((joint) => {
     const [a, b] = [renumber(joint.between[0]), renumber(joint.between[1])];
-    return a && b ? [{ ...joint, between: [a, b] }] : [];
+    if (!a || !b) return [];
+    const { joint: type } = joint;
+    const kept = type.type === 'slide' && type.kept ? renumber(type.kept) : null;
+    return [{ ...joint, between: [a, b], joint: type.type === 'slide' ? { ...type, kept } : type }];
   });
 }
 
@@ -54,8 +57,16 @@ export function setJoint(design: Design, { between, near }: JointPlace, joint: J
   return { ...design, structure: { ...structure, joints } };
 }
 
+/** The other part of a joint than the one that keeps the shared space. */
+export function notKept({ between: [a, b], kept }: JointShape): PartId {
+  return samePart(a, kept) ? b : a;
+}
+
 function sameType(a: JointType, b: JointType): boolean {
   if (a.type === 'pinned' && b.type === 'pinned') return samePoint(a.at, b.at);
+  if (a.type === 'slide' && b.type === 'slide') {
+    return a.kept && b.kept ? samePart(a.kept, b.kept) : a.kept === b.kept;
+  }
   return a.type === b.type;
 }
 

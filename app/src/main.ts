@@ -9,6 +9,7 @@ import {
   Editor,
   EMPTY_DESIGN,
   finishMember,
+  notKept,
   removeMember,
   removePoint,
   removeSelected,
@@ -261,10 +262,13 @@ const toolbar = new Toolbar(dock, FIRST_STYLE, {
   fitView: () => tools.fitView(),
   setJoint(type) {
     const { joint } = tools;
+    const choice = joint?.choices.find((choice) => choice.type === type);
+    if (joint && choice) editor.apply((design) => setJoint(design, joint, choice));
+  },
+  keepOther() {
+    const { joint } = tools;
     if (!joint) return;
-    editor.apply((design) =>
-      setJoint(design, joint, type === 'pinned' ? { type, at: null } : { type }),
-    );
+    editor.apply((design) => setJoint(design, joint, { type: 'slide', kept: notKept(joint) }));
   },
   addLoad() {
     editor.apply((design) => select(design, null), false);

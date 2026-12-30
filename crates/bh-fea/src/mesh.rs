@@ -95,6 +95,12 @@ impl Mesh {
 
     /// The local position of a point in an element, or `None` if it lies outside.
     pub fn locate(&self, element: usize, point: Vec2) -> Option<Vec2> {
+        self.locate_within(element, point, 0.0)
+            .map(|local| local.map(|c| c.clamp(-1.0, 1.0)))
+    }
+
+    /// Like [`Mesh::locate`], but the point can also be this far outside in local coordinates.
+    pub fn locate_within(&self, element: usize, point: Vec2, beyond: f64) -> Option<Vec2> {
         const TOLERANCE: f64 = 1e-9;
         let corners = self.corners(element);
         let mut local = [0.0; 2];
@@ -113,8 +119,8 @@ impl Mesh {
                 return None;
             }
             if step[0].abs().max(step[1].abs()) < TOLERANCE {
-                let inside = local.iter().all(|c| c.abs() <= 1.0 + TOLERANCE);
-                return inside.then(|| local.map(|c| c.clamp(-1.0, 1.0)));
+                let is_near = local.iter().all(|c| c.abs() <= 1.0 + beyond + TOLERANCE);
+                return is_near.then_some(local);
             }
         }
         None
@@ -125,7 +131,8 @@ impl Mesh {
         (0..self.elements.len()).find(|&e| self.is_inverted(e))
     }
 
-    pub(crate) fn is_inverted(&self, element: usize) -> bool {
+    /// Whether an element is inside out or folded anywhere.
+    pub fn is_inverted(&self, element: usize) -> bool {
         let corners = self.corners(element);
         (GAUSS_2X2.iter().chain(&LOCAL_NODES)).any(|at| determinant(jacobian(&corners, *at)) <= 0.0)
     }

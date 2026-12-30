@@ -175,7 +175,8 @@ export class BuildTools implements PointerInputHandlers {
     if (!choice || !drawn.choices.some(({ type }) => type === choice.type)) return drawn;
     const at = choice.type === 'pinned' ? choice.at : null;
     const pin = at && isInside(drawn.region, at) ? at : drawn.pin;
-    return { ...drawn, joint: choice, pin };
+    const kept = (choice.type === 'slide' && choice.kept) || drawn.kept;
+    return { ...drawn, joint: choice, pin, kept };
   }
 
   /** The selected joint if it has a pin. */

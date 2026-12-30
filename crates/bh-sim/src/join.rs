@@ -339,12 +339,12 @@ fn clip(polygon: &[Vec2], inside: &[Vec2; 4]) -> Vec<Vec2> {
     kept
 }
 
-pub(crate) fn corners(mesh: &Mesh, element: usize) -> [Vec2; 4] {
+fn corners(mesh: &Mesh, element: usize) -> [Vec2; 4] {
     let nodes = mesh.elements[element].nodes;
     [0, 1, 2, 3].map(|i| mesh.nodes[nodes[i]])
 }
 
-pub(crate) fn area(polygon: &[Vec2]) -> f64 {
+fn area(polygon: &[Vec2]) -> f64 {
     let next = polygon.iter().cycle().skip(1);
     let twice: f64 = (polygon.iter().zip(next))
         .map(|(p, q)| p[0] * q[1] - p[1] * q[0])
@@ -444,6 +444,8 @@ mod tests {
             near: pin,
             joint,
             pin,
+            kept: PartId::Member(0),
+            edge: vec![],
             region: Outline {
                 boundary: corners.map(|(x, y)| Point { x, y }).to_vec(),
                 holes: vec![],

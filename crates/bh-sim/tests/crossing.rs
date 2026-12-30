@@ -766,6 +766,27 @@ fn the_picked_road_passes_what_ignores_it() {
 }
 
 #[test]
+fn what_takes_the_place_of_the_deck_is_picked_too() {
+    let post = [(0.0, -8.0, 2.0), (0.0, 0.7, 2.0)];
+    let post = member(MaterialId::Steel, CurveType::Straight, &post);
+    let picked = |joint| -> Vec<bool> {
+        let structure = Structure {
+            members: vec![deck(MaterialId::Steel, 1.0), post.clone()],
+            joints: vec![JointSetting {
+                between: [PartId::Member(0), PartId::Member(1)],
+                near: Point { x: 0.0, y: 0.0 },
+                joint,
+            }],
+        };
+        let structure = with_road(&structure, &banks(), &ROUTE).unwrap();
+        structure.members.iter().map(|m| m.road).collect()
+    };
+    assert_eq!(picked(JointType::Merged), [true, false]);
+    let kept = Some(PartId::Member(1));
+    assert_eq!(picked(JointType::Slide { kept }), [true, true]);
+}
+
+#[test]
 fn a_road_that_breaks_keeps_its_surface() {
     let recording = record(vec![deck(MaterialId::Timber, 0.2)], &truck(20.0), 3.0);
     let meshes = &recording.structure.meshes;

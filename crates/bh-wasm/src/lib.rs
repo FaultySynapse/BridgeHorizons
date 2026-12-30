@@ -56,6 +56,9 @@ struct JointShape {
     near: Point,
     joint: JointType,
     pin: Point,
+    kept: PartId,
+    /// Both ends of each piece, one after the other.
+    edge: Vec<f64>,
     choices: Vec<JointType>,
     rings: Vec<Vec<f64>>,
 }
@@ -71,6 +74,8 @@ pub fn structure_joints(structure: JsValue, site: JsValue) -> Result<JsValue, Js
             near: joint.near,
             joint: joint.joint,
             pin: joint.pin,
+            kept: joint.kept,
+            edge: joint.edge.iter().flat_map(|piece| flatten(piece)).collect(),
             choices: joint.choices,
             rings: std::iter::once(&joint.region.boundary)
                 .chain(&joint.region.holes)
@@ -78,7 +83,7 @@ pub fn structure_joints(structure: JsValue, site: JsValue) -> Result<JsValue, Js
                 .collect(),
         })
         .collect();
-    // The app writes null for a pin that the player has not moved.
+    // The app writes null for what the player has not chosen.
     let as_null = serde_wasm_bindgen::Serializer::new().serialize_missing_as_null(true);
     Ok(shapes.serialize(&as_null)?)
 }

@@ -6,6 +6,7 @@ use std::ops::Range;
 use bh_fea::{Mesh, Vec2};
 use bh_model::{Member, ModelError, PartId, ROAD_MASS, Route, Site, Structure, joints};
 
+use crate::carve::{Cut, carve};
 use crate::overlaps::Overlaps;
 use crate::surface::{Side, Way, drivable_sides, find_road, open_sides, steepness};
 use crate::sweep::sweep;
@@ -41,21 +42,23 @@ pub fn with_road(
     let count = structure.members.len();
     let mut order: Vec<usize> = (0..count).collect();
     order.sort_by(|&a, &b| by_shape(&structure.members[a], &structure.members[b]));
-    let shapes: Vec<&Member> = (order.iter().map(|&member| &structure.members[member]))
-        .chain(site.anchors.iter().map(|anchor| &anchor.body))
-        .collect();
+    let joints = joints(&structure, site).map_err(|error| error.reason)?;
+    let members = (order.iter()).map(|&m| (PartId::Member(m), &structure.members[m]));
+    let anchors = (site.anchors.iter().enumerate()).map(|(a, b)| (PartId::Anchor(a), &b.body));
     let mut mesh = Mesh::default();
     let mut elements = Vec::new();
-    for shape in shapes {
+    for (part, shape) in members.chain(anchors) {
         let first = mesh.elements.len();
-        mesh.append(&sweep(shape, 0)?.mesh);
+        let mut body = sweep(shape, 0)?.mesh;
+        let mut kept = carve(&mut body, &Cut::new(&joints, part)).into_iter();
+        (body.elements).retain(|_| kept.next().expect("one each"));
+        mesh.append(&body);
         elements.push(first..mesh.elements.len());
     }
     let mut place = vec![0; count];
     for (at, &member) in order.iter().enumerate() {
         place[member] = at;
     }
-    let joints = joints(&structure, site).map_err(|error| error.reason)?;
     let index = |part: PartId| match part {
         PartId::Member(member) => place[member],
         PartId::Anchor(anchor) => count + anchor,

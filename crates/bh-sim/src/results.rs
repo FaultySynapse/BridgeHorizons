@@ -143,7 +143,12 @@ pub(crate) fn read_result(
             &solution.displacements[..count],
             &weight.at_nodes()[..count],
         ),
-        ground: from_ground(model, parts, &solution.displacements),
+        ground: from_ground(
+            model,
+            parts,
+            &solution.displacements,
+            &solver.pushes(solution),
+        ),
     }
 }
 

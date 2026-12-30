@@ -78,3 +78,17 @@ test('similar materials start out merged, and others cannot be', async ({ page, 
   await type(page).selectOption('separate');
   await expect(hint(page)).toHaveText(/pass each other/);
 });
+
+test('either part of a sliding joint can keep the space they share', async ({ page, hasTouch }) => {
+  await pressLeftJoint(page, hasTouch);
+  const other = page.getByRole('button', { name: 'Keep the other' });
+  await expect(other).toBeHidden();
+  await type(page).selectOption('slide');
+  await expect(hint(page)).toHaveText(/slide along the marked edge/);
+  // The steel is kept, being stiffer, until the ground is.
+  const whole = await cost(page).textContent();
+  await press(page, 'Keep the other');
+  await expect(cost(page)).not.toHaveText(whole ?? '');
+  await press(page, 'Keep the other');
+  await expect(cost(page)).toHaveText(whole ?? '');
+});
