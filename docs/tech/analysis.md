@@ -56,6 +56,24 @@ A [bond](../../crates/bh-fea/src/bond.rs) is glue or bolts: ties that let go for
 
 [`contact.rs`](../../crates/bh-fea/tests/contact.rs) checks a block that slides, falls and bounces, and a bar that swings on a peg, against rigid bodies.
 
+## Cables
+
+A [cable](../../crates/bh-fea/src/fibres.rs) is strong fibres along the member in a body with 0.5% of their stiffness. The fibres of an element share one stress, and there is one element through the depth, so a cable hardly resists bending. It can have any curve and thickness.
+
+For a still picture, the solver settles two things that a linear one leaves out:
+
+- **Which cables are slack.** Each stretch between joints is solved as if it could be pushed. The [small system](../../crates/bh-fea/src/release.rs) that lifts contacts off then takes the push out of those that would have one. A part that would be free to move without them is reported as not held, unless it is small and hardly moves, such as a pin where two of them cross. So is anything that moves by more than a tenth of the size of the whole, because then little more than the slight stiffness of cables holds it.
+- **How a pull keeps a cable in line.** A tight cable resists being moved sideways. That depends on its pull, so `Solver::under` solves for the weight a few times, until the pulls change by less than 1%. Loads that are added later keep that stiffness.
+
+[Movement](collapse.md#going-slack) needs neither. [`cables.rs`](../../crates/bh-fea/tests/cables.rs) states each tolerance:
+
+| Check | Still | Moving |
+| --- | --- | --- |
+| Two cables sharing a load | 0.2% | 0.3% |
+| Frame with crossed diagonals, one slack: pull in the other | 0.2% | 2% |
+| Tight cable pushed sideways | | 2% |
+| Level cable under its own weight: sag | | 3% |
+
 ## Speed
 
 Two 40 m beams joined by posts, in WebAssembly in desktop Chromium on a cloud machine. Run it with [`solve_time.rs`](../../crates/bh-fea/examples/solve_time.rs).
@@ -90,11 +108,14 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - A circle that nothing else holds is free to spin where it lies, which would count as loose. A slight resistance to turning holds it while everything is at rest.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
+   - A [cable](../../crates/bh-sim/src/cables.rs) is split where it is joined to anything, because its pull changes there. Its elements are four times longer than it is deep, and square where it is cut back to the edge of another part. The line between two of them lies along that edge, also at an angle. A circle or a preset shape of cable material is solid, and so is the part of a cable around a circle, like the eye at the end of a real one.
 3. Hold the underside of each anchor.
-4. Load it with its own weight, and that of the [road surface](vehicle.md#what-it-drives-on). [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else. Members that ignore each other do not cover each other.
+4. Load it with its own weight, and that of the [road surface](vehicle.md#what-it-drives-on). [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else. Members that ignore each other do not cover each other. For the still picture, the weight of a cable that hangs free is put where it is held. Otherwise it would seem to sag like a very soft beam.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
 6. Report strain in the directions where the material becomes longest and shortest. It is measured against the shape as built, with what has given way.
 7. Report the [forces from outside](../../crates/bh-sim/src/forces.rs): the weight of each piece at its centre of mass, and the sum of the ties between each member and the ground, bonds included. A merged or bolted joint also twists the member, which is not reported.
+
+[`cables.rs`](../../crates/bh-sim/tests/cables.rs) checks designs with cables: a hung deck carries within 2% of its weight, and a small suspension bridge sags within 15% of what it does in a test.
 
 [`drawn_designs.rs`](../../crates/bh-sim/tests/drawn_designs.rs) checks whole designs, resting on steel blocks. The first three are of steel too, so most of their error is that the blocks give a little:
 
@@ -142,4 +163,6 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
 - **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member. About 1 in 40 random members that lie over themselves are refused, for this or for a tight curve. A member with all of its depth on one side also fails where it turns straight back along its own line.
 - **Many members on top of each other are refused**, to limit memory.
+- **Cables that change shape a lot under a load** are only roughly right in a still picture. A load added to a level or curved cable moves it too far, and one that is bent up into an arch or a ring, or sticks out into the air, can seem to stand, though it falls in a test.
+- **A thin curved cable that is glued at a shallow angle**, below about 25°, can be left without glue. Bolts hold there.
 - Small movements and linear materials only, so no buckling, and stress past 100% is only a sign of how far a part is overloaded. [`Motion`](collapse.md) handles large movement, buckling and giving way.
