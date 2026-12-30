@@ -49,7 +49,10 @@ test('joints that fail are marked even while colours underneath matter', () => {
       .map((material) => material.visible);
   view.set(joints, null);
   expect(fills()).toEqual([false, false]);
-  view.set(joints, null, new Set([1]));
+  view.set(joints, null, new Set(joints.slice(1)));
+  expect(fills()).toEqual([false, true]);
+  // Also while it is selected.
+  view.set(joints, joints[1] ?? null, new Set(joints.slice(1)));
   expect(fills()).toEqual([false, true]);
   view.set(joints, null, new Set());
   expect(fills()).toEqual([false, false]);

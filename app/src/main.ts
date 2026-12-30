@@ -33,7 +33,7 @@ import {
   startEngine,
   type TestLoad,
 } from './engine';
-
+import { givesWay, usedByJoint } from './joint-use';
 import { type Footing, LoadFootings } from './load-footings';
 import { LoadTools } from './load-tools';
 import { Modes } from './modes';
@@ -434,22 +434,25 @@ function showJoints(): void {
   viewport.setJoints(joints, tools.drawnJoint, failingJoints());
 }
 
-/** The indices of joints that are pulled harder than they can take, as far as that is shown. */
-function failingJoints(): Set<number> {
+/** How much of what it can take each joint on screen takes, as far as that is known and shown. */
+function usedJoints(): Map<JointShape, number> {
   const analysis = currentAnalysis();
-  const bonds = analysis?.possible ? [...analysis.bonds] : [];
-  return new Set(bonds.filter(([, used]) => used > 1).map(([joint]) => joint));
+  if (!analysis?.possible) return new Map();
+  return usedByJoint(drawn.joints, drawn.members.length, analysis.bonds);
+}
+
+/** The joints that are pulled harder than they can take. */
+function failingJoints(): Set<JointShape> {
+  return new Set([...usedJoints()].filter(([, used]) => givesWay(used)).map(([joint]) => joint));
 }
 
 function jointState(): JointState | null {
   const { joint, drawnJoint } = tools;
   if (!joint || !drawnJoint) return null;
-  const analysis = currentAnalysis();
-  const used = analysis?.possible ? analysis.bonds.get(drawn.joints.indexOf(drawnJoint)) : null;
   return {
     type: joint.joint.type,
     choices: joint.choices.map(({ type }) => type),
-    used: used ?? null,
+    used: usedJoints().get(drawnJoint) ?? null,
   };
 }
 

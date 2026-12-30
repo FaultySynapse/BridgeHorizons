@@ -1,4 +1,5 @@
 import type { CurveType, HeightProfile, JointType, MaterialId } from '../engine';
+import { givesWay } from '../joint-use';
 import { formatHeights, formatMass } from './format';
 
 export interface Style {
@@ -281,8 +282,11 @@ export class Toolbar {
 
 /** How near a joint is to giving way. */
 export function describeBond(used: number): string {
-  const percent = `${Math.round(100 * used)}% of what this joint can take`;
-  return used > 1 ? `It gives way here: ${percent}` : `Where it is pulled hardest, ${percent}`;
+  // Rounded down, so that one that holds is never said to be at 100%.
+  const percent = `${Math.floor(100 * used)}% of what this joint can take`;
+  return givesWay(used)
+    ? `It gives way here: ${percent}`
+    : `Where it is pulled hardest, ${percent}`;
 }
 
 function hintFor(state: ToolbarState): string {
