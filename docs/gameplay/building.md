@@ -26,6 +26,7 @@ Asked for on the same day, and not built yet. v offered the details as ideas to 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there. Curve type and material stay in view and can change at any moment. ([#154](https://github.com/FaultySynapse/BridgeHorizons/issues/154))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
+- A member's thickness can lie above its line, below it, or half on each side as now, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading. [#170](https://github.com/FaultySynapse/BridgeHorizons/issues/170))
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored. ([#156](https://github.com/FaultySynapse/BridgeHorizons/issues/156))
 - **Cables** are cheaper than steel, and cannot be pushed. ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157))
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members. ([#158](https://github.com/FaultySynapse/BridgeHorizons/issues/158))
@@ -111,6 +112,7 @@ Joints so far, as a placeholder:
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
 - [What should trimming do to price, and to later changes?](https://github.com/FaultySynapse/BridgeHorizons/issues/165)
 - [How should cables behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/166)
+- [Which side is "above" on an upright post, and what stays in place when switching?](https://github.com/FaultySynapse/BridgeHorizons/issues/170)
 - [Should a repeated pattern stay linked after it is made?](https://github.com/FaultySynapse/BridgeHorizons/issues/168)
 
 Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`app/src/tools/`](../../app/src/tools/toolbox.ts) for the tools and what pressing does, [`app/src/ui/controls/`](../../app/src/ui/toolbar.ts) for their controls, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
