@@ -5,11 +5,13 @@ import type {
   JointSetting,
   JointShape,
   Member,
+  MemberPart,
   MemberShape,
   Road,
   Route,
   Site,
   Structure,
+  Trim,
 } from '../engine';
 
 import type { Editor } from './index';
@@ -20,6 +22,10 @@ export interface Subject {
   active: Member | null;
   /** The player's choices for joints. The active member counts as the one after the last. */
   joints: JointSetting[];
+  /** What the player has cut away, if anything. */
+  trims?: Trim[] | undefined;
+  /** Whether to find the parts of members that can be trimmed. */
+  parts?: boolean;
 }
 
 export interface Shapes {
@@ -35,6 +41,8 @@ export interface Shapes {
   cost: number;
   /** One for each achievement: whether what is shown could still earn it. */
   achievements: AchievementStanding[];
+  /** The parts of members that can be trimmed, or null if the subject did not ask. */
+  parts: MemberPart[] | null;
   /** What vehicles would drive on. The active member counts as the one after the last. */
   road: Road;
 }
@@ -128,19 +136,19 @@ export class LiveShapes {
 
   private async show(): Promise<void> {
     const { subject } = this;
-    const { members, active, joints } = subject;
+    const { members, active, joints, trims = [], parts = false } = subject;
     let problem = this.rejection;
     let evaluation = null;
     try {
       const all = active ? [...members, active] : members;
-      evaluation = await this.evaluate({ members: all, joints });
+      evaluation = await this.evaluate({ members: all, joints, trims }, parts);
     } catch (error) {
       if (this.stale) return;
       if (!active) throw error;
       // An impossible shape is not drawn, and the player is told why.
       problem = reasonFor(error);
-      // The core passes over choices for a member that is not there.
-      evaluation = await this.evaluate({ members, joints });
+      // The core passes over choices and trims for a member that is not there.
+      evaluation = await this.evaluate({ members, joints, trims }, parts);
     }
     if (!evaluation) return;
     this.onShapes({
@@ -151,13 +159,14 @@ export class LiveShapes {
       problem,
       cost: evaluation.cost,
       achievements: evaluation.achievements,
+      parts: evaluation.parts,
       road: evaluation.road ?? { members: [], picked: false, ramps: new Float64Array() },
     });
   }
 
-  private evaluate(structure: Structure) {
+  private evaluate(structure: Structure, parts: boolean) {
     const { achievements, route } = this.setting;
-    return this.engine.evaluate(structure, this.site, this.width, achievements, route);
+    return this.engine.evaluate(structure, this.site, this.width, achievements, route, parts);
   }
 }
 

@@ -1,6 +1,7 @@
 import { Group, InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { JointShape, MaterialId, MemberShape, Road, Station } from '../engine';
+import { runsWithin } from './axis-runs';
 import { barMesh } from './bar-mesh';
 import { type Bolt, boltMesh, boltsOf } from './bolts';
 import { brace, type Tie } from './bracing';
@@ -91,12 +92,13 @@ export class BridgeView {
     });
 
     // Not to the draft, whose bars would jump about as it is drawn.
-    const braced = members.flatMap(({ axis }, index) => {
+    const braced = members.flatMap(({ axis, areas }, index) => {
       const place = places[index];
-      return place && axis.length > 1 && !isRoad(index) ? [{ member: index, axis, place }] : [];
+      if (!place || isRoad(index)) return [];
+      return runsWithin(axis, areas).map((run) => ({ member: index, axis: run, place }));
     });
     const decks = all.filter((_, index) => isRoad(index));
-    const solids = [...this.ground, ...decks];
+    const solids = [...this.ground, ...decks].flatMap(({ areas }) => areas);
     const ties = brace(braced, { roads: solids.flatMap(topsOf), solids });
     if (ties.length > 0) this.bracing.add(barMesh(ties, this.steel));
     const bolts = boltsOf(joints, places.slice(0, members.length));
@@ -192,7 +194,7 @@ function deck(shape: MemberShape, place: Place, surface: MeshStandardMaterial): 
   if (plates.length > 0) {
     const grain = grainOf(shape.axis);
     const pieces = plates.map((plate) => {
-      const piece = memberGeometry(plate, 2 * place.back);
+      const piece = memberGeometry([plate], 2 * place.back);
       followGrain(piece, grain);
       return piece;
     });

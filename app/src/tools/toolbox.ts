@@ -8,7 +8,7 @@ import {
   select,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { JointShape } from '../engine';
+import type { JointShape, MemberPart } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
@@ -17,6 +17,7 @@ import { ModifyTool } from './modify-tool';
 import { ShapeTool } from './shape-tool';
 import { Targets } from './targets';
 import type { Handles, Tool, ToolId, ToolOptions } from './tool';
+import { TrimTool } from './trim-tool';
 
 export interface ToolboxOptions extends ToolOptions {
   /** What new members are made of at the start, and their curve. */
@@ -30,6 +31,7 @@ export class Toolbox implements PointerInputHandlers {
   private readonly options: ToolboxOptions;
   private readonly targets: Targets;
   private readonly modify: ModifyTool;
+  private readonly trim: TrimTool;
   private readonly tools: Record<ToolId, Tool>;
   private current: ToolId;
   private newStyle: MemberStyle;
@@ -40,11 +42,13 @@ export class Toolbox implements PointerInputHandlers {
     this.newStyle = draft ? styleOf(draft) : options.style;
     this.targets = new Targets(options);
     this.modify = new ModifyTool(options, this.targets);
+    this.trim = new TrimTool(options, this.targets);
     this.tools = {
       modify: this.modify,
       build: new BuildTool(options, () => this.newStyle),
       joint: new JointTool(options, this.targets),
       shape: new ShapeTool(options, () => this.newStyle),
+      trim: this.trim,
     };
     this.current = toolFor(options.editor.design, 'modify');
   }
@@ -108,8 +112,7 @@ export class Toolbox implements PointerInputHandlers {
   get subject(): Subject {
     if (this.options.canEdit()) return this.tool.subject;
     // An unfinished member waits, out of sight, until the player can go on with it.
-    const { members, joints } = this.options.editor.design.structure;
-    return { members, joints, active: null };
+    return { ...this.options.editor.design.structure, active: null };
   }
 
   get handles(): Handles {
@@ -130,6 +133,12 @@ export class Toolbox implements PointerInputHandlers {
   /** The selected joint with the player's latest choice, which may not be drawn yet. */
   get joint(): JointShape | null {
     return this.options.canEdit() ? this.targets.joint : null;
+  }
+
+  /** The parts of members that the trim tool shows, or null while it is not active. */
+  get parts(): { all: MemberPart[]; pointed: MemberPart[] } | null {
+    if (!this.options.canEdit() || this.current !== 'trim') return null;
+    return { all: this.options.drawn().parts ?? [], pointed: this.trim.pointed };
   }
 
   hover(at: ScreenPoint | null): void {

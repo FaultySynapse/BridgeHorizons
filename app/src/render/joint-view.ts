@@ -1,15 +1,6 @@
-import {
-  BufferGeometry,
-  Float32BufferAttribute,
-  Group,
-  LineBasicMaterial,
-  LineLoop,
-  LineSegments,
-  Mesh,
-  MeshBasicMaterial,
-  ShapeGeometry,
-} from 'three';
+import { Group, LineLoop, LineSegments, Mesh, ShapeGeometry } from 'three';
 import type { JointShape } from '../engine';
+import { type Look, look, ringGeometry } from './marks';
 import { memberShape } from './member-geometry';
 
 /** PLACEHOLDER: plain marks for joints, until the art direction is chosen (#17). */
@@ -77,26 +68,4 @@ export class JointView {
       this.object.add(new LineLoop(ringGeometry(ring), line));
     }
   }
-}
-
-interface Look {
-  readonly fill: MeshBasicMaterial;
-  readonly line: LineBasicMaterial;
-}
-
-function look(color: number, opacity: number): Look {
-  const shared = { color, transparent: true, depthTest: false, toneMapped: false };
-  return {
-    fill: new MeshBasicMaterial({ ...shared, opacity }),
-    line: new LineBasicMaterial(shared),
-  };
-}
-
-function ringGeometry(ring: ArrayLike<number>): BufferGeometry {
-  const positions = Array.from({ length: ring.length / 2 }, (_, i) => [
-    ring[2 * i] as number,
-    ring[2 * i + 1] as number,
-    0,
-  ]).flat();
-  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
 }

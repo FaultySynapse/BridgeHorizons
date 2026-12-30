@@ -81,3 +81,12 @@ test('a damaged design is left out', () => {
   for (const text of [null, ...damaged]) expect(parseStructure(text), String(text)).toBeNull();
   expect(parseStructure(JSON.stringify(beam(5)))).toEqual(beam(5));
 });
+
+test('keeps what is trimmed, and refuses it when it is damaged', () => {
+  const trim = { member: 0, inside: [], beside: [{ anchor: 1 }], nth: 0, of: 1 };
+  const trimmed = { ...beam(5), trims: [trim] };
+  expect(parseStructure(JSON.stringify(trimmed))).toEqual(trimmed);
+  for (const damaged of [{ ...trim, inside: undefined }, { ...trim, nth: 'x' }, null]) {
+    expect(parseStructure(JSON.stringify({ ...beam(5), trims: [damaged] }))).toBeNull();
+  }
+});
