@@ -8,6 +8,8 @@ import {
 import type { View } from './view';
 
 const MAJOR_EVERY = 5;
+const LIGHT = 0xf2f7fb;
+const DARK = 0x7f97ab;
 /** Fine lines blur into a solid colour beyond this many steps away. */
 const MINOR_VISIBLE_STEPS = 100;
 
@@ -15,13 +17,18 @@ const MINOR_VISIBLE_STEPS = 100;
 export class Grid {
   readonly object = new Group();
   private readonly step: number;
-  private readonly minor = lines(0.25);
+  private readonly minor = lines(0.3);
   private readonly major = lines(0.5);
   private reach = 0;
 
   constructor(step: number) {
     this.step = step;
     this.object.add(this.minor, this.major);
+  }
+
+  /** Light lines show on the scenery, and dark ones where it is pale. */
+  setPale(pale: boolean): void {
+    for (const { material } of [this.minor, this.major]) material.color.set(pale ? DARK : LIGHT);
   }
 
   follow({ target, distance }: View): void {
@@ -48,7 +55,7 @@ export function gridReach(distance: number): number {
 
 function lines(opacity: number): LineSegments<BufferGeometry, LineBasicMaterial> {
   const material = new LineBasicMaterial({
-    color: 0x7f97ab,
+    color: LIGHT,
     transparent: true,
     opacity,
     toneMapped: false,

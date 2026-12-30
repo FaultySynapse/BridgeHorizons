@@ -14,7 +14,7 @@ type Rgb = readonly [number, number, number];
 export const SIZE = 256;
 
 /** Always the same numbers from the same seed, so that a bridge looks the same every time. */
-function random(seed: number): () => number {
+export function random(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state * 16807) % 2147483647;

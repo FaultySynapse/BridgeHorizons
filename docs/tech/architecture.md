@@ -16,6 +16,7 @@ app/src/main.ts          wires the parts together
   saved-designs.ts       the latest design of each scenario, saved on the device
   score.ts               what is known of the goal at the moment on screen
   scenarios/             the places to build in, as data
+  graphics.ts            whether to draw what is around the bridge
   progress/              what the player has passed and earned, saved on the device
   editor/                the design being edited, with undo
   playback/              saved frames of a test, and where the player is in it
@@ -58,5 +59,6 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.
 - The simulation and the cost use one fixed width, `STRUCTURE_WIDTH`. How a bridge is spread out across is made up in [`render/layout.ts`](../../app/src/render/layout.ts) from `DRAWN_ROOM`, and nothing else may depend on it.
+- Browser tests run without the [surroundings](../../app/src/graphics.ts), which take long to draw without a graphics card. `surroundings.spec.ts` turns them on.
 - `Structure.joints` holds only the player's choices. [`joints`](../../crates/bh-model/src/joint.rs) finds every overlap and applies them. It is the only place that decides what is joined, for cost, analysis and drawing alike.
 - The types in [`engine/types.ts`](../../app/src/engine/types.ts) mirror `bh-model` by hand. Change both together.

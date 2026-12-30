@@ -66,8 +66,16 @@ export function lookOf(material: MaterialId): Look {
   return look;
 }
 
-/** Asphalt with a white line along both edges of a road this wide, in metres. */
+const laid = new Map<number, Texture>();
+
+/** Asphalt with a white line along both edges of a road this wide, in metres. Shared by width. */
 export function asphalt(width: number): Texture {
+  const map = laid.get(width) ?? layAsphalt(width);
+  laid.set(width, map);
+  return map;
+}
+
+function layAsphalt(width: number): Texture {
   const grit = noise(31, [64, 64], 3);
   return texture([4, width], 'colours', (pixel, _, y) => {
     const across = (y / SIZE) * width;
