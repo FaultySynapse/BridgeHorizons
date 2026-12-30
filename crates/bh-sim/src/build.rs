@@ -162,8 +162,10 @@ fn contacts(
 }
 
 /// Leaves out what a cut separates from the rest of a part: ends of a member shorter than it is
-/// deep, and pieces of the ground that no longer reach down to where it is held.
+/// deep or much thinner, and pieces of the ground that no longer reach down to where it is held.
 fn drop_offcuts(model: &Model, parts: &[Part], member_count: usize, kept: &mut [bool]) {
+    /// A piece whose elements are smaller than this share of the usual is a sliver.
+    const THIN: f64 = 0.35;
     let held: BTreeSet<usize> = model.supports.iter().map(|&(node, _)| node).collect();
     for (index, part) in parts.iter().enumerate() {
         if part.elements.clone().all(|e| kept[e]) {
@@ -178,7 +180,8 @@ fn drop_offcuts(model: &Model, parts: &[Part], member_count: usize, kept: &mut [
         for piece in pieces {
             let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
             let stays = if index < member_count {
-                size(&piece) >= square.min(largest)
+                let usual = piece.len() as f64 * whole / count as f64;
+                size(&piece) >= square.min(largest).max(THIN * usual)
             } else {
                 // One node alone would let it turn.
                 let on_ground: BTreeSet<usize> = nodes.filter(|node| held.contains(node)).collect();

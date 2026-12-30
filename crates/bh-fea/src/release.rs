@@ -9,8 +9,8 @@
 /// The share of its hold that a point keeps after it lifts off. It keeps the small system solvable
 /// when a part comes loose, and is far too little to change an answer.
 const LEFT: f64 = 1e-10;
-/// Rounds in a row that may fail to help before points change one at a time, which always ends.
-const PATIENCE: usize = 5;
+/// Far more than it takes, which is a few dozen at most.
+const MAX_ROUNDS: usize = 1000;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Hold {
@@ -61,35 +61,61 @@ impl Release {
         // Rounding must not count as pulling, or as sinking in.
         let slight = 1e-9 * forces;
         let mut rests: Vec<bool> = held.iter().map(|&opening| opening <= 0.0).collect();
-        let (mut fewest, mut patience) = (usize::MAX, PATIENCE);
-        // One at a time it can take many rounds in theory, though never in practice.
-        for _ in 0..4 * count + 100 {
-            let apart = self.make_up(held, &rests);
-            if !apart.iter().all(|newtons| newtons.is_finite()) {
+        let mut apart = vec![0.0; count];
+        let mut openings = held.to_vec();
+        for _ in 0..MAX_ROUNDS {
+            let next = self.make_up(held, &rests);
+            if !next.iter().all(|newtons| newtons.is_finite()) {
                 return None;
             }
             // One that rests would have to pull, or one that is off would have sunk in.
-            let wrong: Vec<usize> = (0..count).filter(|&i| apart[i] < -slight).collect();
-            if wrong.is_empty() {
-                let apart = apart.into_iter().map(|newtons| newtons.max(0.0)).collect();
+            if next.iter().all(|newtons| *newtons >= -slight) {
+                let apart = next.into_iter().map(|newtons| newtons.max(0.0)).collect();
                 return Some(Settled { apart, rests });
             }
-            if wrong.len() < fewest {
-                (fewest, patience) = (wrong.len(), PATIENCE);
-            } else {
-                patience = patience.saturating_sub(1);
-            }
-            let last = wrong.len() - 1;
-            let changing = if patience > 0 {
-                &wrong[..]
-            } else {
-                &wrong[last..]
-            };
-            for &i in changing {
-                rests[i] = !rests[i];
+            let change: Vec<f64> = next.iter().zip(&apart).map(|(n, a)| n - a).collect();
+            let opens: Vec<f64> = self.openings.iter().map(|row| dot(row, &change)).collect();
+            let share = self.best_share(&apart, &openings, &change, &opens);
+            for i in 0..count {
+                apart[i] += share * change[i];
+                openings[i] += share * opens[i];
+                rests[i] = openings[i] <= 0.0;
             }
         }
         None
+    }
+
+    /// The share of a change, which opens the points by `opens`, that leaves the least energy. Every
+    /// round then has less than the one before, so none comes back and the search ends.
+    fn best_share(&self, apart: &[f64], openings: &[f64], change: &[f64], opens: &[f64]) -> f64 {
+        // How fast the energy grows along the change. It never falls again once it grows.
+        let slope = |share: f64| -> f64 {
+            (0..apart.len())
+                .map(|i| {
+                    let Hold { soft, firm } = self.holds[i];
+                    let opening = openings[i] + share * opens[i];
+                    let stiffer = if opening <= 0.0 {
+                        firm - soft
+                    } else {
+                        -soft / (1.0 + LEFT)
+                    };
+                    opens[i] * (apart[i] + share * change[i] + stiffer * opening)
+                })
+                .sum()
+        };
+        if slope(1.0) <= 0.0 {
+            return 1.0;
+        }
+        let (mut low, mut high) = (0.0, 1.0);
+        for _ in 0..50 {
+            let middle = (low + high) / 2.0;
+            if slope(middle) <= 0.0 {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        high
     }
 
     /// The forces that make up for the soft springs. Each gives the opening `held` plus what all of
@@ -152,4 +178,59 @@ impl Release {
 /// Of as many as the shorter one has.
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Points on a beam that is far softer than what they rest on, in a groove without play, so
+    /// that which of them press changes many times on the way to the answer.
+    #[test]
+    fn finds_what_presses_among_many_that_depend_on_each_other() {
+        let hold = Hold {
+            soft: 1.0,
+            firm: 1e3,
+        };
+        for count in [10, 40, 70] {
+            // The top and the bottom of the groove take turns.
+            let side = |i: usize| if i.is_multiple_of(2) { 1.0 } else { -1.0 };
+            let at = |i: usize| (i / 2) as f64 / count as f64;
+            // How far a point along a cantilever moves for a force on another.
+            let gives = |a: f64, b: f64| {
+                let (near, far) = (a.min(b), a.max(b));
+                near * near * (3.0 * far - near) / 6.0
+            };
+            let release = Release::new(vec![hold; count], |j| {
+                (0..count)
+                    .map(|i| side(i) * side(j) * gives(at(i), at(j)))
+                    .collect()
+            });
+            for case in 0..20 {
+                let held: Vec<f64> = (0..count)
+                    .map(|i| side(i) * (9.0 * at(i) + case as f64).sin() * at(i))
+                    .collect();
+                let settled = release.find(&held).expect("a beam cannot fall");
+                for i in 0..count {
+                    let opening = held[i] + dot(&release.openings[i], &settled.apart);
+                    let expected = if settled.rests[i] {
+                        -settled.apart[i] / (hold.firm - hold.soft)
+                    } else {
+                        settled.apart[i] / hold.soft
+                    };
+                    assert!((opening - expected).abs() < 1e-6, "{opening} {expected}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn has_no_answer_for_what_is_not_a_number() {
+        let hold = Hold {
+            soft: 1.0,
+            firm: 1e3,
+        };
+        let release = Release::new(vec![hold], |_| vec![1.0]);
+        assert_eq!(release.find(&[f64::NAN]), None);
+    }
 }

@@ -1132,3 +1132,26 @@ fn no_road_lies_under_what_is_let_into_it() {
         assert_within(added, ROAD_MASS * 16.0 * WIDTH, 0.03);
     }
 }
+
+/// However deep it lies in the other bank, one bank alone holds the beam.
+#[test]
+fn a_beam_that_one_bank_holds_never_falls_off_the_other() {
+    for case in 0..60 {
+        let (height, level) = (
+            0.3 + 0.1 * (case / 10) as f64,
+            0.05 * (case % 10) as f64 - 0.35,
+        );
+        let beam = straight(
+            MaterialId::Steel,
+            &[(-14.0, level, height), (14.0, level, height)],
+        );
+        let banks = vec![block(-16.0, -10.0, -1.5, 3.0), block(10.0, 16.0, -1.5, 3.0)];
+        let slides = slide(PartId::Member(0), PartId::Anchor(0), PartId::Anchor(0));
+        let analysis = analyse_joined(vec![beam], vec![slides], banks);
+        assert!(
+            analysis.is_ok(),
+            "{:?} at {level}, {height} deep",
+            analysis.err()
+        );
+    }
+}
