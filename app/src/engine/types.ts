@@ -54,10 +54,24 @@ export interface JointSetting {
   joint: JointType;
 }
 
+/**
+ * A part of a member that is cut away. It is known by what it overlaps and what it ends at, and by
+ * which one it is of all parts like that. The core makes these.
+ */
+export interface Trim {
+  member: number;
+  inside: PartId[];
+  beside: PartId[];
+  nth: number;
+  of: number;
+}
+
 export interface Structure {
   members: Member[];
   /** Only the player's choices. Joints without one are of the default type. */
   joints: JointSetting[];
+  /** Nothing is trimmed without it. */
+  trims?: Trim[];
 }
 
 /** A part of the ground that members can be built into. */
