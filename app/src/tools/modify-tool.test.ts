@@ -669,8 +669,8 @@ describe('shapes with two ends', () => {
       return stationsOf(shown.editor)?.map(({ position }) => position);
     };
     for (const x of [2.1, 2.5, 2.9]) expect(grabbed(x)).toEqual([at(2, 7), at(3, 7)]);
-    expect(grabbed(3.2)).toEqual([at(2, 5), at(3, 7)]);
-    expect(grabbed(1.8)).toEqual([at(2, 7), at(3, 5)]);
+    expect(grabbed(3.04)).toEqual([at(2, 5), at(3, 7)]);
+    expect(grabbed(1.96)).toEqual([at(2, 7), at(3, 5)]);
   });
 
   test('it can be dragged again before it is drawn, but not from beside it', () => {
