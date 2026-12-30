@@ -23,6 +23,16 @@ export async function drawStrongBridge(page: Page): Promise<void> {
 
 /** Whether a pixel has the colour of joints that fail. */
 export async function isPurpleAt(page: Page, x: number, y: number): Promise<boolean> {
+  const [red, green, blue] = await colourAt(page, x, y);
+  return red > green + 40 && blue > green + 40;
+}
+
+/** Red, green and blue of a pixel, up to 255. */
+export async function colourAt(
+  page: Page,
+  x: number,
+  y: number,
+): Promise<[number, number, number]> {
   const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: 1 };
   const png = (await page.screenshot({ clip })).toString('base64');
   const [red = 0, green = 0, blue = 0] = await page.evaluate(async (data) => {
@@ -34,7 +44,7 @@ export async function isPurpleAt(page: Page, x: number, y: number): Promise<bool
     context.drawImage(image, 0, 0);
     return [...context.getImageData(0, 0, 1, 1).data];
   }, png);
-  return red > green + 40 && blue > green + 40;
+  return [red, green, blue];
 }
 
 /** One press being dragged. Places are fractions of the view. */

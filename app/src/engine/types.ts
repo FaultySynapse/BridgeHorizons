@@ -210,6 +210,11 @@ export interface Road {
   members: number[];
   /** Whether the game picked them, because none is marked as road. */
   picked: boolean;
+  /**
+   * Ramps that the game adds to small steps, in pieces of six numbers: x and y of both ends of what
+   * the piece lies on, and how high it is at each, in metres.
+   */
+  ramps: Float64Array<ArrayBuffer>;
 }
 
 /**

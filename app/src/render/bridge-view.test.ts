@@ -17,7 +17,7 @@ function beam(y: number, height: number, material: MemberShape['material']): Mem
   };
 }
 
-const none = { members: [], picked: false };
+const none = { members: [], picked: false, ramps: new Float64Array() };
 const bolted = (a: number, b: number) =>
   ({ between: [{ member: a }, { member: b }], joint: { type: 'bolted' } }) as unknown as JointShape;
 const lookAt = (x: number, y: number) =>
@@ -38,7 +38,7 @@ test('only a road closes the space between the two sides', () => {
   for (const material of ['steel', 'concrete', 'timber'] as const) {
     for (const isRoad of [true, false]) {
       const view = new BridgeView(ROOM);
-      const road = { members: isRoad ? [0] : [], picked: false };
+      const road = { members: isRoad ? [0] : [], picked: false, ramps: new Float64Array() };
       view.set({ members: [beam(0, 1, material)], draft: null, joints: [], road });
       expect(view.memberUnder(between)).toBe(isRoad ? 0 : null);
     }
@@ -51,7 +51,7 @@ test('changes keep the materials and let go of the shapes', () => {
     members: [beam(0, 1, 'steel'), beam(9, 1, 'steel')],
     draft: null,
     joints: [],
-    road: { members: [0], picked: false },
+    road: { members: [0], picked: false, ramps: new Float64Array() },
   };
   const meshes = () => {
     const found: Mesh[] = [];
@@ -93,7 +93,7 @@ test('bracing goes away where the ground turns out to be', () => {
 test('tells what else draws it where each member is, its colour and its bracing', () => {
   const view = new BridgeView(ROOM);
   const members = [beam(0, 1, 'concrete'), beam(-3, 1, 'steel')];
-  const road = { members: [0], picked: false };
+  const road = { members: [0], picked: false, ramps: new Float64Array() };
   view.set({ members, draft: beam(-6, 1, 'timber'), joints: [], road });
   const { places, materials, ties } = view.form;
   // The deck is solid, and the others are not.
