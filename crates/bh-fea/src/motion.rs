@@ -151,7 +151,7 @@ impl Motion {
         if !densities.iter().all(|&d| usable(d) && d > 0.0) || !usable(friction_time) {
             return Err(FeaError::InvalidNumber.into());
         }
-        let elements = (model.mesh.elements.iter().enumerate())
+        let mut elements = (model.mesh.elements.iter().enumerate())
             .map(|(i, e)| {
                 LargeElement::new(
                     &model.mesh.corners(i),
@@ -160,6 +160,9 @@ impl Motion {
                 )
             })
             .collect::<Vec<_>>();
+        for &(element, along) in model.cables.iter().flat_map(|cable| &cable.elements) {
+            elements[element].only_pull(along);
+        }
         let still = State {
             displacements: vec![[0.0; 2]; model.mesh.nodes.len()],
             velocities: vec![[0.0; 2]; model.mesh.nodes.len()],
@@ -787,7 +790,8 @@ impl Motion {
     ) -> bool {
         let along = |force: &[f64]| force.iter().zip(change).map(|(f, c)| f * c).sum::<f64>();
         let before = along(unbalanced);
-        let is_sudden = self.can_yield() || !self.followers.is_empty();
+        let is_sudden =
+            self.can_yield() || !self.model.cables.is_empty() || !self.followers.is_empty();
         let mut share = 1.0;
         for _ in 0..MAX_SHORTENINGS {
             *unbalanced = self.unbalanced(step, u);
@@ -1192,6 +1196,7 @@ mod tests {
             }],
             rollers: vec![],
             bonds: vec![],
+            cables: vec![],
         };
         let mut motion = Motion::new(model, &[1.0], 0.0).unwrap();
         let elements = &motion.model.mesh.elements;

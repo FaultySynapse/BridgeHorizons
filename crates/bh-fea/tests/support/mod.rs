@@ -41,6 +41,7 @@ pub fn simple_span(length: f64, height: f64, along: usize, across: usize) -> Sol
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap()
 }
@@ -172,5 +173,6 @@ pub fn frame(posts: usize, cells: usize) -> Model {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     }
 }

@@ -133,7 +133,7 @@ mod tests {
                         road: false,
                     };
                     assert_eq!(mesh(&member.as_shape().unwrap()), None);
-                    let swept = sweep(&member, 0).unwrap();
+                    let swept = sweep(&member, 0, &[]).unwrap();
                     assert_eq!(swept.mesh.inverted_element(), None, "{curve:?} {length}");
                     assert!(!swept.laps && !swept.ends_touch);
                     let count = swept.mesh.elements.len();

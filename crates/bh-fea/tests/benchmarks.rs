@@ -84,6 +84,7 @@ fn patch_test_reproduces_constant_stress_on_a_distorted_mesh() {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -129,6 +130,7 @@ fn bar_in_tension_stretches_by_pl_over_ae() {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -155,6 +157,7 @@ fn clamped_cantilever(length: f64, along: usize, across: usize) -> f64 {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -192,6 +195,7 @@ fn warping_cantilever_error(length: f64, along: usize, across: usize) -> f64 {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap();
     let load = 1e6;
@@ -336,6 +340,7 @@ fn curved_beam_error(along: usize, across: usize) -> f64 {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -412,6 +417,7 @@ fn hole_stress_factor(cells: usize) -> f64 {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -474,6 +480,7 @@ fn hung_post(cells: usize) -> f64 {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
@@ -542,6 +549,7 @@ fn solid_hung_post(cells: usize) -> f64 {
         contacts: vec![],
         rollers: vec![],
         bonds: vec![],
+        cables: vec![],
     })
     .unwrap();
     let mut loads = Loads::new(solver.model());
