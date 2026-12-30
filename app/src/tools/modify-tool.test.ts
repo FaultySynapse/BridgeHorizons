@@ -9,7 +9,7 @@ import {
   setJoint,
   startMember,
 } from '../editor';
-import type { JointSetting, Member } from '../engine';
+import type { JointSetting, JointShape, Member } from '../engine';
 import { at, DESIGN, jointAt, pixel, setup, TOP_FACE } from './fixture';
 
 const [LEVEL] = DESIGN.structure.members as [Member];
@@ -581,12 +581,15 @@ describe('shapes with two ends', () => {
     curve: 'oval',
     stations: [2, 6].map((x) => ({ position: at(x, 5), height: 1 })),
   };
-  const world = () =>
-    setup({
-      ...DESIGN,
-      structure: { members: [...DESIGN.structure.members, oval], joints: [] },
-      selection: { member: 2, point: null },
-    });
+  const world = (shape = oval, joints: JointShape[] = []) =>
+    setup(
+      {
+        ...DESIGN,
+        structure: { members: [...DESIGN.structure.members, shape], joints: [] },
+        selection: { member: 2, point: null },
+      },
+      joints,
+    );
   const drag = (
     { tools }: ReturnType<typeof world>,
     from: [number, number],
@@ -640,12 +643,53 @@ describe('shapes with two ends', () => {
     );
   });
 
-  test('a press on it that does not drag goes on to what is under it', () => {
-    const { editor, tools } = world();
+  test('its ends snap to the fine grid', () => {
+    const shown = world();
+    drag(shown, [6, 5], [7.3, 5.1]);
+    expect(stationsOf(shown.editor)?.[1]?.position).toEqual(at(7.25, 5));
+  });
+
+  test('tells the size while an end is dragged, but not while it is moved', () => {
+    const { tools } = world();
+    tools.grab(pixel(6, 5));
+    tools.move(pixel(8, 5), true);
+    expect(tools.span).toEqual({ from: at(2, 5), to: at(8, 5) });
+    tools.cancel();
+    tools.grab(pixel(4, 5));
+    tools.move(pixel(5, 5), true);
+    expect(tools.span).toBeNull();
+  });
+
+  test('one that is small on screen moves from anywhere between its ends', () => {
+    // It is 40 pixels long, so its ends are within reach of all of it.
+    const small = { ...oval, stations: [2, 3].map((x) => ({ position: at(x, 5), height: 1 })) };
+    const grabbed = (x: number) => {
+      const shown = world(small);
+      drag(shown, [x, 5], [x, 7]);
+      return stationsOf(shown.editor)?.map(({ position }) => position);
+    };
+    for (const x of [2.1, 2.5, 2.9]) expect(grabbed(x)).toEqual([at(2, 7), at(3, 7)]);
+    expect(grabbed(3.2)).toEqual([at(2, 5), at(3, 7)]);
+    expect(grabbed(1.8)).toEqual([at(2, 7), at(3, 5)]);
+  });
+
+  test('it can be dragged again before it is drawn, but not from beside it', () => {
+    const shown = world();
+    drag(shown, [3, 5.3], [3, 7.3]);
+    drag(shown, [3, 7.3], [3, 8.3]);
+    expect(stationsOf(shown.editor)?.[0]?.position).toEqual(at(2, 8));
+    expect(shown.tools.grab(pixel(3, 8.8))).toBe(false);
+    shown.draw();
+    expect(shown.tools.grab(pixel(3, 8.8))).toBe(false);
+  });
+
+  test('a press on it that does not drag goes on to the joint there', () => {
+    const joint = jointAt(4, 5, 0);
+    const { editor, tools } = world(oval, [joint]);
     tools.grab(pixel(4, 5));
     tools.drop(pixel(4, 5), false);
+    expect(tools.joint).toBe(joint);
     expect(editor.canUndo).toBe(false);
-    expect(editor.design.selection?.point).toBeNull();
     expect(stationsOf(editor)).toEqual(oval.stations);
   });
 });

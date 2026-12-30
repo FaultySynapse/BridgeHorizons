@@ -2,7 +2,9 @@ import {
   type Addition,
   addPoint,
   type Design,
+  isBetweenEnds,
   isCircle,
+  isInBox,
   isPreset,
   isShape,
   movePoint,
@@ -239,19 +241,23 @@ export class Shaping {
     return this.hold({ on: 'size', width, outward: handle.outward }, from, handle.at);
   }
 
-  /** The middle of a shape with two ends. It is what is left to press where these are close. */
+  /**
+   * The middle of a shape with two ends. It goes before the ends, which can also be taken from
+   * beyond them, so that a shape that is small on screen can still be moved.
+   */
   private grabCentre(at: ScreenPoint, from: Point): boolean {
     const { member } = this;
     const centre = shapeCentre(this.options.editor.design);
-    if (!member || !centre || !isPreset(member)) return false;
-    const places = [centre, ...member.stations.map(({ position }) => position)];
-    if (pointWithin(places, from, this.targets.reachAt(at, REACH)) !== 0) return false;
+    if (!member || !centre || !isPreset(member) || !isBetweenEnds(member, from)) return false;
+    if (pointWithin([centre], from, this.targets.reachAt(at, REACH)) === null) return false;
     return this.hold({ on: 'whole' }, from, centre);
   }
 
-  /** Whether a place is on the selected shape as drawn. */
+  /** Whether a place is on the selected shape, or in the box around it until it is drawn. */
   private isOnShape(place: Point): boolean {
-    return this.drawnShape?.areas.some((area) => isInside(area, place)) ?? false;
+    const { drawnShape, member } = this;
+    if (drawnShape) return drawnShape.areas.some((area) => isInside(area, place));
+    return member !== null && isInBox(member, place);
   }
 
   /** The middle that is nearer to a pixel than any point is, unless the press is well on a point. */

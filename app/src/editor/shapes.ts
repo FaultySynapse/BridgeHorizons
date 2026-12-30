@@ -50,6 +50,27 @@ export function shapeCentre(design: Design): Point | null {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
+/** Whether a place is beside the line between the two ends of a shape, however far from it. */
+export function isBetweenEnds(shape: Member, place: Point): boolean {
+  const { along } = placeIn(shape, place);
+  return along >= 0 && along <= 1;
+}
+
+/** Whether a place is in the box that a shape with two ends fills. */
+export function isInBox(shape: Member, place: Point): boolean {
+  const width = shape.stations[0]?.height ?? 0;
+  return isBetweenEnds(shape, place) && Math.abs(placeIn(shape, place).across) <= width / 2;
+}
+
+/** How far a place is along the line between the ends, as a share of it, and from it in metres. */
+function placeIn({ stations: [a, b] }: Member, { x, y }: Point): { along: number; across: number } {
+  if (!a || !b) return { along: Number.NaN, across: Number.NaN };
+  const [dx, dy] = [b.position.x - a.position.x, b.position.y - a.position.y];
+  const [px, py] = [x - a.position.x, y - a.position.y];
+  const length = Math.hypot(dx, dy);
+  return { along: (px * dx + py * dy) / length ** 2, across: (dx * py - dy * px) / length };
+}
+
 /** Moves the selected shape as a whole. */
 export function moveShape(design: Design, by: Point): Design {
   const member = selectedMember(design);

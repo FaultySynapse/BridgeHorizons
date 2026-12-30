@@ -53,3 +53,20 @@ test('it is moved by its middle, and scaled by an end', async ({ page, hasTouch 
   await expect(width(page)).toHaveText(/^Width (2|3)/);
   await expect(cost(page)).not.toHaveText(price);
 });
+
+test('one of the size that a press gives can be moved from beside its middle', async ({
+  page,
+  hasTouch,
+}) => {
+  await press(page, 'Shape');
+  await shape(page).selectOption('oval');
+  await dragFrom(page, hasTouch, [0.8, 0.3], [0.8, 0.3]);
+  await expect(width(page)).toHaveText('Width 2 m');
+  const beside = 0.8 + 10 / (page.viewportSize()?.width ?? 0);
+  await dragFrom(page, hasTouch, [beside, 0.3], [beside, 0.35]);
+  // A drag of an end would have made it wider.
+  await press(page, 'Undo');
+  await expect(width(page)).toHaveText('Width 2 m');
+  await press(page, 'Redo');
+  await expect(width(page)).toHaveText('Width 2 m');
+});
