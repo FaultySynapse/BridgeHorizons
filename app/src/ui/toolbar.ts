@@ -1,11 +1,5 @@
 import type { MaterialId } from '../engine';
 import {
-  type BuildActions,
-  BuildControls,
-  type BuildState,
-  buildHint,
-} from './controls/build-controls';
-import {
   type JointActions,
   JointControls,
   type JointState,
@@ -25,14 +19,18 @@ import {
   type SelectedState,
 } from './controls/member-controls';
 import { SHAPE_HINT, type ShapeActions, ShapeControls } from './controls/shape-controls';
+import { type StyleActions, StyleControls } from './controls/style-controls';
+import type { Style } from './controls/style-pickers';
 import { ToolBar, type ToolBarActions, type ToolBarState } from './controls/tool-bar';
 import { type TrimState, trimHint } from './controls/trim-controls';
 
 export interface ToolbarState extends ToolBarState {
   /** What to say when there is nothing more pressing, or an empty string. */
   note: string;
-  /** New members, for the tools that make them. */
-  build: BuildState;
+  /** What new members are made of, and their curve. */
+  newStyle: Style;
+  /** Whether a new member has a start and no end. */
+  started: boolean;
   /** The member being adjusted, or null. */
   selected: SelectedState | null;
   /** The joint being set up, or null. */
@@ -49,7 +47,7 @@ export interface ToolbarState extends ToolBarState {
 }
 
 export type ToolbarActions = ToolBarActions &
-  BuildActions &
+  StyleActions &
   ShapeActions &
   JointActions &
   MemberActions &
@@ -64,7 +62,7 @@ export class Toolbar {
   private readonly loads: LoadControls;
   private readonly joint: JointControls;
   private readonly member: MemberControls;
-  private readonly build: BuildControls;
+  private readonly style: StyleControls;
   private readonly shape: ShapeControls;
   private readonly bar: ToolBar;
 
@@ -75,20 +73,25 @@ export class Toolbar {
     root.append(this.hint);
     this.loads = new LoadControls(root, actions);
     this.joint = new JointControls(root, actions);
-    this.member = new MemberControls(root, materials, actions);
-    this.build = new BuildControls(root, materials, actions);
+    this.member = new MemberControls(root, actions);
+    this.style = new StyleControls(root, materials, actions);
     this.shape = new ShapeControls(root, materials, actions);
     // Last, so that it stays in place when others come and go.
     this.bar = new ToolBar(root, actions);
   }
 
   update(state: ToolbarState): void {
-    const { editing, tool, build, joint, selected, loads } = state;
+    const { editing, tool, newStyle, joint, selected, loads } = state;
+    const building = tool === 'build';
     this.loads.update(editing && tool === 'load' ? loads.selected : null);
     this.joint.update(editing ? joint : null);
     this.member.update(editing ? selected : null);
-    this.build.update(editing && tool === 'build' ? build : null);
-    this.shape.update(editing && tool === 'shape' ? build.style.material : null);
+    this.style.update(
+      editing && (building || selected)
+        ? { style: selected ?? newStyle, canFinish: selected !== null, building }
+        : null,
+    );
+    this.shape.update(editing && tool === 'shape' ? newStyle.material : null);
     this.bar.update(state);
 
     const hint = hintFor(state);
@@ -99,12 +102,15 @@ export class Toolbar {
 
 /** The one thing to say now, or an empty string. */
 export function hintFor(state: ToolbarState): string {
-  const { editing, tool, note, build, joint, selected, problem, ownWeightProblem, loads } = state;
+  const { editing, tool, note, joint, selected, problem, ownWeightProblem, loads } = state;
   // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
   if (!editing) return note;
   // While something is added, what is wrong elsewhere can wait.
-  if (tool === 'build') return buildHint(build);
+  if (tool === 'build') {
+    if (selected) return memberHint(selected);
+    return state.started ? 'Press where it ends' : 'Drag from where the member starts to its end';
+  }
   if (tool === 'shape') return SHAPE_HINT;
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);

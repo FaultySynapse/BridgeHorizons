@@ -12,12 +12,23 @@ export interface JointPlace {
   readonly near: Point;
 }
 
+export interface MemberStyle {
+  readonly material: MaterialId;
+  readonly curve: CurveType;
+}
+
+export interface Draft extends MemberStyle {
+  readonly start: Point;
+}
+
 /** What the player is working on. At most one of `draft`, `selection` and `joint` is set. */
 export interface Design {
   readonly structure: Structure;
-  /** The member being drawn. Unlike a finished member, it may have fewer than two points. */
-  readonly draft: Member | null;
+  /** The start of a member that has no end yet. */
+  readonly draft: Draft | null;
   readonly selection: Selection | null;
+  /** Whether the selected member was only just drawn, and the player has not said that it is done. */
+  readonly isNew: boolean;
   /** The joint the player is setting up. */
   readonly joint: JointPlace | null;
 }
@@ -29,16 +40,18 @@ export const EMPTY_DESIGN: Design = {
   structure: { members: [], joints: [] },
   draft: null,
   selection: null,
+  isNew: false,
   joint: null,
 };
 
-/** Selects a member, or nothing at all. */
+/** Selects a member, or nothing at all. A new member is done once it is no longer selected. */
 export function select(design: Design, selection: Selection | null): Design {
   const { draft, structure, selection: current } = design;
   if (draft || (selection && !structure.members[selection.member])) return design;
   if (!design.joint && current?.member === selection?.member && current?.point === selection?.point)
     return design;
-  return { ...design, selection, joint: null };
+  const isNew = design.isNew && selection?.member === current?.member;
+  return { ...design, selection, isNew, joint: null };
 }
 
 export function selectedMember({ structure, selection }: Design): Member | null {
@@ -56,9 +69,4 @@ export function snapToGrid({ x, y }: Point, step: number): Point {
 
 export function samePoint(a: Point | null | undefined, b: Point | null | undefined): boolean {
   return a?.x === b?.x && a?.y === b?.y;
-}
-
-export interface MemberStyle {
-  readonly material: MaterialId;
-  readonly curve: CurveType;
 }

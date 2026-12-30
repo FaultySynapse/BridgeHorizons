@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { drawBridge, drawStrongBridge, press, showStress } from './drawing';
 
-const reading = (page: Page) => page.locator('.reading');
+const reading = (page: Page) => page.locator('.reading:not(.held)');
 const layer = (page: Page, name: string) =>
   page.getByRole('region', { name: 'Layers' }).getByRole('button', { name });
 

@@ -70,6 +70,10 @@ export class LoadTool extends Tool {
     this.drag = null;
   }
 
+  override get busy(): boolean {
+    return this.drag !== null;
+  }
+
   /** A pinch begins like a press, so everything goes back to how it was. */
   override cancel(): void {
     const { drag } = this;

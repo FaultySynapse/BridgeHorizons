@@ -69,6 +69,17 @@ body {
   transform: translate(-50%, 0.75rem);
 }
 
+/* Clear of the finger that is there. */
+@media (pointer: coarse) {
+  .reading.held {
+    transform: translate(-50%, calc(-100% - 3rem));
+  }
+
+  .reading.held.below {
+    transform: translate(-50%, 3rem);
+  }
+}
+
 .reading[hidden] {
   display: none;
 }

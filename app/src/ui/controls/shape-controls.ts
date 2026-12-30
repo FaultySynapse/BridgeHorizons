@@ -3,8 +3,8 @@ import { button, row } from '../elements';
 import { materialPicker, type Style } from './style-pickers';
 
 export interface ShapeActions {
-  restyleNew(style: Partial<Style>): void;
-  leaveTool(): void;
+  restyle(style: Partial<Style>): void;
+  cancel(): void;
 }
 
 /** What the shape tool offers. */
@@ -13,8 +13,8 @@ export class ShapeControls {
   private readonly material: HTMLSelectElement;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: ShapeActions) {
-    this.material = materialPicker(materials, (material) => actions.restyleNew({ material }));
-    this.row.append('Circle', this.material, button('✕', actions.leaveTool, 'Cancel'));
+    this.material = materialPicker(materials, (material) => actions.restyle({ material }));
+    this.row.append('Circle', this.material, button('✕', actions.cancel, 'Cancel'));
     root.append(this.row);
   }
 
