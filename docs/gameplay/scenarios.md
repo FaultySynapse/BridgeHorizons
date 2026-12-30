@@ -10,9 +10,11 @@ Each scenario is a place with something to carry, something to avoid, and a pric
   - In a transport scenario, the last vehicle has to make it across. Nothing else is needed.
   - A stationary load may have a limit on how far it moves. For example, is the observation deck still in about the same position at a given time? (v wrote "make it across while stationary. The load might have a displacement limit". We read this as two rules: vehicles make it across, and stationary loads may have a limit.)
 - **Achievements** are optional, and each scenario has its own list. They add replayability, variety and a difficulty that players choose, because no single design meets all of them. ([#13](https://github.com/FaultySynapse/BridgeHorizons/issues/13))
+  - Earned achievements are kept.
   - Most scenarios start with a tighter cost target, and with nothing getting within about 10% of failure.
   - The others are sillier and fit the scenario, such as "use only wood", "no bolted joins" or a ludicrously low budget. (v wrote "boiled joins". We read this as bolted.)
 - **Cost** is a price per volume for each material and a price for each joint. Cost should be predictable and should not penalise strange shapes. A road surface is free.
+- **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points. This is not in the game yet.
 
 ## Current direction
 
@@ -33,6 +35,9 @@ Each joint has a price for its type, whatever its size. Joints with the ground c
 
 ## Open
 
-- [Are earned achievements kept, and do they unlock anything?](https://github.com/FaultySynapse/BridgeHorizons/issues/83)
+- [Which scenarios should there be, and how do they branch?](https://github.com/FaultySynapse/BridgeHorizons/issues/132)
+- [Are achievement points used up when they open something?](https://github.com/FaultySynapse/BridgeHorizons/issues/131)
 
-Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, which is a placeholder. The game starts with two, 20 m apart, set in [`placeholders.ts`](../../app/src/placeholders.ts). Vehicles and their routes are in [`vehicle.rs`](../../crates/bh-model/src/vehicle.rs). What a scenario asks for, and the judge of it, are in [`rules.rs`](../../crates/bh-model/src/rules.rs). Tests have no stationary loads yet ([#70](https://github.com/FaultySynapse/BridgeHorizons/issues/70)). Achievements are in [`achievements.rs`](../../crates/bh-model/src/achievements.rs), and [`score.rs`](../../crates/bh-model/src/score.rs) brings both together for one test. [`goal-panel.ts`](../../app/src/ui/goal-panel.ts) shows them, in the words of [`goal-text.ts`](../../app/src/ui/goal-text.ts). Until there are scenarios, one goal and five achievements stand in for them in [`placeholders.ts`](../../app/src/placeholders.ts): spend at most $7,000, keep all stress below 90%, use only timber, use no bolted joints, and spend at most $4,500. Timber and the lowest budget rule each other out. Every target, distance and time will come from the scenario and be a placeholder until tuned. Scenarios do not exist yet.
+Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, which is a placeholder. Vehicles and their routes are in [`vehicle.rs`](../../crates/bh-model/src/vehicle.rs). What a scenario asks for, and the judge of it, are in [`rules.rs`](../../crates/bh-model/src/rules.rs). Tests have no stationary loads yet ([#70](https://github.com/FaultySynapse/BridgeHorizons/issues/70)). Achievements are in [`achievements.rs`](../../crates/bh-model/src/achievements.rs), and [`score.rs`](../../crates/bh-model/src/score.rs) brings both together for one test. [`goal-panel.ts`](../../app/src/ui/goal-panel.ts) shows them, in the words of [`goal-text.ts`](../../app/src/ui/goal-text.ts). Every target, distance and time comes from the scenario and is a placeholder until tuned.
+
+The scenario so far is a placeholder, in [`first-crossing.ts`](../../app/src/scenarios/first-crossing.ts): get a truck of 24 tonnes across a gap of 20 m, with concrete, steel or timber. Its achievements are to spend at most $7,000, keep all stress below 90%, use only timber, use no bolted joints, and spend at most $4,500. Timber and the lowest budget rule each other out.

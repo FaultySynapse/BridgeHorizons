@@ -4,7 +4,7 @@
 
 Draw one curved member between two anchors, check it under its own weight, then watch stress change as a vehicle crosses.
 
-Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/milestone/1). All of it can be played, on one built-in site. Still to do are [turning that site into a scenario](https://github.com/FaultySynapse/BridgeHorizons/issues/10) and [packaging the app for phones](https://github.com/FaultySynapse/BridgeHorizons/issues/8).
+Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/milestone/1). All of it can be played, in one scenario. Still to do is [packaging the app for phones](https://github.com/FaultySynapse/BridgeHorizons/issues/8).
 
 ## Done
 
@@ -16,7 +16,7 @@ Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/mi
 
 - Material-specific settings such as preload.
 - Cost that players can predict.
-- A few scenarios, each with its own goal and achievements, and with different anchors, loads and space limits.
+- A few scenarios, each with its own goal and achievements, and with different anchors, loads and space limits. [Passing them opens more](gameplay/scenarios.md), and some also cost achievement points.
 
 ## Long term
 
