@@ -32,6 +32,8 @@ test('says while building what the design rules out', async ({ page }) => {
   await press(page, 'Goals');
   await expect(mark(page, /timber/)).toHaveAccessibleName('missed');
   await expect(mark(page, /\$7/)).toHaveAccessibleName('missed');
+  // Steel is bolted to the concrete banks until the player chooses otherwise.
+  await expect(mark(page, /bolted/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('open');
   await expect(mark(page, /across/)).toHaveAccessibleName('open');
   // Undo makes it unfinished again, and Escape drops it.
@@ -43,7 +45,7 @@ test('says while building what the design rules out', async ({ page }) => {
 test('a bridge that carries the truck passes, once playback gets there', async ({ page }) => {
   await drawStrongBridge(page);
   await runTest(page);
-  await expect(verdict(page)).toHaveText('Passed, with 1 of 4 achievements');
+  await expect(verdict(page)).toHaveText('Passed, with 1 of 5 achievements');
   await press(page, 'Goals');
   await expect(mark(page, /across/)).toHaveAccessibleName('done');
   await expect(mark(page, /stress/)).toHaveAccessibleName('done');

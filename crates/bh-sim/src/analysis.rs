@@ -13,6 +13,8 @@ use crate::results::{AnalysisMesh, AnalysisResult, read_mesh, read_result};
 pub struct Analysis {
     solver: Solver,
     self_weight: Loads,
+    /// Under its own weight.
+    at_rest: Solution,
     parts: Parts,
     pieces: Pieces,
 }
@@ -39,8 +41,11 @@ impl Analysis {
     pub fn new(structure: &Structure, site: &Site, width: f64) -> Result<Self, SimError> {
         let (model, parts) = build(structure, site, width)?;
         let solver = Solver::new(model).map_err(|error| parts.explain(error))?;
+        let self_weight = parts.weight(solver.model());
+        let at_rest = (solver.solve(&self_weight)).map_err(|error| parts.explain(error))?;
         Ok(Self {
-            self_weight: parts.weight(solver.model()),
+            self_weight,
+            at_rest,
             pieces: Pieces::of(&read_mesh(&solver.model().mesh, parts.members())),
             solver,
             parts,
@@ -54,8 +59,7 @@ impl Analysis {
 
     /// What the structure does under nothing but its own weight.
     pub fn under_own_weight(&self) -> AnalysisResult {
-        let solution = self.solver.solve(&self.self_weight);
-        self.read(&solution)
+        self.read(&self.at_rest)
     }
 
     /// The furthest that any point moves under nothing but its own weight, in metres.
@@ -88,7 +92,7 @@ impl Analysis {
                 (total.point(model, at, [0.0, -share])).map_err(|_| SimError::OutOfRange)?;
             }
         }
-        let solution = self.solver.solve(&total);
+        let solution = (self.solver.solve(&total)).map_err(|error| self.parts.explain(error))?;
         let standing = (footings.into_iter())
             .map(|footing| {
                 let at = footing?.middle;

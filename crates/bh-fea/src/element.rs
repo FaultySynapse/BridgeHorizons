@@ -57,6 +57,24 @@ impl Side {
             Self::Left => ([-1.0, s], [0.0, 1.0]),
         }
     }
+
+    /// Local position at `s` in [-1, 1] when going round the element anticlockwise.
+    pub(crate) fn anticlockwise(self, s: f64) -> Vec2 {
+        match self {
+            Self::Bottom | Self::Right => self.at(s).0,
+            Self::Top | Self::Left => self.at(-s).0,
+        }
+    }
+}
+
+/// The nodes at the start, middle and end of a side when going round anticlockwise.
+pub(crate) fn curved_side(side: Side) -> [usize; 3] {
+    match side {
+        Side::Bottom => [0, 4, 1],
+        Side::Right => [1, 5, 2],
+        Side::Top => [2, 6, 3],
+        Side::Left => [3, 7, 0],
+    }
 }
 
 pub(crate) fn shape([x, y]: Vec2) -> [f64; 8] {
@@ -148,6 +166,15 @@ mod tests {
         for (i, at) in LOCAL_NODES.iter().enumerate() {
             for (j, n) in shape(*at).iter().enumerate() {
                 assert_eq!(*n, if i == j { 1.0 } else { 0.0 });
+            }
+        }
+    }
+
+    #[test]
+    fn sides_run_through_their_nodes_anticlockwise() {
+        for side in [Side::Bottom, Side::Right, Side::Top, Side::Left] {
+            for (node, s) in curved_side(side).into_iter().zip([-1.0, 0.0, 1.0]) {
+                assert_eq!(LOCAL_NODES[node], side.anticlockwise(s));
             }
         }
     }

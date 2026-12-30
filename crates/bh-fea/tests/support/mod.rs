@@ -38,6 +38,7 @@ pub fn simple_span(length: f64, height: f64, along: usize, across: usize) -> Sol
         sections: vec![steel(1.0)],
         supports: vec![(left, Axis::X), (left, Axis::Y), (right, Axis::Y)],
         ties: vec![],
+        contacts: vec![],
     })
     .unwrap()
 }
@@ -166,5 +167,6 @@ pub fn frame(posts: usize, cells: usize) -> Model {
         sections: vec![steel(1.0)],
         supports,
         ties,
+        contacts: vec![],
     }
 }

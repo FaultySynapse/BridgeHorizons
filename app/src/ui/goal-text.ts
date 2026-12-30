@@ -1,4 +1,4 @@
-import type { Achievement, FailureReason, GoalPart, MaterialId } from '../engine';
+import type { Achievement, FailureReason, GoalPart, JointType, MaterialId } from '../engine';
 import { formatCost, formatHeights, formatPercent, formatTime } from './format';
 
 // PLACEHOLDER: plain words until scenarios have their own.
@@ -8,6 +8,13 @@ const MATERIALS: Record<MaterialId, string> = {
   steel: 'steel',
   concrete: 'concrete',
   timber: 'timber',
+};
+
+const WITHOUT_JOINTS: Record<JointType['type'], string> = {
+  merged: 'Use no merged joints',
+  bolted: 'Use no bolted joints',
+  separate: 'Join everything that overlaps',
+  pinned: 'Use no pinned joints',
 };
 
 export function describeGoal(part: GoalPart): string {
@@ -27,6 +34,8 @@ export function describeAchievement(achievement: Achievement): string {
       return `Keep all stress below ${formatPercent(1 - achievement.margin)}`;
     case 'madeOnlyOf':
       return `Use only ${achievement.materials.map((id) => MATERIALS[id]).join(' and ')}`;
+    case 'withoutJoints':
+      return WITHOUT_JOINTS[achievement.joint.type];
   }
 }
 

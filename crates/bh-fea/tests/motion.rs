@@ -33,6 +33,7 @@ fn cantilever(length: f64, height: f64, along: usize, across: usize) -> Model {
         sections: vec![steel(1.0)],
         supports,
         ties: vec![],
+        contacts: vec![],
     }
 }
 
@@ -42,6 +43,7 @@ fn free(mesh: Mesh) -> Model {
         sections: vec![steel(1.0)],
         supports: vec![],
         ties: vec![],
+        contacts: vec![],
     }
 }
 
@@ -87,7 +89,7 @@ fn rest_agrees_with_the_static_solver_when_movement_is_small() {
     let mut motion = motion(model, 0.0);
     let loads = weight(&motion);
     motion.rest(&loads).unwrap();
-    let expected = solver.solve(&loads);
+    let expected = solver.solve(&loads).unwrap();
     // Within 0.1%: the droop is 1/5000 of the length.
     let tip = |u: &[Vec2]| u[node_at(&motion.model().mesh, 10.0, 0.0)][1];
     assert_within(

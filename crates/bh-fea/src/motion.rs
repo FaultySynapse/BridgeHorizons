@@ -4,8 +4,10 @@
 //! new shape by Newton's method, keeping a factorised stiffness for as long as it still helps.
 //! The reasons are in `docs/tech/collapse.md`.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::contact::{Follower, Push, Touch};
 use crate::crack::Seams;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation};
 use crate::large_movement::{
@@ -14,7 +16,9 @@ use crate::large_movement::{
 use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
 use crate::stability::{bodies_by_element, find_loose_node, unsupported_nodes};
-use crate::{Axis, FeaError, Loads, MaterialPoint, Model, Strain, Stress, Vec2, Yielding};
+use crate::{
+    Axis, FeaError, Loads, MaterialPoint, Model, Stiffness, Strain, Stress, Tie, Vec2, Yielding,
+};
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
 /// of the size of its elements. That is about the error in strain, and concrete cracks at 1e-4.
@@ -69,6 +73,7 @@ impl From<FeaError> for MotionError {
 ///
 /// Unlike [`crate::Solver`], parts may be loose, turn over and fall. Ties pull along fixed
 /// directions, so [`crate::Stiffness::along`] is only right while the parts it joins do not turn.
+/// Contacts turn and slide with their parts.
 pub struct Motion {
     model: Model,
     elements: Vec<LargeElement>,
@@ -84,6 +89,10 @@ pub struct Motion {
     pub(crate) seams: Seams,
     /// For each node, the one it was copied from when something broke, or itself.
     copied_from: Vec<usize>,
+    /// One for each point of each contact, where it was at the end of the last step.
+    followers: Vec<Follower>,
+    /// The followers that pressed when the factorisation was made.
+    pressing: Vec<bool>,
     work: Work,
 }
 
@@ -148,8 +157,15 @@ impl Motion {
             velocities: vec![[0.0; 2]; model.mesh.nodes.len()],
             stresses: vec![[NO_STRESS; 9]; model.mesh.elements.len()],
         };
+        let followers = Follower::all(&model);
         Ok(Self {
-            equations: Equations::new(&model, &elements),
+            equations: Equations::new(
+                &model,
+                &elements,
+                &touching(&model, &followers, &still.displacements),
+            ),
+            pressing: vec![true; followers.len()],
+            followers,
             seams: Seams::new(&model.mesh),
             copied_from: (0..model.mesh.nodes.len()).collect(),
             model,
@@ -322,8 +338,49 @@ impl Motion {
 
     /// Prepares for the next step after the mesh has changed.
     pub(crate) fn reconnected(&mut self) {
-        self.equations = Equations::new(&self.model, &self.elements);
+        let pairs = touching(&self.model, &self.followers, &self.now.displacements);
+        self.make_room(&pairs);
+    }
+
+    fn make_room(&mut self, pairs: &[(usize, usize)]) {
+        self.equations = Equations::new(&self.model, &self.elements, pairs);
         self.factor = None;
+    }
+
+    /// Makes room in the matrix for pairs of elements that touch at `u`, if any has none.
+    fn make_room_at(&mut self, u: &[Vec2]) -> bool {
+        let pairs = touching(&self.model, &self.followers, u);
+        let has_room = |pair| self.equations.contacts.contains_key(pair);
+        if pairs.iter().all(has_room) {
+            return false;
+        }
+        self.make_room(&pairs);
+        true
+    }
+
+    /// Moves the points of contacts along with their parts.
+    fn follow(&mut self) {
+        for follower in &mut self.followers {
+            if let Some(touch) = follower.touch(&self.model, &self.now.displacements) {
+                follower.place = touch.place;
+            }
+        }
+    }
+
+    /// What each contact point that presses does.
+    pub fn pushes(&self) -> Vec<Push> {
+        (self.followers.iter())
+            .filter_map(|follower| follower.push(&self.model, &self.now.displacements))
+            .collect()
+    }
+
+    /// The model's ties, and what its contacts would be if they also pulled.
+    fn all_ties(&self) -> Vec<Tie> {
+        let rests =
+            (self.followers.iter()).filter_map(|f| f.rest(&self.model, &self.now.displacements));
+        (self.model.ties.iter().copied())
+            .chain(rests.map(|rest| rest.tie))
+            .collect()
     }
 
     /// Moves straight to where the structure stays at rest under these loads. Takes no time.
@@ -332,7 +389,13 @@ impl Motion {
     /// error, nothing has changed.
     pub fn rest(&mut self, loads: &Loads) -> Result<(), MotionError> {
         self.check(loads)?;
-        if find_loose_node(&self.model, &bodies_by_element(&self.model)).is_some() {
+        if find_loose_node(
+            &self.model,
+            &self.all_ties(),
+            &bodies_by_element(&self.model),
+        )
+        .is_some()
+        {
             return Err(MotionError::NoRest);
         }
         let count = self.now.displacements.len();
@@ -358,6 +421,9 @@ impl Motion {
         self.factor = None;
         let mut unbalanced = self.unbalanced(step, &u);
         for _ in 0..REST_TRIES {
+            if self.make_room_at(&u) {
+                unbalanced = self.unbalanced(step, &u);
+            }
             let matrix = self.matrix(step, &u, false);
             let ldl = Ldl::new(&matrix).map_err(|_| MotionError::NoRest)?;
             let mut change = unbalanced.clone();
@@ -371,6 +437,7 @@ impl Motion {
             // Newton's method squares the error, so the next change would be far smaller.
             if size <= TOLERANCE.sqrt() / 10.0 {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
+                self.make_room_at(&u);
                 Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
                 self.now = State {
                     stresses: self.settle(&u),
@@ -378,6 +445,7 @@ impl Motion {
                     velocities: vec![[0.0; 2]; count],
                 };
                 self.last_step = None;
+                self.follow();
                 return Ok(());
             }
             if shorten {
@@ -393,7 +461,7 @@ impl Motion {
     /// stay as they are while the rest settle. They start to fall with the next step.
     pub fn rest_except_loose(&mut self, loads: &Loads) -> Result<(), MotionError> {
         self.check(loads)?;
-        let loose = unsupported_nodes(&self.model);
+        let loose = unsupported_nodes(&self.model, &self.all_ties());
         if loose.is_empty() {
             return self.rest(loads);
         }
@@ -452,6 +520,7 @@ impl Motion {
         cuts_left: u32,
     ) -> Result<(), MotionError> {
         if self.try_step(loads, duration) {
+            self.follow();
             return Ok(());
         }
         let cuts_left = cuts_left.checked_sub(1).ok_or(MotionError::Stuck)?;
@@ -558,11 +627,21 @@ impl Motion {
         let mut last_size: Option<f64> = None;
         let mut unbalanced = self.unbalanced(step, &u);
         loop {
+            let pressing = self.pressing(&u);
+            if pressing != self.pressing {
+                // What comes to rest on something is suddenly far stiffer, and the other way round.
+                self.pressing = pressing;
+                self.factor = None;
+            }
             let factor = match self.factor.take() {
                 Some(factor) => factor,
                 None => {
                     factors_left = factors_left.checked_sub(1)?;
                     last_size = None;
+                    if self.make_room_at(&u) {
+                        // The equations have a new order.
+                        unbalanced = self.unbalanced(step, &u);
+                    }
                     let ldl = Ldl::new(&self.matrix(step, &u, false))
                         .or_else(|_| Ldl::new(&self.matrix(step, &u, true)))
                         .ok()?;
@@ -712,6 +791,13 @@ impl Motion {
                 force[node][1] -= weight * pull[1];
             }
         }
+        for push in (self.followers.iter()).filter_map(|f| f.push(&self.model, u)) {
+            for (node, weight) in tie_weights(&self.model, push.at[0], push.at[1]) {
+                for c in [0, 1] {
+                    force[node][c] += weight * push.force[c];
+                }
+            }
+        }
         let mut unbalanced = vec![0.0; self.equations.count];
         for (equations, force) in self.equations.of_node.iter().zip(&force) {
             for (equation, f) in equations.iter().zip(force) {
@@ -745,8 +831,52 @@ impl Motion {
                 }
             }
         }
+        for follower in &self.followers {
+            let Some(touch) = follower.touch(&self.model, u).filter(presses) else {
+                continue;
+            };
+            let pair = (touch.point.element, touch.on.element);
+            let places = &self.equations.contacts[&pair];
+            let weights = tie_weights(&self.model, touch.point, touch.on);
+            let stiffness = Stiffness::along(touch.normal, follower.stiffness(&self.model)).rows();
+            for (&place, (p, q)) in places.iter().zip(tied_pairs()) {
+                if place != HELD {
+                    matrix.values[place as usize] +=
+                        weights[p / 2].1 * weights[q / 2].1 * stiffness[p % 2][q % 2];
+                }
+            }
+        }
         matrix
     }
+
+    /// Which followers press, or are just about to.
+    fn pressing(&self, u: &[Vec2]) -> Vec<bool> {
+        (self.followers.iter())
+            .map(|f| f.touch(&self.model, u).is_some_and(|touch| presses(&touch)))
+            .collect()
+    }
+}
+
+/// Counts what only just touches, so that a part at rest on another is held from the start.
+fn presses(touch: &Touch) -> bool {
+    /// Metres. Only rounding.
+    const NONE: f64 = 1e-10;
+    touch.gap <= NONE
+}
+
+/// The pairs of elements that may push each other, in order and each once.
+fn touching(model: &Model, followers: &[Follower], displacements: &[Vec2]) -> Vec<(usize, usize)> {
+    let pairs: BTreeSet<(usize, usize)> = (followers.iter())
+        .filter_map(|follower| follower.touch(model, displacements))
+        .map(|touch| (touch.point.element, touch.on.element))
+        .collect();
+    pairs.into_iter().collect()
+}
+
+/// The movements each entry of the stiffness between two elements is between: those of the first
+/// element, then of the second.
+fn tied_pairs() -> impl Iterator<Item = (usize, usize)> + Clone {
+    (0..32).flat_map(|q| (0..32).map(move |p| (p, q)))
 }
 
 /// The movements each entry of an element's stiffness is between.
@@ -765,13 +895,26 @@ struct Equations {
     ties: UpperColumns,
     /// Where each entry of each element's stiffness goes.
     places: Vec<[u32; ENTRIES]>,
+    /// Where each entry of the stiffness between two elements that may push each other goes.
+    /// Marked as held where the other half of the matrix has it.
+    contacts: BTreeMap<(usize, usize), Vec<u32>>,
     /// The size of the smallest element at each node.
     element_size: Vec<f64>,
 }
 
 impl Equations {
-    fn new(model: &Model, elements: &[LargeElement]) -> Self {
-        let (of_node, count) = number_equations(model);
+    /// `touching` are the pairs of elements that contacts may push apart.
+    fn new(model: &Model, elements: &[LargeElement], touching: &[(usize, usize)]) -> Self {
+        let links = touching.iter().map(|&(a, b)| {
+            let [a, b] = [a, b].map(|element| MaterialPoint {
+                element,
+                local: [0.0; 2],
+            });
+            let stiffness = Stiffness::uniform(0.0);
+            Tie { a, b, stiffness }
+        });
+        let ties: Vec<Tie> = model.ties.iter().copied().chain(links).collect();
+        let (of_node, count) = number_equations(model, &ties);
         let mut entries = Vec::new();
         for e in &model.mesh.elements {
             let equation = |p: usize| of_node[e.nodes[p / 2]][p % 2];
@@ -800,10 +943,32 @@ impl Equations {
                 }
             }
         }
+        let from_ties = entries.len();
+        let equations = &of_node;
+        let between = |&(a, b): &(usize, usize)| {
+            let nodes = [model.mesh.elements[a].nodes, model.mesh.elements[b].nodes].concat();
+            tied_pairs().map(move |(p, q)| {
+                let (row, column) = (
+                    equations[nodes[p / 2]][p % 2]?,
+                    equations[nodes[q / 2]][q % 2]?,
+                );
+                (row <= column).then_some((row, column))
+            })
+        };
+        entries.extend(touching.iter().flat_map(between).flatten());
         let (mut ties, places) = UpperColumns::zeros(count, entries.iter().copied());
-        for (place, value) in places[from_elements..].iter().zip(tie_values) {
+        for (place, value) in places[from_elements..from_ties].iter().zip(tie_values) {
             ties.values[*place] += value;
         }
+        let mut next = places[from_ties..].iter();
+        let contacts = (touching.iter())
+            .map(|pair| {
+                let places = between(pair)
+                    .map(|entry| entry.map_or(HELD, |_| *next.next().expect("one each") as u32))
+                    .collect();
+                (*pair, places)
+            })
+            .collect();
         let mut next = places[..from_elements].iter();
         let places = (model.mesh.elements.iter())
             .map(|e| {
@@ -828,6 +993,7 @@ impl Equations {
             count,
             ties,
             places,
+            contacts,
             element_size,
         }
     }

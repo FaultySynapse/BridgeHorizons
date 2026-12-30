@@ -31,4 +31,7 @@ test('describes achievements by their own numbers', () => {
   expect(describeAchievement({ type: 'madeOnlyOf', materials: [...materials] })).toBe(
     'Use only timber and concrete',
   );
+  expect(describeAchievement({ type: 'withoutJoints', joint: { type: 'bolted' } })).toBe(
+    'Use no bolted joints',
+  );
 });

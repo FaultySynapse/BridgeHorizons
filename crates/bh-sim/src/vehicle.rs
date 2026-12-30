@@ -465,6 +465,7 @@ mod tests {
     fn beam(span: f64, height: f64, youngs_modulus: f64) -> Model {
         let along = (2.0 * span / height).min(48.0) as usize;
         let mut model = Model {
+            contacts: vec![],
             mesh: Mesh::mapped(along, 2, 0, |s, t| [span * s, height * (t - 1.0)]),
             ..Model::default()
         };
@@ -540,7 +541,7 @@ mod tests {
             for Force { at, newtons } in moving.forces(&structure, time) {
                 loads.point(structure.model(), at, newtons).unwrap();
             }
-            let still = solver.solve(&loads);
+            let still = solver.solve(&loads).unwrap();
             let reactions = solver.reactions(&still, &loads);
             let (mut left, mut right, mut moment) = (0.0, 0.0, 0.0);
             for (position, mass) in axles {

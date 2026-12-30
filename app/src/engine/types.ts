@@ -96,7 +96,9 @@ export type Achievement =
   | { type: 'costsAtMost'; cost: number }
   /** Nothing gets within this share of its limit before the main goal is decided. */
   | { type: 'keepsClearOfFailure'; margin: number }
-  | { type: 'madeOnlyOf'; materials: MaterialId[] };
+  | { type: 'madeOnlyOf'; materials: MaterialId[] }
+  /** Joints with the ground count too. It does not matter where a pin is. */
+  | { type: 'withoutJoints'; joint: JointType };
 
 /** What a scenario puts a structure through, and what it asks of it. */
 export interface Challenge {
