@@ -7,9 +7,9 @@
 use std::f64::consts::TAU;
 
 use bh_fea::{Element, Mesh, Vec2};
-use bh_model::{Joint, ModelError, PartId, Point, Site, Structure};
+use bh_model::{Joint, ModelError, PartId, Point, Site, Structure, Trimmed};
 
-use crate::carve::Cut;
+use crate::carve::{Cut, trim};
 use crate::sweep::{ACROSS, Swept, sweep};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -49,11 +49,33 @@ impl Circle {
 }
 
 /// The mesh of a part with fine elements around the circles that slide in it, and what is still to be
-/// cut from it.
+/// cut from it. What is trimmed from it, out of `trimmed` for each member, is gone already.
 pub(crate) fn mesh_shape(
     structure: &Structure,
     site: &Site,
     joints: &[Joint],
+    trimmed: &[Trimmed],
+    part: PartId,
+) -> Result<(Swept, Cut), ModelError> {
+    let (mut swept, cut) = mesh_whole(structure, site, joints, trimmed, part)?;
+    if let PartId::Member(member) = part {
+        let kept = trim(&mut swept.mesh, &trimmed[member]);
+        // The ends of a ring can only be held together while they are its first and last elements.
+        let ends = kept
+            .iter()
+            .take(swept.across)
+            .chain(kept.iter().rev().take(swept.across));
+        swept.ends_touch &= ends.into_iter().all(|&kept| kept);
+    }
+    Ok((swept, cut))
+}
+
+/// The same, before anything is trimmed from it.
+fn mesh_whole(
+    structure: &Structure,
+    site: &Site,
+    joints: &[Joint],
+    trimmed: &[Trimmed],
     part: PartId,
 ) -> Result<(Swept, Cut), ModelError> {
     let shape = match part {
@@ -80,7 +102,9 @@ pub(crate) fn mesh_shape(
         let PartId::Member(kept) = joint.kept else {
             return None;
         };
-        (cuts && joint.between.contains(&part) && joint.kept != part)
+        // What is left of a trimmed circle does not fill a round hole.
+        let is_whole = trimmed[kept].regions.is_empty();
+        (cuts && is_whole && joint.between.contains(&part) && joint.kept != part)
             .then(|| structure.members[kept].as_circle().map(Circle::new))
             .flatten()
     };

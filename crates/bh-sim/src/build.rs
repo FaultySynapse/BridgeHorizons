@@ -6,7 +6,7 @@ use std::ops::Range;
 use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Spot, Vec2};
 use bh_model::{
     Joint, JointType, Material, Member, ModelError, Outline, PartError, PartId, Site, Structure,
-    displaced, joints,
+    displaced, joints, trimmed,
 };
 
 use crate::SimError;
@@ -71,6 +71,7 @@ pub(crate) fn build(
     let shapes = (structure.members.iter()).chain(site.anchors.iter().map(|a| &a.body));
     let joints = joints(structure, site).map_err(blame)?;
     let gone = displaced(&joints, member_count);
+    let trimmed = trimmed(structure, site).map_err(blame)?;
     let part_id = |index: usize| match index.checked_sub(member_count) {
         None => PartId::Member(index),
         Some(anchor) => PartId::Anchor(anchor),
@@ -89,7 +90,7 @@ pub(crate) fn build(
         // Anchors never make room.
         let gone = gone.get(index).map_or(&[][..], Vec::as_slice);
         let part = part_id(index);
-        let meshed = mesh_shape(structure, site, &joints, part)
+        let meshed = mesh_shape(structure, site, &joints, &trimmed, part)
             .and_then(|(swept, cut)| mesh_body(shape, swept, gone, &cut, &mut model, width));
         let Meshed {
             body,
@@ -126,7 +127,10 @@ pub(crate) fn build(
             let first = nodes - body.mesh.nodes.len();
             let held = right.iter().map(|node| first + node);
             (model.supports).extend(held.flat_map(|node| [(node, Axis::X), (node, Axis::Y)]));
-        } else if shape.as_circle().is_some() && is_free_to_turn(part, &joints) {
+        } else if shape.as_circle().is_some()
+            && !body.mesh.elements.is_empty()
+            && is_free_to_turn(part, &joints)
+        {
             model.rollers.push(body.first_element);
         }
         parts.push(Part {
@@ -234,10 +238,16 @@ fn drop_offcuts(
         if part.elements.clone().all(|e| kept[e]) {
             continue;
         }
-        let pieces = pieces(&model.mesh, part.elements.clone().filter(|&e| kept[e]));
         let size = |piece: &[usize]| piece.iter().map(|&e| area(&model.mesh, e)).sum::<f64>();
-        let largest = pieces.iter().map(|piece| size(piece)).fold(0.0, f64::max);
-        for piece in pieces {
+        // Trimming can have made several already, which the cut may not even reach.
+        let before = pieces(&model.mesh, part.elements.clone());
+        let after = (before.iter()).filter(|piece| piece.iter().any(|&e| !kept[e]));
+        let after = after.flat_map(|piece| {
+            let pieces = pieces(&model.mesh, piece.iter().copied().filter(|&e| kept[e]));
+            let largest = pieces.iter().map(|piece| size(piece)).fold(0.0, f64::max);
+            (pieces.into_iter()).map(move |piece| (piece, largest))
+        });
+        for (piece, largest) in after.collect::<Vec<_>>() {
             let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
             let stays = if index < member_count {
                 let before: f64 = piece.iter().map(|&e| sizes[e]).sum();

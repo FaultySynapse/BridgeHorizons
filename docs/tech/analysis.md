@@ -97,6 +97,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 [`bh-sim`](../../crates/bh-sim/src/build.rs) does this for every member and anchor.
 
 1. [Sweep](../../crates/bh-sim/src/sweep.rs) it into elements about half as long as the member is deep there. Lines across the member are square to it, and fan out towards a corner to meet the next stretch.
+   - What the player [trimmed](../../crates/bh-model/src/trim.rs) is then taken out in the same way as [a cut](../../crates/bh-sim/src/carve.rs) below. The rest is treated as if it had been drawn like that, and pieces of it stay however short they are.
 2. [Tie](../../crates/bh-sim/src/join.rs) it to others at each of its [joints](../../crates/bh-model/src/joint.rs). Edges that only touch are not joined, and neither are overlaps thinner than 2% of the member.
    - A merged joint has stiff ties all over. A bolted one has softer ones that are a bond, with the [strength](../../crates/bh-model/src/bond.rs) of the softer material.
    - Where members merge, only the first of them keeps its material. Each later one makes room: its elements there keep a thousandth of their thickness, and one partly inside keeps the part that is outside. Its stress there is still that of the solid, because it stretches along.
@@ -135,6 +136,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Beam on two circles: midspan strain, along and across | 1%, 2% |
 | Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
 
+[`trimming.rs`](../../crates/bh-sim/tests/trimming.rs) compares trimmed designs with others. A cantilever trimmed where a post crosses it sinks within 1% of one drawn that long.
+
 ## How it extends
 
 | Need | This approach | Fitted triangles | Cut cells |
@@ -146,6 +149,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 
 ## Limits
 
+- **Cuts finer than the mesh are lost.** An element is kept or left out whole, so a trimmed tip or a cut at a shallow angle can still be there in part, though it has no price ([#177](https://github.com/FaultySynapse/BridgeHorizons/issues/177)).
 - **Bolted overlaps count twice.** Both members are there, like lapped plates, so the joint has the stiffness and weight of both.
 - **Merging ends at an element, not exactly at an edge.** An element partly inside another member is thinner all over instead of cut. A strip a tenth as deep as the beam it merges with sags 8% less or more depending on which came first.
 - **Stress inside a joint is per member**, and at the sharp corner of a joint it grows as the mesh is refined. Do not judge failure on that single point.
