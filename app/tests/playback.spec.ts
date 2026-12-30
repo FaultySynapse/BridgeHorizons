@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   draw,
   drawBridge,
+  drawn,
   drawStrongBridge,
   holdEngine,
   isPurpleAt,
@@ -13,11 +14,8 @@ const press = (page: Page, name: string) =>
   playback(page).getByRole('button', { name, exact: true }).click();
 const timeline = (page: Page) => playback(page).getByRole('slider', { name: 'Time' });
 const time = async (page: Page) => Number(await timeline(page).inputValue());
-/** What is drawn after everything that happened so far. */
 async function picture(page: Page) {
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  );
+  await drawn(page);
   return page.locator('#viewport').screenshot();
 }
 
