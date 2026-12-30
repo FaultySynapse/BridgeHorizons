@@ -79,8 +79,11 @@ test('shows the worse of two members that overlap, whichever is first', async ({
     [...mild, ...severe],
     [...severe, ...mild],
   ]) {
-    const seen = await draw(page, { ...SIZE, mesh, stress });
-    expect(new Set(seen)).toEqual(new Set([legend(colours, -0.65)]));
+    // Also where each has a layer of its own.
+    for (const layers of [{}, { members: [2, 4] }]) {
+      const seen = await draw(page, { ...SIZE, mesh, stress, ...layers });
+      expect(new Set(seen)).toEqual(new Set([legend(colours, -0.65)]));
+    }
   }
 });
 

@@ -181,6 +181,7 @@ export class Viewport {
   setBridge(bridge: Bridge): void {
     this.shown = bridge;
     this.bridge.set(bridge);
+    this.analysis.setForm(this.bridge.form);
     this.showRoad();
   }
 
@@ -197,6 +198,7 @@ export class Viewport {
       this.ground.add(new Mesh(memberGeometry(anchor, this.width), surface));
     }
     this.bridge.setGround(anchors);
+    this.analysis.setForm(this.bridge.form);
     this.requestFrame();
   }
 
@@ -331,7 +333,7 @@ export class Viewport {
   /** The index of the member under a pixel, on any of its faces, or null. */
   memberAt(at: Pixel): number | null {
     this.aimRay(at);
-    return this.bridge.memberUnder(this.raycaster, this.analysis.object.visible);
+    return this.bridge.memberUnder(this.raycaster);
   }
 
   pan(from: Pixel, to: Pixel): void {

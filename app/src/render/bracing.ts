@@ -9,7 +9,13 @@ export interface Bar {
   readonly size: number;
 }
 
+/** A bar between two places on one member, given by its index. */
+export interface Tie extends Bar {
+  readonly member: number;
+}
+
 export interface Braced {
+  readonly member: number;
   readonly axis: readonly Station[];
   readonly place: Place;
 }
@@ -43,10 +49,10 @@ const [THINNEST, THICKEST] = [0.08, 0.3];
  * member, and a cross between each two. It leaves out all that a vehicle would run into. For looks
  * only.
  */
-export function brace(members: readonly Braced[], obstacles: Obstacles): Bar[] {
-  const bars: Bar[] = [];
+export function brace(members: readonly Braced[], obstacles: Obstacles): Tie[] {
+  const bars: Tie[] = [];
   const crossed: Point[] = [];
-  for (const { axis, place } of members) {
+  for (const { member, axis, place } of members) {
     const along = stepsAlong(axis);
     const z = place.back;
     const free = along.map(({ position }) => isClear(position, obstacles));
@@ -54,15 +60,15 @@ export function brace(members: readonly Braced[], obstacles: Obstacles): Bar[] {
       const near = crossed.some((at) => distance(at, position) < APART);
       if (!free[i] || near) return false;
       const size = clampSize(STRUT_SHARE * height);
-      bars.push({ from: { ...position, z: -z }, to: { ...position, z }, size });
+      bars.push({ member, from: { ...position, z: -z }, to: { ...position, z }, size });
       return true;
     });
     along.forEach(({ position: from, height }, i) => {
       const to = along[i + 1]?.position;
       if (!to || !added[i] || !added[i + 1] || !isWayClear(from, to, obstacles)) return;
       const size = clampSize(DIAGONAL_SHARE * height);
-      bars.push({ from: { ...from, z: -z }, to: { ...to, z }, size });
-      bars.push({ from: { ...from, z }, to: { ...to, z: -z }, size });
+      bars.push({ member, from: { ...from, z: -z }, to: { ...to, z }, size });
+      bars.push({ member, from: { ...from, z }, to: { ...to, z: -z }, size });
     });
     crossed.push(...along.filter((_, i) => added[i]).map(({ position }) => position));
   }

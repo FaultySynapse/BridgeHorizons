@@ -18,6 +18,8 @@ export interface Picture {
   height: number;
   mesh: { nodes: number[]; triangles: number[] };
   stress: number[];
+  /** Gives each member, by the triangles up to its last, a layer of its own, the first in front. */
+  members?: number[];
   /** Puts a test load of 1 m on this place. */
   load?: { x: number; y: number };
   /** Puts green ground just behind the front, and looks from afar and above as the game does. */
@@ -25,12 +27,20 @@ export interface Picture {
 }
 
 /** Draws a structure and returns the colours as CSS, row by row from the bottom. */
-function draw({ width, height, mesh, stress, load, ground }: Picture): string[] {
+function draw({ width, height, mesh, stress, members, load, ground }: Picture): string[] {
   const renderer = new WebGLRenderer({ antialias: ground === true });
   renderer.setSize(width, height);
   const view = new AnalysisView(1);
   const nodes: AnalysisMesh['nodes'] = new Float64Array(mesh.nodes);
-  view.setMesh({ nodes, triangles: new Uint32Array(mesh.triangles) });
+  if (members) {
+    const places = members.map((_, i) => ({ back: 0.4 - 0.1 * i, front: 0.5 - 0.1 * i }));
+    view.setForm({ places, colours: members.map(() => 0), ties: [] });
+  }
+  view.setMesh({
+    nodes,
+    triangles: new Uint32Array(mesh.triangles),
+    ...(members && { members: new Uint32Array(members) }),
+  });
   view.setResult({
     stress: new Float32Array(stress),
     strain: new Float32Array(stress.length),
