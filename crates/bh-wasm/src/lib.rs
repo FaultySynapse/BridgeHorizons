@@ -42,6 +42,13 @@ pub fn member_middles(member: JsValue) -> Result<JsValue, JsError> {
     Ok(serde_wasm_bindgen::to_value(&middles)?)
 }
 
+/// Points along the middle of a member, with the height at each.
+#[wasm_bindgen(js_name = memberAxis)]
+pub fn member_axis(member: JsValue) -> Result<JsValue, JsError> {
+    let axis = read::<Member>(member)?.axis()?;
+    Ok(serde_wasm_bindgen::to_value(&axis)?)
+}
+
 #[wasm_bindgen(js_name = withHeightProfile)]
 pub fn with_height_profile(member: JsValue, profile: JsValue) -> Result<JsValue, JsError> {
     let profile = read::<HeightProfile>(profile)?;

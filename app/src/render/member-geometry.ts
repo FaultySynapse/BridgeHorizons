@@ -21,3 +21,10 @@ function points(ring: Outline): Vector2[] {
   }
   return points;
 }
+
+/** The part of a member between two distances from the design plane, on the side of the player. */
+export function slabGeometry(area: MemberArea, back: number, front: number): ExtrudeGeometry {
+  const geometry = memberGeometry(area, front - back);
+  geometry.translate(0, 0, (back + front) / 2);
+  return geometry;
+}

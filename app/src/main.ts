@@ -42,6 +42,7 @@ import { OwnWeight } from './own-weight';
 import {
   CIRCLE,
   DEFAULT_HEIGHT,
+  DRAWN_ROOM,
   EXTENSION,
   FIRST_CURVE,
   FIRST_LOAD,
@@ -57,7 +58,7 @@ import {
   TEST_MEMORY,
   TEST_SPEEDS,
 } from './placeholders';
-import { ProgressStore, pointsLeft } from './progress';
+import { type Progress, ProgressStore, pointsLeft } from './progress';
 import { exaggerationUnderLoads } from './render/deformation';
 import { FORCE_COLOURS } from './render/force-view';
 import { fullForce, weightOf } from './render/forces';
@@ -102,7 +103,7 @@ const ui = element('ui', HTMLDivElement);
 const label = new ReadingLabel(ui);
 const viewport = new Viewport(
   canvas,
-  STRUCTURE_WIDTH,
+  DRAWN_ROOM,
   GRID_STEP,
   spaceAround(challenge.route, SPACE_AROUND_ROAD),
   (reading) => label.show(reading),
@@ -152,10 +153,13 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
     joints: latest.joints,
   };
   problem = latest.problem;
-  viewport.setMembers(latest.members);
-  viewport.setDraft(latest.active);
   roadPicked = latest.road.picked && latest.road.members.length > 0;
-  viewport.setRoad(latest.road);
+  viewport.setBridge({
+    members: latest.members,
+    draft: latest.active,
+    joints: latest.joints,
+    road: latest.road,
+  });
   showHandles();
   showAnalysis();
   hud.setCost(latest.cost);
@@ -240,8 +244,8 @@ const player: TestPlayer = new TestPlayer({
   },
 });
 let failedJoints: JointShape[] = [];
-/** The scenarios that the test on screen has opened. */
-let opened: string[] = [];
+/** Progress before the test on screen added to it, or null if it has not. */
+let progressBefore: Progress | null = null;
 let exaggeration = 0;
 let shownAnalysis: Analysis | null = null;
 const ownWeight = new OwnWeight(engine, site, STRUCTURE_WIDTH, challenge.route, () => {
@@ -351,7 +355,7 @@ function showAnalysis(): void {
   const testing = modes.rules.results === 'test' && settled();
   // Both draw on the same view, so one leaves before the other enters.
   if (!testing) {
-    opened = [];
+    progressBefore = null;
     designTest.stop();
     if (player.active) {
       player.stop();
@@ -394,7 +398,7 @@ function keep(standings: AchievementStanding[]): void {
   const earned = Object.keys(scenario.achievements).filter((_, i) => standings[i] === 'earned');
   const before = progress.all;
   if (!progress.addPass(scenario.id, earned)) return;
-  opened = newlyOpen(TREE, before, progress.all);
+  progressBefore = before;
   showKept();
   showToolbar();
 }
@@ -410,6 +414,7 @@ function buyScenario(id: string): void {
   const stage = TREE.find(({ scenario }) => scenario.id === id);
   if (stage) progress.buy(id, stage);
   updateMap();
+  showToolbar();
 }
 
 function updateMap(): void {
@@ -482,6 +487,7 @@ function settled(): boolean {
 /** What to say about the test, or an empty string. */
 function testNote(): string {
   const { status } = designTest;
+  const opened = progressBefore ? newlyOpen(TREE, progressBefore, progress.all) : [];
   switch (status.state) {
     case 'none':
       return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';

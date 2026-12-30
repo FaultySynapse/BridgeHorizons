@@ -37,9 +37,10 @@ test('the address picks the scenario, unless it is locked or unknown', () => {
 test('tells what a pass lets the player open', () => {
   expect(newlyOpen(tree, none, gapWith())).toEqual(['RIVER']);
   const rich = gapWith('thrifty', 'sturdy');
-  const branch = 'HILL, for 2 achievement points';
+  const branch = 'HILL (for 2 achievement points)';
   expect(newlyOpen(tree, none, rich)).toEqual(['RIVER', branch]);
   expect(newlyOpen(tree, gapWith('sturdy'), rich)).toEqual([branch]);
+  expect(newlyOpen(tree, gapWith('sturdy'), { ...rich, bought: { hill: 2 } })).toEqual(['HILL']);
   expect(newlyOpen(tree, gapWith(), gapWith('sturdy'))).toEqual([]);
 });
 

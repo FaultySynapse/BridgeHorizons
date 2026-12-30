@@ -20,7 +20,7 @@ export function newlyOpen(tree: Tree, before: Progress, now: Progress): string[]
     .filter((stage) => canOpen(stage, now) && !canOpen(stage, before))
     .map(({ scenario: { id, name }, ...gate }) =>
       accessTo(id, gate, now).state === 'forSale'
-        ? `${name}, for ${describePoints(gate.price)}`
+        ? `${name} (for ${describePoints(gate.price)})`
         : name,
     );
 }

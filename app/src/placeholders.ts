@@ -1,10 +1,17 @@
 import type { CircleSizes } from './build-tools';
 import type { CurveType } from './engine';
+import type { Room } from './render/layout';
 
 // Values that stand in for design decisions v has not made yet.
 
-/** PLACEHOLDER: out-of-plane width in metres, until v decides whether players control it (#15). */
+/** PLACEHOLDER: out-of-plane width in metres that the simulation and the cost count with. */
 export const STRUCTURE_WIDTH = 4;
+
+/**
+ * PLACEHOLDER: how far the front of the bridge and the sides of the roadway are drawn from the
+ * middle, and how thick a layer is, in metres. Only for looks (#15). The truck is 2.7 m wide.
+ */
+export const DRAWN_ROOM: Room = { front: 2.9, inner: 1.9, thickness: 0.42 };
 
 /** PLACEHOLDER: points snap to a grid of this many metres (#25). */
 export const GRID_STEP = 1;

@@ -159,6 +159,14 @@ impl Member {
     }
 
     /// Short straight steps along the middle, through every station, with the height at each.
+    /// A circle has only its centre.
+    pub fn axis(&self) -> Result<Vec<Station>, ModelError> {
+        self.validate()?;
+        let station = |(position, height)| Station { position, height };
+        Ok(self.centreline().into_iter().map(station).collect())
+    }
+
+    /// The same, for a member that is known to be valid.
     pub(crate) fn centreline(&self) -> Vec<(Point, f64)> {
         if let Some((centre, radius)) = self.as_circle() {
             return vec![(centre, 2.0 * radius)];
@@ -299,6 +307,17 @@ mod tests {
             assert_relative(middle.position.length(), 10.0, 3e-4);
         }
         assert!(straight(&[(0.0, 0.0, 1.0)]).middles().is_err());
+    }
+
+    #[test]
+    fn axis_follows_the_curve_with_the_height_along_it() {
+        let axis = half_circle([1.0, 2.0, 1.0]).axis().unwrap();
+        for station in &axis {
+            assert_relative(station.position.length(), 10.0, 3e-4);
+        }
+        let highest = axis.iter().map(|s| s.height).fold(0.0, f64::max);
+        assert_relative(highest, 2.0, 1e-9);
+        assert!(straight(&[(0.0, 0.0, 1.0)]).axis().is_err());
     }
 
     #[test]
