@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { AnalysisMesh } from '../engine';
-import { movedRoad, topsOf } from './road-line';
+import { movedRamps, movedRoad, standingRamps, topsOf } from './road-line';
 
 /** A block from 0 to 4 m with a hole from 1 to 3 m, and an end that leans outwards. */
 const outline = new Float64Array([0, 0, 4, 0, 4.2, 2, 0, 2]);
@@ -46,4 +46,18 @@ test('moves the road with the structure', () => {
   const displacements = [0, 0, 0, 0, 0.1, -0.2, 0, -0.1];
   expect(movedRoad(mesh, displacements, 10)).toEqual([3, -1, 0, 0]);
   expect(movedRoad({ ...mesh, road: new Uint32Array() }, displacements, 10)).toEqual([]);
+});
+
+test('ramps move with the road that they lie on, and stay on the ground', () => {
+  const ramps = new Float64Array([1, 1, 1.5, 1, 0, 0.25, 5, 0, 6, 0, 0.5, 0.25]);
+  const mesh = {
+    nodes: new Float64Array([0, 1, 2, 1, 0, 0, 2, 0]),
+    // From right to left.
+    road: new Uint32Array([1, 0]),
+  } as AnalysisMesh;
+  expect(standingRamps(ramps)).toEqual([1, 1, 0, 1.5, 1, 0.25, 5, 0, 0.5, 6, 0, 0.25]);
+  // The right end of the road goes down by 0.8 m, and the ramp is 5/8 of the way there.
+  const moved = movedRamps(ramps, mesh, [0, 0, 0, -0.8, 9, 9, 9, 9], 2);
+  const expected = [1, 0, 0, 1.5, 0, 0.25, 5, 0, 0.5, 6, 0, 0.25];
+  expect(moved.map((value) => Math.round(value * 1e6) / 1e6)).toEqual(expected);
 });

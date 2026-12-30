@@ -7,7 +7,7 @@ use bh_model::{
 };
 use bh_sim::{
     AnalysisMesh, Crossing, CrossingRecording, Driving, FRAMES_PER_SECOND, SimError, Support,
-    Trial, VehicleState, with_road,
+    Trial, VehicleState, ramps, with_road,
 };
 
 const GRAVITY: f64 = 9.81;
@@ -799,4 +799,63 @@ fn a_road_that_breaks_keeps_its_surface() {
             .sum();
         assert!((length - 26.0).abs() < 0.01, "{length}");
     }
+}
+
+#[test]
+fn small_steps_get_ramps_and_high_ones_do_not() {
+    let ramps = |members| ramps(&Structure::from(members), &banks(), &ROUTE).unwrap();
+    // The deck starts 13 m out, half a metre above the banks. The ramp takes 2 m for that, and 1 m
+    // more to bend.
+    let found = ramps(vec![deck(MaterialId::Steel, 1.0)]);
+    for side in [-1.0, 1.0] {
+        let mut ends: Vec<(f64, f64)> = (found.iter())
+            .flat_map(|piece| [0, 1].map(|end| (side * piece.foot[end][0], piece.rise[end])))
+            .filter(|(out, _)| *out > 0.0)
+            .collect();
+        ends.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (expected, end) in [((13.0, 0.5), ends[0]), ((16.0, 0.0), ends[ends.len() - 1])] {
+            assert!((end.0 - expected.0).abs() < 0.11, "{end:?}");
+            assert!((end.1 - expected.1).abs() < 0.01, "{end:?}");
+        }
+    }
+    assert!(
+        found
+            .iter()
+            .all(|p| p.foot.iter().all(|foot| foot[1].abs() < 1e-9))
+    );
+    let level = [(-13.0, -0.5, 1.0), (13.0, -0.5, 1.0)];
+    let level = member(MaterialId::Steel, CurveType::Straight, &level);
+    assert_eq!(ramps(vec![level]), []);
+    assert_eq!(ramps(vec![deck(MaterialId::Steel, 2.5)]), []);
+    assert_eq!(ramps(vec![]), []);
+}
+
+#[test]
+fn a_ramp_takes_the_jolt_out_of_a_step() {
+    let vehicle = truck(20.0);
+    // Without ramps it would slow down to half its speed. Two decks on each other, the upper one shorter, so that one ramp lies on the lower.
+    let upper = [(-5.0, 0.75, 1.0), (5.0, 0.75, 1.0)];
+    let upper = road(member(MaterialId::Steel, CurveType::Straight, &upper));
+    let recording = record(
+        vec![road(deck(MaterialId::Steel, 1.0)), upper],
+        &vehicle,
+        14.0,
+    );
+    for state in &recording.vehicle {
+        if state.driving == Driving::Crossing {
+            assert!(state.velocity[0] > 0.9 * vehicle.speed, "{state:?}");
+        }
+    }
+    // A wheel on the ramp presses on the deck that it lies on.
+    let on_ramp = (recording.vehicle.iter())
+        .flat_map(|state| &state.wheels)
+        .filter(|w| (-7.5..-5.6).contains(&w.bottom[0]) && w.pressing > 0.0);
+    assert!(on_ramp.clone().count() > 5);
+    for wheel in on_ramp {
+        assert!((0.6..1.3).contains(&wheel.bottom[1]), "{wheel:?}");
+        assert!(wheel.on_structure[1] < 0.0, "{wheel:?}");
+    }
+    let highest = (recording.vehicle.iter()).fold(0.0f64, |most, s| most.max(s.position[1]));
+    assert!((highest - 1.25 - 1.4).abs() < 0.1, "{highest}");
+    assert_eq!(recording.vehicle.last().unwrap().driving, Driving::Arrived);
 }

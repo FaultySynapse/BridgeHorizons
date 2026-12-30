@@ -52,7 +52,11 @@ class SlowEngine {
           cost: stations.length,
           achievements: achievements.map(() => 'possible' as const),
           road: route
-            ? { members: structure.members.map((_, index) => index), picked: true }
+            ? {
+                members: structure.members.map((_, index) => index),
+                picked: true,
+                ramps: new Float64Array(),
+              }
             : null,
         });
       });

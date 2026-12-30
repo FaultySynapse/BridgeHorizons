@@ -7,6 +7,7 @@ use bh_fea::{MaterialPoint, Mesh, Motion, Vec2};
 use bh_model::Route;
 
 use crate::overlaps::Overlaps;
+use crate::ramps::{On, Place, Ramps};
 
 /// The highest step a vehicle can drive up, in metres. Members are drawn about their middle on a
 /// 1 m grid, so a deck starts half its height above the ground when it is drawn level with it.
@@ -16,7 +17,7 @@ pub(crate) const CLIMB: f64 = 1.1;
 /// PLACEHOLDER: about the height of a truck's bonnet.
 const HEADROOM: f64 = 2.0;
 /// How far apart to look for the road, in metres. Less than the shortest side of an element.
-const LOOK: f64 = 0.05;
+pub(crate) const LOOK: f64 = 0.05;
 /// How many of those make a metre.
 const METRE: usize = 20;
 /// The widest gap that a wheel rolls over instead of into, in metres, and as a number of places.
@@ -94,6 +95,7 @@ pub(crate) struct Surface {
     wall: Option<f64>,
     /// Places where the road bends, and by how much: the change in its rise for each metre.
     bends: Vec<(f64, f64)>,
+    ramps: Ramps,
     /// How many nodes the mesh had. Every break adds some.
     nodes: usize,
 }
@@ -103,12 +105,17 @@ impl Surface {
     pub fn new(structure: &Motion, ways: &Ways, route: &Route) -> Self {
         let open = drivable_sides(structure.mesh(), &ways.ignored);
         let Way {
-            road, wall, bends, ..
+            road,
+            wall,
+            bends,
+            ramps,
+            ..
         } = find_road(structure, &ways.overlaps, &open, route);
         Self {
             road,
             wall,
             bends,
+            ramps,
             open,
             ignored: ways.ignored.clone(),
             nodes: structure.model().mesh.nodes.len(),
@@ -122,6 +129,10 @@ impl Surface {
     /// Bends and steps in the road as it was before the test, from left to right.
     pub fn bends(&self) -> &[(f64, f64)] {
         &self.bends
+    }
+
+    pub fn ramps(&self) -> &Ramps {
+        &self.ramps
     }
 
     /// Call before looking, whenever the structure may have broken.
@@ -163,6 +174,17 @@ impl Surface {
     pub fn at(&self, structure: &Motion, x: f64, between: [f64; 2], ahead: f64) -> Option<Ground> {
         (self.open.iter())
             .filter_map(|&side| Some((side, cross(structure, side, x, ahead)?)))
+            .map(|(side, crossing)| {
+                let MaterialPoint { element, local } = crossing.at;
+                let built = structure.mesh().position(element, local);
+                let [rise, slope] = self.ramps.on(On::Side(side), built[0]);
+                let with_ramp = Crossing {
+                    height: crossing.height + rise,
+                    slope: crossing.slope + slope,
+                    ..crossing
+                };
+                (side, with_ramp)
+            })
             .filter(|(_, c)| c.faces_up && (between[0]..=between[1]).contains(&c.height))
             .max_by(|(a, p), (b, q)| {
                 let is_road = |side| self.road.contains(side);
@@ -204,8 +226,9 @@ pub(crate) struct Way {
     pub wall: Option<f64>,
     /// An element of what stands there.
     pub blocker: Option<usize>,
-    /// Places where the road bends, and by how much.
+    /// Places where the road bends, and by how much, once it has its ramps.
     pub bends: Vec<(f64, f64)>,
+    pub ramps: Ramps,
 }
 
 /// What a metre inside something else counts for, in metres up or down. Enough to keep to the top of
@@ -281,7 +304,7 @@ pub(crate) fn find_road(
         }
     }
     let mut road = BTreeSet::new();
-    let mut heights = Vec::new();
+    let mut found = Vec::new();
     // What the road ends on, or `None` for fixed road.
     let mut end = None;
     let (mut place, mut chosen) = (0, Some(0));
@@ -289,26 +312,40 @@ pub(crate) fn find_road(
         let choice = &choices[place][choice];
         road.extend(choice.side);
         end = choice.side;
-        heights.push(choice.height);
+        found.push(Place {
+            on: choice.side.map_or(On::Fixed, On::Side),
+            height: choice.height,
+        });
         let Some((steps, next)) = choice.next else {
             break;
         };
         // Level with the road on both sides of a gap.
         let rise = choices[place + steps][next].height - choice.height;
-        heights.extend((1..steps).map(|i| choice.height + rise * i as f64 / steps as f64));
+        found.extend((1..steps).map(|i| Place {
+            on: On::Gap,
+            height: choice.height + rise * i as f64 / steps as f64,
+        }));
         (place, chosen) = (place + steps, Some(next));
     }
     let x = |place: usize| route.from.x + place as f64 * LOOK;
-    // The road is level for at least a metre before the route, and after it.
-    let last = heights[heights.len() - 1];
-    let longer = [&[route.from.y; METRE][..], &heights, &[last; METRE]].concat();
+    let ramps = Ramps::new(route.from.x, &found);
+    let last = found[found.len() - 1].height;
+    // The road is level before its first ramp, and after its last.
+    let (start, heights) = ramps.heights();
+    let level = |height: Option<&f64>| vec![*height.expect("a road has a start"); METRE];
+    let longer = [
+        level(heights.first()),
+        heights.clone(),
+        level(heights.last()),
+    ]
+    .concat();
     let bends = (longer.windows(2 * METRE + 1).enumerate())
         .map(|(place, around)| {
             let bend = around[2 * METRE] - 2.0 * around[METRE] + around[0];
-            (x(place), bend.abs())
+            (start + place as f64 * LOOK, bend.abs())
         })
         .collect();
-    if heights.len() == choices.len() {
+    if found.len() == choices.len() {
         return Way {
             road,
             end: route.to.x,
@@ -316,15 +353,16 @@ pub(crate) fn find_road(
             wall: None,
             blocker: None,
             bends,
+            ramps,
         };
     }
     // The way ahead is blocked from the last place at which it was still free.
     let (mut wall, mut blocker) = (None, None);
-    for place in (1..=heights.len()).rev() {
-        let height = heights.get(place).copied().unwrap_or(last);
+    for place in (1..=found.len()).rev() {
+        let height = found.get(place).map_or(last, |place| place.height);
         let Some(by) = blocked(structure, overlaps, open, end, [x(place), height]) else {
             // The road may end a step short of what blocks it.
-            if place < heights.len() {
+            if place < found.len() {
                 break;
             }
             continue;
@@ -333,11 +371,12 @@ pub(crate) fn find_road(
     }
     Way {
         road,
-        end: x(heights.len() - 1),
+        end: x(found.len() - 1),
         effort: choices[0][0].effort,
         wall,
         blocker,
         bends,
+        ramps,
     }
 }
 

@@ -34,7 +34,7 @@ import { JointView } from './joint-view';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { memberGeometry } from './member-geometry';
-import { movedRoad, topsOf } from './road-line';
+import { movedRamps, movedRoad, type Ramps, standingRamps, topsOf } from './road-line';
 import { RoadView } from './road-view';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
@@ -95,7 +95,7 @@ export class Viewport {
     members: [],
     draft: null,
   };
-  private roadMembers: Road = { members: [], picked: false };
+  private roadMembers: Road = { members: [], picked: false, ramps: new Float64Array() };
   private mesh: AnalysisMesh | null = null;
   private readonly loads: LoadView;
   private readonly vehicle = new VehicleView();
@@ -431,16 +431,19 @@ export class Viewport {
   /** Lies on whatever is shown of the structure. */
   private showRoad(): void {
     const { mesh, result, shapes, layers } = this;
-    const { members, picked } = this.roadMembers;
+    const { members, picked, ramps } = this.roadMembers;
     const all = shapes.draft ? [...shapes.members, shapes.draft] : shapes.members;
-    const line =
-      this.analysis.object.visible && mesh && result
-        ? movedRoad(mesh, result.displacements, layers.exaggeration)
-        : members.flatMap((index) => {
-            const shape = all[index];
-            return shape ? topsOf(shape) : [];
-          });
-    this.road.set(line, picked);
+    const moved = this.analysis.object.visible && mesh && result;
+    const line = moved
+      ? movedRoad(mesh, result.displacements, layers.exaggeration)
+      : members.flatMap((index) => {
+          const shape = all[index];
+          return shape ? topsOf(shape) : [];
+        });
+    const wedges: Ramps = moved
+      ? movedRamps(ramps, mesh, result.displacements, layers.exaggeration)
+      : standingRamps(ramps);
+    this.road.set(line, wedges, picked);
     this.requestFrame();
   }
 

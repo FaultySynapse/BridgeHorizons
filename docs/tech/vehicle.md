@@ -18,6 +18,8 @@ If no member is marked, [`with_road`](../../crates/bh-sim/src/road.rs) marks som
 
 A road surface weighs `ROAD_MASS` for each square metre of top. Where a member lies over itself, only the outside counts. Two road members in the same place each carry their own. It makes the elements under it denser, so it moves and falls with them. `AnalysisMesh::road` has the nodes along it for drawing, also after a break.
 
+Steps of up to 1.1 m get a ramp ([`ramps.rs`](../../crates/bh-sim/src/ramps.rs)). It is no part of the mesh, so it has no weight and no strength: it only raises the surface that wheels find on the lower side of the step, and what presses on it presses on what is below. A surface that rises less than 1.9 m for each metre is a slope and gets none. `ramps()` gives them as built, and the app moves each piece with the road below it.
+
 Among several road members, `find_road` picks the way by the same rule. It can pass through a road member that comes up through another, but each metre of that counts as 0.25 m up, as it also does while picking. So it can still go over a low arch that lies along a deck. A member set to [no interaction](../gameplay/building.md) with the one it is on costs nothing to pass. [`overlaps.rs`](../../crates/bh-sim/src/overlaps.rs) decides this, for test loads too.
 
 Wheels roll over gaps in the road of up to 0.6 m, which members that meet at an angle leave between their square ends. Over a wider hole a wheel drops, and then gets back only onto an edge up to 0.3 m above it, which is about what a wheel can roll over. So on a level road away from the banks, the app's truck clears 1 m at 4 m/s but falls into it at 2 m/s, and falls into 2 m at up to 6 m/s. On a slope or right at a bank it can fall into 1 m at 4 m/s. The end of a member counts as a step, not as a slope.
@@ -51,8 +53,8 @@ In the app, `TestFrame` can carry the vehicle, playback blends it, and [`vehicle
 ## Limits
 
 - All its numbers, such as grip and springs, are placeholders at the top of `vehicle.rs`. It drives up steps of up to 1.1 m, which is enough for a deck 2 m high drawn level with the bank. It stops in front of anything higher. But it counts the slanted end of a tilted deck as a slope, and tips over there ([#114](https://github.com/FaultySynapse/BridgeHorizons/issues/114)). Right after a steep way down or up, it can also fail to get up a step of more than about 0.7 m, because a wheel in the air counts as over a hole there.
-- A step from the bank onto the deck gives a jolt of up to about two and a half times its weight. A deck drawn level with the bank does not.
-- It slows down for bends and steps in the road, but only as the road was before the test. The app's truck gets over a peak where straight members rise by 25°, or an arch that rises 4 m over 12 m. On steeper ones it tips over backwards ([#72](https://github.com/FaultySynapse/BridgeHorizons/issues/72)).
+- On a ramp from the bank onto a deck, a wheel can press up to about 2.7 times what it carries on level road, because the body is stiff and turns. A deck drawn level with the bank has none of this.
+- It slows down for bends in the road, but only as the road was before the test. The app's truck gets over a peak where straight members rise by 25°, or an arch that rises 4 m over 12 m. On steeper ones it tips over backwards ([#72](https://github.com/FaultySynapse/BridgeHorizons/issues/72)).
 - A vehicle that has tipped too far falls through everything, even the ground.
 - Only wheels touch anything. The body passes through the structure, and there is no check for headroom.
 - One stiff body, so a train needs couplings first. It drives from left to right only.
