@@ -669,7 +669,7 @@ body {
  * they stay in one row that scrolls sideways.
  */
 @media (max-width: 34.99rem) and (max-height: 50rem) {
-  .toolbar.adjust {
+  .toolbar.one-line {
     flex-wrap: nowrap;
     justify-content: flex-start;
     box-sizing: border-box;
@@ -681,8 +681,19 @@ body {
     mask-image: linear-gradient(to left, transparent, #000 2rem);
   }
 
-  .toolbar.adjust > * {
+  .toolbar.one-line > * {
     flex-shrink: 0;
+  }
+
+  /* These have to fit without scrolling, so the names give way. */
+  .toolbar.fitted {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+  }
+
+  .toolbar.fitted select {
+    min-width: 0;
+    padding: 0 0.4rem;
   }
 }
 

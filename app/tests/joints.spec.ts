@@ -56,6 +56,22 @@ test('pressing a joint again selects the member under it', async ({ page, hasTou
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
 });
 
+test('with the joint tool, presses only pick joints', async ({ page, hasTouch }) => {
+  await press(page, 'Joint');
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
+  await expect(hint(page)).toHaveText(/Press a joint/);
+  for (let i = 0; i < 2; i++) {
+    await pressLeftJoint(page, hasTouch);
+    await expect(type(page)).toBeVisible();
+  }
+  await page.keyboard.press('Escape');
+  await expect(type(page)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Joint' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
 test('similar materials start out merged, and others cannot be', async ({ page, hasTouch }) => {
   await pressLeftJoint(page, hasTouch);
   await expect(
@@ -135,7 +151,7 @@ test('a joint that is pulled too hard is marked in Check', async ({ page, hasTou
   await expect(hint(page)).toHaveText('A joint marked purple is pulled harder than it can take');
   expect(await isPurple(page)).toBe(true);
   // A member that is being drawn has joints too, and does not take the mark away.
-  await press(page, 'Draw');
+  await press(page, 'Build');
   for (const y of [0.4, 0.6]) await page.mouse.click(0.45 * width, y * height);
   await expect(hint(page)).toHaveText(/Add more points/);
   await expect.poll(() => isPurple(page)).toBe(true);

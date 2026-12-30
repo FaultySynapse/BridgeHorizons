@@ -112,7 +112,7 @@ test('loads are only seen in Check, and are still there on return', async ({ pag
   await press(page, 'Check');
   await addLoad(page, 0.5, 0.45);
   await expect(removeLoad(page)).toBeVisible();
-  await press(page, 'Build');
+  await press(page, 'Design');
   await expect(removeLoad(page)).toBeHidden();
   await expect.poll(async () => (await picture(page)).equals(built)).toBe(true);
   await press(page, 'Check');

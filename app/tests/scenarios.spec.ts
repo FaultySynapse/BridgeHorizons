@@ -73,6 +73,7 @@ test('points pay for a branch, which has its own ground and materials', async ({
   await map(page).getByRole('link', { name: 'Step up' }).click();
   await expect(page).toHaveURL(/scenario=step-up$/);
   await expect(page.getByText('Cost $0')).toBeVisible();
+  await press(page, 'Build');
   const material = page.getByRole('combobox', { name: 'Material' });
   await expect(material.getByRole('option')).toHaveText(['Concrete', 'Timber']);
   await expect(material).toHaveValue('concrete');
@@ -120,7 +121,7 @@ for (const [what, material, says] of [
     await open(page);
     await expect(page.locator('.hint')).toHaveText(says);
     await press(page, 'Check');
-    await press(page, 'Build');
+    await press(page, 'Design');
     await expect(page.locator('.hint')).toHaveText('');
     expect(await stored()).toBe(old);
     await drawStrongBridge(page);

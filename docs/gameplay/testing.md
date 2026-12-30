@@ -4,9 +4,9 @@ The player should come away knowing why a structure held or failed, not just whe
 
 ## Stated
 
-Stresses are visualised to help the player understand the mechanics. The player works in three modes. Build and Check are our names, for what v called the normal design view and a design mode with loads.
+Stresses are visualised to help the player understand the mechanics. The player works in three modes. Design and Check are our names, for what v called the normal design view and a design mode with loads.
 
-- **Build** is the normal design view. It has no loads and no simulation.
+- **Design** is the normal design view. It has no loads and no simulation.
 - **Check** shows the structure under its own weight, and lets the player place test loads on it. Overloads are shown, but nothing fails and nothing changes with time.
 - **Test** simulates the design over time and decides whether the [scenario is passed](scenarios.md).
   - The load is applied and the structure stretches under it.
@@ -14,7 +14,7 @@ Stresses are visualised to help the player understand the mechanics. The player 
   - Where it fails it splits, and the structure collapses. This is mostly for spectacle, but it also shows how one failure leads to the next. Falling pieces may pass through each other.
   - The player can pause, reverse and slow down. This can be faked from saved moments, so the simulation does not have to repeat exactly.
 
-v has since asked for Check to become [a tool](https://github.com/FaultySynapse/BridgeHorizons/issues/152) that the player picks while building, so that Build and Test are the two modes. It is not built yet.
+v has since asked for Check to become [a tool](https://github.com/FaultySynapse/BridgeHorizons/issues/152) that the player picks while building, so that Design and Test are the two modes. It is not built yet.
 
 In Check and Test, the player can switch from the normal view to others, such as stress or strain.
 
@@ -26,9 +26,10 @@ In Check and Test, the player can switch from the normal view to others, such as
 What works now, as a placeholder:
 
 - Entering Test starts one at once: the structure under its own weight, and a truck that crosses it. It ends about two seconds after it is decided. A line then says whether it was passed, with how many achievements, or why not. It appears when playback gets to that moment, and goes away when the player goes back. Leaving Test drops it, and coming back runs it again.
-- A **Goals** button shows or hides the main goal and the achievements, in every mode. On a phone the list keeps clear of the stress legend and the controls, and scrolls where it does not fit. On a small phone, an open list folds away the legend and the controls for what is selected until it closes. Each is open, done or missed. While building, it shows at once what the design rules out.
-- The player switches modes at any time, with one press. Build and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
+- A **Goals** button shows or hides the main goal and the achievements, in every mode. On a phone the list keeps clear of the stress legend and the controls, and scrolls where it does not fit. On a small phone, an open list folds away the legend and the controls for the tool or what is selected until it closes. Each is open, done or missed. While building, it shows at once what the design rules out.
+- The player switches modes at any time, with one press. Design and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
 - In Check, results follow each finished edit.
+- With a tool active in Check, presses are for that tool, and loads stay where they are.
 - In Check, the player adds a test load by pressing where it should stand, then drags it along and makes it lighter or heavier. It rests on the nearest top surface, and stress follows as it moves. If nothing is under it, it turns pale and the player is told that it does not count.
 - With Movement on, the scale stays the same while loads change, so a heavier load bends the structure more on screen. Very large movement stops at a limit, so that it stays in view.
 - Test loads cost nothing, are no part of the design, and are only seen in Check. Undo does not affect them. They are still there when the player comes back to Check.
