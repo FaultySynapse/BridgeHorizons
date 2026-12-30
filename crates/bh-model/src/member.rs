@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::curve::Piece;
 use crate::outline::{Centreline, HEIGHT_STEPS, Outline, Strip, outline, strips};
 use crate::{
-    CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Placement, Point, Trim,
+    CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Placement, Point, Shape, Trim,
 };
 
 /// A point the player placed, with the member's height there.
@@ -14,7 +14,8 @@ pub struct Station {
     pub height: f64,
 }
 
-/// A solid shape along a curve through its stations. Height varies smoothly between them.
+/// A solid shape along a curve through its stations, or a preset [`Shape`] between two of them. Along a
+/// curve, height varies smoothly from one to the next.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Member {
     pub material: MaterialId,
@@ -23,7 +24,7 @@ pub struct Member {
     /// Whether vehicles drive on top of it. The surface for that weighs [`ROAD_MASS`].
     #[serde(default)]
     pub road: bool,
-    /// A circle ignores it.
+    /// Only for those that follow a line. A circle or a preset shape ignores it.
     #[serde(default)]
     pub placement: Placement,
 }
@@ -60,7 +61,10 @@ impl Member {
         if self.stations.iter().any(|s| !valid_height(s.height)) {
             return Err(ModelError::InvalidHeight);
         }
-        Ok(())
+        match (self.as_shape(), &self.stations[..]) {
+            (Some(_), [a, b]) if a.height != b.height => Err(ModelError::UnevenShape),
+            _ => Ok(()),
+        }
     }
 
     /// The centre and radius, if this is a circle.
@@ -71,10 +75,27 @@ impl Member {
         }
     }
 
+    /// The preset shape, if this is one.
+    pub fn as_shape(&self) -> Option<Shape> {
+        match &self.stations[..] {
+            [a, b] => Shape::new(self.curve, [a.position, b.position], a.height),
+            _ => None,
+        }
+    }
+
+    /// Whether it follows a line through its stations, which can have any number of them.
+    fn is_path(&self) -> bool {
+        matches!(self.curve, CurveType::Straight | CurveType::Smooth)
+    }
+
     fn validate_positions(&self) -> Result<(), ModelError> {
         if self.curve == CurveType::Circle {
             if self.stations.len() != 1 {
                 return Err(ModelError::NotOneCentre);
+            }
+        } else if !self.is_path() {
+            if self.stations.len() != 2 {
+                return Err(ModelError::NotTwoEnds);
             }
         } else if self.stations.len() < 2 {
             return Err(ModelError::TooFewStations);
@@ -101,6 +122,9 @@ impl Member {
         if let Some((centre, radius)) = self.as_circle() {
             return Outline::circle(centre, radius);
         }
+        if let Some(shape) = self.as_shape() {
+            return shape.outline();
+        }
         let heights = self.heights();
         let steps = Centreline::steps_for(&heights);
         outline(
@@ -113,11 +137,13 @@ impl Member {
     /// The shape of [`Member::outline`] cut at its corners, with its curves followed more
     /// closely, for building a mesh. Strips may lie over each other or themselves, which
     /// [`Strip::any_lap`] tells. Fails whenever the outline does, and rarely when only the closer
-    /// look finds that a curve turns back too sharply. A circle has none.
+    /// look finds that a curve turns back too sharply.
+    /// A circle has none, and neither has a preset shape unless it is long.
     pub fn strips(&self) -> Result<Vec<Strip>, ModelError> {
         self.outline()?;
-        if self.as_circle().is_some() {
-            return Ok(Vec::new());
+        if !self.is_path() {
+            let strip = self.as_shape().and_then(|shape| shape.strip());
+            return Ok(strip.into_iter().collect());
         }
         let (heights, pieces) = (self.heights(), self.pieces());
         let steps = |i| Centreline::fine_steps_for(&pieces, &heights, i);
@@ -133,10 +159,10 @@ impl Member {
     ///
     /// An arch needs a height in the middle, so a member with only two points gains one there.
     /// Otherwise only existing points get heights, so an arch reaches its middle height only if
-    /// one of them is halfway along. A circle has no profile, so it stays as it is.
+    /// one of them is halfway along. A circle or a preset shape has no profile, so it stays as it is.
     pub fn with_height_profile(&self, profile: HeightProfile) -> Result<Self, ModelError> {
         self.validate_positions()?;
-        if self.as_circle().is_some() {
+        if !self.is_path() {
             self.validate()?;
             return Ok(self.clone());
         }
@@ -158,10 +184,10 @@ impl Member {
     }
 
     /// A station on the line halfway between each two neighbours. Adding one to a straight member
-    /// or an arc leaves its shape much as it is. A circle has none.
+    /// or an arc leaves its shape much as it is. A circle and a preset shape have none.
     pub fn middles(&self) -> Result<Vec<Station>, ModelError> {
         self.validate()?;
-        if self.as_circle().is_some() {
+        if !self.is_path() {
             return Ok(Vec::new());
         }
         // Two steps, so that a straight piece has a sample in the middle.
@@ -178,10 +204,24 @@ impl Member {
         Ok(self.middle()?.into_iter().map(station).collect())
     }
 
-    /// The same, for a member with valid stations.
+    /// How far its line is from its right edge, as a share of the height. That is halfway for a
+    /// circle or a preset shape.
+    pub fn line_across(&self) -> f64 {
+        let placement = if self.is_path() {
+            self.placement
+        } else {
+            Placement::Centred
+        };
+        placement.share(-1.0)
+    }
+
+    /// The same as [`Member::axis`], for a member with valid stations.
     pub(crate) fn middle(&self) -> Result<Vec<(Point, f64)>, ModelError> {
         if let Some((centre, radius)) = self.as_circle() {
             return Ok(vec![(centre, 2.0 * radius)]);
+        }
+        if let Some(shape) = self.as_shape() {
+            return Ok(shape.centreline());
         }
         let heights = self.heights();
         // Heights are needed between stations, even where they change evenly.
@@ -952,11 +992,16 @@ mod tests {
     }
 
     #[test]
-    fn placement_of_a_circle_makes_no_difference() {
+    fn placement_of_a_circle_or_a_shape_makes_no_difference() {
         let circle = member(CurveType::Circle, &[(3.0, -1.0, 0.5)]);
-        for side in SIDES {
-            assert_eq!(placed(&circle, side).outline(), circle.outline());
-            assert_eq!(placed(&circle, side).axis(), circle.axis());
+        let oval = member(CurveType::Oval, &[(0.0, 0.0, 1.0), (6.0, 1.0, 1.0)]);
+        for whole in [circle, oval] {
+            for side in SIDES {
+                assert_eq!(placed(&whole, side).outline(), whole.outline());
+                assert_eq!(placed(&whole, side).strips(), whole.strips());
+                assert_eq!(placed(&whole, side).axis(), whole.axis());
+                assert_eq!(placed(&whole, side).line_across(), 0.5);
+            }
         }
     }
 

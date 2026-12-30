@@ -1,7 +1,10 @@
 import type { Mode } from '../modes';
 
-/** PLACEHOLDER: v has not chosen names for the modes. The player sees them only from here. */
-const MODE_NAMES: Record<Mode, string> = { build: 'Build', check: 'Check', test: 'Test' };
+/**
+ * PLACEHOLDER: v has not chosen names for the modes. The player sees them only from here. The first is
+ * not called Build, because a tool is.
+ */
+const MODE_NAMES: Record<Mode, string> = { build: 'Design', test: 'Test' };
 
 /** PLACEHOLDER: plain buttons to move between the modes, until the interface is designed. */
 export class ModeSwitch {

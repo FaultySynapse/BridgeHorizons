@@ -18,7 +18,7 @@ pub enum Placement {
 
 impl Placement {
     /// The share of the height on one side of the line: 1 for the left and -1 for the right.
-    pub fn share(self, side: f64) -> f64 {
+    pub(crate) fn share(self, side: f64) -> f64 {
         (1.0 + side * self.offset()) / 2.0
     }
 

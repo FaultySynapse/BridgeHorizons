@@ -12,12 +12,21 @@ export interface Station {
 
 export type MaterialId = 'steel' | 'concrete' | 'timber';
 
+/** Runs through its points. */
+export type PathType = 'straight' | 'smooth';
+
+/**
+ * Fills the box around the line between its only two points, which is as wide as the height that both
+ * must have. A triangle points at the second.
+ */
+export type PresetShape = 'oval' | 'triangle' | 'hexagon' | 'octagon';
+
 /** A circle has one point, its centre, and its height is its diameter. */
-export type CurveType = 'straight' | 'smooth' | 'circle';
+export type CurveType = PathType | 'circle' | PresetShape;
 
 /**
  * Where a member's height goes, seen along the line from its first point to its last. For one that
- * is drawn from left to right, left is above. A circle ignores it.
+ * is drawn from left to right, left is above. A circle or a preset shape ignores it.
  */
 export type Placement = 'centred' | 'left' | 'right';
 
@@ -175,6 +184,8 @@ export interface EvaluationRequest {
   achievements: Achievement[];
   /** Where vehicles go, or left out if there is no need to know the road. */
   route?: Route | undefined;
+  /** Whether to find the parts of members too, which takes longer. */
+  parts?: boolean | undefined;
 }
 
 export interface ProfileRequest {
@@ -204,12 +215,23 @@ export interface JointShape {
   choices: JointType[];
 }
 
-export interface MemberShape extends MemberArea {
+export interface MemberShape {
+  /** One, unless trimming has left several pieces or none. */
+  areas: MemberArea[];
   material: MaterialId;
-  /** Halfway between each two neighbouring points, on the member, with its height there. */
+  /** Halfway between each two neighbouring points of a path, on the member, with its height there. */
   middles: Station[];
   /** Points along its middle, close enough to join with straight lines. A circle has only one. */
   axis: Station[];
+}
+
+/** A part of a member, between two others that cross it or where one does. */
+export interface MemberPart {
+  member: number;
+  area: MemberArea;
+  isTrimmed: boolean;
+  /** All trims of the member after this part is cut away, or brought back if it is trimmed. */
+  toggled: Trim[];
 }
 
 /** What the core works out without an analysis. */
@@ -224,6 +246,8 @@ export interface Evaluation {
   achievements: AchievementStanding[];
   /** Null if no route was given. */
   road: Road | null;
+  /** Every part that something else splits members into, also those that are trimmed. Null unless asked for. */
+  parts: MemberPart[] | null;
 }
 
 /** What vehicles drive on, besides the ground. */

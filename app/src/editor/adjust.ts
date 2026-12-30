@@ -1,6 +1,7 @@
 import type { HeightProfile, Member, Point, Station } from '../engine';
 import { type Design, isCircle, type MemberStyle, samePoint, selectedMember } from './design';
 import { renumberJoints } from './joints';
+import { renumberTrims } from './trims';
 
 // Edits for the selected member.
 
@@ -110,11 +111,11 @@ export function selectedHeights(design: Design): [number, number] | null {
 }
 
 /** A circle stays one, whatever the curve. */
-export function restyle(design: Design, style: MemberStyle): Design {
+export function restyle(design: Design, style: Partial<MemberStyle>): Design {
   const member = selectedMember(design);
   if (!member) return design;
-  const { material } = style;
-  const curve = isCircle(member) ? member.curve : style.curve;
+  const { material = member.material } = style;
+  const curve = isCircle(member) ? member.curve : (style.curve ?? member.curve);
   if (member.material === material && member.curve === curve) return design;
   return change(design, { material, curve });
 }
@@ -188,11 +189,13 @@ export function removeMember(design: Design): Design {
   const { selection, structure } = design;
   if (!selection || !selectedMember(design)) return design;
   const members = structure.members.filter((_, index) => index !== selection.member);
-  const joints = renumberJoints(structure.joints, (index) => {
+  const newIndex = (index: number) => {
     if (index === selection.member) return null;
     return index > selection.member ? index - 1 : index;
-  });
-  return { ...design, structure: { members, joints }, selection: null };
+  };
+  const joints = renumberJoints(structure.joints, newIndex);
+  const trims = renumberTrims(structure.trims ?? [], newIndex);
+  return { ...design, structure: { members, joints, trims }, selection: null };
 }
 
 /** Removes the selected point if it can go, or else the member. */

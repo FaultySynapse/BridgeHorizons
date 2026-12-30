@@ -291,11 +291,18 @@ impl Part {
     fn new(id: PartId, body: &Member) -> Result<Self, ModelError> {
         let outline = body.outline()?;
         let (low, high) = outline.bounds();
+        let mut middle = body.middle()?;
+        // One that is wider than long is only as thick as it is long.
+        if let Some(shape) = body.as_shape() {
+            for (_, height) in &mut middle {
+                *height = height.min(shape.length());
+            }
+        }
         Ok(Self {
             id,
             material: body.material,
             is_circle: body.as_circle().is_some(),
-            middle: body.middle()?,
+            middle,
             low,
             high,
             outlines: vec![outline],

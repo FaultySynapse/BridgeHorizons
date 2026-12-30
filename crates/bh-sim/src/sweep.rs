@@ -18,9 +18,6 @@ const SIZING_STEPS: usize = 64;
 /// element cannot follow a kink inside it.
 const KINK: f64 = 0.2;
 
-/// The right side, for [`bh_model::Placement::share`].
-const RIGHT: f64 = -1.0;
-
 /// A line across the member, from its right edge to its left.
 type Rib = [Vec2; 2];
 
@@ -70,7 +67,7 @@ pub(crate) fn sweep(member: &Member, section: usize) -> Result<Swept, ModelError
     if !(grids.iter().flatten().flatten().flatten()).all(|c| c.is_finite()) {
         return Err(ModelError::NonFinitePosition);
     }
-    let line = member.placement.share(RIGHT);
+    let line = member.line_across();
     let is_ring = align_ends(&mut grids, line);
     let mut mesh = Mesh::default();
     for ribs in &mut grids {

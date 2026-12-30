@@ -6,6 +6,7 @@ export * from './adjust';
 export * from './design';
 export * from './draw';
 export * from './joints';
+export * from './trims';
 
 /** Holds the design and its undo history, and reports every change. */
 export class Editor {

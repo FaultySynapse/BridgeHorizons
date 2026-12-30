@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, press } from './drawing';
+import { drawBridge, drawStrongBridge, press, showStress } from './drawing';
 
 const reading = (page: Page) => page.locator('.reading');
 const layer = (page: Page, name: string) =>
@@ -20,12 +20,12 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText('Cost $0')).toBeVisible();
 });
 
-test('a press in Check reads out the stress there and still selects the member', async ({
+test('a press while building reads out the stress there and still selects the member', async ({
   page,
 }) => {
   await drawStrongBridge(page);
   await page.keyboard.press('Escape');
-  await press(page, 'Check');
+  await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
   await expect(reading(page)).toBeHidden();
   await pressBeam(page, 'underside');
@@ -47,10 +47,10 @@ test('a press in Check reads out the stress there and still selects the member',
   await expect(reading(page)).toBeHidden();
   await pressBeam(page, 'top');
   await expect(reading(page)).toBeVisible();
-  await press(page, 'Build');
+  await press(page, 'Close layers');
   await expect(reading(page)).toBeHidden();
   // It does not come back with the results.
-  await press(page, 'Check');
+  await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
   await expect(reading(page)).toBeHidden();
 });
@@ -59,7 +59,7 @@ test('a reading moves to a dot of the selected member, and goes when the member 
   page,
 }) => {
   await drawStrongBridge(page);
-  await press(page, 'Check');
+  await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await page.mouse.click(0.3 * width, height / 2 + (0.35 * width) / 30);
@@ -79,7 +79,7 @@ test('a reading moves to a dot of the selected member, and goes when the member 
 test('a reading near the top of the screen stays on it', async ({ page }) => {
   await drawStrongBridge(page);
   await page.keyboard.press('Escape');
-  await press(page, 'Check');
+  await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
   await pressBeam(page, 'underside');
   await page.keyboard.press('Escape');
@@ -96,8 +96,7 @@ test('a reading near the top of the screen stays on it', async ({ page }) => {
 
 test('in Test the reading changes as the truck passes', async ({ page }) => {
   // Light, so that the truck matters.
-  await page.getByRole('combobox', { name: 'Material' }).selectOption('timber');
-  await drawBridge(page);
+  await drawBridge(page, 'timber');
   await press(page, 'Test');
   const timeline = page.getByRole('slider', { name: 'Time' });
   await expect(timeline).toBeVisible();
@@ -112,7 +111,7 @@ test('in Test the reading changes as the truck passes', async ({ page }) => {
   await timeline.fill('0');
   await expect.poll(() => share(page)).toBe(empty);
   // Another test starts without it.
-  await press(page, 'Check');
+  await press(page, 'Design');
   await press(page, 'Test');
   await expect(timeline).toBeVisible();
   await expect(reading(page)).toBeHidden();

@@ -63,6 +63,12 @@ export function parseStructure(text: string | null): Structure | null {
       saved.joints.every(
         ({ between, near, joint }) => between.length === 2 && isPoint(near) && joint.type,
       ) &&
+      (saved.trims ?? []).every(
+        ({ member, inside, beside, nth, of }) =>
+          [member, nth, of].every(Number.isInteger) &&
+          Array.isArray(inside) &&
+          Array.isArray(beside),
+      ) &&
       saved.members.every(
         ({ material, curve, stations, placement = 'centred' }) =>
           material in MATERIALS &&
@@ -87,6 +93,10 @@ const CURVES: Record<Structure['members'][number]['curve'], true> = {
   straight: true,
   smooth: true,
   circle: true,
+  oval: true,
+  triangle: true,
+  hexagon: true,
+  octagon: true,
 };
 const PLACEMENTS: Record<Placement, true> = { centred: true, left: true, right: true };
 

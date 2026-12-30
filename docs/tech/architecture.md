@@ -5,12 +5,11 @@ A Rust core holds everything that decides the outcome of a test. A TypeScript ap
 ```
 app/src/main.ts          wires the parts together
   modes.ts               which mode the player is in, and what it allows
-  build-tools.ts         what pressing on the view does
-  own-weight.ts          asks for the results that Check shows
+  tools/                 which tool is active, and what pressing on the view does with each
+  own-weight.ts          asks for the results under own weight and test loads
   design-test.ts         runs the test of the design
-  test-loads.ts          the loads that stand on the structure in Check
+  test-loads.ts          the test loads that stand on the structure
   load-footings.ts       where to draw them, also while results are missing
-  load-tools.ts          what pressing on the view does to them
   test-player.ts         plays a recorded test in the view
   campaign.ts            which scenario is open, and the tree as the player sees it
   saved-designs.ts       the latest design of each scenario, saved on the device
@@ -21,6 +20,7 @@ app/src/main.ts          wires the parts together
   editor/                the design being edited, with undo
   playback/              saved frames of a test, and where the player is in it
   ui/                    panels and input
+    controls/            what each tool and selection offers
   theme.css              the look that menus share: colours, lettering, signs and buttons
   render/                3D view (three.js)
   engine/                the only door to WebAssembly
@@ -40,6 +40,7 @@ app/src/main.ts          wires the parts together
 | [`scenarios/`](../../app/src/scenarios/index.ts) | Each scenario: its ground, materials, vehicle, main goal and achievements | The editor, rendering, UI, WebAssembly |
 | [`progress/`](../../app/src/progress/index.ts) | What the player has passed and earned, saving it, and what that opens | The editor, rendering, UI, WebAssembly |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
+| [`tools/`](../../app/src/tools/toolbox.ts) | The active tool, and what a press means to it | Rendering, WebAssembly |
 | [`playback/`](../../app/src/playback/index.ts) | Key frames of a test, time, direction, speed | The editor, rendering, UI, WebAssembly |
 | [`render/`](../../app/src/render/viewport.ts) | Drawing, camera, what is under a pixel | The editor, UI, WebAssembly |
 | [`ui/`](../../app/src/ui/hud.ts) | Panels, input | Rendering, WebAssembly |
@@ -50,7 +51,8 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - The core runs in a web worker, so the app only ever waits for it with `await`. Results come back as transferred typed arrays.
 - Ask the engine again on every edit. [`LatestClient`](../../app/src/engine/latest-client.ts) drops requests that a newer one has overtaken.
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only one that asks for the shapes of the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
-- [`Modes`](../../app/src/modes.ts) is the only place that knows the current mode. Ask its rules what is allowed instead of comparing modes, and end what a mode must not leave behind in `modeChanged` in `main.ts`. `showAnalysis` there starts and stops results.
+- [`Modes`](../../app/src/modes.ts) is the only place that knows the current mode, and whether results show while building. Ask its rules what is allowed instead of comparing modes, and end what a mode must not leave behind in `modeChanged` in `main.ts`. `showAnalysis` there starts and stops results.
+- Each tool is a [`Tool`](../../app/src/tools/tool.ts) in a file of its own, with its controls in [`ui/controls/`](../../app/src/ui/toolbar.ts). `Toolbox` passes presses to the active one, and follows the design: an unfinished member needs the build tool, and a selected one needs none. So undo also brings back the right tool. Add a tool there, and its button in `tool-bar.ts`.
 - Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
 - A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
 - Each test gets [a worker of its own](../../app/src/engine/run-test.ts), which sends it in parts and ends with it. Ending the worker is also how a test is cut short, and it frees all its memory.
@@ -58,8 +60,9 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - Progress is the one set of rules outside the core, because nothing in the core needs it. Moving to another scenario loads the page again with its id in the address, so nothing of the last one can stay behind.
 - [`run-in-place.ts`](../../app/src/engine/run-in-place.ts) runs the core in unit tests. They use the last build of it, so build first after a change in Rust.
 - No shared-memory threads, because they need special server headers.
-- A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes. [`Member.placement`](../../crates/bh-model/src/placement.rs) says on which side of the line the height goes. `Member::axis` is the middle of the material, for whatever is centred on that. `Member::middles` is on the line, for adding points.
-- What the player [trimmed](../../crates/bh-model/src/trim.rs) is left out in one place too, before joints are found. `Structure.trims` names parts by what is around them. `member_parts` lists all of them, `toggle_trim` cuts one away or brings it back, and `Member::outline` is always the whole member. Cost and joints use what is left, and analysis takes `trimmed` out of the mesh.
+- A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing begin with `Member::outline`, which merges them into one boundary with holes. [`Member.placement`](../../crates/bh-model/src/placement.rs) says on which side of the line the height goes. `Member::axis` is the middle of the material, for whatever is centred on that. `Member::middles` is on the line, for adding points.
+- A [preset shape](../../crates/bh-model/src/shape.rs) that is about as wide as long has no strips, and neither has a circle. Each gets a mesh of its own.
+- What the player [trimmed](../../crates/bh-model/src/trim.rs) is left out in one place too, before joints are found. `Structure.trims` names parts by what is around them. `member_parts` lists all of them, each with what the trims become when it is pressed, so that the app never has to name one itself. It takes long enough that the app only asks for it while the trim tool is active. `member_outlines` has the pieces that are left, for drawing, and `Member::outline` is always the whole member. Cost and joints use what is left, and analysis takes `trimmed` out of the mesh.
 - The simulation and the cost use one fixed width, `STRUCTURE_WIDTH`. How a bridge is spread out across is made up in [`render/layout.ts`](../../app/src/render/layout.ts) from `DRAWN_ROOM`, and nothing else may depend on it.
 - Browser tests run without the [surroundings, shadows and reflections](../../app/src/graphics.ts), which take long to draw without a graphics card. `surroundings.spec.ts` turns them on.
 - `Structure.joints` holds only the player's choices. [`joints`](../../crates/bh-model/src/joint.rs) finds every overlap and applies them. It is the only place that decides what is joined, for cost, analysis and drawing alike.

@@ -22,13 +22,23 @@ export function commandFor({
   return key === 'Escape' ? 'cancel' : null;
 }
 
+/** Whether a focused control uses the key itself: Enter presses a button, and Space opens a list too. */
+export function leftToControl(command: Command, control: 'button' | 'select' | null): boolean {
+  if (command === 'finish') return control === 'button';
+  return command === 'playPause' && control !== null;
+}
+
 export function listenToShortcuts(run: (command: Command) => void): void {
   window.addEventListener('keydown', (event) => {
     const command = commandFor(event);
     if (!command) return;
-    // Enter and Space on a focused control already activate that control.
-    const onControl = event.target instanceof Element && event.target.closest('button, select');
-    if ((command === 'finish' || command === 'playPause') && onControl) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const control = target?.closest('button')
+      ? 'button'
+      : target?.closest('select')
+        ? 'select'
+        : null;
+    if (leftToControl(command, control)) return;
     event.preventDefault();
     run(command);
   });

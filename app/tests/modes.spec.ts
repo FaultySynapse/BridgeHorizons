@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, holdEngine } from './drawing';
+import { drawBridge, drawStrongBridge, holdEngine, showStress } from './drawing';
 
 const mode = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Mode' }).getByRole('button', { name });
@@ -12,41 +12,57 @@ async function click(page: Page, x: number, y: number): Promise<void> {
   await page.mouse.click(x * width, y * height);
 }
 
-test('starts in Build, and shows which mode is on', async ({ page }) => {
+test('starts in Design, and shows which mode is on', async ({ page }) => {
   await page.goto('./');
-  await expect(mode(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
-  await mode(page, 'Check').click();
-  await expect(mode(page, 'Check')).toHaveAttribute('aria-pressed', 'true');
-  await expect(mode(page, 'Build')).toHaveAttribute('aria-pressed', 'false');
+  await expect(mode(page, 'Design')).toHaveAttribute('aria-pressed', 'true');
+  await mode(page, 'Test').click();
+  await expect(mode(page, 'Test')).toHaveAttribute('aria-pressed', 'true');
+  await expect(mode(page, 'Design')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('results of a design show in Check and Test only', async ({ page }) => {
+test('results of a design show with the load tool, and stay until they are closed', async ({
+  page,
+}) => {
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
   await drawBridge(page);
   await expect(layers(page)).toBeHidden();
-  await mode(page, 'Check').click();
-  await expect(layers(page)).toBeVisible();
+  await button(page, 'Loads').click();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+  await button(page, 'Joint').click();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   await mode(page, 'Test').click();
-  await expect(layers(page)).toBeVisible();
-  await mode(page, 'Build').click();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+  // A test always has them.
+  await expect(button(page, 'Close layers')).toBeHidden();
+  await mode(page, 'Design').click();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+  await button(page, 'Close layers').click();
+  await expect(layers(page)).toBeHidden();
+  // Only that tool goes with them.
+  await expect(button(page, 'Joint')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Loads').click();
+  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+  await button(page, 'Close layers').click();
+  await expect(button(page, 'Loads')).toHaveAttribute('aria-pressed', 'false');
   await expect(layers(page)).toBeHidden();
 });
 
-test('a test gives way to own weight in Check, and comes back', async ({ page }) => {
+test('a test gives way to own weight, and comes back', async ({ page }) => {
   const playback = page.getByRole('region', { name: 'Playback' });
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
   await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  for (const [name, results, plays] of [
-    ['Test', true, true],
-    ['Check', true, false],
-    ['Test', true, true],
-    ['Build', false, false],
+  await showStress(page);
+  for (const [name, plays] of [
+    ['Test', true],
+    ['Design', false],
+    ['Test', true],
+    ['Design', false],
   ] as const) {
     await mode(page, name).click();
-    await expect(layers(page)).toBeVisible({ visible: results });
+    await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
     await expect(playback).toBeVisible({ visible: plays });
   }
 });
@@ -61,14 +77,14 @@ test('a design cannot change during a test', async ({ page }) => {
   await expect(button(page, 'Delete member')).toBeVisible();
 
   await mode(page, 'Test').click();
-  for (const name of ['Draw', 'Undo', 'Delete member']) {
+  for (const name of ['Build', 'Undo', 'Delete member']) {
     await expect(button(page, name)).toBeHidden();
   }
   await expect(button(page, 'Fit')).toBeVisible();
   await page.keyboard.press('Delete');
 
   // The member is still there, and still selected.
-  await mode(page, 'Build').click();
+  await mode(page, 'Design').click();
   await expect(button(page, 'Delete member')).toBeVisible();
   await expect(cost(page)).toHaveText(before);
 });
@@ -87,7 +103,7 @@ test('a height profile still being worked out does not land during a test', asyn
   await engine.release();
   // Time for the profile, and then the new cost, to come back.
   await page.waitForTimeout(1000);
-  await mode(page, 'Build').click();
+  await mode(page, 'Design').click();
   await expect(button(page, 'Redo')).toBeDisabled();
   await expect(cost(page)).toHaveText(before);
 });
@@ -95,13 +111,13 @@ test('a height profile still being worked out does not land during a test', asyn
 test('an unfinished member waits while the player looks at a test', async ({ page }) => {
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
-  await button(page, 'Draw').click();
+  await button(page, 'Build').click();
   await click(page, 0.2, 0.5);
   await click(page, 0.8, 0.5);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   await mode(page, 'Test').click();
   await expect(cost(page)).toHaveText('Cost $0');
-  await mode(page, 'Build').click();
+  await mode(page, 'Design').click();
   await button(page, 'Done').click();
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
 });
@@ -125,7 +141,9 @@ for (const [width, height] of [
     await expect(cost(page)).toHaveText('Cost $0');
     await drawBridge(page);
     await expect(button(page, 'Delete member')).toBeVisible();
-    await mode(page, 'Check').click();
+    await showStress(page);
+    await click(page, 0.25, 0.5);
+    await expect(button(page, 'Delete member')).toBeVisible();
     await page.setViewportSize({ width, height });
     const layer = await layers(page).getByRole('button', { name: 'Stress' }).boundingBox();
     const hint = await page.locator('.hint').boundingBox();

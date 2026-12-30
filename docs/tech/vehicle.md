@@ -14,7 +14,7 @@ Built for [#6](https://github.com/FaultySynapse/BridgeHorizons/issues/6). Code: 
 
 Members marked as road (`Member::road`), and the ground. It takes no notice of anything else, so other members stand beside the road and never carry or stop it. A piece of road stays road wherever it falls.
 
-If no member is marked, [`with_road`](../../crates/bh-sim/src/road.rs) marks some before anything is simulated. It takes the way that gets furthest along the route, then the one that goes up and down least, and leaves out members that hardly make it flatter. If something too high stands in the way, that is marked too, so that the vehicle stops at it. The pick depends only on what is drawn, not on the order, so Build, Check and Test all show and weigh the same road.
+If no member is marked, [`with_road`](../../crates/bh-sim/src/road.rs) marks some before anything is simulated. It takes the way that gets furthest along the route, then the one that goes up and down least, and leaves out members that hardly make it flatter. If something too high stands in the way, that is marked too, so that the vehicle stops at it. The pick depends only on what is drawn, not on the order, so Design and Test both show and weigh the same road.
 
 A road surface weighs `ROAD_MASS` for each square metre of top. Where a member lies over itself, only the outside counts. Two road members in the same place each carry their own. It makes the elements under it denser, so it moves and falls with them. `AnalysisMesh::road` has the nodes along it for drawing, also after a break.
 

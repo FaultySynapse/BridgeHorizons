@@ -21,7 +21,7 @@ test.beforeEach(async ({ page, hasTouch }) => {
   await drawStrongBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
   const without = (await cost(page).textContent()) ?? '';
-  await press(page, 'Circle');
+  await press(page, 'Shape');
   await expect(hint(page)).toHaveText(/where parts should turn/);
   await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
   await tap(page, hasTouch);

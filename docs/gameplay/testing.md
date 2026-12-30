@@ -4,19 +4,24 @@ The player should come away knowing why a structure held or failed, not just whe
 
 ## Stated
 
-Stresses are visualised to help the player understand the mechanics. The player works in three modes. Build and Check are our names, for what v called the normal design view and a design mode with loads.
+Stresses are visualised to help the player understand the mechanics. The player works in two modes. Design is our name, for what v called the normal design view.
 
-- **Build** is the normal design view. It has no loads and no simulation.
-- **Check** shows the structure under its own weight, and lets the player place test loads on it. Overloads are shown, but nothing fails and nothing changes with time.
+- **Design** is the normal design view. It has no loads and no simulation, until the player picks the tool for test loads.
+- The **load tool** shows the structure under its own weight, and lets the player place test loads on it. Overloads are shown, but nothing fails and nothing changes with time. It was a mode of its own, called Check, until v asked for a tool on 2026-12-30.
 - **Test** simulates the design over time and decides whether the [scenario is passed](scenarios.md).
   - The load is applied and the structure stretches under it.
   - Materials like steel stretch a bit before they snap, so that loads can move to other parts. This need not be realistic.
   - Where it fails it splits, and the structure collapses. This is mostly for spectacle, but it also shows how one failure leads to the next. Falling pieces may pass through each other.
   - The player can pause, reverse and slow down. This can be faked from saved moments, so the simulation does not have to repeat exactly.
 
-v has since asked for Check to become [a tool](https://github.com/FaultySynapse/BridgeHorizons/issues/152) that the player picks while building, so that Build and Test are the two modes. It is not built yet.
+On 2026-12-30 v said how overlays, such as stress and movement, go together with tools:
 
-In Check and Test, the player can switch from the normal view to others, such as stress or strain.
+- They stay on when the player switches tools. The two are independent.
+- While movement is shown bent out of place, a ghost of the original placement shows with every tool except the one for loads and the default one that selects, so that the player can build on it. ([#152](https://github.com/FaultySynapse/BridgeHorizons/issues/152), not built yet)
+- What v would love to see: create a design, add a load at the centre, switch on stress and see that it is high, leave the load tool with stress still shown, select the member, make it thicker, and watch stress and deflection go down.
+- Switching deflection on or off is animated. (Not built yet)
+
+With results on screen, in Design or in Test, the player can switch from the normal view to others, such as stress or strain.
 
 ## Current direction
 
@@ -26,22 +31,25 @@ In Check and Test, the player can switch from the normal view to others, such as
 What works now, as a placeholder:
 
 - Entering Test starts one at once: the structure under its own weight, and a truck that crosses it. It ends about two seconds after it is decided. A line then says whether it was passed, with how many achievements, or why not. It appears when playback gets to that moment, and goes away when the player goes back. Leaving Test drops it, and coming back runs it again.
-- A **Goals** button shows or hides the main goal and the achievements, in every mode. On a phone the list keeps clear of the stress legend and the controls, and scrolls where it does not fit. On a small phone, an open list folds away the legend and the controls for what is selected until it closes. Each is open, done or missed. While building, it shows at once what the design rules out.
-- The player switches modes at any time, with one press. Build and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
-- In Check, results follow each finished edit.
-- In Check, the player adds a test load by pressing where it should stand, then drags it along and makes it lighter or heavier. It rests on the nearest top surface, and stress follows as it moves. If nothing is under it, it turns pale and the player is told that it does not count.
+- A **Goals** button shows or hides the main goal and the achievements, in every mode. On a phone the list keeps clear of the stress legend and the controls, and scrolls where it does not fit. On a small phone, an open list folds away the legend and the controls for the tool or what is selected until it closes. Each is open, done or missed. While building, it shows at once what the design rules out.
+- The player switches modes at any time, with one press. Design allows edits. Test only lets the player look around, and a member left unfinished is waiting on return.
+- Picking the load tool shows stress. It stays when the player goes on to another tool or comes back from a test, so that they see what a change does, until they close the layers with the cross. That also puts the load tool down.
+- While it shows, results follow each finished edit.
+- With the load tool, each press places a test load, and sliding adjusts it. A press on a load takes hold of it, to drag it along, make it lighter or heavier, or remove it. With any other tool, or none, loads stay where they are and presses pass them by.
+- On an upright phone, the controls for a load leave the bridge in view, however far it bends. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
+- A load rests on the nearest top surface, and stress follows as it moves. If nothing is under it, it turns pale and the player is told that it does not count.
 - With Movement on, the scale stays the same while loads change, so a heavier load bends the structure more on screen. Very large movement stops at a limit, so that it stays in view.
-- Test loads cost nothing, are no part of the design, and are only seen in Check. Undo does not affect them. They are still there when the player comes back to Check.
-- If a member stops the structure from being checked, for example because nothing holds it, it glows red in Check and the player is told why.
+- Test loads cost nothing, are no part of the design, and are only seen while building with results on screen. Undo does not affect them. They are still there when the player shows stress again.
+- If a member stops the structure from being checked, for example because nothing holds it, it glows red and the player is told why. They can close the layers to go on building without that.
 - Test does not refuse a loose member. It falls. If a design cannot be tested at all, the player is told why, and the member at fault glows red.
-- Four layers in Check and Test, each switched on or off: **Stress**, **Strain**, **Movement** and **Forces**. Stress and Strain take turns, because both use colour.
+- Four layers, each switched on or off: **Stress**, **Strain**, **Movement** and **Forces**. Stress and Strain take turns, because both use colour.
 - Strain shows how much longer (red) or shorter (blue) the material has become, in percent of its length. All materials share one scale, so the player can see that a stiff one stretches less under the same stress. Steel that has given way stays coloured. The ends of the scale fit the largest strain so far, and grow in steps during a test.
 - Forces draws an arrow for everything that acts on the structure from outside. The weight of each member hangs from its centre, loads and wheels press where they stand, and the ground pushes back at each joint with it. A force four times as strong has an arrow twice as long, so the player sees the ground take more on the side a heavy load is nearer to. They are off until switched on.
 - Arrows keep their scale during a test. Very weak forces have a shortest length, so that they can be seen, and very strong ones a longest. When a member breaks, each piece has its own weight.
 - Stress shows as a percentage of what the material can take, blue for compression and red for tension. Colour changes in steps, so the player can follow lines of equal stress. Stripes mark where the limit is passed, with a dark rim at the edge so that small spots show too.
-- A press on the structure reads out the stress or strain there, whichever is shown, as a number beside a dot. In Check it still selects the member as well. The reading stays with the material as it moves, through a break and through playback. A press on nothing or on the truck puts it away, and so does a change to the structure.
+- A press on the structure reads out the stress or strain there, whichever is shown, as a number beside a dot. Without a tool it still selects the member as well. With the load tool, a press places a load instead. The reading stays with the material as it moves, through a break and through playback. A press on nothing or on the truck puts it away, and so does a change to the structure.
 - Where members overlap, the player sees the one closer to its limit. Joints are only outlined, so that they do not tint the stress.
-- In Check, selecting a joint with bolts or glue tells how much of what it can take is used where it is pulled hardest. A joint that is pulled harder than it can take is marked purple, which no stress is, and the player is told so.
+- While building with stress on screen, selecting a joint with bolts or glue tells how much of what it can take is used where it is pulled hardest. A joint that is pulled harder than it can take is marked purple, which no stress is, and the player is told so.
 - In Test, a joint turns purple as soon as its bolts or glue start to give way, and the player is told so. The mark stays with the part that keeps the shared space, or would, as it moves and falls. A purple mark on the timeline shows when it began. This look is a placeholder. The test does not say how much of a joint still holds.
 - Material that is pulled one way and pushed the other, as in shear, shows the stronger of the two. It never looks unstressed.
 - Movement is enlarged enough to see, and the player is told by how much. On a low screen the number is in the Movement button. A thin outline shows where the structure was built.
@@ -53,7 +61,6 @@ What works now, as a placeholder:
 
 ## Open
 
-- [Can players reshape the structure while checking it?](https://github.com/FaultySynapse/BridgeHorizons/issues/49) Once Check is a tool: does stress stay on screen with the next tool?
 - [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
 - [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
@@ -61,4 +68,4 @@ What works now, as a placeholder:
 - [How should weight and forces be shown?](https://github.com/FaultySynapse/BridgeHorizons/issues/98)
 - [How technical should the information be?](https://github.com/FaultySynapse/BridgeHorizons/issues/18)
 
-Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts), the ends of the strain scale in [`strain-scale.ts`](../../app/src/render/strain-scale.ts), and how each pixel gets one in [`stress-material.ts`](../../app/src/render/stress-material.ts). What a press reads out is found by [`spot.ts`](../../app/src/render/spot.ts), and joints that give way are marked by [`failed-joint-view.ts`](../../app/src/render/failed-joint-view.ts). Arrows are in [`forces.ts`](../../app/src/render/forces.ts), and the forces come from [`bh-sim`](../../crates/bh-sim/src/forces.rs). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse for Check, [`load-tools.ts`](../../app/src/load-tools.ts) how test loads are placed, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. The truck is drawn by [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) and simulated as [a crossing](../tech/vehicle.md). [`design-test.ts`](../../app/src/design-test.ts) decides when to test. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts).
+Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts), the ends of the strain scale in [`strain-scale.ts`](../../app/src/render/strain-scale.ts), and how each pixel gets one in [`stress-material.ts`](../../app/src/render/stress-material.ts). What a press reads out is found by [`spot.ts`](../../app/src/render/spot.ts), and joints that give way are marked by [`failed-joint-view.ts`](../../app/src/render/failed-joint-view.ts). Arrows are in [`forces.ts`](../../app/src/render/forces.ts), and the forces come from [`bh-sim`](../../crates/bh-sim/src/forces.rs). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse, [`load-tool.ts`](../../app/src/tools/load-tool.ts) how test loads are placed, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. The truck is drawn by [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) and simulated as [a crossing](../tech/vehicle.md). [`design-test.ts`](../../app/src/design-test.ts) decides when to test. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts).

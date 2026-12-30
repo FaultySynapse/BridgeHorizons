@@ -5,6 +5,10 @@ pub enum ModelError {
     TooFewStations,
     /// A circle has a centre and nothing else.
     NotOneCentre,
+    /// A preset shape has an axis with two ends and nothing else.
+    NotTwoEnds,
+    /// A preset shape has one height, which both of its ends must have.
+    UnevenShape,
     NonFinitePosition,
     CoincidentStations,
     InvalidHeight,
@@ -24,6 +28,8 @@ impl fmt::Display for ModelError {
             }
             Self::TooFewStations => "a member needs at least two points",
             Self::NotOneCentre => "a circle needs exactly one point",
+            Self::NotTwoEnds => "a shape needs exactly two points",
+            Self::UnevenShape => "a shape needs the same height at both points",
             Self::NonFinitePosition => "a member point has an invalid position",
             Self::CoincidentStations => "neighbouring member points must not coincide",
             Self::InvalidHeight => "member height must be positive and finite",

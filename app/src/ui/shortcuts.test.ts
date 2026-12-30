@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { commandFor } from './shortcuts';
+import { commandFor, leftToControl } from './shortcuts';
 
 const plain = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false };
 
@@ -19,4 +19,12 @@ test.each([
   [{ key: 'z', ctrlKey: true, altKey: true }, null],
 ])('%o runs %s', (keys, command) => {
   expect(commandFor({ ...plain, ...keys })).toBe(command);
+});
+
+test('Enter finishes a member after its material was picked, but still presses a button', () => {
+  expect(leftToControl('finish', 'select')).toBe(false);
+  expect(leftToControl('finish', 'button')).toBe(true);
+  expect(leftToControl('playPause', 'select')).toBe(true);
+  expect(leftToControl('playPause', null)).toBe(false);
+  expect(leftToControl('cancel', 'button')).toBe(false);
 });

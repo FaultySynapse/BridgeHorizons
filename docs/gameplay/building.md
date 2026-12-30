@@ -17,14 +17,17 @@ The player should feel they are shaping material, not assembling sticks.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
-Asked for on 2026-12-30, and not built yet. v offered the details as ideas to improve on, and the issues have them:
+Asked for on 2026-12-30, and built in a first version:
 
-- **Tools** fit the controls to the task: build, joint, shape and [test loads](testing.md). With none active, the player can select a member or a joint and change it. ([#151](https://github.com/FaultySynapse/BridgeHorizons/issues/151))
+- **Tools** fit the controls to the task: build, joint, shape, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
+- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
+
+Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
+
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there. Curve type and material stay in view and can change at any moment. ([#154](https://github.com/FaultySynapse/BridgeHorizons/issues/154))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
 - A member's thickness can lie above its line, below it, or half on each side as now, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading. [#170](https://github.com/FaultySynapse/BridgeHorizons/issues/170))
-- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored. ([#156](https://github.com/FaultySynapse/BridgeHorizons/issues/156))
 - **Cables** are cheaper than steel, and cannot be pushed. ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157))
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members. ([#158](https://github.com/FaultySynapse/BridgeHorizons/issues/158))
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
@@ -42,6 +45,7 @@ Curve types so far, one per member:
 
 - **Circle** has one point, its centre, and its height is its diameter.
 - **Straight** runs in straight lines with a clean corner at each point.
+- **Oval**, **triangle**, **hexagon** and **octagon** are preset shapes, for the [shape tool](https://github.com/FaultySynapse/BridgeHorizons/issues/158) to come. See below.
 - **Smooth** passes through every point without corners. Three points make a circular arc, unless one stretch covers more than about half the circle.
 
 Height profiles so far: constant, tapered, and arched, which is deep at the ends and slender in the middle. A profile sets the height at the points the player placed, so an arch is only fully slender if a point is near the middle. A member with two points gains a middle one. Height changes smoothly from point to point and never bulges beyond the heights the player set.
@@ -62,24 +66,37 @@ How we read [above, on or below the line](https://github.com/FaultySynapse/Bridg
 
 - The edge on the line runs exactly through the points, so a deck that lies below its line can get deeper without moving its road. One that lies above it, drawn level with the bank, starts with a step as high as it is thick, and vehicles stop at more than about a metre. An arch or a taper then shapes only the other edge.
 - A member keeps its side of the line when it is turned or bent. With all of its thickness on the inside of a bend, it runs out of room there twice as soon.
-- A circle has no line, so it has no sides.
+- A circle and a shape have no such line, so they have no sides.
 
-How we read trimming, to be tried out. The core does this already, and the [tool for it](https://github.com/FaultySynapse/BridgeHorizons/issues/156) comes next:
+How we read v's shapes, to be tried out. The core has them already, and the [tool for them](https://github.com/FaultySynapse/BridgeHorizons/issues/158) comes next:
+
+- A shape fills a box around the line between two points. Moving a point makes it longer or turns it, and its height makes it wider, so it can be stretched one way only. It has one height, and no points in between.
+- A rectangle is a straight member with two points.
+- Everything else is as for other members: it can be of any material, road or trimmed, and is merged or bolted to what it overlaps until the player chooses otherwise. Only a circle starts out sliding.
+
+How we read trimming, to be tried out:
 
 - Members and the ground split a member where they overlap it, whatever the joint is. Each overlap is a part of its own, and so is each stretch between two. Edges that only touch split nothing, and neither does a member that crosses itself.
 - A trimmed part has no price, weight or joints. If the place that two members share is trimmed from one of them, they only touch there, so nothing holds them together.
 - Trimming one member never changes how it splits others.
-- When members move, a trimmed part stays with what it lies between. If that is gone, the part is back, and is trimmed again once it returns. A new member through a trimmed part does not bring it back.
+- When members move, a trimmed part stays with what it lies between. If that is gone, the part is back, and is trimmed again once it returns. A new member through a trimmed part does not bring it back. Deleting what it lies between brings it back for good.
 
 What works now, as a placeholder:
 
-- The player picks a curve type and a material, presses Draw, and places points on a 1 m grid. The shape and cost update before each point is placed.
+- One tool is active at a time, or none. Pressing its button again, or Escape, leaves it. Each brings only its own controls, and a line of text says what a press does. Test hides them.
+- With **no tool**, pressing selects a member or a joint, and shows what can be changed about it. v may also have meant that a new member can be started this way. For now that takes the build tool.
+- The **build tool** shows the curve type and material, which can change at any moment, also halfway through a member. They stay as last picked there, whatever is selected in between. The player places points on a 1 m grid. The shape and cost update before each point is placed.
+- Cancel or Escape drops the member that is being drawn, and undo brings it back. Picking another tool finishes it instead, if it has two points. Finishing a member leaves the tool and selects the member.
+- The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
+- The **shape tool** has only circles so far.
+- The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. The pointer lights up what a press would change. Where members overlap, each press goes on: every one of them alone, starting with the newest, then all, then none. How to choose there is part of [a wider question](https://github.com/FaultySynapse/BridgeHorizons/issues/153).
+- The **load tool** shows stress and places [test loads](testing.md).
 - Pressing shows where a point will go, sliding adjusts it, and lifting places it. Done, or pressing the last point again, ends the member and selects it.
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member.
 - The selected member shows small dots between its points and past each end. Dragging one adds a point there, so the player can bend a member further or make it longer. A press that does not drag means what is next to or under the dot.
 - On an upright phone, the controls for the selected member leave a level bridge and its dots in view. They are in one row that scrolls sideways. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
-- **Circle** places a circle of the chosen material with one press, 0.5 m across, on a finer grid of 0.25 m. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
+- The shape tool places a **circle** of the chosen material with one press, 0.5 m across, on a finer grid of 0.25 m. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.
@@ -95,13 +112,13 @@ Joints so far, as a placeholder:
 - In a **glued** or **sliding** joint a button changes which of the two keeps the space. The edge between them is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - **Glue** is as strong on every material. It outlasts concrete, holds half of what timber takes, and is far weaker than steel. Pressing glued parts together does it no harm. Where it has let go, they are as in a sliding joint.
 - **Bolts** hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
-- Both give way first where they are pulled hardest. The rest takes over, or follows. [Check](testing.md) shows how near a joint is to that.
+- Both give way first where they are pulled hardest. The rest takes over, or follows. The [load tool](testing.md) shows how near a joint is to that.
 - What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
 - Two members that ignore each other show side by side. While stress or strain is shown, they are in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
-- Joints are marked on the front of the structure in Build and Check. Pressing one selects it, and the player picks its type. Pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
+- Joints are marked on the front of the structure while building. Pressing one selects it, and the player picks its type. Without the joint tool, pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
 ## Open
@@ -116,8 +133,9 @@ Joints so far, as a placeholder:
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
 - [What should trimming do to price, and to later changes?](https://github.com/FaultySynapse/BridgeHorizons/issues/165)
+- [Which preset shapes should there be, and how far can they be changed?](https://github.com/FaultySynapse/BridgeHorizons/issues/185)
 - [How should cables behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/166)
 - [Which side is "above" on an upright post, and what stays in place when switching?](https://github.com/FaultySynapse/BridgeHorizons/issues/170)
 - [Should a repeated pattern stay linked after it is made?](https://github.com/FaultySynapse/BridgeHorizons/issues/168)
 
-Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`placement.rs`](../../crates/bh-model/src/placement.rs) for the side of the line, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`trim.rs`](../../crates/bh-model/src/trim.rs) for trimming, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
+Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`app/src/tools/`](../../app/src/tools/toolbox.ts) for the tools and what pressing does, [`app/src/ui/controls/`](../../app/src/ui/toolbar.ts) for their controls, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`shape.rs`](../../crates/bh-model/src/shape.rs) for preset shapes, [`placement.rs`](../../crates/bh-model/src/placement.rs) for the side of the line, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`trim.rs`](../../crates/bh-model/src/trim.rs) for trimming, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
