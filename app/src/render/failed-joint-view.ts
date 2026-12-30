@@ -5,7 +5,7 @@ import { memberShape } from './member-geometry';
 import { type Patch, patchIn } from './patch';
 
 /**
- * PLACEHOLDER (#125): marks joints that give way during a test, in the same way as Check does. The
+ * PLACEHOLDER (#125): marks joints that give way during a test, in the same way as for own weight. The
  * mark stays with the part that keeps the shared space, or would, wherever that goes.
  */
 export class FailedJointView {

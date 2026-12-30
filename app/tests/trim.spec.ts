@@ -1,7 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, tallEnough } from './drawing';
-
-test.use(tallEnough);
+import { drawStrongBridge, press } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);

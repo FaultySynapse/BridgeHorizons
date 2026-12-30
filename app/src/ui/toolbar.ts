@@ -12,7 +12,12 @@ import {
   jointHint,
   jointToolHint,
 } from './controls/joint-controls';
-import { type LoadActions, LoadControls, loadHint } from './controls/load-controls';
+import {
+  type LoadActions,
+  LoadControls,
+  type LoadsState,
+  loadHint,
+} from './controls/load-controls';
 import {
   type MemberActions,
   MemberControls,
@@ -32,6 +37,8 @@ export interface ToolbarState extends ToolBarState {
   selected: SelectedState | null;
   /** The joint being set up, or null. */
   joint: JointState | null;
+  /** The test loads. */
+  loads: LoadsState;
   /** Whether there is any joint to pick. */
   hasJoints: boolean;
   trim: TrimState;
@@ -77,7 +84,7 @@ export class Toolbar {
 
   update(state: ToolbarState): void {
     const { editing, tool, build, joint, selected, loads } = state;
-    this.loads.update(loads?.selected ?? null);
+    this.loads.update(editing && tool === 'load' ? loads.selected : null);
     this.joint.update(editing ? joint : null);
     this.member.update(editing ? selected : null);
     this.build.update(editing && tool === 'build' ? build : null);
@@ -102,8 +109,7 @@ export function hintFor(state: ToolbarState): string {
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);
   if (tool === 'trim') return trimHint(state.trim);
-  const aboutLoads = loads ? loadHint(loads) : '';
-  if (aboutLoads) return aboutLoads;
+  if (tool === 'load') return loadHint(loads);
   if (joint) return jointHint(joint);
   return selected ? memberHint(selected) : note;
 }
