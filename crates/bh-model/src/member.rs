@@ -47,8 +47,20 @@ impl Member {
         Ok(())
     }
 
+    /// The centre and radius, if this is a circle.
+    pub fn as_circle(&self) -> Option<(Point, f64)> {
+        match (self.curve, &self.stations[..]) {
+            (CurveType::Circle, [centre]) => Some((centre.position, centre.height / 2.0)),
+            _ => None,
+        }
+    }
+
     fn validate_positions(&self) -> Result<(), ModelError> {
-        if self.stations.len() < 2 {
+        if self.curve == CurveType::Circle {
+            if self.stations.len() != 1 {
+                return Err(ModelError::NotOneCentre);
+            }
+        } else if self.stations.len() < 2 {
             return Err(ModelError::TooFewStations);
         }
         if self.stations.iter().any(|s| !s.position.is_finite()) {
@@ -70,6 +82,9 @@ impl Member {
     /// This is the single source of a member's shape for cost, analysis and rendering.
     pub fn outline(&self) -> Result<Outline, ModelError> {
         self.validate()?;
+        if let Some((centre, radius)) = self.as_circle() {
+            return Outline::circle(centre, radius);
+        }
         let heights = self.heights();
         let steps = Centreline::steps_for(&heights);
         outline(&Centreline::new(&self.pieces(), |_| steps), &heights)
@@ -78,9 +93,12 @@ impl Member {
     /// The shape of [`Member::outline`] cut at its corners, with its curves followed more
     /// closely, for building a mesh. Strips may lie over each other or themselves, which
     /// [`Strip::any_lap`] tells. Fails whenever the outline does, and rarely when only the closer
-    /// look finds that a curve turns back too sharply.
+    /// look finds that a curve turns back too sharply. A circle has none.
     pub fn strips(&self) -> Result<Vec<Strip>, ModelError> {
         self.outline()?;
+        if self.as_circle().is_some() {
+            return Ok(Vec::new());
+        }
         let (heights, pieces) = (self.heights(), self.pieces());
         let steps = |i| Centreline::fine_steps_for(&pieces, &heights, i);
         strips(&Centreline::new(&pieces, steps), &heights)
@@ -95,9 +113,13 @@ impl Member {
     ///
     /// An arch needs a height in the middle, so a member with only two points gains one there.
     /// Otherwise only existing points get heights, so an arch reaches its middle height only if
-    /// one of them is halfway along.
+    /// one of them is halfway along. A circle has no profile, so it stays as it is.
     pub fn with_height_profile(&self, profile: HeightProfile) -> Result<Self, ModelError> {
         self.validate_positions()?;
+        if self.as_circle().is_some() {
+            self.validate()?;
+            return Ok(self.clone());
+        }
         let mut member = self.clone();
         if let ([a, b], HeightProfile::Arched { .. }) = (&self.stations[..], profile) {
             let middle = Station {
@@ -116,9 +138,12 @@ impl Member {
     }
 
     /// A station halfway between each two neighbours. Adding one to a straight member
-    /// or an arc leaves its shape much as it is.
+    /// or an arc leaves its shape much as it is. A circle has none.
     pub fn middles(&self) -> Result<Vec<Station>, ModelError> {
         self.validate()?;
+        if self.as_circle().is_some() {
+            return Ok(Vec::new());
+        }
         // Two steps, so that a straight piece has a sample in the middle.
         let middles = Centreline::new(&self.pieces(), |_| 2).middles(&self.heights());
         let station = |(position, height)| Station { position, height };
@@ -127,6 +152,9 @@ impl Member {
 
     /// Short straight steps along the middle, through every station, with the height at each.
     pub(crate) fn centreline(&self) -> Vec<(Point, f64)> {
+        if let Some((centre, radius)) = self.as_circle() {
+            return vec![(centre, 2.0 * radius)];
+        }
         let heights = self.heights();
         // Heights are needed between stations, even where they change evenly.
         let steps = if heights.windows(2).all(|w| w[0] == w[1]) {

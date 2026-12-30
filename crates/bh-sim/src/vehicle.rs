@@ -466,6 +466,7 @@ mod tests {
         let along = (2.0 * span / height).min(48.0) as usize;
         let mut model = Model {
             contacts: vec![],
+            rollers: vec![],
             mesh: Mesh::mapped(along, 2, 0, |s, t| [span * s, height * (t - 1.0)]),
             ..Model::default()
         };

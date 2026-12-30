@@ -24,6 +24,7 @@ fn at_rest(mesh: Mesh, supports: Vec<(usize, Axis)>) -> Motion {
         supports,
         ties: vec![],
         contacts: vec![],
+        rollers: vec![],
     };
     let mut motion = Motion::new(model, &[DENSITY], 0.002).unwrap();
     motion.rest(&weight(&motion)).unwrap();

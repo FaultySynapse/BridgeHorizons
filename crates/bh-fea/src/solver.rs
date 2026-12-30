@@ -480,6 +480,14 @@ fn element_stiffness(model: &Model, element: usize) -> [[f64; 16]; 16] {
             }
         }
     }
+    if model.rollers.contains(&element) {
+        let (turn, stiffness) = model.turning(element);
+        for (row, a) in k.iter_mut().zip(turn) {
+            for (k, b) in row.iter_mut().zip(turn) {
+                *k += stiffness * a * b;
+            }
+        }
+    }
     k
 }
 

@@ -786,6 +786,15 @@ impl Motion {
         }
     }
 
+    /// Those that a spring keeps from turning, which is only while everything comes to rest.
+    fn held_rollers(&self, step: &Step) -> &[usize] {
+        if step.rate == 0.0 {
+            &self.model.rollers
+        } else {
+            &[]
+        }
+    }
+
     /// Loads, less what is needed to hold the shape and to speed it up.
     fn unbalanced(&self, step: &Step, u: &[Vec2]) -> Vec<f64> {
         let mut force = step.loads.nodal.clone();
@@ -805,6 +814,14 @@ impl Motion {
                     let inertia: f64 = mass.iter().zip(&acceleration).map(|(m, a)| m * a[c]).sum();
                     force[*node][c] -= held[c] + inertia;
                 }
+            }
+        }
+        for &roller in self.held_rollers(step) {
+            let nodes = self.model.mesh.elements[roller].nodes;
+            let (turn, stiffness) = self.model.turning(roller);
+            let turned: f64 = (0..16).map(|i| turn[i] * u[nodes[i / 2]][i % 2]).sum();
+            for (i, turn) in turn.into_iter().enumerate() {
+                force[nodes[i / 2]][i % 2] -= stiffness * turned * turn;
             }
         }
         for tie in &self.model.ties {
@@ -857,6 +874,14 @@ impl Motion {
                         0.0
                     };
                     matrix.values[*place as usize] += k + mass;
+                }
+            }
+        }
+        for &roller in self.held_rollers(step) {
+            let (turn, stiffness) = self.model.turning(roller);
+            for ((p, q), place) in pairs().zip(&self.equations.places[roller]) {
+                if *place != HELD {
+                    matrix.values[*place as usize] += stiffness * turn[p] * turn[q];
                 }
             }
         }
