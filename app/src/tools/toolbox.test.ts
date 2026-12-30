@@ -11,17 +11,34 @@ function press({ tools }: World, x: number, y: number): void {
   else tools.tap(pixel(x, y));
 }
 
-/** Picks the build tool and places two points, which leaves the member unfinished. */
-function begin(world: World): void {
-  world.tools.toggle('build');
-  press(world, 0, 2);
-  press(world, 4, 2);
+function drag({ tools }: World, from: [number, number], to: [number, number]): void {
+  expect(tools.grab(pixel(...from))).toBe(true);
+  tools.move(pixel(...to), true);
+  tools.drop(pixel(...to), true);
 }
 
-test('starts without a tool, or with the one that an unfinished member needs', () => {
+/** Picks the build tool and draws the third member, at a height of 2 m. */
+function begin(world: World): void {
+  world.tools.toggle('build');
+  drag(world, [0, 2], [4, 2]);
+}
+
+/** Picks the build tool and places only the start of a member. */
+function beginStart(world: World): void {
+  world.tools.toggle('build');
+  press(world, 0, 2);
+}
+
+const positions = ({ editor }: World, member: number) =>
+  editor.design.structure.members[member]?.stations.map(({ position }) => position);
+
+test('starts without a tool, or with the one that a member being drawn needs', () => {
   expect(setup().tools.active).toBe('modify');
-  const draft = DESIGN.structure.members[0] ?? null;
-  expect(setup({ ...EMPTY_DESIGN, draft }).tools.active).toBe('build');
+  const draft = { material: 'timber', curve: 'smooth', start: at(0) } as const;
+  const { tools } = setup({ ...EMPTY_DESIGN, draft });
+  expect(tools.active).toBe('build');
+  expect(tools.style).toEqual({ material: 'timber', curve: 'smooth' });
+  expect(setup({ ...SELECTED, isNew: true }).tools.active).toBe('build');
 });
 
 test('picking the active tool again puts it down', () => {
@@ -53,21 +70,115 @@ test('tools stay as they are where the design cannot change', () => {
 });
 
 describe('build tool', () => {
-  test('shows the member before each point, and is put down when it is finished', () => {
+  test('one drag draws a member from its start to its end, as one undo step', () => {
     const world = setup();
     const { editor, tools } = world;
     tools.toggle('build');
-    tools.hover(pixel(0, 2));
+    tools.hover(pixel(0.2, 2));
     expect(tools.handles.current).toEqual(at(0, 2));
     expect(tools.subject.active).toBeNull();
+    tools.grab(pixel(0.2, 2));
+    expect(tools.span).toBeNull();
+    tools.move(pixel(5, 3.1), true);
+    expect(tools.subject.active?.stations).toHaveLength(2);
+    // The middle shows, and how far it goes.
+    expect(tools.handles).toEqual({
+      points: [at(0, 2)],
+      current: at(5, 3),
+      additions: [at(2.5, 2.5)],
+    });
+    expect(tools.span).toEqual({ from: at(0, 2), to: at(5, 3) });
+    expect(editor.design).toBe(DESIGN);
+    tools.drop(pixel(5, 3.1), true);
+    expect(positions(world, 2)).toEqual([at(0, 2), at(5, 3)]);
+    expect(editor.design).toMatchObject({ isNew: true, selection: { member: 2, point: null } });
+    expect(tools.active).toBe('build');
+    expect(tools.subject.active).toBeNull();
+    editor.undo();
+    expect(editor.design).toBe(DESIGN);
+    expect(tools.active).toBe('build');
+  });
+
+  test('pressing the start and then the end draws the same', () => {
+    const world = setup();
+    const { editor, tools } = world;
+    tools.toggle('build');
     press(world, 0, 2);
+    expect(editor.design.draft?.start).toEqual(at(0, 2));
+    // Pressing the start again is no end.
+    press(world, 0, 2);
+    expect(editor.design.draft).not.toBeNull();
     tools.hover(pixel(4, 2));
     expect(tools.subject.active?.stations).toHaveLength(2);
-    press(world, 4, 2);
-    // Pressing the last point again finishes it.
-    press(world, 4, 2);
-    expect(editor.design).toMatchObject({ draft: null, selection: { member: 2, point: null } });
-    expect(tools.active).toBe('modify');
+    // Sliding the second press adjusts the end.
+    drag(world, [4, 2], [6, 2]);
+    expect(positions(world, 2)).toEqual([at(0, 2), at(6, 2)]);
+    expect(editor.design).toMatchObject({ draft: null, isNew: true });
+    editor.undo();
+    expect(editor.design.draft?.start).toEqual(at(0, 2));
+    editor.undo();
+    expect(tools.active).toBe('build');
+    expect(editor.canUndo).toBe(false);
+    expect(tools.handles.points).toEqual([]);
+  });
+
+  test('a drag back to where it began draws nothing', () => {
+    const world = setup();
+    world.tools.toggle('build');
+    drag(world, [0, 2], [0.3, 2]);
+    expect(world.editor.design).toBe(DESIGN);
+  });
+
+  test('the new member can be bent and made longer at once', () => {
+    const world = setup();
+    const { editor, tools, draw } = world;
+    begin(world);
+    drag(world, [2, 2], [2, 3]);
+    draw();
+    drag(world, [4, 2], [6, 2]);
+    expect(positions(world, 2)).toEqual([at(0, 2), at(2, 3), at(6, 2)]);
+    expect(editor.design.structure.members).toHaveLength(3);
+    expect(editor.design.isNew).toBe(true);
+    // A press without a drag only picks a point, or the whole member.
+    press(world, 2, 3);
+    expect(editor.design.selection).toEqual({ member: 2, point: 1 });
+    press(world, 1, 2.5);
+    expect(editor.design.selection).toEqual({ member: 2, point: null });
+    expect(tools.active).toBe('build');
+  });
+
+  test('a load does not keep a new member from being bent', () => {
+    const world = setup();
+    world.mode.hasOther = true;
+    begin(world);
+    drag(world, [2, 2], [2, 3]);
+    expect(positions(world, 2)).toHaveLength(3);
+  });
+
+  test('drawing elsewhere goes on to the next member', () => {
+    const world = setup();
+    const { editor } = world;
+    begin(world);
+    drag(world, [6, 2], [9, 2]);
+    expect(editor.design.structure.members).toHaveLength(4);
+    expect(editor.design).toMatchObject({ isNew: true, selection: { member: 3 } });
+    press(world, 0, 8);
+    expect(editor.design).toMatchObject({ isNew: false, selection: null });
+    expect(editor.design.draft?.start).toEqual(at(0, 8));
+    editor.undo();
+    editor.undo();
+    expect(editor.design).toMatchObject({ isNew: true, selection: { member: 2 } });
+  });
+
+  test('hovering shows the next start, but over the new member where it would bend', () => {
+    const world = setup();
+    const { tools, draw } = world;
+    begin(world);
+    draw();
+    tools.hover(pixel(1.1, 2));
+    expect(tools.handles).toMatchObject({ current: null, additions: [at(2, 2), at(1.1, 2)] });
+    tools.hover(pixel(8, 8));
+    expect(tools.handles).toMatchObject({ current: at(8, 8), additions: [at(2, 2)] });
   });
 
   test('a press on a member or a joint draws', () => {
@@ -75,26 +186,38 @@ describe('build tool', () => {
     world.tools.toggle('build');
     press(world, 5, 5);
     expect(world.editor.design).toMatchObject({ selection: null, joint: null });
-    expect(world.editor.design.draft?.stations).toHaveLength(1);
+    expect(world.editor.design.draft?.start).toEqual(at(5, 5));
   });
 
   test('changes the material and curve at any moment, also of what is being drawn', () => {
     const world = setup();
     const { editor, tools } = world;
+    tools.toggle('build');
     tools.restyle({ material: 'timber' });
-    begin(world);
-    expect(editor.design.draft).toMatchObject({ material: 'timber', curve: 'straight' });
+    press(world, 0, 2);
     tools.restyle({ curve: 'smooth' });
-    expect(editor.design.draft).toMatchObject({ material: 'timber', curve: 'smooth' });
-    expect(editor.design.draft?.stations).toHaveLength(2);
+    tools.hover(pixel(4, 2));
+    expect(tools.subject.active).toMatchObject({ material: 'timber', curve: 'smooth' });
+    press(world, 4, 2);
+    const drawn = () => editor.design.structure.members[2];
+    expect(drawn()).toMatchObject({ material: 'timber', curve: 'smooth' });
+    tools.restyle({ curve: 'straight' });
+    expect(drawn()).toMatchObject({ material: 'timber', curve: 'straight' });
     editor.undo();
     // The undone curve must not come back with the next change.
-    expect(tools.style).toEqual({ material: 'timber', curve: 'straight' });
+    expect(tools.style).toEqual({ material: 'timber', curve: 'smooth' });
     tools.restyle({ material: 'steel' });
-    expect(editor.design.draft).toMatchObject({ material: 'steel', curve: 'straight' });
+    expect(drawn()).toMatchObject({ material: 'steel', curve: 'smooth' });
   });
 
-  test('picking another tool, or this one again, finishes what can be finished', () => {
+  test('changing a member that is selected later leaves new ones as they were', () => {
+    const { editor, tools } = setup(SELECTED);
+    tools.restyle({ material: 'timber' });
+    expect(editor.design.structure.members[1]?.material).toBe('timber');
+    expect(tools.style.material).toBe('steel');
+  });
+
+  test('picking another tool, or this one again, keeps the new member', () => {
     for (const [id, selection] of [
       ['joint', null],
       ['build', { member: 2, point: null }],
@@ -104,7 +227,7 @@ describe('build tool', () => {
       world.tools.toggle(id);
       expect(world.tools.active).toBe(id === 'build' ? 'modify' : id);
       expect(world.editor.design.structure.members).toHaveLength(3);
-      expect(world.editor.design).toMatchObject({ draft: null, selection });
+      expect(world.editor.design).toMatchObject({ isNew: false, selection });
     }
     const world = setup();
     world.tools.toggle('build');
@@ -114,54 +237,67 @@ describe('build tool', () => {
     expect(world.editor.design).toMatchObject({ draft: null, structure: DESIGN.structure });
   });
 
-  test('leaving drops the member, and undo goes on with it', () => {
-    const world = setup();
-    const { editor, tools } = world;
-    begin(world);
-    tools.leave();
-    expect(tools.active).toBe('modify');
-    expect(editor.design).toMatchObject({ draft: null, structure: DESIGN.structure });
-    editor.undo();
-    expect(tools.active).toBe('build');
-    expect(editor.design.draft?.stations).toHaveLength(2);
+  test('going back takes back what is being drawn, and then puts the tool down', () => {
+    for (const start of [begin, beginStart]) {
+      const world = setup();
+      const { editor, tools } = world;
+      start(world);
+      const before = editor.design;
+      tools.back();
+      expect(tools.active).toBe('build');
+      expect(editor.design).toMatchObject({ draft: null, isNew: false, selection: null });
+      expect(editor.design.structure.members).toEqual(DESIGN.structure.members);
+      tools.back();
+      expect(tools.active).toBe('modify');
+      editor.undo();
+      expect(tools.active).toBe('build');
+      expect(editor.design).toBe(before);
+    }
   });
 
-  test('undoing the first point leaves the tool ready, and nothing to undo', () => {
-    const world = setup();
-    world.tools.toggle('build');
-    press(world, 0, 2);
-    world.editor.undo();
-    expect(world.tools.active).toBe('build');
-    expect(world.editor.canUndo).toBe(false);
-    expect(world.tools.handles.points).toEqual([]);
-  });
-
-  test('a press that began before the tool was left places nothing', () => {
+  test('a press that began before the tool was left draws nothing', () => {
     const { editor, tools } = setup();
     tools.toggle('build');
     tools.grab(pixel(0, 2));
-    tools.leave();
-    tools.drop(pixel(0, 2), false);
+    tools.back();
+    tools.drop(pixel(4, 2), true);
     expect(editor.design).toBe(DESIGN);
   });
 
-  test('a second finger places nothing', () => {
+  test('a second finger draws nothing', () => {
     const { editor, tools } = setup();
     tools.toggle('build');
     tools.grab(pixel(0, 2));
+    tools.move(pixel(4, 2), true);
     tools.cancel();
-    expect(tools.handles.current).toBeNull();
-    tools.drop(pixel(0, 2), false);
+    expect(tools.handles).toEqual({ points: [], current: null, additions: [] });
+    expect(tools.span).toBeNull();
+    tools.drop(pixel(4, 2), true);
     expect(editor.design).toBe(DESIGN);
     expect(tools.active).toBe('build');
+  });
+
+  test('without editing, the start of a member is out of sight, and still there afterwards', () => {
+    const world = setup();
+    const { editor, tools, mode } = world;
+    tools.toggle('build');
+    press(world, 0, 2);
+    mode.canEdit = false;
+    tools.hover(pixel(8, 2));
+    expect(tools.grab(pixel(8, 2))).toBe(false);
+    expect(tools.subject).toEqual({ ...DESIGN.structure, active: null });
+    expect(tools.handles.points).toEqual([]);
+    mode.canEdit = true;
+    expect(tools.handles.points).toEqual([at(0, 2)]);
+    expect(editor.design.draft?.start).toEqual(at(0, 2));
   });
 });
 
 describe('shape tool', () => {
   test('one press places a circle on a fine grid, selects it and puts the tool down', () => {
     const { editor, tools } = setup();
-    tools.restyle({ material: 'timber' });
     tools.toggle('shape');
+    tools.restyle({ material: 'timber' });
     tools.grab(pixel(3, 5));
     tools.move(pixel(3.3, 5.2), true);
     const stations = [{ position: at(3.25, 5.25), height: 0.5 }];
@@ -211,7 +347,7 @@ describe('joint tool', () => {
     press(world, 5, 5);
     world.tools.toggle('joint');
     expect(world.tools.joint).toBe(joint);
-    world.tools.leave();
+    world.tools.back();
     expect(world.editor.design.joint).toBeNull();
   });
 

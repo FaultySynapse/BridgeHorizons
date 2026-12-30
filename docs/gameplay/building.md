@@ -20,11 +20,11 @@ The player should feel they are shaping material, not assembling sticks.
 Asked for on 2026-12-30, and built in a first version:
 
 - **Tools** fit the controls to the task: build, joint and shape. With none active, the player can select a member or a joint and change it. [Test loads](testing.md) become a tool [later](https://github.com/FaultySynapse/BridgeHorizons/issues/152).
+- **Drawing** is one drag from start to end. Dragging any place on the path bends it there, and the middle is marked and snaps. Curve type and material stay in view and can change at any moment. After the drag there is a button to confirm.
 
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
-- **Drawing** is one drag from start to end. Dragging any place on the path bends it there. Curve type and material stay in view and can change at any moment. ([#154](https://github.com/FaultySynapse/BridgeHorizons/issues/154))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored. ([#156](https://github.com/FaultySynapse/BridgeHorizons/issues/156))
 - **Cables** are cheaper than steel, and cannot be pushed. ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157))
@@ -33,12 +33,13 @@ Asked for on the same day, and not built yet. v offered the details as ideas to 
 
 ## Current direction
 
-Drawing a member, v's first version of the loop. The one [asked for since](https://github.com/FaultySynapse/BridgeHorizons/issues/154) replaces it:
+Drawing a member, built on what v asked for:
 
-1. Pick a curve type and a material.
-2. Start at a point on the grid, then add points until done.
-3. Pick a default height profile, then tune the height at each point if needed.
-4. Select a member later to adjust any of this.
+1. Pick a curve type and a material, or change them later.
+2. Drag from start to end.
+3. Drag the member where it should bend, and its ends to make it longer.
+4. Pick a default height profile, then tune the height at each point if needed.
+5. Draw the next member, or say that this one is done. Selecting a member later brings the same controls back.
 
 Curve types so far, one per member:
 
@@ -64,23 +65,25 @@ What works now, as a placeholder:
 
 - One tool is active at a time, or none. Pressing its button again, or Escape, leaves it. Each brings only its own controls, and a line of text says what a press does. Test hides them.
 - With **no tool**, pressing selects a member or a joint, and shows what can be changed about it. v may also have meant that a new member can be started this way. For now that takes the build tool.
-- The **build tool** shows the curve type and material, which can change at any moment, also halfway through a member. They stay as last picked there, whatever is selected in between. The player places points on a 1 m grid. The shape and cost update before each point is placed.
-- Cancel or Escape drops the member that is being drawn, and undo brings it back. Picking another tool finishes it instead, if it has two points. Finishing a member leaves the tool and selects the member.
+- The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
+- After the drag the member can be shaped at once, with the same controls as when it is selected later. The tool stays active. A drag that does not begin on the new member draws the next one, so there is no need to confirm each. To begin on the new member, such as at its end, press Done first.
+- Curve type and material keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between.
+- Cancel or Escape takes back the new member, and undo brings it back. Pressed again, it puts the tool down. Putting it down with its own button, or picking another tool, keeps the member.
 - The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
 - The **shape tool** has only circles so far.
-- Pressing shows where a point will go, sliding adjusts it, and lifting places it. Done, or pressing the last point again, ends the member and selects it.
-- Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member.
-- The selected member shows small dots between its points and past each end. Dragging one adds a point there, so the player can bend a member further or make it longer. A press that does not drag means what is next to or under the dot.
-- On an upright phone, the controls for the selected member leave a level bridge and its dots in view. They are in one row that scrolls sideways. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
+- Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member. Done lets go of it.
+- Dragging the selected member anywhere adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it.
+- A point between two others snaps to the grid, or to a place equally far from both. So an arch is even when its middle is not on the grid.
+- On an upright phone, the controls for the selected member leave a level bridge and its dots in view. Those for its height are in one row that scrolls sideways. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
 - The shape tool places a **circle** of the chosen material with one press, 0.5 m across, on a finer grid of 0.25 m. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.
 - Minus and plus change the height at the selected point, or of the whole member when no point is selected.
-- Undo steps back one point at a time, even into a finished or cancelled member.
-- A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to how it was before the change.
-- Two fingers, the mouse wheel or the right button move the view. When not drawing, one finger or the left button does too. Fit brings everything back into view.
+- Undo steps back one drag at a time, even into a member that is done or was taken back.
+- A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. The member then goes back to how it was before the drag.
+- Two fingers, the mouse wheel or the right button move the view. Without the build tool, one finger or the left button does too, except on the selected member. Fit brings everything back into view.
 
 Joints so far, as a placeholder:
 
@@ -103,7 +106,7 @@ Joints so far, as a placeholder:
 - [How precisely should players place points?](https://github.com/FaultySynapse/BridgeHorizons/issues/25)
 - [What should the view be while building?](https://github.com/FaultySynapse/BridgeHorizons/issues/26)
 - [How should drawing feel on a touch screen?](https://github.com/FaultySynapse/BridgeHorizons/issues/27)
-- [How should players add points to a finished member?](https://github.com/FaultySynapse/BridgeHorizons/issues/93)
+- [Is dragging a member anywhere a good way to bend it and make it longer?](https://github.com/FaultySynapse/BridgeHorizons/issues/93)
 - [How should players set a member's height?](https://github.com/FaultySynapse/BridgeHorizons/issues/32)
 - [What if an arched profile on three or more points has none near the middle?](https://github.com/FaultySynapse/BridgeHorizons/issues/29)
 - [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)

@@ -1,16 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import {
+  addMember,
   changeHeight,
   type Design,
   type Editor,
   EMPTY_DESIGN,
-  finishMember,
   removeSelected,
   setJoint,
+  startMember,
 } from '../editor';
 import type { JointSetting, Member } from '../engine';
 import { at, DESIGN, jointAt, pixel, setup, TOP_FACE } from './fixture';
 
+const [LEVEL] = DESIGN.structure.members as [Member];
 const SELECTED: Design = { ...DESIGN, selection: { member: 1, point: null } };
 
 test('pressing a member selects it, and pressing away from all of them deselects', () => {
@@ -50,11 +52,8 @@ test('a press right after a delete selects what the player saw, not its old numb
 });
 
 test('a press right after a member is finished selects it once drawn', () => {
-  const { editor, tools, draw } = setup({
-    ...EMPTY_DESIGN,
-    draft: DESIGN.structure.members[0] ?? null,
-  });
-  editor.apply(finishMember);
+  const { editor, tools, draw } = setup(EMPTY_DESIGN);
+  editor.apply((design) => addMember(design, LEVEL));
   tools.tap(pixel(5, 9));
   tools.tap(pixel(5, 0));
   draw();
@@ -63,9 +62,8 @@ test('a press right after a member is finished selects it once drawn', () => {
 
 test('moving the view drops a press that is still waiting', () => {
   for (const move of ['zoom', 'pan', 'fitView'] as const) {
-    const draft = DESIGN.structure.members[0] ?? null;
-    const { editor, tools, draw } = setup({ ...EMPTY_DESIGN, draft });
-    editor.apply(finishMember);
+    const { editor, tools, draw } = setup(EMPTY_DESIGN);
+    editor.apply((design) => addMember(design, LEVEL));
     tools.tap(pixel(5, 9));
     if (move === 'zoom') tools.zoom(pixel(0), 2);
     if (move === 'pan') tools.pan(pixel(0), pixel(1));
@@ -76,20 +74,22 @@ test('moving the view drops a press that is still waiting', () => {
   }
 });
 
-test('a drag never places a point, even if a draft comes back during it', () => {
-  const { editor, tools } = setup({ ...EMPTY_DESIGN, draft: DESIGN.structure.members[0] ?? null });
-  editor.apply(finishMember);
+test('a drag never draws, even if the start of a member comes back during it', () => {
+  const begun = startMember(EMPTY_DESIGN, { material: 'steel', curve: 'straight' }, at(0));
+  const { editor, tools } = setup(begun);
+  editor.apply((design) => addMember(design, LEVEL));
   expect(tools.grab(pixel(10, 0))).toBe(true);
   editor.undo();
   tools.move(pixel(14, 0), true);
   tools.drop(pixel(14, 0), true);
-  expect(editor.design.draft?.stations).toHaveLength(2);
+  expect(editor.design).toBe(begun);
 });
 
-test('only the points of the selected member can be grabbed', () => {
+test('only the selected member can be grabbed', () => {
   const { tools } = setup(SELECTED);
   expect(tools.grab(pixel(10, 0))).toBe(false);
-  expect(tools.grab(pixel(3, 5))).toBe(false);
+  expect(tools.grab(pixel(3, 0))).toBe(false);
+  expect(tools.grab(pixel(3, 6))).toBe(false);
   expect(tools.grab(pixel(10, 5))).toBe(true);
 });
 
@@ -111,33 +111,97 @@ test('dragging a point previews the move, then makes it one undo step', () => {
   expect(editor.canUndo).toBe(false);
 });
 
-test('dragging a dot adds a point, as one undo step, and selects it', () => {
+test('dragging any place on the path adds a point there, as one undo step, and selects it', () => {
   const places = [
-    { dot: at(-2, 5), to: at(-3, 6), index: 0 },
-    { dot: at(5, 5), to: at(5, 7), index: 1 },
-    { dot: at(12, 5), to: at(14, 5), index: 2 },
+    { from: at(5, 5), to: at(5, 7) },
+    { from: at(2.2, 5.1), to: at(3.2, 7.1), lands: at(3, 7) },
+    // Pressed on its side, which moves by as much as the pointer does.
+    { from: at(8, 5.7), to: at(8, 4.7), lands: at(8, 4) },
   ];
-  const dots = places.map(({ dot }) => dot);
-  for (const { dot, to, index } of places) {
+  for (const { from, to, lands = to } of places) {
     const { editor, tools, draw, position } = setup(SELECTED);
-    expect(tools.handles.additions).toEqual(dots);
-    expect(tools.grab(pixel(dot.x, dot.y))).toBe(true);
+    expect(tools.handles.additions).toEqual([at(5, 5)]);
+    expect(tools.grab(pixel(from.x, from.y))).toBe(true);
     expect(tools.subject.active).toBeNull();
     tools.move(pixel(to.x, to.y), true);
     expect(tools.subject.active?.stations).toHaveLength(3);
-    expect(tools.handles).toMatchObject({ current: to, additions: [] });
+    expect(tools.handles).toMatchObject({ current: lands, additions: [] });
     expect(tools.handles.points).toHaveLength(3);
     expect(editor.design).toBe(SELECTED);
     tools.drop(pixel(to.x, to.y), true);
-    expect(position(index)).toEqual(to);
-    expect(editor.design.selection).toEqual({ member: 1, point: index });
+    expect(position(1)).toEqual(lands);
+    expect(editor.design.selection).toEqual({ member: 1, point: 1 });
     // The dots are for the shape on screen.
     expect(tools.handles.additions).toEqual([]);
     draw();
-    expect(tools.handles.additions).toHaveLength(3);
+    expect(tools.handles.additions).toHaveLength(2);
     editor.undo();
     expect(editor.design).toBe(SELECTED);
   }
+});
+
+test('a member can be bent again before it is drawn', () => {
+  const { tools, position } = setup(SELECTED);
+  tools.grab(pixel(5, 5));
+  tools.drop(pixel(5, 9), true);
+  expect(tools.grab(pixel(7.5, 7))).toBe(true);
+  tools.drop(pixel(8, 9), true);
+  expect(position(1)).toEqual(at(5, 9));
+  expect(position(2)).toEqual(at(8, 9));
+});
+
+test('a bend can be halfway between its neighbours where that is not on the grid', () => {
+  const stations = [0, 5].map((x) => ({ position: at(x, 5), height: 1 }));
+  const members = [{ ...LEVEL, stations }];
+  const design = { ...EMPTY_DESIGN, structure: { members, joints: [] } };
+  const { editor, tools } = setup({ ...design, selection: { member: 0, point: null } });
+  const top = () => editor.design.structure.members[0]?.stations[1]?.position;
+  tools.grab(pixel(2.4, 5));
+  tools.drop(pixel(2.5, 7.1), true);
+  expect(top()).toEqual(at(2.5, 7));
+  // It can leave the middle, and come back.
+  tools.grab(pixel(2.5, 7));
+  tools.drop(pixel(3.1, 7), true);
+  expect(top()).toEqual(at(3, 7));
+  tools.grab(pixel(3, 7));
+  tools.drop(pixel(2.6, 6), true);
+  expect(top()).toEqual(at(2.5, 6));
+});
+
+test('dragging an end makes the member longer, and tells how long it is', () => {
+  const { tools, position } = setup(SELECTED);
+  tools.grab(pixel(10, 5));
+  expect(tools.span).toBeNull();
+  tools.move(pixel(14, 6), true);
+  expect(tools.span).toEqual({ from: at(0, 5), to: at(14, 6) });
+  tools.drop(pixel(14, 6), true);
+  expect(tools.span).toBeNull();
+  expect(position(1)).toEqual(at(14, 6));
+  tools.grab(pixel(0, 5));
+  tools.move(pixel(-2, 5), true);
+  expect(tools.span).toEqual({ from: at(14, 6), to: at(-2, 5) });
+});
+
+test('hovering shows where the selected member can be bent', () => {
+  const { tools, mode, onPreview, onHandles } = setup(SELECTED);
+  const bends = (x: number, y: number) => {
+    tools.hover(pixel(x, y));
+    return tools.handles.additions.slice(1);
+  };
+  expect(bends(3, 5.2)).toEqual([at(3, 5)]);
+  expect(onHandles).toHaveBeenCalledOnce();
+  // The middle and the points have marks of their own.
+  for (const [x, y] of [
+    [5.2, 5],
+    [10, 5],
+    [3, 7],
+    [3, 0],
+  ] as const) {
+    expect(bends(x, y)).toEqual([]);
+  }
+  mode.hasOther = true;
+  expect(bends(3, 5)).toEqual([]);
+  expect(onPreview).not.toHaveBeenCalled();
 });
 
 test('a dot dragged back to its place still adds a point', () => {
@@ -150,45 +214,54 @@ test('a dot dragged back to its place still adds a point', () => {
   expect(position(1)).toEqual(at(5, 5));
 });
 
-test('pressing a dot without dragging adds nothing, and means what is under it', () => {
+test('pressing the path without dragging adds nothing, and means what is under it', () => {
   const joint = jointAt(5, 5, 0);
   const { editor, tools } = setup(SELECTED, [joint]);
   const press = (x: number) => {
     expect(tools.grab(pixel(x, 5))).toBe(true);
     tools.drop(pixel(x, 5), false);
   };
-  press(12);
+  press(2);
   expect(editor.design).toBe(SELECTED);
   press(5);
   expect(tools.joint).toBe(joint);
   expect(editor.canUndo).toBe(false);
 });
 
-test('a dot gives way to something else that is there, but a point does not', () => {
+test('the path gives way to something else that is there, but a point does not', () => {
   const { tools, mode } = setup(SELECTED);
   mode.hasOther = true;
   expect(tools.grab(pixel(5, 5))).toBe(false);
+  expect(tools.grab(pixel(3, 5))).toBe(false);
   expect(tools.grab(pixel(10, 5))).toBe(true);
 });
 
-test('between a point and a dot, the nearer goes first, but a press on the point is safe', () => {
+/** The second member with a point a metre from its start, so that the middle is close to both. */
+const CROWDED: Design = (() => {
+  const stations = [0, 1, 10].map((x) => ({ position: at(x, 5), height: 1 }));
+  const members = [LEVEL, { ...LEVEL, stations }];
+  return { ...SELECTED, structure: { members, joints: [] } };
+})();
+
+test('between a point and a middle, the nearer goes first, but a press on the point is safe', () => {
   // 22 pixels are 0.55 m.
-  const presses = { '-0.4': null, '-0.26': 0, '-0.2': 0 };
-  for (const [x, point] of Object.entries(presses)) {
-    const { editor, tools, mode } = setup(SELECTED);
-    mode.extension = 0.5;
-    expect(tools.grab(pixel(Number(x), 5))).toBe(true);
+  for (const [x, point] of [
+    [0.4, null],
+    [0.26, 0],
+    [0.2, 0],
+  ] as const) {
+    const { editor, tools } = setup(CROWDED);
+    expect(tools.grab(pixel(x, 5))).toBe(true);
     expect(editor.design.selection).toEqual({ member: 1, point });
   }
 });
 
-test('a press that misses a point towards a dot still selects the point, then its joint', () => {
+test('a press that misses a point towards a middle still selects the point, then its joint', () => {
   const joint = jointAt(0, 5, 0);
-  const { editor, tools, mode } = setup(SELECTED, [joint]);
-  mode.extension = 0.5;
+  const { editor, tools } = setup(CROWDED, [joint]);
   const press = () => {
-    expect(tools.grab(pixel(-0.4, 5))).toBe(true);
-    tools.drop(pixel(-0.4, 5), false);
+    expect(tools.grab(pixel(0.4, 5))).toBe(true);
+    tools.drop(pixel(0.4, 5), false);
   };
   press();
   expect(editor.design.selection).toEqual({ member: 1, point: 0 });
@@ -273,19 +346,6 @@ test('without editing, presses neither select nor grab, and no points show', () 
   expect(tools.grab(pixel(10, 5))).toBe(false);
   tools.tap(pixel(5, 0));
   expect(editor.design).toBe(SELECTED);
-});
-
-test('an unfinished member is out of sight without editing, and still there afterwards', () => {
-  const stations = [0, 4].map((x) => ({ position: at(x, 2), height: 1 }));
-  const draft = { material: 'steel', curve: 'straight', stations } as const;
-  const { editor, tools, mode } = setup({ ...DESIGN, draft: { ...draft, stations } });
-  mode.canEdit = false;
-  tools.hover(pixel(8, 2));
-  expect(tools.grab(pixel(8, 2))).toBe(false);
-  expect(tools.subject).toEqual({ ...DESIGN.structure, active: null });
-  mode.canEdit = true;
-  expect(tools.subject.active?.stations).toEqual(stations);
-  expect(editor.design.draft?.stations).toEqual(stations);
 });
 
 test('cancelling drops a press that waits for members to be drawn', () => {

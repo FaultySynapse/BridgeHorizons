@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { startDrag } from './drawing';
+import { dragMouse, startDrag } from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
 const hint = (page: Page) => page.locator('.hint');
@@ -49,39 +49,93 @@ test.beforeEach(async ({ page }) => {
   await expect(cost(page)).toHaveText('Cost $0');
 });
 
-test('draws a member, then undoes and redoes it', async ({ page, hasTouch }) => {
+const done = (page: Page) => page.getByRole('button', { name: 'Done', exact: true });
+
+test('draws a member by its two ends, then undoes and redoes it', async ({ page, hasTouch }) => {
   const empty = await centreColour(page);
   await press(page, 'Build');
-  await expect(page.getByRole('button', { name: 'Done' })).toBeDisabled();
+  await expect(done(page)).toBeHidden();
   await tap(page, hasTouch, 0.2, 0.5);
-  await expect(hint(page)).toHaveText('Add the next point');
+  await expect(hint(page)).toHaveText('Press where it ends');
   await tap(page, hasTouch, 0.8, 0.5);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  await press(page, 'Done');
-
-  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
+  await done(page).click();
+  await expect(done(page)).toBeHidden();
   await expect.poll(() => centreColour(page)).not.toBe(empty);
   const finished = await cost(page).textContent();
 
-  for (let i = 0; i < 3; i++) await press(page, 'Undo');
+  for (let i = 0; i < 2; i++) await press(page, 'Undo');
   await expect(cost(page)).toHaveText('Cost $0');
-  for (let i = 0; i < 3; i++) await press(page, 'Redo');
+  for (let i = 0; i < 2; i++) await press(page, 'Redo');
   await expect(cost(page)).toHaveText(finished ?? '');
 });
 
-test('a point follows the press and lands where it lifts', async ({
+test('one drag draws a member, a second bends it, and a third draws the next', async ({
   page,
   browserName,
   hasTouch,
 }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
+  const label = page.locator('.reading.held');
   await press(page, 'Build');
-  await tap(page, hasTouch, 0.3, 0.5);
-  // Pressing on the first point alone would add nothing.
-  const drag = await startDrag(page, hasTouch, 0.3, 0.5);
-  await drag.to(0.7, 0.5);
+  const drag = await startDrag(page, hasTouch, 0.2, 0.5);
+  await drag.to(0.8, 0.5);
+  await expect(label).toHaveText(/^\d+ m across$/);
   await drag.lift();
-  await expect(page.getByRole('button', { name: 'Done' })).toBeEnabled();
+  await expect(label).toBeHidden();
+  await expect(done(page)).toBeVisible();
+  const straight = await cost(page).textContent();
+
+  // Away from the middle, which has a dot.
+  const bend = await startDrag(page, hasTouch, 0.36, 0.5);
+  await bend.to(0.36, 0.4);
+  await expect(label).toHaveText(/ across, \d+ m up$/);
+  await expect(page.getByText(/^Point height/)).toBeVisible();
+  await bend.lift();
+  await expect(cost(page)).not.toHaveText(straight ?? '');
+  await expect(page.getByRole('button', { name: 'Delete point' })).toBeEnabled();
+  const bent = await cost(page).textContent();
+
+  const next = await startDrag(page, hasTouch, 0.2, 0.25);
+  await next.to(0.8, 0.25);
+  await next.lift();
+  await expect(cost(page)).not.toHaveText(bent ?? '');
+  // Cancel takes back only the new one, and then puts the tool down.
+  await press(page, 'Cancel');
+  await expect(cost(page)).toHaveText(bent ?? '');
+  await expect(done(page)).toBeHidden();
+  await press(page, 'Cancel');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeHidden();
+  await expect(cost(page)).toHaveText(bent ?? '');
+});
+
+test('material and curve stay in view, and can change before, during and after drawing', async ({
+  page,
+  hasTouch,
+}) => {
+  const material = page.getByRole('combobox', { name: 'Material' });
+  const curve = page.getByRole('combobox', { name: 'Curve' });
+  await press(page, 'Build');
+  await curve.selectOption('smooth');
+  await tap(page, hasTouch, 0.2, 0.5);
+  await material.selectOption('timber');
+  await tap(page, hasTouch, 0.8, 0.5);
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  const timber = await cost(page).textContent();
+  await material.selectOption('steel');
+  await expect(cost(page)).not.toHaveText(timber ?? '');
+  await done(page).click();
+  // The next one starts out the same.
+  await expect(material).toHaveValue('steel');
+  await expect(curve).toHaveValue('smooth');
+  await press(page, 'Cancel');
+  await expect(material).toBeHidden();
+  // Selecting it brings them back, and Done lets go of it.
+  await tap(page, hasTouch, 0.5, 0.5);
+  await expect(material).toHaveValue('steel');
+  await expect(curve).toHaveValue('smooth');
+  await done(page).click();
+  await expect(material).toBeHidden();
 });
 
 test('dragging moves the view when not drawing', async ({ page, browserName, hasTouch }) => {
@@ -89,12 +143,12 @@ test('dragging moves the view when not drawing', async ({ page, browserName, has
   await press(page, 'Build');
   await tap(page, hasTouch, 0.4, 0.5);
   await tap(page, hasTouch, 0.6, 0.5);
-  await press(page, 'Done');
+  await press(page, 'Build');
   const drawn = await centreColour(page);
   const finished = await cost(page).textContent();
-  // Away from the member, which has a dot in the middle to add a point.
-  const drag = await startDrag(page, hasTouch, 0.5, 0.7);
-  await drag.to(0.5, 0.45);
+  // Away from the member, which would bend.
+  const drag = await startDrag(page, hasTouch, 0.5, 0.3);
+  await drag.to(0.5, 0.55);
   await drag.lift();
   await expect.poll(() => centreColour(page)).not.toBe(drawn);
   await expect(cost(page)).toHaveText(finished ?? '');
@@ -108,7 +162,7 @@ async function drawAcross(page: Page, hasTouch: boolean): Promise<void> {
   await press(page, 'Build');
   await tap(page, hasTouch, 0.2, 0.4);
   await tap(page, hasTouch, 0.8, 0.4);
-  await press(page, 'Done');
+  await press(page, 'Build');
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
 }
 
@@ -183,7 +237,7 @@ test('drags a point of the selected member', async ({ page, browserName, hasTouc
   await expect(cost(page)).toHaveText(before ?? '');
 });
 
-test('drags small dots to bend a member and to extend it', async ({
+test('bends a selected member by the dot in its middle, and drags its end to make it longer', async ({
   page,
   browserName,
   hasTouch,
@@ -193,7 +247,7 @@ test('drags small dots to bend a member and to extend it', async ({
   // At first, 33.6 m fit across the middle of the view, and the ground is level with it.
   const across = (x: number) => 0.5 + x / 33.6;
   for (const x of [-8, 8]) await tap(page, hasTouch, across(x), 0.5);
-  await press(page, 'Done');
+  await press(page, 'Build');
   await seeDot(page, across(0), 0.5);
   const remove = page.getByRole('button', { name: 'Delete point' });
   await expect(remove).toBeDisabled();
@@ -203,19 +257,17 @@ test('drags small dots to bend a member and to extend it', async ({
   await expect(page.getByText(/^Point height/)).toBeVisible();
   await drag.lift();
   await expect(cost(page)).not.toHaveText(straight ?? '');
-  await expect(hint(page)).toHaveText(/drag a dot/);
+  await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
   await expect(page.getByText(/^Point height/)).toBeVisible();
   // The new point is selected, so one press takes it away again.
   await remove.click();
   await expect(cost(page)).toHaveText(straight ?? '');
 
-  // The dot past the end is 2 m from it.
-  await seeDot(page, across(10), 0.5);
-  const longer = await startDrag(page, hasTouch, across(10), 0.5);
+  const longer = await startDrag(page, hasTouch, across(8), 0.5);
   await longer.to(across(13), 0.5);
   await longer.lift();
   await expect(cost(page)).not.toHaveText(straight ?? '');
-  await expect(remove).toBeEnabled();
+  await expect(remove).toBeDisabled();
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(straight ?? '');
 });
@@ -239,7 +291,7 @@ test('pinching while drawing zooms without placing a point', async ({
   await send('touchStart', [-30, 30]);
   await send('touchMove', [-90, 90]);
   await send('touchEnd', []);
-  await expect(hint(page)).toHaveText('Choose where the member starts');
+  await expect(hint(page)).toHaveText('Drag from where the member starts to its end');
   await expect.poll(async () => before.equals(await page.screenshot())).toBe(false);
 });
 
@@ -258,56 +310,47 @@ test('fit keeps the member being drawn in view', async ({ page, hasTouch }) => {
   expect(await centreColour(page)).not.toBe(nothing);
 });
 
-test('enter finishes the member after a button was clicked', async ({ page, hasTouch }) => {
+test('enter is done with the member after a button was clicked', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Needs a keyboard.');
   await press(page, 'Build');
-  for (const x of [0.3, 0.5, 0.7]) await tap(page, false, x, 0.5);
-  await press(page, 'Undo');
+  await dragMouse(page, [0.3, 0.5], [0.7, 0.5]);
+  await press(page, 'Higher');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
+  await expect(done(page)).toBeHidden();
+  await expect(hint(page)).toHaveText('Drag from where the member starts to its end');
 });
 
 test('a member can cross itself, and leaves a hole where it loops', async ({ page, hasTouch }) => {
   await zoomOut(page, 2);
-  const ground = await centreColour(page);
+  const middleColour = () => colourAt(page, 0.5, 0.35);
+  const ground = await middleColour();
   await press(page, 'Build');
-  for (const [x, y] of [
-    [0.1, 0.65],
-    [0.8, 0.65],
-    [0.8, 0.35],
-    [0.2, 0.35],
-    [0.2, 0.75],
-  ] as const) {
-    await tap(page, hasTouch, x, y);
-  }
-  await expect(hint(page)).toHaveText('Add more points, or press Done');
-  await press(page, 'Done');
+  await dragMouse(page, [0.1, 0.5], [0.2, 0.6]);
+  // Each bend goes between the last one and the end.
+  await dragMouse(page, [0.15, 0.55], [0.8, 0.5]);
+  await dragMouse(page, [0.5, 0.55], [0.8, 0.2]);
+  await dragMouse(page, [0.5, 0.4], [0.2, 0.2]);
+  await press(page, 'Build');
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
   // The middle of the loop is open, so pressing there deselects.
-  expect(await centreColour(page)).toBe(ground);
-  await tap(page, hasTouch, 0.5, 0.5);
+  await expect.poll(middleColour).toBe(ground);
+  await tap(page, hasTouch, 0.5, 0.35);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
 });
 
-test('a curve that turns straight back cannot be finished until it is fixed', async ({
+test('a bend that turns straight back is taken back, and the player is told why', async ({
   page,
-  hasTouch,
 }) => {
   await press(page, 'Build');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
-  await tap(page, hasTouch, 0.2, 0.5);
-  await tap(page, hasTouch, 0.8, 0.5);
-  await expect(hint(page)).toHaveText('Add more points, or press Done');
-  await tap(page, hasTouch, 0.5, 0.5);
-  await expect(hint(page)).toHaveText(/turns back too sharply/);
-  await press(page, 'Done');
-  await expect(hint(page)).toHaveText(/turns back too sharply/);
-
-  await press(page, 'Undo');
-  await expect(hint(page)).toHaveText('Add more points, or press Done');
-  await press(page, 'Done');
-  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
+  await dragMouse(page, [0.2, 0.5], [0.8, 0.5]);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  const straight = await cost(page).textContent();
+  await dragMouse(page, [0.35, 0.5], [0.95, 0.5]);
+  await expect(hint(page)).toHaveText(/turns back too sharply/);
+  await expect(cost(page)).toHaveText(straight ?? '');
+  await expect(done(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();
 });
 
 test('quick changes all count while the engine is slow', async ({ page, hasTouch }) => {

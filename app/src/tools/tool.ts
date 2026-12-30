@@ -1,4 +1,4 @@
-import type { CircleSteps, Editor } from '../editor';
+import type { CircleSteps, Design, Editor } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type { JointShape, Member, MemberShape, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
@@ -39,14 +39,16 @@ export interface ToolOptions {
   height: number;
   /** For circles: the diameter of a new one, its steps and the least, and the grid for centres. */
   circle: CircleSizes;
-  /** How far past the ends of a member it can be taken hold of to extend it, in metres. */
-  extension: number;
+  /** How far from the side of a circle the dot that changes its size is, in metres. */
+  sizeHandle: number;
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;
-  /** Whether there is something else at a pixel, which goes before adding a point. */
+  /** Whether there is something else at a pixel, which goes before bending a member. */
   hasOther(at: ScreenPoint): boolean;
   /** What the tools show has changed, though the design has not. */
   onPreview(): void;
+  /** Only the handles have changed, which needs no new shapes. */
+  onHandles(): void;
 }
 
 /** What the player can take hold of. */
@@ -57,6 +59,14 @@ export interface Handles {
   current: Point | null;
   /** Where more can be added. */
   additions: Point[];
+}
+
+export const NO_HANDLES: Handles = { points: [], current: null, additions: [] };
+
+/** From one end of what is being drawn or dragged to the other. */
+export interface Span {
+  readonly from: Point;
+  readonly to: Point;
 }
 
 /**
@@ -77,7 +87,17 @@ export abstract class Tool {
   }
 
   get handles(): Handles {
-    return { points: [], current: null, additions: [] };
+    return NO_HANDLES;
+  }
+
+  /** What to tell the size of while the player draws or drags, or null. */
+  get span(): Span | null {
+    return null;
+  }
+
+  /** The design as it would be if a drag ended here. The same design if that changes nothing. */
+  get dragged(): Design {
+    return this.options.editor.design;
   }
 
   hover(_at: ScreenPoint | null): void {}

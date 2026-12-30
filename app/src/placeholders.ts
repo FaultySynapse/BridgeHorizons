@@ -29,9 +29,8 @@ export const LOWEST_HEIGHT = 0.25;
  */
 export const CIRCLE: CircleSizes = { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 };
 
-/** PLACEHOLDER: how far past an end of a member the dot to extend it is, in metres (#93). The one
- * that changes the size of a circle is as far from its side. */
-export const EXTENSION = 2;
+/** PLACEHOLDER: how far from the side of a circle the dot that changes its size is, in metres (#120). */
+export const SIZE_HANDLE = 2;
 
 /** PLACEHOLDER: the slender part of a tapered or arched profile, as a share of the deep part. */
 export const SLENDER_SHARE = 0.5;

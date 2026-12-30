@@ -1,7 +1,7 @@
-import type { HeightProfile, MaterialId } from '../../engine';
+import type { HeightProfile } from '../../engine';
 import { button, picker, row } from '../elements';
 import { formatHeights } from '../format';
-import { curvePicker, materialPicker, type Style } from './style-pickers';
+import type { Style } from './style-pickers';
 
 export interface SelectedState extends Style {
   /** Lowest and highest height in metres, of the selected point or of the whole member. */
@@ -13,10 +13,11 @@ export interface SelectedState extends Style {
   /** The profile that the heights came from, or null once the member has changed. */
   profile: HeightProfile['type'] | null;
   canRemovePoint: boolean;
+  /** Whether it was only just drawn, with the build tool. */
+  isNew: boolean;
 }
 
 export interface MemberActions {
-  restyle(style: Partial<Style>): void;
   /** `direction` is 1 for higher and -1 for lower. */
   changeHeight(direction: 1 | -1): void;
   toggleRoad(): void;
@@ -31,17 +32,15 @@ const PROFILE_NAMES: Record<HeightProfile['type'], string> = {
   arched: 'Arched',
 };
 
-/** Changes the selected member. */
+/** Changes the selected member. Its style has controls of its own. */
 export class MemberControls {
   private readonly row = row();
   private readonly heights = document.createElement('output');
   private readonly road: HTMLButtonElement;
   private readonly removePoint: HTMLButtonElement;
   private readonly profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
-  private readonly curve: HTMLSelectElement;
-  private readonly material: HTMLSelectElement;
 
-  constructor(root: HTMLElement, materials: readonly MaterialId[], actions: MemberActions) {
+  constructor(root: HTMLElement, actions: MemberActions) {
     this.heights.className = 'heights';
     this.row.classList.add('one-line', 'member');
     // Where this row scrolls, browsers leave a focused control half out of sight.
@@ -54,8 +53,6 @@ export class MemberControls {
     });
     this.road = button('Road', actions.toggleRoad);
     this.removePoint = button('Delete point', actions.removePoint);
-    this.curve = curvePicker((curve) => actions.restyle({ curve }));
-    this.material = materialPicker(materials, (material) => actions.restyle({ material }));
     this.row.append(
       button('−', () => actions.changeHeight(-1), 'Lower'),
       this.heights,
@@ -64,8 +61,6 @@ export class MemberControls {
       this.removePoint,
       this.road,
       this.profile,
-      this.curve,
-      this.material,
       button('Delete member', actions.removeMember),
     );
     root.append(this.row);
@@ -80,19 +75,16 @@ export class MemberControls {
     const isCircle = state.curve === 'circle';
     const what = isCircle ? 'Size' : state.point ? 'Point height' : 'Height';
     this.heights.textContent = `${what} ${formatHeights(state.heights)}`;
-    for (const element of [this.removePoint, this.road, this.profile, this.curve]) {
+    for (const element of [this.removePoint, this.road, this.profile]) {
       element.hidden = isCircle;
     }
-    if (!isCircle) this.curve.value = state.curve;
-    this.material.value = state.material;
     this.profile.value = state.profile ?? '';
     this.road.setAttribute('aria-pressed', String(state.road));
     this.removePoint.disabled = !state.canRemovePoint;
   }
 }
 
-export function memberHint({ curve }: SelectedState): string {
-  return curve === 'circle'
-    ? 'Drag its centre to move it, or the dot to resize it'
-    : 'Press or drag a point, or drag a dot to add one';
+export function memberHint({ curve, isNew }: SelectedState): string {
+  if (curve === 'circle') return 'Drag its centre to move it, or the dot to resize it';
+  return isNew ? 'Drag it to bend it, or draw the next one' : 'Drag it anywhere to bend it';
 }

@@ -28,7 +28,8 @@ export const TOP_FACE = pixel(5, 8);
 export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
   let drawn = design.structure.members;
   const onPreview = vi.fn();
-  const mode = { canEdit: true, hasOther: false, extension: 2, preview: false };
+  const onHandles = vi.fn();
+  const mode = { canEdit: true, hasOther: false, preview: false };
   const editor: Editor = new Editor(design, () => tools.designChanged());
   const tools: Toolbox = new Toolbox({
     editor,
@@ -43,24 +44,25 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     height: 1,
     style: { material: 'steel', curve: 'straight' },
     circle: { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 },
-    get extension() {
-      return mode.extension;
-    },
+    sizeHandle: 2,
     drawn: () => ({
       members: drawn,
       shapes: drawn
-        .map(({ curve, stations: [first] }) => ({
+        .map(({ curve, stations, stations: [first] }) => ({
+          axis: stations,
           y: first?.position.y ?? 0,
-          isCircle: curve === 'circle',
           sides:
             curve === 'circle' && first
               ? [first.position.x - 0.25, first.position.x + 0.25]
               : [0, 10],
         }))
-        .map(({ y, isCircle, sides: [left = 0, right = 0] }) => ({
+        .map(({ axis, y, sides: [left = 0, right = 0] }) => ({
           material: 'steel',
-          middles: isCircle ? [] : [{ position: at(5, y), height: 1 }],
-          axis: [],
+          middles: axis.slice(1).map(({ position: b }, i) => {
+            const a = axis[i]?.position ?? b;
+            return { position: at((a.x + b.x) / 2, (a.y + b.y) / 2), height: 1 };
+          }),
+          axis,
           outline: new Float64Array([left, y + 0.5, right, y + 0.5, right, y - 0.5, left, y - 0.5]),
           holes: [],
         })),
@@ -70,6 +72,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     canEdit: () => mode.canEdit,
     hasOther: () => mode.hasOther,
     onPreview,
+    onHandles,
   });
   const position = (point: number) => editor.design.structure.members[1]?.stations[point]?.position;
   /** Brings what is drawn up to date with the design. */
@@ -77,7 +80,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     drawn = editor.design.structure.members;
     tools.membersDrawn();
   };
-  return { editor, tools, onPreview, position, draw, mode };
+  return { editor, tools, onPreview, onHandles, position, draw, mode };
 }
 
 /** A bolted joint a metre wide and half a metre high. */

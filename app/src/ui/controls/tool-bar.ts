@@ -44,6 +44,7 @@ export class ToolBar {
     this.undo = button('Undo', actions.undo);
     this.redo = button('Redo', actions.redo);
     const bar = row();
+    bar.classList.add('tight');
     bar.append(
       ...this.tools.map(([, element]) => element),
       this.addLoad,

@@ -69,6 +69,17 @@ body {
   transform: translate(-50%, 0.75rem);
 }
 
+/* Clear of the finger that is there. */
+@media (pointer: coarse) {
+  .reading.held {
+    transform: translate(-50%, calc(-100% - 3rem));
+  }
+
+  .reading.held.below {
+    transform: translate(-50%, 3rem);
+  }
+}
+
 .reading[hidden] {
   display: none;
 }
@@ -618,6 +629,16 @@ body {
     flex-shrink: 0;
   }
 
+  /* The tools fit on one line, which leaves room for the controls above them. */
+  .toolbar.tight {
+    gap: 0.25rem;
+    padding-inline: 0.25rem;
+  }
+
+  .toolbar.tight button {
+    padding: 0 0.25rem;
+  }
+
   /* These have to fit without scrolling, so the names give way. */
   .toolbar.fitted {
     flex-wrap: nowrap;
@@ -673,5 +694,9 @@ body {
 
   .playback select {
     padding: 0 0.25rem;
+  }
+
+  .toolbar.tight button {
+    padding: 0 0.125rem;
   }
 }

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { press } from './drawing';
+import { press, startDrag } from './drawing';
 
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 
@@ -11,25 +11,32 @@ async function picture(page: Page): Promise<string> {
 }
 
 /** The whole loop of the game, with a finger where the device has a touch screen. */
-test('a curved bridge can be drawn, checked and tested', async ({ page, hasTouch }) => {
+test('a curved bridge can be drawn, checked and tested', async ({
+  page,
+  browserName,
+  hasTouch,
+}) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  const pressView = (x: number, y: number) =>
-    hasTouch
-      ? page.touchscreen.tap(x * width, y * height)
-      : page.mouse.click(x * width, y * height);
 
   await press(page, 'Build');
   await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   // One metre up in the middle, which is about this much of the width of the view.
   const rise = (0.86 * width) / 24 / height;
-  await pressView(0.07, 0.5);
-  await pressView(0.5, 0.5 - rise);
-  await pressView(0.93, 0.5);
+  // Playwright can drag a finger only in Chromium.
+  const touch = hasTouch && browserName === 'chromium';
+  for (const [x, toX, toY] of [
+    [0.07, 0.93, 0.5],
+    [0.5, 0.5, 0.5 - rise],
+  ] as const) {
+    const drag = await startDrag(page, touch, x, 0.5);
+    await drag.to(toX, toY);
+    await drag.lift();
+    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  }
   await press(page, 'Done');
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await page.keyboard.press('Escape');
 
   const built = await picture(page);

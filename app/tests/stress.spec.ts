@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawBridge, press, startDrag } from './drawing';
+import { dragMouse, draw, drawBridge, press, startDrag } from './drawing';
 
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const layer = (page: Page, name: string) => layers(page).getByRole('button', { name });
@@ -165,24 +165,18 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(false);
   await press(page, 'Check');
   await press(page, 'Undo');
-  await press(page, 'Cancel');
   await expect(layers(page)).toBeVisible();
 });
 
 test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'The path needs a wide view.');
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await press(page, 'Build');
-  for (const [x, y] of [
-    [0.07, 0.5],
-    [0.93, 0.5],
-    [0.93, 0.3],
-    [0.5, 0.3],
-    [0.5, 0.65],
-  ] as const) {
-    await page.mouse.click(x * width, y * height);
-  }
-  await press(page, 'Done');
+  await dragMouse(page, [0.07, 0.5], [0.5, 0.65]);
+  // Each bend goes between the last one and the end.
+  await dragMouse(page, [0.2, 0.545], [0.93, 0.5]);
+  await dragMouse(page, [0.8, 0.545], [0.93, 0.3]);
+  await dragMouse(page, [0.8, 0.406], [0.5, 0.3]);
+  await press(page, 'Build');
   await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
 });
@@ -193,17 +187,11 @@ test('keeps saying why an edit was undone while results arrive', async ({
   hasTouch,
 }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await press(page, 'Build');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
-  for (const [x, y] of [
-    [0.07, 0.5],
-    [0.93, 0.5],
-    [0.5, 0.3],
-  ] as const) {
-    await page.mouse.click(x * width, y * height);
-  }
-  await press(page, 'Done');
+  await dragMouse(page, [0.07, 0.5], [0.5, 0.3]);
+  await dragMouse(page, [0.285, 0.4], [0.93, 0.5]);
+  await press(page, 'Build');
   await press(page, 'Check');
   await expect(layers(page)).toBeVisible();
   // The free end goes onto the line it came along, so the curve would turn straight back.
