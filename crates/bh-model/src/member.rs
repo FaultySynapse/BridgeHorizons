@@ -205,6 +205,15 @@ impl Member {
         Ok(self.middle()?.into_iter().map(station).collect())
     }
 
+    /// The same along the line of a member, so always through its stations. For adding points.
+    pub fn path(&self) -> Result<Vec<Station>, ModelError> {
+        let centred = Self {
+            placement: Placement::Centred,
+            ..self.clone()
+        };
+        centred.axis()
+    }
+
     /// How far its line is from its right edge, as a share of the height. That is halfway for a
     /// circle or a preset shape.
     pub fn line_across(&self) -> f64 {
@@ -881,6 +890,7 @@ mod tests {
             for side in SIDES {
                 let beside = placed(&shape, side);
                 assert_eq!(beside.middles(), shape.middles());
+                assert_eq!(beside.path(), shape.axis());
                 // Drawn along its middle, it is the same shape.
                 let centred = Member {
                     stations: beside.axis().unwrap(),

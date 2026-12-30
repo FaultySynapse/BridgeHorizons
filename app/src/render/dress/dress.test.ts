@@ -30,6 +30,7 @@ function box(
       { outline: new Float64Array([left, low, right, low, right, high, left, high]), holes: [] },
     ],
     middles: [],
+    path: [],
     axis: ends.map((position) => ({ position, height })),
   };
 }

@@ -242,11 +242,15 @@ export class Shaping {
     const { member } = this;
     if (!member || isCircle(member)) return null;
     // Until it is drawn, straight lines are near enough to tell which part of it was pressed.
-    const path: Station[] = this.drawnShape?.axis ?? member.stations;
-    const nearest = nearestOnPath(member.stations, path, place);
-    if (!nearest) return null;
-    const reach = nearest.station.height / 2 + this.targets.reachAt(at, CROWDED_REACH);
-    return nearest.distance <= reach ? nearest : null;
+    const { path, axis }: Record<'path' | 'axis', Station[]> = this.drawnShape ?? {
+      path: member.stations,
+      axis: member.stations,
+    };
+    // The material can lie beside the path, where new points go.
+    const middle = nearestOnPath(member.stations, axis, place);
+    if (!middle) return null;
+    const reach = middle.station.height / 2 + this.targets.reachAt(at, CROWDED_REACH);
+    return middle.distance <= reach ? nearestOnPath(member.stations, path, place) : null;
   }
 
   /** Moves by as much as the pointer did, so that a point does not jump to an off-centre press. */

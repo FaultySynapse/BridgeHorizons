@@ -46,6 +46,7 @@ class SlowEngine {
             material,
             areas: [{ outline: new Float64Array(), holes: [] }],
             middles: [],
+            path: [],
             axis: [],
           })),
           joints: [],

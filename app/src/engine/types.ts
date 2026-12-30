@@ -223,6 +223,8 @@ export interface MemberShape {
   middles: Station[];
   /** Points along its middle, close enough to join with straight lines. A circle has only one. */
   axis: Station[];
+  /** The same along its line, so through all of its points. */
+  path: Station[];
 }
 
 /** A part of a member, between two others that cross it or where one does. */

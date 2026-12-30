@@ -12,6 +12,7 @@ function beam(y: number, height: number, material: MemberShape['material']): Mem
     material,
     areas: [{ outline: new Float64Array([-10, low, 10, low, 10, high, -10, high]), holes: [] }],
     middles: [],
+    path: [],
     axis: [-10, 10].map((x) => ({ position: { x, y }, height })),
   };
 }
