@@ -22,7 +22,7 @@ export interface ToolbarState {
   /** The member being adjusted, or null. */
   selected: SelectedState | null;
   /** The type of the joint being set up, or null. */
-  joint: { type: JointType['type']; choices: JointType['type'][] } | null;
+  joint: JointState | null;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   /** Why own weight cannot be shown, or null. */
@@ -31,6 +31,13 @@ export interface ToolbarState {
   loads: LoadsState | null;
   canUndo: boolean;
   canRedo: boolean;
+}
+
+export interface JointState {
+  type: JointType['type'];
+  choices: JointType['type'][];
+  /** How much of what its bolts or glue can take is used, where 1 is the limit. Null if unknown. */
+  used: number | null;
 }
 
 export interface LoadsState {
@@ -272,6 +279,12 @@ export class Toolbar {
   }
 }
 
+/** How near a joint is to giving way. */
+export function describeBond(used: number): string {
+  const percent = `${Math.round(100 * used)}% of what this joint can take`;
+  return used > 1 ? `It gives way here: ${percent}` : `Where it is pulled hardest, ${percent}`;
+}
+
 function hintFor(state: ToolbarState): string {
   const { editing, note, pointsPlaced, selected, problem, ownWeightProblem, loads, joint } = state;
   // First, because an edit made just before a test can be refused during it.
@@ -281,7 +294,7 @@ function hintFor(state: ToolbarState): string {
   if (loads?.placing) return 'Press where the load should stand';
   if (loads?.hanging) return 'A load has nothing under it, so it does not count';
   if (loads?.selected) return 'Drag the load to move it';
-  if (joint) return JOINT_HINTS[joint.type];
+  if (joint) return joint.used === null ? JOINT_HINTS[joint.type] : describeBond(joint.used);
   if (selected?.curve === 'circle') return 'Drag its centre to move it, or the dot to resize it';
   if (selected) return 'Press or drag a point, or drag a dot to add one';
   if (pointsPlaced === null) return note;

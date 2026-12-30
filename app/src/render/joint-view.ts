@@ -15,6 +15,10 @@ import { memberShape } from './member-geometry';
 /** PLACEHOLDER: plain marks for joints, until the art direction is chosen (#17). */
 const COLOR = 0x26303a;
 const SELECTED_COLOR = 0xe0701a;
+// Not red, which stands for tension.
+const OVERLOADED_COLOR = 0x8a1fb5;
+
+const NONE: ReadonlySet<number> = new Set();
 
 /** Marks where members are joined, on the front face and on top of everything behind it. */
 export class JointView {
@@ -22,21 +26,36 @@ export class JointView {
   // Kept, because the renderer would have to build new ones from scratch at every change.
   private readonly plain = look(COLOR, 0.18);
   private readonly chosen = look(SELECTED_COLOR, 0.55);
+  private readonly overloaded = look(OVERLOADED_COLOR, 0.6);
   private joints: readonly JointShape[] = [];
   private selected: JointShape | null = null;
+  /** The joints that are pulled harder than they can take, as one string to compare. */
+  private failing = '';
 
-  set(joints: readonly JointShape[], selected: JointShape | null): void {
-    if (joints === this.joints && selected === this.selected) return;
+  /** `failing` are the indices of those that are pulled harder than they can take. */
+  set(
+    joints: readonly JointShape[],
+    selected: JointShape | null,
+    failing: ReadonlySet<number> = NONE,
+  ): void {
+    const key = [...failing].join();
+    if (joints === this.joints && selected === this.selected && key === this.failing) return;
+    this.failing = key;
     this.joints = joints;
     this.selected = selected;
     for (const child of this.object.children) (child as Mesh).geometry.dispose();
     this.object.clear();
     // The selected one last, so that others do not cover it.
-    for (const joint of joints) if (joint !== selected) this.add(joint, this.plain);
+    joints.forEach((joint, index) => {
+      if (joint !== selected) this.add(joint, failing.has(index) ? this.overloaded : this.plain);
+    });
     if (selected) this.add(selected, this.chosen);
   }
 
-  /** Without a fill only the edges are drawn, so that colours underneath stay true. */
+  /**
+   * Without a fill only the edges are drawn, so that colours underneath stay true. Those of joints
+   * that fail stay filled.
+   */
   setFilled(filled: boolean): void {
     this.plain.fill.visible = filled;
     this.chosen.fill.visible = filled;
