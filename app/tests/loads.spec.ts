@@ -68,6 +68,8 @@ test('a load bends the bridge, more so when heavier, until it is removed', async
   await press(page, 'Loads');
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   await expect.poll(() => sag(page)).toBeGreaterThan(0.45);
+  // Until it has finished bending.
+  await page.waitForTimeout(800);
   const scale = await enlargement(page);
   const alone = await sag(page);
   await addLoad(page, 0.5, 0.45);
