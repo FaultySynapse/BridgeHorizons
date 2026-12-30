@@ -561,6 +561,7 @@ body {
     overflow-x: auto;
     /* Fades out, to show that there is more. The space lets the last button scroll clear of that. */
     padding-right: 2rem;
+    scroll-padding-inline: 0.5rem 2rem;
     mask-image: linear-gradient(to left, transparent, #000 2rem);
   }
 

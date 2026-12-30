@@ -140,6 +140,10 @@ export class Toolbar {
     this.hint.setAttribute('role', 'status');
     this.heights.className = 'heights';
     this.adjust.classList.add('adjust');
+    // Where this row scrolls, browsers leave a focused control half out of sight.
+    this.adjust.addEventListener('focusin', ({ target }) => {
+      if (target instanceof Element) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
     this.profile.addEventListener('change', () => {
       const { value } = this.profile;
       if (value) actions.fillHeights(value as HeightProfile['type']);
@@ -180,7 +184,10 @@ export class Toolbar {
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
 
+    const wasHidden = this.adjust.hidden;
     this.adjust.hidden = !editing || !selected;
+    // On a phone this row scrolls. It starts at the front again for the next member.
+    if (wasHidden) this.adjust.scrollLeft = 0;
     if (selected) {
       this.showStyle(selected);
       this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
