@@ -57,6 +57,8 @@ export class AnalysisView {
   readonly object = new Group();
   private readonly width: number;
   private readonly byValue = new StressMaterial();
+  /** Made when first shown, because their pictures take a moment. */
+  private byMaterial: MeshStandardMaterial[] | null = null;
   private readonly surface = new Mesh<BufferGeometry, Material | Material[]>(new BufferGeometry());
   private readonly outline = new LineSegments(
     new BufferGeometry(),
@@ -224,7 +226,8 @@ export class AnalysisView {
     else if (strain) {
       colourSolid(this.surface.geometry, result.strain, this.fullStrain, BELOW_LIMIT);
     }
-    this.surface.material = forward ? this.byValue : SURFACES;
+    if (!forward) this.byMaterial ??= surfaces();
+    this.surface.material = forward || !this.byMaterial ? this.byValue : this.byMaterial;
     this.outline.visible = outline;
   }
 }
@@ -249,10 +252,13 @@ const KINDS: readonly MaterialId[] = ['steel', 'concrete', 'timber'];
  * The surfaces while colours stand for nothing: one for each material, and one for what has none.
  * They are flat, so that they need no normals, which would have to change with every movement.
  */
-const SURFACES = [
-  ...KINDS.map((material) => new MeshStandardMaterial({ ...lookOf(material), flatShading: true })),
-  new MeshStandardMaterial({ color: 0xa9b4bf, flatShading: true }),
-];
+function surfaces(): MeshStandardMaterial[] {
+  const flat = { flatShading: true };
+  return [
+    ...KINDS.map((material) => new MeshStandardMaterial({ ...lookOf(material), ...flat })),
+    new MeshStandardMaterial({ color: 0xa9b4bf, ...flat }),
+  ];
+}
 const NO_GRAIN: Grain = ({ x, y }) => [x, y];
 
 function slabsOf({ nodes, triangles, members }: AnalysisMesh, form: Form | null, width: number) {
@@ -313,15 +319,20 @@ function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, slabs: Sl
     const copy = Math.floor(vertex / count);
     shades[vertex] = (copy % COPIES < 2 ? 1 : SIDE_SHADE) * (copy < COPIES ? 1 : FAR_SHADE);
     const isRim = copy % COPIES >= 2;
-    const [along, across] = (slabs.grains[node] ?? NO_GRAIN)({ x, y });
+    // The first copies come first, and are faces.
+    const [along, across] =
+      vertex < count
+        ? (slabs.grains[node] ?? NO_GRAIN)({ x, y })
+        : [alongGrain[2 * node] ?? 0, alongGrain[2 * node + 1] ?? 0];
     alongGrain[2 * vertex] = along;
     alongGrain[2 * vertex + 1] = isRim ? across + depthOf(slabs, vertex) : across;
-    // Only shadows use these, to stay off the faces that throw them.
-    if (!isRim) normals[3 * vertex + 2] = copy % 2 === 0 ? 1 : -1;
+    // Only shadows use these, to stay off the faces that throw them. Rims share those of the faces,
+    // because a normal of no length would spoil shadows on some graphics cards.
+    normals[3 * vertex + 2] = copy % 2 === 0 ? 1 : -1;
   }
 
   // Sorted by surface, because each is drawn in one go.
-  const sorted: number[][] = SURFACES.map(() => []);
+  const sorted: number[][] = [...KINDS, null].map(() => []);
   const listOf = (node: number) => sorted[slabs.kinds[node] ?? KINDS.length] ?? [];
   for (let first = 0; first < vertices; first += COPIES * count) {
     for (let i = 0; i < triangles.length; i += 3) {

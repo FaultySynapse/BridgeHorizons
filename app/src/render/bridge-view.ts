@@ -173,10 +173,9 @@ function disposeShape(mesh: Mesh): void {
 }
 
 function sides(shape: MemberShape, { back, front }: Place, surface: MeshStandardMaterial): Group {
-  return new Group().add(
-    new Mesh(slabGeometry(shape, back, front), surface),
-    new Mesh(slabGeometry(shape, -front, -back), surface),
-  );
+  const near = slabGeometry(shape, back, front);
+  const far = near.clone().translate(0, 0, -back - front);
+  return new Group().add(new Mesh(near, surface), new Mesh(far, surface));
 }
 
 function deck(shape: MemberShape, place: Place, surface: MeshStandardMaterial): Group {

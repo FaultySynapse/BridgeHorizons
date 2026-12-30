@@ -72,7 +72,8 @@ export function texture(
 ): DataTexture {
   const data = new Uint8ClampedArray(4 * SIZE * SIZE);
   for (let pixel = 0; pixel < SIZE * SIZE; pixel++) {
-    data.set([...paint(pixel, pixel % SIZE, Math.floor(pixel / SIZE)), 255], 4 * pixel);
+    data.set(paint(pixel, pixel % SIZE, Math.floor(pixel / SIZE)), 4 * pixel);
+    data[4 * pixel + 3] = 255;
   }
   const made = new DataTexture(new Uint8Array(data.buffer), SIZE, SIZE);
   const space: ColorSpace = use === 'colours' ? SRGBColorSpace : NoColorSpace;

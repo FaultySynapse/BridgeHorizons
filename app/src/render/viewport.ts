@@ -40,7 +40,7 @@ import { movedRoad, topsOf } from './road-line';
 import { RoadView } from './road-view';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
-import { fitBounds, panView, type View, zoomView } from './view';
+import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
 
 /** A position in CSS pixels from the top left of the canvas. */
 interface Pixel {
@@ -64,10 +64,6 @@ const FORCE_LENGTH = 0.13;
 
 /** How far around the structure and the ground shadows are drawn, in metres. */
 const SHADOW_ROOM = 3;
-
-/** The space shown when there is nothing to frame, in metres. */
-const EMPTY_BOUNDS = new Box3(new Vector3(-14, -5, 0), new Vector3(14, 5, 0));
-
 /**
  * Draws the structure in 3D. Redraws only when something changes, to save battery.
  *
@@ -107,6 +103,7 @@ export class Viewport {
   };
   /** The force drawn at full length, in newtons, and that length in metres. */
   private forceScale = { full: Infinity, length: 1 };
+  private readonly site: Bounds;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
@@ -125,15 +122,18 @@ export class Viewport {
 
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
-   * `onReading` is told what is read out whenever a frame is drawn.
+   * `site` is what to show when there is nothing to frame. `onReading` is told what is read out
+   * whenever a frame is drawn.
    */
   constructor(
     canvas: HTMLCanvasElement,
     room: Room,
     gridStep: number,
+    site: Bounds,
     onReading: (reading: SpotReading | null) => void,
   ) {
     this.onReading = onReading;
+    this.site = site;
     const width = 2 * room.front;
     this.width = width;
     this.bridge = new BridgeView(room);
@@ -144,6 +144,8 @@ export class Viewport {
     this.scene.environmentIntensity = 0.75;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
+    // Shadows stay while only the view moves.
+    this.renderer.shadowMap.autoUpdate = false;
     this.analysis = new AnalysisView(width);
     this.road = new RoadView(2 * room.inner);
     this.loads = new LoadView(width);
@@ -359,7 +361,7 @@ export class Viewport {
     for (const object of [this.bridge.object, this.points.object, this.additions.object]) {
       bounds.expandByObject(object);
     }
-    const { min, max } = bounds.isEmpty() ? EMPTY_BOUNDS : bounds;
+    const { min, max } = bounds.isEmpty() ? this.site : bounds;
     this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
   }
 
@@ -388,7 +390,7 @@ export class Viewport {
     // Picking may happen before the next frame is drawn.
     this.camera.updateMatrixWorld();
     this.grid.follow(view);
-    this.requestFrame();
+    this.requestFrame(false);
   }
 
   /** The analysed structure takes the place of the members while any layer is on. */
@@ -463,8 +465,12 @@ export class Viewport {
     this.draw();
   }
 
-  /** Draws once before the next repaint, however many changes are made before it. */
-  private requestFrame(): void {
+  /**
+   * Draws once before the next repaint, however many changes are made before it. `moved` is false if
+   * only the view has changed.
+   */
+  private requestFrame(moved = true): void {
+    if (moved) this.renderer.shadowMap.needsUpdate = true;
     if (this.frameRequested) return;
     this.frameRequested = true;
     requestAnimationFrame(() => this.draw());

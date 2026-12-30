@@ -1,10 +1,11 @@
 import {
   type Box3,
   DataTexture,
+  DataUtils,
   DirectionalLight,
   EquirectangularReflectionMapping,
-  FloatType,
   Group,
+  HalfFloatType,
   LinearFilter,
   type Object3D,
   RGBAFormat,
@@ -15,6 +16,8 @@ import {
 /** PLACEHOLDER (#17): light on a clear day, tuned by eye. Towards the sun, from the bridge. */
 const SUN = new Vector3(-22, 34, 30).normalize();
 const SHADOW_PIXELS = 2048;
+/** Metres. */
+const STEP = 4;
 
 /** The sun, with shadows. */
 export class Daylight {
@@ -32,7 +35,11 @@ export class Daylight {
   /** Shadows are only drawn in here. The smaller it is, the sharper they are. */
   cover(bounds: Box3): void {
     if (bounds.isEmpty()) return;
-    const { center, radius } = bounds.getBoundingSphere(new Sphere());
+    const exact = bounds.getBoundingSphere(new Sphere());
+    // In steps, so that shadows do not shimmer while a member is dragged.
+    const round = (value: number) => STEP * Math.round(value / STEP);
+    const center = new Vector3(...exact.center.toArray().map(round));
+    const radius = STEP * Math.ceil((exact.radius + center.distanceTo(exact.center)) / STEP);
     this.sun.target.position.copy(center);
     this.sun.position.copy(center).addScaledVector(SUN, 2 * radius);
     const { camera } = this.sun.shadow;
@@ -45,17 +52,17 @@ export class Daylight {
 /** The light of the sky and the ground from all around, which also shows in shiny things. */
 export function skyLight(): DataTexture {
   const [width, height] = [16, 64];
-  const data = new Float32Array(4 * width * height);
+  const data = new Uint16Array(4 * width * height);
   for (let row = 0; row < height; row++) {
     // From straight down to straight up.
     const up = Math.sin(((row + 0.5) / height - 0.5) * Math.PI);
     const colour =
       up < 0 ? [0.3, 0.29, 0.25] : blend(HORIZON, ZENITH, Math.min(1, 1.6 * up) ** 0.6);
     for (let column = 0; column < width; column++) {
-      data.set([...colour, 1], 4 * (row * width + column));
+      data.set([...colour, 1].map(DataUtils.toHalfFloat), 4 * (row * width + column));
     }
   }
-  const sky = new DataTexture(data, width, height, RGBAFormat, FloatType);
+  const sky = new DataTexture(data, width, height, RGBAFormat, HalfFloatType);
   sky.mapping = EquirectangularReflectionMapping;
   sky.magFilter = LinearFilter;
   sky.minFilter = LinearFilter;

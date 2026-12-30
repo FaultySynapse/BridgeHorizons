@@ -260,6 +260,16 @@ test('gives every copy of a node its stress, and every face the surface of its m
   for (let i = 0; i < shares.count; i++) expect(shares.getX(i)).toBe(i % 8 < 4 ? 0.25 : 0.75);
 });
 
+test('every normal has a length, which shadows need', () => {
+  const { view: v, surface } = view();
+  v.setForm(form);
+  v.setMesh(pair);
+  const normal = surface.geometry.getAttribute('normal');
+  for (let i = 0; i < normal.count; i++) {
+    expect(new Vector3().fromBufferAttribute(normal, i).length()).toBe(1);
+  }
+});
+
 test('takes on a new form while it shows a result', () => {
   const { view: v, surface } = view();
   v.setForm({ ...form, places: [form.places[1], form.places[0]].flatMap((place) => place ?? []) });

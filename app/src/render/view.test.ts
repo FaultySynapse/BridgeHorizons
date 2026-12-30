@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fitBounds, panView, zoomView } from './view';
+import { fitBounds, panView, spaceAround, zoomView } from './view';
 
 const view = { target: { x: 10, y: 4 }, distance: 40 };
 
@@ -42,4 +42,9 @@ test('fitting a single point leaves room to place the next one', () => {
   const point = { x: 3, y: 4 };
   const { distance } = fitBounds({ min: point, max: point }, 40, 0.46);
   expect(distance * Math.tan((20 * Math.PI) / 180) * 0.46).toBeGreaterThanOrEqual(5);
+});
+
+test('the space around a road that climbs takes in both of its ends', () => {
+  const road = { from: { x: -14, y: 0 }, to: { x: 14, y: 2 } };
+  expect(spaceAround(road, 5)).toEqual({ min: { x: -14, y: -5 }, max: { x: 14, y: 7 } });
 });
