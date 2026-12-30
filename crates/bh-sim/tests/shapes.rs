@@ -53,6 +53,12 @@ fn area(analysis: &Analysis) -> f64 {
     -newtons / (weight() * WIDTH)
 }
 
+fn area_in(ring: &[Point]) -> f64 {
+    let corners = ring.iter().zip(ring.iter().cycle().skip(1));
+    let twice: f64 = corners.map(|(a, b)| a.x * b.y - a.y * b.x).sum();
+    twice.abs() / 2.0
+}
+
 fn assert_within(actual: f64, expected: f64, tolerance: f64) {
     let error = (actual / expected - 1.0).abs();
     assert!(error < tolerance, "{actual} is not {expected}: {error}");
@@ -65,9 +71,10 @@ fn a_triangle_out_of_a_wall_sinks_as_a_wedge_does() {
     let base = root * (length + 2.0) / length;
     let wedge = member(CurveType::Triangle, base, &[(-2.0, 0.0), (length, 0.0)]);
     let analysis = analyse(vec![wedge], vec![block(-6.0, 0.0, 0.0, 8.0)]);
+    // Shear and the give of the wall add a little.
     // Bending alone: the moment grows with x³ from the tip, and so does the stiffness.
     let stiffness = MaterialId::Timber.properties().youngs_modulus * root * root;
-    assert_within(analysis.sag(), weight() * length.powi(4) / stiffness, 0.05);
+    assert_within(analysis.sag(), weight() * length.powi(4) / stiffness, 0.06);
 }
 
 #[test]
@@ -125,12 +132,7 @@ fn a_merged_shape_weighs_only_what_it_adds() {
             .clone();
         let anchors = vec![block(-9.0, -4.0, 0.0, 3.0)];
         let analysis = analyse(vec![beam.clone(), plate.clone()], anchors);
-        let corners = shared
-            .boundary
-            .iter()
-            .zip(shared.boundary.iter().cycle().skip(1));
-        let twice: f64 = corners.map(|(a, b)| a.x * b.y - a.y * b.x).sum();
-        let expected = 12.0 + plate.area().unwrap() - twice.abs() / 2.0;
+        let expected = 12.0 + plate.area().unwrap() - area_in(&shared.boundary);
         assert_within(area(&analysis), expected, 0.01);
     }
 }
@@ -211,4 +213,111 @@ fn a_truck_drives_over_the_flat_side_of_a_hexagon() {
             .iter()
             .all(|state| state.support() == Support::AllWheels)
     );
+}
+
+/// On two steel posts, 0.6 of half its length to each side, that keep their space where they are glued.
+fn on_posts(shape: Member, half: f64, width: f64, is_glued: bool) -> (Structure, Site) {
+    let out = 0.6 * half;
+    let post = |x: f64| Member {
+        material: MaterialId::Steel,
+        ..straight(width, &[(x, -8.0), (x, 0.8)])
+    };
+    let site = Site {
+        anchors: vec![block(-out - 3.0, out + 3.0, -8.0, 2.0)],
+    };
+    let mut structure = Structure::from(vec![shape, post(-out), post(out)]);
+    if is_glued {
+        structure.joints = (joints(&structure, &site).unwrap().iter())
+            .filter(|joint| matches!(joint.between, [_, PartId::Member(_)]))
+            .map(|joint| JointSetting {
+                between: joint.between,
+                near: joint.near,
+                joint: JointType::Glued {
+                    kept: Some(joint.between[1]),
+                },
+            })
+            .collect();
+    }
+    (structure, site)
+}
+
+/// Almost the same as a pointed shape, drawn point by point. Its slender ends are a little thicker.
+fn drawn(curve: CurveType, half: f64, height: f64) -> Member {
+    let points: &[(f64, f64)] = match curve {
+        CurveType::Triangle => &[(-1.0, 1.0), (1.0, 0.005)],
+        CurveType::Hexagon => &[(-1.0, 0.005), (-0.5, 1.0), (0.5, 1.0), (1.0, 0.005)],
+        _ => unreachable!("not drawn here"),
+    };
+    let station = |&(x, share): &(f64, f64)| Station {
+        position: Point {
+            x: x * half,
+            y: 0.0,
+        },
+        height: share * height,
+    };
+    let mut member = straight(height, &[]);
+    member.stations = points.iter().map(station).collect();
+    member
+}
+
+#[test]
+fn shapes_on_posts_sag_as_ones_drawn_point_by_point() {
+    for curve in [CurveType::Triangle, CurveType::Hexagon] {
+        for half in [3.0, 5.0, 12.0, 20.0] {
+            for is_glued in [false, true] {
+                let shape = member(curve, 2.0, &[(-half, 0.0), (half, 0.0)]);
+                let [ours, theirs] = [shape, drawn(curve, half, 2.0)].map(|member| {
+                    let (structure, site) = on_posts(member, half, 1.0, is_glued);
+                    Analysis::new(&structure, &site, WIDTH).unwrap().sag()
+                });
+                assert_within(ours, theirs, 0.15);
+            }
+        }
+    }
+}
+
+#[test]
+fn long_shapes_are_cut_where_posts_go_through_and_where_trimmed() {
+    let half = 20.0;
+    for curve in [CurveType::Oval, CurveType::Hexagon, CurveType::Octagon] {
+        let shape = || member(curve, 2.0, &[(-half, 0.0), (half, 0.0)]);
+        let weight_of = |structure: &Structure, site: &Site| {
+            area(&Analysis::new(structure, site, WIDTH).unwrap())
+        };
+        // Elements are kept or left out whole (#177).
+        let whole = shape().area().unwrap();
+        // The posts keep their space, and are held there whatever is around them.
+        let (glued, site) = on_posts(shape(), half, 1.5, true);
+        let mut apart = glued.clone();
+        for setting in &mut apart.joints {
+            setting.joint = JointType::Bolted;
+        }
+        let shared: f64 = joints(&glued, &site)
+            .unwrap()
+            .iter()
+            .filter(|joint| matches!(joint.between, [_, PartId::Member(_)]))
+            .map(|joint| area_in(&joint.region.boundary))
+            .sum();
+        assert!(shared > 2.0);
+        let given_up = weight_of(&apart, &site) - weight_of(&glued, &site);
+        assert!(
+            (given_up - shared).abs() < 0.02 * whole,
+            "{curve:?}: {given_up} not {shared}"
+        );
+
+        // Without what is between the posts, each end stands on its own.
+        let mut trimmed = apart.clone();
+        let middle = Point { x: 0.0, y: 0.0 };
+        trimmed.trims = toggle_trim(&trimmed, &site, 0, middle).unwrap();
+        let cut: f64 = (bh_model::trimmed(&trimmed, &site).unwrap()[0]
+            .regions
+            .iter())
+        .map(|region| area_in(&region.boundary))
+        .sum();
+        let gone = weight_of(&apart, &site) - weight_of(&trimmed, &site);
+        assert!(
+            (gone - cut).abs() < 0.02 * whole,
+            "{curve:?}: {gone} not {cut}"
+        );
+    }
 }

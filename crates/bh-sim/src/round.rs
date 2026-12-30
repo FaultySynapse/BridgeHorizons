@@ -83,8 +83,8 @@ fn mesh_whole(
         PartId::Member(member) => &structure.members[member],
         PartId::Anchor(anchor) => &site.anchors[anchor].body,
     };
-    let own_mesh = (shape.as_circle().map(|circle| disc(Circle::new(circle), 1)))
-        .or_else(|| shape.as_shape().map(|shape| shapes::mesh(&shape)));
+    let own_mesh = (shape.as_circle().map(|circle| disc(Circle::new(circle))))
+        .or_else(|| shapes::mesh(&shape.as_shape()?));
     if let Some(mesh) = own_mesh {
         shape.outline()?;
         let swept = Swept {
@@ -125,15 +125,14 @@ fn mesh_whole(
     Ok((swept, Cut::new(&left, part)))
 }
 
-/// A square in the middle with rings around it. One that is twice as fine has half as large elements.
-pub(crate) fn disc(circle: Circle, fineness: usize) -> Mesh {
-    /// Elements along each side of the square, and rings.
+/// A square in the middle with a ring around it.
+pub(crate) fn disc(circle: Circle) -> Mesh {
+    /// Elements along each side of the square.
     const SQUARE: usize = 4;
-    let (square, rings) = (SQUARE * fineness, fineness);
     /// How far each side is from the centre, as a share of the radius.
     const OUT: f64 = 0.5;
     let Circle { centre, radius } = circle;
-    let mut mesh = Mesh::mapped(square, square, 0, |s, t| {
+    let mut mesh = Mesh::mapped(SQUARE, SQUARE, 0, |s, t| {
         // Sides bulge halfway towards the circle, so that the corners stay open.
         let [x, y] = [2.0 * s - 1.0, 2.0 * t - 1.0];
         let bulge = |along: f64| 1.0 + 0.2 * (1.0 - along * along);
@@ -142,45 +141,36 @@ pub(crate) fn disc(circle: Circle, fineness: usize) -> Mesh {
             centre[1] + radius * OUT * y * bulge(x),
         ]
     });
-    let element = |along: usize, across: usize| mesh.elements[along * square + across].nodes;
-    let last = square - 1;
-    let sides = (0..square).map(|i| side(element(i, 0), 0));
-    let sides = sides.chain((0..square).map(|i| side(element(last, i), 1)));
-    let sides = sides.chain((0..square).rev().map(|i| side(element(i, last), 2)));
-    let sides = sides.chain((0..square).rev().map(|i| side(element(0, i), 3)));
+    let element = |along: usize, across: usize| mesh.elements[along * SQUARE + across].nodes;
+    let last = SQUARE - 1;
+    let sides = (0..SQUARE).map(|i| side(element(i, 0), 0));
+    let sides = sides.chain((0..SQUARE).map(|i| side(element(last, i), 1)));
+    let sides = sides.chain((0..SQUARE).rev().map(|i| side(element(i, last), 2)));
+    let sides = sides.chain((0..SQUARE).rev().map(|i| side(element(0, i), 3)));
     let sides: Vec<[usize; 3]> = sides.collect();
     let count = sides.len();
     let first = circle.angle_of(mesh.nodes[sides[0][0]]);
-    let edge: Vec<Vec2> = (0..2 * count)
-        .map(|step| circle.at(first + TAU * step as f64 / (2 * count) as f64))
+    let around = |step: usize| circle.at(first + TAU * step as f64 / (2 * count) as f64);
+    let outer: Vec<usize> = add_all(&mut mesh, (0..2 * count).map(around));
+    let spokes: Vec<usize> = (0..count)
+        .map(|i| add_middle(&mut mesh, sides[i][0], outer[2 * i]))
         .collect();
-    let from: Vec<Vec2> = (sides.iter())
-        .flat_map(|&[a, middle, _]| [mesh.nodes[a], mesh.nodes[middle]])
-        .collect();
-    let mut inner: Vec<usize> = sides
-        .iter()
-        .flat_map(|&[a, middle, _]| [a, middle])
-        .collect();
-    for ring in 1..=rings {
-        let share = ring as f64 / rings as f64;
-        let place =
-            |step: usize| [0, 1].map(|c| from[step][c] * (1.0 - share) + edge[step][c] * share);
-        let outer: Vec<usize> = add_all(&mut mesh, (0..2 * count).map(place));
-        let spokes: Vec<usize> = (0..count)
-            .map(|i| add_middle(&mut mesh, inner[2 * i], outer[2 * i]))
-            .collect();
-        for i in 0..count {
-            let next = (i + 1) % count;
-            let (a, b) = (inner[2 * i], inner[2 * next]);
-            let (c, d) = (outer[2 * next], outer[2 * i]);
-            let middles = [inner[2 * i + 1], spokes[i], outer[2 * i + 1], spokes[next]];
-            let [ab, ad, dc, bc] = middles;
-            mesh.elements.push(Element {
-                nodes: [b, a, d, c, ab, ad, dc, bc],
-                section: 0,
-            });
-        }
-        inner = outer;
+    for (i, [a, middle, b]) in sides.into_iter().enumerate() {
+        let next = (i + 1) % count;
+        let (c, d) = (outer[2 * next], outer[2 * i]);
+        mesh.elements.push(Element {
+            nodes: [
+                b,
+                a,
+                d,
+                c,
+                middle,
+                spokes[i],
+                outer[2 * i + 1],
+                spokes[next],
+            ],
+            section: 0,
+        });
     }
     mesh
 }
@@ -420,7 +410,7 @@ pub(crate) mod tests {
 
     use super::*;
 
-    fn total(mesh: &Mesh) -> f64 {
+    pub(crate) fn total(mesh: &Mesh) -> f64 {
         // Sides curve, so go along each in many steps.
         const STEPS: usize = 8;
         let twice = |[a, b]: [Vec2; 2]| a[0] * b[1] - a[1] * b[0];
@@ -474,11 +464,7 @@ pub(crate) mod tests {
                 centre: [3.0, -1.0],
                 radius,
             };
-            for fineness in 1..=3 {
-                let mesh = disc(circle, fineness);
-                assert_eq!(mesh.elements.len(), 32 * fineness * fineness);
-                assert_sound(&mesh, PI * radius * radius);
-            }
+            assert_sound(&disc(circle), PI * radius * radius);
         }
     }
 

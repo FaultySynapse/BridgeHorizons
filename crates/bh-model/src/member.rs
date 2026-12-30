@@ -128,12 +128,13 @@ impl Member {
     /// The shape of [`Member::outline`] cut at its corners, with its curves followed more
     /// closely, for building a mesh. Strips may lie over each other or themselves, which
     /// [`Strip::any_lap`] tells. Fails whenever the outline does, and rarely when only the closer
-    /// look finds that a curve turns back too sharply. A circle
-    /// and a preset shape have none.
+    /// look finds that a curve turns back too sharply.
+    /// A circle has none, and neither has a preset shape unless it is long.
     pub fn strips(&self) -> Result<Vec<Strip>, ModelError> {
         self.outline()?;
         if !self.is_path() {
-            return Ok(Vec::new());
+            let strip = self.as_shape().and_then(|shape| shape.strip());
+            return Ok(strip.into_iter().collect());
         }
         let (heights, pieces) = (self.heights(), self.pieces());
         let steps = |i| Centreline::fine_steps_for(&pieces, &heights, i);

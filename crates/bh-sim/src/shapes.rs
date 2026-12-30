@@ -1,35 +1,30 @@
-//! Meshes ovals and polygons. Each is made in the box that the shape fills, and then stretched with it.
+//! Meshes ovals and polygons that are about as wide as they are long. Each is made in the box that the
+//! shape fills, and then stretched with it. Longer ones are swept as other members are.
 
 use bh_fea::{Mesh, Vec2};
 use bh_model::{Point, Shape};
 
 use crate::round::{Circle, disc};
 
-/// A shape this many times as long as it is wide gets smaller elements, which are stretched with it.
-const LONG: f64 = 3.0;
-
-pub(crate) fn mesh(shape: &Shape) -> Mesh {
-    let is_long = shape.stretch() > LONG;
+/// `None` for a shape that can be swept.
+pub(crate) fn mesh(shape: &Shape) -> Option<Mesh> {
+    if shape.strip().is_some() {
+        return None;
+    }
     let mut mesh = match shape.corners() {
-        Some(corners) => {
-            // Each corner has as many, so a shape with few corners needs more.
-            let steps = if is_long || corners.len() < 4 { 4 } else { 3 };
-            polygon(&corners, steps)
-        }
-        None => {
-            let circle = Circle {
-                centre: [0.0; 2],
-                radius: 1.0,
-            };
-            disc(circle, if is_long { 2 } else { 1 })
-        }
+        // Each corner has as many elements, so a shape with few corners needs more there.
+        Some(corners) => polygon(&corners, if corners.len() < 4 { 4 } else { 3 }),
+        None => disc(Circle {
+            centre: [0.0; 2],
+            radius: 1.0,
+        }),
     };
     for node in &mut mesh.nodes {
         let [x, y] = *node;
         let Point { x, y } = shape.at(Point { x, y });
         *node = [x, y];
     }
-    mesh
+    Some(mesh)
 }
 
 /// A grid at each corner, up to halfway along both sides there and to the middle of the polygon. The
@@ -88,13 +83,14 @@ mod tests {
     use bh_model::{CurveType, MaterialId, Member, Station};
 
     use super::*;
-    use crate::round::tests::assert_sound;
+    use crate::round::tests::{assert_sound, total};
+    use crate::sweep::sweep;
 
     #[test]
     fn meshes_fill_their_shape_however_it_is_stretched_and_turned() {
         use CurveType::{Hexagon, Octagon, Oval, Triangle};
         for curve in [Oval, Triangle, Hexagon, Octagon] {
-            for height in [0.3, 2.0, 6.0, 40.0] {
+            for height in [2.6, 4.0, 7.5] {
                 for (x, y) in [(4.0, 0.0), (-3.0, 3.0), (0.0, -5.0)] {
                     let end = |x: f64, y: f64| Station {
                         position: Point { x, y },
@@ -111,7 +107,40 @@ mod tests {
                     } else {
                         member.area().unwrap()
                     };
-                    assert_sound(&mesh(&member.as_shape().unwrap()), area);
+                    assert_sound(&mesh(&member.as_shape().unwrap()).unwrap(), area);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn long_ones_are_swept_from_tip_to_tip() {
+        use CurveType::{Hexagon, Octagon, Oval, Triangle};
+        for curve in [Oval, Triangle, Hexagon, Octagon] {
+            for (length, height) in [(4.2, 2.0), (2.0, 4.2), (9.0, 2.0), (2.0, 9.0), (40.0, 2.0)] {
+                for (x, y) in [(1.0, 0.0), (-0.6, 0.8)] {
+                    let end = |along: f64| Station {
+                        position: Point {
+                            x: 20.0 + along * x,
+                            y: 7.0 + along * y,
+                        },
+                        height,
+                    };
+                    let member = Member {
+                        material: MaterialId::Steel,
+                        curve,
+                        stations: vec![end(0.0), end(length)],
+                        road: false,
+                    };
+                    assert_eq!(mesh(&member.as_shape().unwrap()), None);
+                    let swept = sweep(&member, 0).unwrap();
+                    assert_eq!(swept.mesh.inverted_element(), None, "{curve:?} {length}");
+                    assert!(!swept.laps && !swept.ends_touch);
+                    let count = swept.mesh.elements.len();
+                    assert!(count < 400, "{curve:?} {length}: {count}");
+                    let area = total(&swept.mesh);
+                    let error = area / member.area().unwrap() - 1.0;
+                    assert!(error.abs() < 0.004, "{curve:?} {length}x{height}: {error}");
                 }
             }
         }

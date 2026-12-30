@@ -1,6 +1,7 @@
 //! Preset shapes: members that fill a box around the line between two points instead of following it.
 
-use crate::outline::{HEIGHT_STEPS, Outline};
+use crate::geometry::edges;
+use crate::outline::{EdgePoint, HEIGHT_STEPS, Outline, Strip};
 use crate::{CurveType, ModelError, Point};
 
 /// Corners of an oval's outline, whose area then falls short by 0.2%.
@@ -43,10 +44,59 @@ impl Shape {
         (self.curve != CurveType::Oval).then(|| self.ring())
     }
 
-    /// How many times as long as it is wide, or as wide as it is long.
-    pub fn stretch(&self) -> f64 {
+    /// A shape that is much longer than wide, or wider than long, as a strip in its longer direction.
+    /// Pointed ends are blunt there, by too little to matter.
+    pub fn strip(&self) -> Option<Strip> {
+        /// How many times as long it must be.
+        const LONG: f64 = 2.0;
+        /// Width of a pointed end, as a share of the whole width.
+        const TIP: f64 = 0.02;
         let (along, across) = (self.along.length(), self.across.length());
-        along.max(across) / along.min(across)
+        let is_upright = across > along;
+        let (length, width) = (along.max(across), along.min(across));
+        if length <= LONG * width {
+            return None;
+        }
+        // Turned so that `x` runs in the longer direction, and `y` to the left of it.
+        let turned = |p: Point| {
+            if is_upright {
+                Point { x: p.y, y: -p.x }
+            } else {
+                p
+            }
+        };
+        let back = |p: Point| {
+            if is_upright {
+                Point { x: -p.y, y: p.x }
+            } else {
+                p
+            }
+        };
+        let ring: Vec<Point> = self.ring().into_iter().map(turned).collect();
+        let mut places: Vec<f64> = ring.iter().map(|p| p.x).collect();
+        places.sort_by(f64::total_cmp);
+        places.dedup_by(|next, kept| *next - *kept < 1e-9);
+        let mut ribs: Vec<[Point; 2]> = places.iter().map(|&x| rib(&ring, x)).collect();
+        for _ in 0..2 {
+            blunt(&mut ribs, 2.0 * TIP, width / length);
+            // The other end next, and then as they were.
+            ribs.reverse();
+        }
+        let edge = |side: usize| -> Vec<EdgePoint> {
+            (ribs.iter())
+                .map(|rib| EdgePoint {
+                    along: (rib[side].x + 1.0) * length,
+                    position: self.at(back(rib[side])),
+                })
+                .collect()
+        };
+        let (left, right) = (edge(1), edge(0));
+        Some(Strip {
+            start: left[0].along,
+            end: left[left.len() - 1].along,
+            left,
+            right,
+        })
     }
 
     pub(crate) fn outline(&self) -> Result<Outline, ModelError> {
@@ -84,7 +134,7 @@ impl Shape {
 
 /// The left side of a shape in its box, from start to end. The right side mirrors it.
 ///
-/// To add a shape, add a curve type and give its side here.
+/// PLACEHOLDER: which shapes there are, and how far they can be changed, is open (#185). To add one, add a curve type and give its side here.
 fn upper_side(curve: CurveType) -> Option<Vec<Point>> {
     const OCTAGON: f64 = std::f64::consts::SQRT_2 - 1.0;
     let side: &[(f64, f64)] = match curve {
@@ -109,6 +159,50 @@ fn upper_side(curve: CurveType) -> Option<Vec<Point>> {
         ],
     };
     Some(side.iter().map(|&(x, y)| Point { x, y }).collect())
+}
+
+/// The lowest and the highest place of a ring at `x`. It must bulge outwards everywhere.
+fn rib(ring: &[Point], x: f64) -> [Point; 2] {
+    let heights = edges(ring).flat_map(|(a, b)| {
+        let share = |x: f64| (x - a.x) / (b.x - a.x);
+        if a.x == b.x {
+            [(a.x == x).then_some(a.y), (a.x == x).then_some(b.y)]
+        } else {
+            let share = share(x);
+            let is_on = (-1e-9..=1.0 + 1e-9).contains(&share);
+            [is_on.then_some(a.y + (b.y - a.y) * share), None]
+        }
+    });
+    let (low, high) = (heights.flatten()).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), y| {
+        (l.min(y), h.max(y))
+    });
+    [low, high].map(|y| Point { x, y })
+}
+
+/// Makes the first of the lines across a shape as wide as `tip`, if it is narrower. `squash` is how much
+/// shorter a length across really is than one along that is as long in the box.
+fn blunt(ribs: &mut Vec<[Point; 2]>, tip: f64, squash: f64) {
+    let width = |rib: &[Point; 2]| rib[1].y - rib[0].y;
+    if width(&ribs[0]) >= tip {
+        return;
+    }
+    let end = ribs[0];
+    let next = (ribs.iter().position(|rib| width(rib) >= tip)).expect("it is wider somewhere");
+    let (a, b) = (ribs[next - 1], ribs[next]);
+    let share = (tip - width(&a)) / (width(&b) - width(&a));
+    let cut = [0, 1].map(|side| a[side] + (b[side] - a[side]) * share);
+    ribs.splice(..next, [cut]);
+    // A round end stops there. The rest of a pointed one goes on as narrow as that.
+    let gap = end[0].x - cut[0].x;
+    if gap.abs() > tip * squash {
+        ribs.insert(
+            0,
+            cut.map(|p| Point {
+                x: end[0].x,
+                y: p.y,
+            }),
+        );
+    }
 }
 
 /// How far a side is from the axis at `x`.
@@ -233,7 +327,6 @@ mod tests {
         for curve in SHAPES {
             let shape = member(curve, 2.0, &[(0.0, 0.0), (8.0, 0.0)]);
             assert_eq!(shape.middles(), Ok(vec![]));
-            assert_eq!(shape.strips(), Ok(vec![]));
             let arched = HeightProfile::Arched {
                 ends: 2.0,
                 middle: 1.0,

@@ -62,7 +62,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - [`run-in-place.ts`](../../app/src/engine/run-in-place.ts) runs the core in unit tests. They use the last build of it, so build first after a change in Rust.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.
-- A [preset shape](../../crates/bh-model/src/shape.rs) has no strips, and neither has a circle. Each gets a mesh of its own.
+- A [preset shape](../../crates/bh-model/src/shape.rs) that is about as wide as long has no strips, and neither has a circle. Each gets a mesh of its own.
 - What the player [trimmed](../../crates/bh-model/src/trim.rs) is left out in one place too, before joints are found. `Structure.trims` names parts by what is around them. `member_parts` lists all of them, `toggle_trim` cuts one away or brings it back, and `Member::outline` is always the whole member. Cost and joints use what is left, and analysis takes `trimmed` out of the mesh.
 - The simulation and the cost use one fixed width, `STRUCTURE_WIDTH`. How a bridge is spread out across is made up in [`render/layout.ts`](../../app/src/render/layout.ts) from `DRAWN_ROOM`, and nothing else may depend on it.
 - Browser tests run without the [surroundings, shadows and reflections](../../app/src/graphics.ts), which take long to draw without a graphics card. `surroundings.spec.ts` turns them on.
