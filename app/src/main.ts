@@ -41,6 +41,7 @@ import { OwnWeight } from './own-weight';
 import {
   CIRCLE,
   DEFAULT_HEIGHT,
+  DRAWN_ROOM,
   EXTENSION,
   FIRST_CURVE,
   FIRST_LOAD,
@@ -95,7 +96,7 @@ const progress = new ProgressStore(() => window.localStorage);
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const label = new ReadingLabel(ui);
-const viewport = new Viewport(canvas, STRUCTURE_WIDTH, GRID_STEP, (reading) => label.show(reading));
+const viewport = new Viewport(canvas, DRAWN_ROOM, GRID_STEP, (reading) => label.show(reading));
 const header = document.createElement('header');
 ui.append(header);
 const modes = new Modes(modeChanged);
@@ -132,10 +133,13 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
     joints: latest.joints,
   };
   problem = latest.problem;
-  viewport.setMembers(latest.members);
-  viewport.setDraft(latest.active);
   roadPicked = latest.road.picked && latest.road.members.length > 0;
-  viewport.setRoad(latest.road);
+  viewport.setBridge({
+    members: latest.members,
+    draft: latest.active,
+    joints: latest.joints,
+    road: latest.road,
+  });
   showHandles();
   showAnalysis();
   hud.setCost(latest.cost);

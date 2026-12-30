@@ -53,5 +53,6 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.
+- The simulation and the cost use one fixed width, `STRUCTURE_WIDTH`. How a bridge is spread out across is made up in [`render/layout.ts`](../../app/src/render/layout.ts) from `DRAWN_ROOM`, and nothing else may depend on it.
 - `Structure.joints` holds only the player's choices. [`joints`](../../crates/bh-model/src/joint.rs) finds every overlap and applies them. It is the only place that decides what is joined, for cost, analysis and drawing alike.
 - The types in [`engine/types.ts`](../../app/src/engine/types.ts) mirror `bh-model` by hand. Change both together.

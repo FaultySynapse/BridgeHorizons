@@ -1,5 +1,6 @@
 import {
   achievementsWithinReach,
+  memberAxis,
   memberMiddles,
   memberOutline,
   structureCost,
@@ -18,7 +19,13 @@ serve(
       members: structure.members.map((member) => {
         // The core copies each ring into its own buffer, which is never shared.
         const [outline, ...holes] = memberOutline(member) as [Outline, ...Outline[]];
-        return { outline, holes, material: member.material, middles: memberMiddles(member) };
+        return {
+          outline,
+          holes,
+          material: member.material,
+          middles: memberMiddles(member),
+          axis: memberAxis(member),
+        };
       }),
       joints: (structureJoints(structure, site) as PlainJoint[]).map(
         ({ rings, edge, ...joint }) => {

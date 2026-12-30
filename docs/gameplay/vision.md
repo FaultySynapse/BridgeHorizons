@@ -6,12 +6,27 @@ A next-generation bridge-building game where players sculpt structures and see t
 
 - Physics and design are 2D. Visuals are 3D.
 - There are no truss-based designs. Players shape solid, composite structures.
+- The look is realistic.
+- How wide things are is only for looks. The game makes it up from the bridge, and the player does not control it.
 - Stress is made visible, to help players understand the mechanics at play.
 - Flexibility is balanced against complexity.
 - Unusual shapes and ideas are welcome and are not penalised.
 - It is playable across platforms, including phones and the web.
 - Scenarios are worth playing again. Each has a [main goal and optional achievements](scenarios.md), and no single design meets them all.
 
-## Open
+## Current direction
 
-- [What should the game look like?](https://github.com/FaultySynapse/BridgeHorizons/issues/17)
+The look of a bridge, from v's first ideas:
+
+- It has two sides that mirror each other. Members that overlap lie in layers beside each other.
+- The deck has depth, and lies between the sides.
+- Bracing ties the sides together wherever a real bridge could have it and no vehicle would run into it.
+
+What works now, as a placeholder:
+
+- Build shows this in flat colours. Slender members are in front, so that none is hidden, and road is furthest in. Merged members share a layer, and a circle goes through all that it holds.
+- A concrete deck is solid. A steel or timber one is a plate on beams.
+- Check and Test still show every member across the whole width.
+- Materials, light and surroundings are not realistic yet ([#17](https://github.com/FaultySynapse/BridgeHorizons/issues/17)).
+
+Code: [`layout.ts`](../../app/src/render/layout.ts) for the layers, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them.
