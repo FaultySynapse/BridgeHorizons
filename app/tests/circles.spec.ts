@@ -25,7 +25,7 @@ test.beforeEach(async ({ page, hasTouch }) => {
   await expect(hint(page)).toHaveText(/where parts should turn/);
   await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
   await tap(page, hasTouch);
-  // Once it has a price it is drawn, and can be pressed.
+  // Once it has a price it is drawn, or about to be.
   await expect(cost(page)).not.toHaveText(without);
 });
 
@@ -37,8 +37,13 @@ test('one press places a circle, which the bridge and the bank then turn on', as
   // It has no road, profile or curve to choose.
   await expect(page.getByRole('button', { name: 'Road' })).toBeHidden();
   await expect(page.getByRole('combobox', { name: 'Curve' })).toBeHidden();
-  const types: string[] = [];
-  for (let i = 0; i < 3; i++) {
+  // The price can be that of the preview, and a press before the circle itself is drawn does nothing.
+  await expect(async () => {
+    await tap(page, hasTouch);
+    await expect(type(page)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const types = [await type(page).inputValue()];
+  for (let i = 0; i < 2; i++) {
     await tap(page, hasTouch);
     await expect(type(page)).toBeVisible();
     types.push(await type(page).inputValue());
