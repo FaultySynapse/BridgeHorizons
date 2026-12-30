@@ -689,6 +689,7 @@ fn a_part_slides_down_another_and_falls_off_its_end() {
                 kept: Some(PartId::Member(0)),
             },
         }],
+        ..Structure::default()
     };
     let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
     let recording = run.record(91, &mut OwnWeightOnly);
@@ -746,7 +747,16 @@ fn a_beam_that_tips_on_a_post_is_not_shot_off_it() {
         slide(member(2), PartId::Anchor(2), PartId::Anchor(2)),
         slide(member(0), PartId::Anchor(1), PartId::Anchor(1)),
     ];
-    let mut run = TestRun::new(&Structure { members, joints }, &site, WIDTH).unwrap();
+    let mut run = TestRun::new(
+        &Structure {
+            members,
+            joints,
+            ..Structure::default()
+        },
+        &site,
+        WIDTH,
+    )
+    .unwrap();
     let mut fastest = 0.0f64;
     for _ in 0..60 {
         run.record(1, &mut OwnWeightOnly);
@@ -831,6 +841,7 @@ fn a_glued_block_is_pulled_off_a_ceiling() {
             &[(-1.0, 1.75, 1.0), (1.0, 1.75, 1.0)],
         )],
         joints: joined(PartId::Member(0), PartId::Anchor(0), joint),
+        ..Structure::default()
     };
     let kept = Some(PartId::Anchor(0));
     // Two metres long. It also carries its own weight, less than 1% of that.
@@ -859,6 +870,7 @@ fn a_bolted_plate_is_pulled_off_a_wall() {
             &[(-1.0, 2.0, 1.0), (1.0, 2.0, 1.0)],
         )],
         joints: vec![],
+        ..Structure::default()
     };
     // Twice what concrete takes when it is pushed, for each metre.
     let bolts = 2.0 * 30e6 * 2.0 * 0.5 * WIDTH;

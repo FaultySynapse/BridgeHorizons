@@ -18,6 +18,7 @@ mod outline;
 mod rules;
 mod score;
 mod site;
+mod trim;
 mod vehicle;
 
 pub use achievements::{Achievement, Design, Standing, TestSoFar};
@@ -35,4 +36,5 @@ pub use outline::{EdgePoint, Outline, Strip};
 pub use rules::{Judge, Moment, Outcome, PassRule, Progress, Reason, Verdict};
 pub use score::{Challenge, Decided, Report, Score};
 pub use site::{Anchor, Site};
+pub use trim::{MemberPart, Trim, Trimmed, member_parts, toggle_trim, trimmed};
 pub use vehicle::{Axle, Route, Vehicle};
