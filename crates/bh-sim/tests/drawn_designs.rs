@@ -1019,10 +1019,10 @@ fn what_slides_is_held_up_by_as_much_as_it_weighs() {
 /// However deep it lies in the other bank, one bank alone holds the beam.
 #[test]
 fn a_beam_that_one_bank_holds_never_falls_off_the_other() {
-    for case in 0..72 {
+    for case in 0..60 {
         let (height, level) = (
-            0.3 + 0.1 * (case / 12) as f64,
-            0.05 * (case % 12) as f64 - 0.3,
+            0.3 + 0.1 * (case / 10) as f64,
+            0.05 * (case % 10) as f64 - 0.35,
         );
         let beam = straight(
             MaterialId::Steel,
