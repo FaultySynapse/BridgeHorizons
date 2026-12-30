@@ -1,35 +1,14 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { Group, Mesh } from 'three';
 import type { VehicleState } from '../engine';
-import { castShadows } from './daylight';
+import { truckBody, truckWheels, WHEEL_RADIUS } from './truck';
 import { drawnVehicle } from './vehicle-pose';
-
-/**
- * PLACEHOLDER: a plain truck until the art direction (#17). In metres, with heights from its
- * centre of mass. Only the places of its wheels come from the simulation.
- */
-const LOOKS = {
-  width: 2.5,
-  wheelRadius: 0.5,
-  wheelWidth: 0.4,
-  /** How far the body goes beyond its first and last axle. */
-  overhang: 0.9,
-  bodyBottom: -0.55,
-  bodyTop: 1.3,
-  cabLength: 1.8,
-  cabTop: 1.0,
-  gap: 0.15,
-};
-
-const PAINT = new MeshStandardMaterial({ color: 0xd9722e });
-const CARGO = new MeshStandardMaterial({ color: 0xe9e6df });
-const RUBBER = new MeshStandardMaterial({ color: 0x2a2d31 });
 
 /** Draws the vehicle of a test. */
 export class VehicleView {
   /** Visible only when there is a vehicle. */
   readonly object = new Group();
-  private readonly body = new Group();
-  private wheels: Mesh[] = [];
+  private body = new Group();
+  private wheels: Group[] = [];
   private vehicle: VehicleState | null = null;
   private exaggeration = 1;
 
@@ -56,47 +35,31 @@ export class VehicleView {
     this.body.position.set(position.x, position.y, 0);
     this.body.rotation.z = angle;
     wheels.forEach(({ x, y }, i) => {
+      const wheel = this.wheels[i];
+      if (!wheel) return;
       // The lowest point is straight down from the axle, as the vehicle sees it.
-      const { wheelRadius } = LOOKS;
-      this.wheels[i]?.position.set(
-        x - wheelRadius * Math.sin(angle),
-        y + wheelRadius * Math.cos(angle),
-        0,
-      );
+      wheel.position.set(x - WHEEL_RADIUS * Math.sin(angle), y + WHEEL_RADIUS * Math.cos(angle), 0);
+      // As far as it has rolled.
+      wheel.rotation.z = -x / WHEEL_RADIUS;
     });
   }
 
   /** Makes the parts to fit a vehicle, however it is turned at the moment. */
   private build({ position, angle, wheels }: VehicleState): void {
-    for (const part of [...this.body.children, ...this.wheels]) {
+    this.object.traverse((part) => {
       if (part instanceof Mesh) part.geometry.dispose();
-    }
-    this.body.clear();
-    this.object.clear();
-
-    const along = wheels.map(
-      ({ bottom }) =>
-        (bottom.x - position.x) * Math.cos(angle) + (bottom.y - position.y) * Math.sin(angle),
-    );
-    const { width, overhang, bodyBottom, bodyTop, cabLength, cabTop, gap } = LOOKS;
-    const front = Math.max(...along) + overhang;
-    const rear = Math.min(...along) - overhang;
-    const box = (from: number, to: number, top: number, material: MeshStandardMaterial) => {
-      const part = new Mesh(new BoxGeometry(to - from, top - bodyBottom, width), material);
-      part.position.set((from + to) / 2, (top + bodyBottom) / 2, 0);
-      return part;
-    };
-    this.body.add(
-      box(front - cabLength, front, cabTop, PAINT),
-      box(rear, front - cabLength - gap, bodyTop, CARGO),
-    );
-    const { wheelRadius, wheelWidth } = LOOKS;
-    this.wheels = wheels.map(() => {
-      // One across the whole width, a little wider than the body, so that it shows on both sides.
-      const wheel = new CylinderGeometry(wheelRadius, wheelRadius, width + wheelWidth / 2, 24);
-      return new Mesh(wheel.rotateX(Math.PI / 2), RUBBER);
     });
+    this.object.clear();
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const places = wheels.map(({ bottom }) => {
+      const [x, y] = [bottom.x - position.x, bottom.y - position.y];
+      return { along: x * cos + y * sin, up: y * cos - x * sin };
+    });
+    const parts = truckBody(places.map(({ along }) => along));
+    // It is made to stand on 0, and turns about its centre of mass.
+    parts.position.y = places.reduce((sum, { up }) => sum + up, 0) / places.length;
+    this.body = new Group().add(parts);
+    this.wheels = wheels.map(truckWheels);
     this.object.add(this.body, ...this.wheels);
-    this.object.traverse(castShadows);
   }
 }
