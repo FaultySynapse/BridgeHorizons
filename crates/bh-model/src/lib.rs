@@ -19,7 +19,7 @@ mod score;
 mod site;
 mod vehicle;
 
-pub use achievements::{Achievement, Standing, TestSoFar};
+pub use achievements::{Achievement, Design, Standing, TestSoFar};
 pub use cost::structure_cost;
 pub use curve::CurveType;
 pub use error::ModelError;

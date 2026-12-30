@@ -1,6 +1,6 @@
 //! A whole test of a design: the crossing, its score, and when it ends.
 
-use bh_model::{Challenge, Report, Score, Site, Structure, structure_cost};
+use bh_model::{Challenge, Design, Report, Score, Site, Structure, structure_cost};
 
 use crate::SimError;
 use crate::crossing::{Crossing, CrossingRecording};
@@ -30,9 +30,10 @@ impl Trial {
             achievements,
         } = challenge;
         let crossing = Crossing::new(structure, site, width, vehicle, route)?;
-        let cost = structure_cost(structure, site, width).map_err(|_| SimError::OutOfRange)?;
-        let score =
-            Score::new(goal, achievements, 1, 0, structure, cost).ok_or(SimError::InvalidGoal)?;
+        let design = structure_cost(structure, site, width)
+            .and_then(|cost| Design::new(structure, site, cost))
+            .map_err(|_| SimError::OutOfRange)?;
+        let score = Score::new(goal, achievements, 1, 0, design).ok_or(SimError::InvalidGoal)?;
         Ok(Self {
             crossing,
             score,
