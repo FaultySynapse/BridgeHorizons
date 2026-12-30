@@ -90,6 +90,7 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 }
 
 const NO_JOINTS: JointShape[] = [];
+const NO_PARTS = { all: [], pointed: [] };
 
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
@@ -139,7 +140,14 @@ const editor = new Editor(EMPTY_DESIGN, () => {
   profiles.designChanged();
   show();
 });
-let drawn: Drawn = { members: [], shapes: [], joints: [], preview: false };
+let drawn: Drawn = {
+  members: [],
+  trims: undefined,
+  shapes: [],
+  joints: [],
+  parts: null,
+  preview: false,
+};
 let problem: string | null = null;
 /** Whether the game picked the road, because the player marked none. */
 let roadPicked = false;
@@ -148,8 +156,10 @@ let withinReach: AchievementStanding[] = challenge.achievements.map(() => 'possi
 const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, (latest) => {
   drawn = {
     members: latest.subject.members,
+    trims: latest.subject.trims,
     shapes: latest.members,
     joints: latest.joints,
+    parts: latest.parts,
     preview: latest.subject.active !== null,
   };
   problem = latest.problem;
@@ -198,6 +208,10 @@ const tools = new Toolbox({
   onSwitch(tool) {
     // It stays on screen with the next tool, so that the player sees what a change does.
     if (tool === 'load') modes.check(true);
+  },
+  onMarks: () => {
+    showParts();
+    showToolbar();
   },
   // The press also selects the member, where that is allowed.
   onTap: (at) => viewport.readAt(at),
@@ -289,7 +303,7 @@ const commands = {
   removeMember: () => editor.apply(removeMember),
   undo: () => {
     if (profiles.cancel()) showToolbar();
-    else editor.undo();
+    else tools.undo();
   },
   redo: () => editor.redo(),
   playPause: () => {
@@ -488,8 +502,10 @@ function currentAnalysis(): Analysis | null {
 
 /** Whether the structure is what is on screen: its shapes are known to be possible. */
 function settled(): boolean {
-  const { members } = editor.design.structure;
-  return tools.subject.members === members && drawn.members === members;
+  const { members, trims } = editor.design.structure;
+  const isSame = (other: Pick<Drawn, 'members'> & { trims?: Drawn['trims'] }) =>
+    other.members === members && other.trims === trims;
+  return isSame(tools.subject) && isSame(drawn);
 }
 
 /** What to say about the test, or an empty string. */
@@ -524,15 +540,22 @@ function show(): void {
   shapes.refresh(tools.subject);
 }
 
-/** What the player can take hold of: points and joints. */
+/** What the player can take hold of: points, joints and parts of members. */
 function showHandles(): void {
   const { points, current, additions } = tools.handles;
   viewport.setPoints(points, current, additions);
   showJoints();
+  showParts();
+}
+
+function showParts(): void {
+  const { all, pointed } = tools.parts ?? NO_PARTS;
+  viewport.setParts(all, pointed);
 }
 
 function showJoints(): void {
-  const joints = modes.rules.edit ? drawn.joints : NO_JOINTS;
+  // The parts of members have the same edges, and would be hard to tell apart from them.
+  const joints = modes.rules.edit && tools.active !== 'trim' ? drawn.joints : NO_JOINTS;
   viewport.setJoints(joints, tools.drawnJoint, failingJoints());
 }
 
@@ -580,6 +603,10 @@ function showToolbar(): void {
     selected: selectedState(),
     joint: jointState(),
     hasJoints: drawn.joints.length > 0,
+    trim: {
+      hasParts: drawn.parts?.length !== 0,
+      overlapping: tools.parts?.pointed.length ?? 0,
+    },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),

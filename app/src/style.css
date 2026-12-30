@@ -689,6 +689,15 @@ body {
     min-width: 2rem;
     padding: 0;
   }
+
+  .toolbar.tools {
+    gap: 0.125rem;
+    padding-inline: 0.25rem;
+  }
+
+  .toolbar.tools button {
+    padding: 0 0.125rem;
+  }
 }
 
 /* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
@@ -739,13 +748,14 @@ body {
   .playback select {
     padding: 0 0.25rem;
   }
+
   .toolbar.tools {
-    gap: 0.125rem;
+    padding-inline: 0.125rem;
     font-size: 0.75rem;
   }
 
   .toolbar.tools button {
-    min-width: 2.25rem;
-    padding: 0 0.125rem;
+    min-width: 2.125rem;
+    padding: 0 0.0625rem;
   }
 }

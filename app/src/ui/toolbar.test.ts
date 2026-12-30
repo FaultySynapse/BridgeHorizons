@@ -21,6 +21,7 @@ const STATE: ToolbarState = {
   selected: null,
   joint: null,
   hasJoints: true,
+  trim: { hasParts: true, overlapping: 0 },
   problem: null,
   ownWeightProblem: null,
   loads: { canAdd: true, hanging: false, selected: null },
@@ -48,4 +49,13 @@ test('a problem comes first, and one with own weight waits while something is ad
 
 test('without editing there is only the note', () => {
   expect(hintFor({ ...STATE, editing: false, tool: 'build' })).toBe('A note');
+});
+
+test('the trim tool says what a press does where the pointer is', () => {
+  const state = { ...STATE, tool: 'trim' } as const;
+  const hint = (hasParts: boolean, overlapping: number) =>
+    hintFor({ ...state, trim: { hasParts, overlapping } });
+  expect(hint(false, 0)).toMatch(/nothing to trim yet/);
+  expect(hint(true, 1)).toMatch(/Press a part/);
+  expect(hint(true, 2)).toMatch(/^2 members overlap here/);
 });

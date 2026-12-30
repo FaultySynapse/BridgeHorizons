@@ -26,6 +26,7 @@ import {
 } from './controls/member-controls';
 import { SHAPE_HINT, type ShapeActions, ShapeControls } from './controls/shape-controls';
 import { ToolBar, type ToolBarActions, type ToolBarState } from './controls/tool-bar';
+import { type TrimState, trimHint } from './controls/trim-controls';
 
 export interface ToolbarState extends ToolBarState {
   /** What to say when there is nothing more pressing, or an empty string. */
@@ -40,6 +41,7 @@ export interface ToolbarState extends ToolBarState {
   loads: LoadsState;
   /** Whether there is any joint to pick. */
   hasJoints: boolean;
+  trim: TrimState;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   /** Why own weight cannot be shown, or null. */
@@ -106,6 +108,7 @@ export function hintFor(state: ToolbarState): string {
   if (tool === 'shape') return SHAPE_HINT;
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);
+  if (tool === 'trim') return trimHint(state.trim);
   if (tool === 'load') return loadHint(loads);
   if (joint) return jointHint(joint);
   return selected ? memberHint(selected) : note;

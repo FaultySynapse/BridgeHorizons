@@ -517,3 +517,20 @@ describe('circles', () => {
     },
   );
 });
+
+test('what is trimmed follows a dragged member too', () => {
+  const trims = [0, 1].map((member) => ({
+    member,
+    inside: [{ member: 1 - member }],
+    beside: [{ anchor: 0 }],
+    nth: 0,
+    of: 1,
+  }));
+  const structure = { ...DESIGN.structure, trims };
+  const { tools } = setup({ ...DESIGN, structure, selection: { member: 0, point: null } });
+  expect(tools.subject.trims).toBe(trims);
+  expect(tools.grab(pixel(10, 0))).toBe(true);
+  tools.move(pixel(12, 0), true);
+  // The dragged member is last now, so the two have changed places.
+  expect(tools.subject.trims).toEqual([trims[1], trims[0]]);
+});

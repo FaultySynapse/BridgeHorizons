@@ -73,6 +73,17 @@ const unreachable = (page: Page) =>
       .map((control) => control.textContent || control.getAttribute('aria-label')),
   );
 
+/** Tools that run past the sides of the screen, or whose names do not fit. */
+const squeezed = (page: Page) =>
+  page.locator('.toolbar.tools button').evaluateAll((buttons) =>
+    buttons
+      .filter((b) => {
+        const { left, right } = b.getBoundingClientRect();
+        return left < 0 || right > window.innerWidth || b.scrollWidth > b.clientWidth;
+      })
+      .map((b) => b.textContent),
+  );
+
 /** Layer switches whose names do not fit. */
 const cutOff = (page: Page) =>
   page
@@ -88,6 +99,7 @@ async function expectRoom(page: Page, state: string, goals: boolean): Promise<vo
     expect.soft(await clashes(page), at).toEqual([]);
     expect.soft(await unreachable(page), at).toEqual([]);
     expect.soft(await cutOff(page), at).toEqual([]);
+    expect.soft(await squeezed(page), at).toEqual([]);
     if (!goals) continue;
     // It scrolls where it does not fit, but at least the goal itself shows.
     const list = await page.locator('.goals').boundingBox();
@@ -132,7 +144,7 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
   await page.getByRole('combobox', { name: 'Joint type' }).selectOption('slide');
   await expect(page.getByRole('button', { name: 'Keep the other' })).toBeVisible();
   await expectRoomWithGoals(page, 'Joint with one selected');
-  for (const tool of ['Shape', 'Build', 'Loads']) {
+  for (const tool of ['Shape', 'Build', 'Trim', 'Loads']) {
     await press(page, tool);
     await expectRoom(page, tool, false);
   }

@@ -22,6 +22,7 @@ const TOOL_NAMES: Record<Exclude<ToolId, 'modify'>, string> = {
   build: 'Build',
   joint: 'Joint',
   shape: 'Shape',
+  trim: 'Trim',
   load: 'Loads',
 };
 
