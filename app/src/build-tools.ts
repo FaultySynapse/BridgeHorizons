@@ -171,7 +171,8 @@ export class BuildTools implements PointerInputHandlers {
   get joint(): JointShape | null {
     const drawn = this.drawnJoint;
     const choice = drawn && choiceFor(this.options.editor.design, drawn);
-    if (!choice) return drawn;
+    // One that no longer suits the materials has no effect.
+    if (!choice || !drawn.choices.some(({ type }) => type === choice.type)) return drawn;
     const at = choice.type === 'pinned' ? choice.at : null;
     const pin = at && isInside(drawn.region, at) ? at : drawn.pin;
     return { ...drawn, joint: choice, pin };

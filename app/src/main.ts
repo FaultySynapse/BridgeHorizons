@@ -416,13 +416,14 @@ function showHandles(): void {
 function showToolbar(): void {
   const { design, canUndo, canRedo } = editor;
   const analysis = currentAnalysis();
+  const { joint } = tools;
   toolbar.update({
     editing: modes.rules.edit,
     note: testNote(),
     pointsPlaced: design.draft?.stations.length ?? null,
     canFinish: canFinish(design),
     selected: selectedState(),
-    joint: tools.joint?.joint.type ?? null,
+    joint: joint && { type: joint.joint.type, choices: joint.choices.map(({ type }) => type) },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),

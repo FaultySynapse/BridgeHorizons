@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, press, startDrag } from './drawing';
+import { drawBridge, drawStrongBridge, press, startDrag } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
@@ -19,7 +19,8 @@ function leftJoint(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
-  await drawBridge(page);
+  // Of steel on concrete ground, so that its joints start out bolted.
+  await drawStrongBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
 });
 
@@ -28,16 +29,16 @@ test('chooses a pinned joint, which changes the cost, and undoes it', async ({
   hasTouch,
 }) => {
   await expect(type(page)).toBeHidden();
-  const fixed = await cost(page).textContent();
+  const bolted = await cost(page).textContent();
   await pressLeftJoint(page, hasTouch);
-  await expect(type(page)).toHaveValue('fixed');
+  await expect(type(page)).toHaveValue('bolted');
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
   await type(page).selectOption('pinned');
   await expect(hint(page)).toHaveText(/turn about the pin/);
-  await expect(cost(page)).not.toHaveText(fixed ?? '');
+  await expect(cost(page)).not.toHaveText(bolted ?? '');
   await press(page, 'Undo');
-  await expect(type(page)).toHaveValue('fixed');
-  await expect(cost(page)).toHaveText(fixed ?? '');
+  await expect(type(page)).toHaveValue('bolted');
+  await expect(cost(page)).toHaveText(bolted ?? '');
 });
 
 test('pressing a joint again selects the member under it', async ({ page, hasTouch }) => {
@@ -61,5 +62,19 @@ test('dragging the pin is one step to undo', async ({ page, hasTouch }) => {
   await press(page, 'Undo');
   await expect(type(page)).toHaveValue('pinned');
   await press(page, 'Undo');
-  await expect(type(page)).toHaveValue('fixed');
+  await expect(type(page)).toHaveValue('bolted');
+});
+
+test('similar materials start out merged, and others cannot be', async ({ page, hasTouch }) => {
+  await pressLeftJoint(page, hasTouch);
+  await expect(
+    type(page).getByRole('option', { name: 'Merged', includeHidden: true }),
+  ).toBeDisabled();
+  await page.reload();
+  // Of concrete, as the ground is.
+  await drawBridge(page);
+  await pressLeftJoint(page, hasTouch);
+  await expect(type(page)).toHaveValue('merged');
+  await type(page).selectOption('separate');
+  await expect(hint(page)).toHaveText(/pass each other/);
 });

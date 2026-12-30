@@ -4,7 +4,10 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section};
-use bh_model::{Joint, Material, Member, ModelError, PartError, PartId, Site, Structure, joints};
+use bh_model::{
+    Joint, Material, Member, ModelError, Outline, PartError, PartId, Point, Site, Structure,
+    displaced, joints,
+};
 
 use crate::SimError;
 use crate::join::{Body, close, connect, fuse};
@@ -16,12 +19,16 @@ pub(crate) const GRAVITY: f64 = 9.81;
 /// Limits memory where many members lie on top of each other, to a few hundred MB.
 const MAX_TIES: usize = 60_000;
 
+/// The least of its thickness that an element keeps where another member's material takes its place.
+/// Too little to notice, and enough to leave its place in the model's stiffness.
+const LEFT_OVER: f64 = 1e-3;
+
 /// Where one member is in the solver's model.
 pub(crate) struct Part {
     pub material: Material,
     pub nodes: Range<usize>,
     pub elements: Range<usize>,
-    /// More than one if the member lies over itself.
+    /// More than one if the member lies over itself or makes room for others.
     pub sections: Range<usize>,
 }
 
@@ -44,6 +51,7 @@ pub(crate) fn build(
     let member_count = structure.members.len();
     let shapes = (structure.members.iter()).chain(site.anchors.iter().map(|a| &a.body));
     let joints = joints(structure, site).map_err(blame)?;
+    let gone = displaced(&joints, member_count);
     let part_id = |index: usize| match index.checked_sub(member_count) {
         None => PartId::Member(index),
         Some(anchor) => PartId::Anchor(anchor),
@@ -53,7 +61,9 @@ pub(crate) fn build(
     let mut parts: Vec<Part> = Vec::new();
     for (index, shape) in shapes.enumerate() {
         let first_section = model.sections.len();
-        let (body, laps) = mesh_body(shape, &mut model, width).map_err(|reason| {
+        // Anchors never make room.
+        let gone = gone.get(index).map_or(&[][..], Vec::as_slice);
+        let (body, laps) = mesh_body(shape, gone, &mut model, width).map_err(|reason| {
             blame(PartError {
                 part: part_id(index),
                 reason,
@@ -154,9 +164,14 @@ impl Parts {
     }
 }
 
-/// Meshes a member or anchor and adds it to the model, not yet joined to any other. Also tells
-/// whether it lies over itself.
-fn mesh_body(shape: &Member, model: &mut Model, width: f64) -> Result<(Body, bool), ModelError> {
+/// Meshes a member or anchor and adds it to the model, not yet joined to any other. Its material is
+/// left out in `gone`, where another's takes its place. Also tells whether it lies over itself.
+fn mesh_body(
+    shape: &Member,
+    gone: &[Outline],
+    model: &mut Model,
+    width: f64,
+) -> Result<(Body, bool), ModelError> {
     let material = shape.material.properties();
     let Swept {
         mesh,
@@ -180,12 +195,13 @@ fn mesh_body(shape: &Member, model: &mut Model, width: f64) -> Result<(Body, boo
     }
     let first_section = model.sections.len();
     let mut shares: Vec<f64> = Vec::new();
-    for (element, share) in body.mesh.elements.iter_mut().zip(&body.shares) {
-        let section = shares.iter().position(|s| s == share).unwrap_or_else(|| {
-            shares.push(*share);
+    for e in 0..body.mesh.elements.len() {
+        let share = body.shares[e] * (1.0 - share_inside(&body.mesh, e, gone)).max(LEFT_OVER);
+        let section = shares.iter().position(|s| *s == share).unwrap_or_else(|| {
+            shares.push(share);
             shares.len() - 1
         });
-        element.section = first_section + section;
+        body.mesh.elements[e].section = first_section + section;
     }
     let elastic = IsotropicElastic::new(material.youngs_modulus, material.poisson_ratio)
         .expect("every material has usable constants");
@@ -195,6 +211,31 @@ fn mesh_body(shape: &Member, model: &mut Model, width: f64) -> Result<(Body, boo
     }));
     model.mesh.append(&body.mesh);
     Ok((body, laps))
+}
+
+/// How much of an element lies in any of some regions.
+fn share_inside(mesh: &Mesh, element: usize, regions: &[Outline]) -> f64 {
+    /// Points along each side of the element that are tried.
+    const POINTS: usize = 8;
+    let corners = mesh.elements[element].nodes.map(|n| mesh.nodes[n]);
+    let near: Vec<&Outline> = (regions.iter())
+        .filter(|region| {
+            let (low, high) = region.bounds();
+            let beyond = |c: usize, low: f64, high: f64| {
+                corners.iter().all(|p| p[c] < low) || corners.iter().all(|p| p[c] > high)
+            };
+            !beyond(0, low.x, high.x) && !beyond(1, low.y, high.y)
+        })
+        .collect();
+    if near.is_empty() {
+        return 0.0;
+    }
+    let at = |i: usize| 2.0 * (i as f64 + 0.5) / POINTS as f64 - 1.0;
+    let inside = (0..POINTS * POINTS)
+        .map(|i| mesh.position(element, [at(i / POINTS), at(i % POINTS)]))
+        .filter(|&[x, y]| near.iter().any(|region| region.contains(Point { x, y })))
+        .count();
+    inside as f64 / (POINTS * POINTS) as f64
 }
 
 /// Holds every node along the right edge of a swept mesh.
@@ -254,7 +295,7 @@ mod tests {
             shape(Smooth, 1.0, &coil),
         ] {
             let mut model = Model::default();
-            let (_, laps) = mesh_body(&member, &mut model, 2.0).unwrap();
+            let (_, laps) = mesh_body(&member, &[], &mut model, 2.0).unwrap();
             assert!(laps);
             let volume: f64 = (model.mesh.elements.iter())
                 .map(|e| {

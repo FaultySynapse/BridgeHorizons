@@ -598,6 +598,34 @@ fn a_pinned_bridge_snaps_in_the_middle_under_half_the_load() {
 }
 
 #[test]
+fn merged_beams_snap_under_the_load_that_breaks_one_solid() {
+    let site = Site {
+        anchors: vec![block(-14.0, -10.0, 0.0, 4.0), block(10.0, 14.0, 0.0, 4.0)],
+    };
+    let beam = |y: f64, height: f64| {
+        straight(MaterialId::Timber, &[(-13.5, y, height), (13.5, y, height)])
+    };
+    let snaps_at = |members: Vec<Member>| {
+        let mut run = TestRun::new(&Structure::from(members), &site, WIDTH).unwrap();
+        let mut load = Growing::on(&run, [0.0, 0.75], 1e7);
+        let recording = run.record(75, &mut load);
+        assert_well_formed(&recording);
+        let first = recording.frames.iter().find(|f| f.mesh == 1).unwrap();
+        // At least one half falls, and what is left of either beam does not hold it back.
+        let sunk = |x: f64| {
+            let mesh = &recording.meshes[0];
+            let last = recording.frames.last().unwrap();
+            last.result.displacements[node_at(mesh, x, 0.0)][1]
+        };
+        assert!(sunk(-1.5).min(sunk(1.5)) < -5.0);
+        first.time
+    };
+    let solid = snaps_at(vec![beam(0.0, 1.5)]);
+    let merged = snaps_at(vec![beam(-0.25, 1.0), beam(0.25, 1.0)]);
+    assert!((merged / solid - 1.0).abs() < 0.12, "{merged} not {solid}");
+}
+
+#[test]
 fn a_member_on_one_pin_swings_down_around_it() {
     let site = Site {
         anchors: vec![block(-1.0, 1.0, 0.0, 2.0)],

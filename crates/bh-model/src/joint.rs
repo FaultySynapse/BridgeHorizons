@@ -1,11 +1,12 @@
 //! Where members overlap each other or the ground, and how each overlap is joined.
 
 use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::geometry::{intersection, segments_nearest};
-use crate::{Member, ModelError, Outline, Point, Site, Structure};
+use crate::geometry::{Combine, combine, intersection, segments_nearest};
+use crate::{MaterialId, Member, ModelError, Outline, Point, Site, Structure};
 
 /// Overlaps thinner than this share of the thinner part's height only touch. Curves are drawn as
 /// short straight edges, so two that run along each other would otherwise be joined in many slivers.
@@ -24,17 +25,20 @@ pub enum PartId {
     Anchor(usize),
 }
 
-/// PLACEHOLDER: the first two of several types. `Fixed` stands for welded, bolted and embedded
-/// joints until they differ (#80).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+/// What happens where two parts overlap. `docs/gameplay/building.md` says what each should feel like.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum JointType {
-    /// Held together all over, as if cast in one piece.
-    ///
-    /// PLACEHOLDER: what an overlap is until the player chooses (#14).
-    #[default]
-    Fixed,
+    /// One solid piece, with the material of the overlap there once. Only for similar materials.
+    Merged,
+    /// Both keep all of their material and are held to each other all over. The bolts themselves
+    /// are left out, as if their size and spacing had been chosen well.
+    Bolted,
+    /// They pass each other, and neither knows of the other.
+    Separate,
     /// Held at one point, and free to turn about it.
+    ///
+    /// PLACEHOLDER: until sliding joints around a circle replace it (#89).
     Pinned {
         /// Where the player put the pin. It goes to the default place if there is none, or if it is
         /// no longer in the joint.
@@ -43,18 +47,43 @@ pub enum JointType {
 }
 
 impl JointType {
+    /// Every type that can join two materials, the one it is until the player chooses first.
+    pub fn choices(a: MaterialId, b: MaterialId) -> Vec<Self> {
+        let mut choices = vec![Self::Bolted, Self::Separate, Self::Pinned { at: None }];
+        // PLACEHOLDER: only the same material is similar.
+        if a == b {
+            choices.insert(0, Self::Merged);
+        }
+        choices
+    }
+
+    /// Whether both are of one type, even if set up differently.
+    pub fn is_same_type(self, other: Self) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+
+    /// Whether it holds the two parts to each other all over.
+    pub fn is_rigid(self) -> bool {
+        match self {
+            Self::Merged | Self::Bolted => true,
+            Self::Separate | Self::Pinned { .. } => false,
+        }
+    }
+
     /// Game currency for each joint, however large.
     ///
     /// PLACEHOLDER: untuned.
     pub fn cost(self) -> f64 {
         match self {
-            Self::Fixed => 500.0,
+            Self::Merged | Self::Bolted => 500.0,
+            Self::Separate => 0.0,
             Self::Pinned { .. } => 1000.0,
         }
     }
 }
 
-/// A player's choice for one joint. Those without one are of the default type.
+/// A player's choice for one joint. Those without one are of the default type, and so are those
+/// whose choice does not suit their materials.
 ///
 /// It applies to the overlap of the two parts nearest to `near`, however far that is. So it follows
 /// the only joint of two parts anywhere, but can jump between several (#79). It waits, without
@@ -81,6 +110,64 @@ pub struct Joint {
     /// Where the pin is, or where it would go in a joint of another type.
     pub pin: Point,
     pub region: Outline,
+    /// The types it could be. The first is what it is until the player chooses.
+    pub choices: Vec<JointType>,
+}
+
+/// Where each member leaves room for the material of others, as shapes that do not overlap.
+///
+/// Members that are merged at a place are one solid there, and only the first of them keeps its
+/// material. That holds for all that are linked by merging, even if two of them are also bolted, so
+/// it does not matter in which order they come. The ground keeps its material, and a member its
+/// price, however far it reaches into the ground.
+pub fn displaced(joints: &[Joint], members: usize) -> Vec<Vec<Outline>> {
+    type Region = Vec<Vec<Vec<Point>>>;
+    let mut merged: BTreeMap<(usize, usize), Region> = BTreeMap::new();
+    // Pairs with a joint that is not merged. All others have nothing to gain from being linked
+    // through a third, and looking costs seconds where twenty members meet.
+    let mut held_otherwise: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for joint in joints {
+        let [PartId::Member(a), PartId::Member(b)] = joint.between else {
+            continue;
+        };
+        let pair = (a.min(b), a.max(b));
+        if joint.joint == JointType::Merged {
+            let region = joint.region.rings().map(<[Point]>::to_vec).collect();
+            merged.entry(pair).or_default().push(region);
+        } else {
+            held_otherwise.insert(pair);
+        }
+    }
+    // Links each two that are merged through others. Once `through` has had its turn, every place
+    // that reaches from `a` to `b` by way of it, or of those before it, is in their region.
+    let get = |merged: &BTreeMap<_, Region>, a: usize, b: usize| {
+        merged.get(&(a.min(b), a.max(b))).cloned()
+    };
+    for through in 0..members {
+        let linked: Vec<(usize, Region)> = (0..members)
+            .filter(|&other| other != through)
+            .filter_map(|other| Some((other, get(&merged, other, through)?)))
+            .collect();
+        for (i, (a, to_a)) in linked.iter().enumerate() {
+            for (b, to_b) in &linked[i + 1..] {
+                if !held_otherwise.contains(&(*a, *b)) {
+                    continue;
+                }
+                let both = combine(to_a, to_b, Combine::Both);
+                if !both.is_empty() {
+                    let region = merged.entry((*a, *b)).or_default();
+                    *region = combine(region, &both, Combine::Either);
+                }
+            }
+        }
+    }
+    let mut gone = vec![Region::new(); members];
+    for ((_, later), region) in &merged {
+        gone[*later] = combine(&gone[*later], region, Combine::Either);
+    }
+    (gone.into_iter())
+        .map(|region| region.into_iter().map(Outline::from_rings).collect())
+        .collect()
 }
 
 /// A part without a possible shape.
@@ -116,6 +203,7 @@ pub fn joints(structure: &Structure, site: &Site) -> Result<Vec<Joint>, PartErro
 
 struct Part {
     id: PartId,
+    material: MaterialId,
     outline: Outline,
     /// Positions along the middle, and the height at each.
     centreline: Vec<(Point, f64)>,
@@ -129,6 +217,7 @@ impl Part {
         let (low, high) = outline.bounds();
         Ok(Self {
             id,
+            material: body.material,
             centreline: body.centreline(),
             low,
             high,
@@ -160,6 +249,7 @@ fn joints_between(a: &Part, b: &Part, settings: &[JointSetting]) -> Vec<Joint> {
         let middle = region.centroid();
         a.height_near(middle).min(b.height_near(middle))
     };
+    let choices = JointType::choices(a.material, b.material);
     let mut joints: Vec<Joint> = intersection(a.outline.rings(), b.outline.rings())
         .into_iter()
         .map(Outline::from_rings)
@@ -167,9 +257,10 @@ fn joints_between(a: &Part, b: &Part, settings: &[JointSetting]) -> Vec<Joint> {
         .map(|region| Joint {
             between: [a.id, b.id],
             near: region.centroid(),
-            joint: JointType::default(),
+            joint: choices[0],
             pin: default_pin(&region, a, b, MEETING * height_at(&region)),
             region,
+            choices: choices.clone(),
         })
         .collect();
 
@@ -192,7 +283,11 @@ fn joints_between(a: &Part, b: &Part, settings: &[JointSetting]) -> Vec<Joint> {
         }
         used.push((i, setting));
         let joint = &mut joints[i];
-        (joint.near, joint.joint) = (setting.near, setting.joint);
+        joint.near = setting.near;
+        if !choices.iter().any(|c| c.is_same_type(setting.joint)) {
+            continue;
+        }
+        joint.joint = setting.joint;
         if let JointType::Pinned { at: Some(at) } = setting.joint
             && joint.region.distance_to(at) <= ON_THE_EDGE
         {
@@ -283,7 +378,7 @@ mod tests {
         let found = joints_of(vec![beam, post, beside, above], vec![]);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].between, [Beam(0), Beam(1)]);
-        assert_eq!(found[0].joint, JointType::Fixed);
+        assert_eq!(found[0].joint, JointType::Merged);
         assert!((found[0].region.area() - 0.5).abs() < 1e-9);
         assert_at(found[0].near, at(4.0, -0.25));
         // The post ends on the middle of the beam.
@@ -397,7 +492,7 @@ mod tests {
         let pin = JointType::Pinned { at: None };
         let right = pinned([Beam(1), Beam(0)], at(7.0, 0.0), None);
         for x in [2.0, 3.0, 1.0] {
-            assert_eq!(types(x, vec![right]), [JointType::Fixed, pin]);
+            assert_eq!(types(x, vec![right]), [JointType::Merged, pin]);
         }
         // Two settings never land on one joint.
         let further_right = pinned([Beam(0), Beam(1)], at(9.0, 0.0), None);
@@ -405,7 +500,7 @@ mod tests {
         // One for parts that do not overlap, or do not exist, waits.
         for between in [[Beam(0), Beam(5)], [Beam(0), Ground(0)]] {
             let idle = pinned(between, at(7.0, 0.0), None);
-            assert_eq!(types(2.0, vec![idle]), [JointType::Fixed; 2]);
+            assert_eq!(types(2.0, vec![idle]), [JointType::Merged; 2]);
         }
     }
 
@@ -444,6 +539,74 @@ mod tests {
         assert_eq!(pin(at(4.3, -0.4)), at(4.3, -0.4));
         assert_at(pin(at(4.6, 0.0)), at(4.0, 0.0));
         assert_at(pin(at(f64::NAN, 0.0)), at(4.0, 0.0));
+    }
+
+    #[test]
+    fn similar_materials_merge_and_others_are_bolted_until_the_player_chooses() {
+        let cross = |other: MaterialId, choice: Option<JointType>| {
+            let beam = straight(&[(0.0, 0.0), (10.0, 0.0)]);
+            let mut post = straight(&[(4.0, -5.0), (4.0, 5.0)]);
+            post.material = other;
+            let setting = |joint| JointSetting {
+                between: [Beam(0), Beam(1)],
+                near: at(4.0, 0.0),
+                joint,
+            };
+            let mut found = joints_of(vec![beam, post], choice.map(setting).into_iter().collect());
+            assert_eq!(found.len(), 1);
+            found.remove(0)
+        };
+        use JointType::{Bolted, Merged, Separate};
+        use MaterialId::{Steel, Timber};
+        assert_eq!(cross(Steel, None).joint, Merged);
+        assert_eq!(cross(Timber, None).joint, Bolted);
+        for choice in [Bolted, Separate] {
+            assert_eq!(cross(Steel, Some(choice)).joint, choice);
+            assert_eq!(cross(Timber, Some(choice)).joint, choice);
+        }
+        // Chosen while both were of steel, before one of them changed.
+        let changed = cross(Timber, Some(Merged));
+        assert_eq!(changed.joint, Bolted);
+        assert!(!changed.choices.contains(&Merged));
+    }
+
+    #[test]
+    fn only_merged_members_make_room_and_the_ground_never_does() {
+        let along = |y: f64| straight(&[(0.0, y), (10.0, y)]);
+        let structure = Structure::from(vec![along(0.0), along(0.5)]);
+        let ground = Anchor { body: along(-0.75) };
+        let site = Site {
+            anchors: vec![ground],
+        };
+        let mut found = joints(&structure, &site).unwrap();
+        assert!(found.iter().all(|j| j.joint == JointType::Merged));
+        let areas = |joints: &[Joint]| -> Vec<f64> {
+            (displaced(joints, 2).iter())
+                .map(|gone| gone.iter().map(Outline::area).sum())
+                .collect()
+        };
+        let [first, second] = areas(&found)[..] else {
+            panic!("one for each member");
+        };
+        assert!(first == 0.0 && (second - 5.0).abs() < 1e-6);
+        found[0].joint = JointType::Bolted;
+        assert_eq!(areas(&found), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn shapes_stay_simple_where_many_members_merge() {
+        let beams = (0..20)
+            .map(|i| {
+                let (sin, cos) = (f64::from(i) * 9f64.to_radians()).sin_cos();
+                straight(&[(-10.0 * cos, -10.0 * sin), (10.0 * cos, 10.0 * sin)])
+            })
+            .collect();
+        let gone = displaced(&joints_of(beams, vec![]), 20);
+        let corners: usize = (gone.iter().flatten())
+            .map(|gone| gone.rings().map(<[Point]>::len).sum::<usize>())
+            .sum();
+        // Tens of thousands of slivers would make every edit slow.
+        assert!(corners < 1000, "{corners}");
     }
 
     #[test]

@@ -174,6 +174,41 @@ pub(crate) fn intersection<'a>(
         .collect()
 }
 
+/// How two sets of shapes are put together.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Combine {
+    /// What is in either.
+    Either,
+    /// What is in both.
+    Both,
+}
+
+/// Puts two sets of shapes together. Each shape is a list of rings, and those of one set must not
+/// overlap each other. The result is a set like that too.
+pub(crate) fn combine(
+    a: &[Vec<Vec<Point>>],
+    b: &[Vec<Vec<Point>>],
+    how: Combine,
+) -> Vec<Vec<Vec<Point>>> {
+    let Some(snap) = Snap::around(a.iter().chain(b).flatten().flatten()) else {
+        return Vec::new();
+    };
+    let [a, b]: [IntShapes<i64>; 2] = [a, b].map(|set| {
+        (set.iter())
+            .map(|shape| snap.shape(shape.iter().map(Vec::as_slice)))
+            .collect()
+    });
+    let rule = match how {
+        Combine::Either => OverlayRule::Union,
+        Combine::Both => OverlayRule::Intersect,
+    };
+    Overlay::<i64>::from_subj_and_clip(&a, &b)
+        .overlay(rule, FillRule::EvenOdd)
+        .into_iter()
+        .map(|shape| snap.restore(shape))
+        .collect()
+}
+
 /// Rounds positions to whole steps for merging, and back.
 struct Snap {
     scale: f64,
@@ -393,6 +428,28 @@ mod tests {
             assert!((areas[0] - 25.0).abs() < 1e-9 && (areas[1] - 9.0).abs() < 1e-9);
         }
         assert_eq!(union(&frame.concat(), 9.5).len(), 1);
+    }
+
+    #[test]
+    fn combines_shapes_with_holes() {
+        let square =
+            |x: f64, size: f64| polygon(&[(x, 0.0), (x + size, 0.0), (x + size, size), (x, size)]);
+        // One with a hole of 1 m, and one that covers half of the hole.
+        let hole = polygon(&[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
+        let framed = [vec![square(0.0, 3.0), hole]];
+        let other = [vec![square(1.5, 3.0)]];
+        let area = |a: &[Vec<Vec<Point>>], b: &[Vec<Vec<Point>>], how: Combine| -> f64 {
+            (combine(a, b, how).iter())
+                .map(|rings| {
+                    let holes: f64 = rings[1..].iter().map(|r| polygon_area(r)).sum();
+                    polygon_area(&rings[0]) - holes
+                })
+                .sum()
+        };
+        assert!((area(&framed, &other, Combine::Either) - 13.0).abs() < 1e-9);
+        assert!((area(&framed, &other, Combine::Both) - 4.0).abs() < 1e-9);
+        assert!((area(&framed, &[], Combine::Either) - 8.0).abs() < 1e-9);
+        assert_eq!(area(&framed, &[], Combine::Both), 0.0);
     }
 
     #[test]
