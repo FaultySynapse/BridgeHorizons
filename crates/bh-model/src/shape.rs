@@ -34,6 +34,11 @@ impl Shape {
         })
     }
 
+    /// How long its box is, from one of its points to the other.
+    pub(crate) fn length(&self) -> f64 {
+        2.0 * self.along.length()
+    }
+
     /// A place in the box, which reaches from -1 to 1 in both directions.
     pub fn at(&self, place: Point) -> Point {
         self.centre + self.along * place.x + self.across * place.y
@@ -134,7 +139,8 @@ impl Shape {
 
 /// The left side of a shape in its box, from start to end. The right side mirrors it.
 ///
-/// PLACEHOLDER: which shapes there are, and how far they can be changed, is open (#185). To add one, add a curve type and give its side here.
+/// PLACEHOLDER: which shapes there are, and how far they can be changed, is open (#185). To add one, add
+/// a curve type and give its side here.
 fn upper_side(curve: CurveType) -> Option<Vec<Point>> {
     const OCTAGON: f64 = std::f64::consts::SQRT_2 - 1.0;
     let side: &[(f64, f64)] = match curve {
@@ -217,7 +223,10 @@ mod tests {
     use std::f64::consts::PI;
 
     use super::*;
-    use crate::{HeightProfile, JointType, MaterialId, Member, Site, Station, Structure, joints};
+    use crate::{
+        HeightProfile, JointType, MaterialId, Member, Site, Station, Structure, joints,
+        member_parts,
+    };
 
     const SHAPES: [CurveType; 4] = [
         CurveType::Oval,
@@ -368,6 +377,21 @@ mod tests {
             assert_eq!(first(&plate), JointType::Merged);
             plate.material = MaterialId::Timber;
             assert_eq!(first(&plate), JointType::Bolted);
+        }
+    }
+
+    #[test]
+    fn splits_the_same_way_whether_drawn_long_or_wide() {
+        for (length, depth) in [(20.0, 0.3), (12.0, 0.2), (8.0, 0.1)] {
+            let half = length / 2.0;
+            let long = member(CurveType::Oval, 2.0, &[(0.0, -half), (0.0, half)]);
+            let wide = member(CurveType::Oval, length, &[(-1.0, 0.0), (1.0, 0.0)]);
+            for oval in [long, wide] {
+                let beam = member(CurveType::Straight, depth, &[(-5.0, 0.0), (5.0, 0.0)]);
+                let structure = Structure::from(vec![oval, beam]);
+                let parts = member_parts(&structure, &Site::default()).unwrap();
+                assert_eq!(parts.iter().filter(|part| part.member == 0).count(), 3);
+            }
         }
     }
 

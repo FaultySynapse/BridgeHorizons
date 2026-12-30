@@ -71,8 +71,8 @@ fn a_triangle_out_of_a_wall_sinks_as_a_wedge_does() {
     let base = root * (length + 2.0) / length;
     let wedge = member(CurveType::Triangle, base, &[(-2.0, 0.0), (length, 0.0)]);
     let analysis = analyse(vec![wedge], vec![block(-6.0, 0.0, 0.0, 8.0)]);
-    // Shear and the give of the wall add a little.
     // Bending alone: the moment grows with x³ from the tip, and so does the stiffness.
+    // Shear and the give of the wall add a little.
     let stiffness = MaterialId::Timber.properties().youngs_modulus * root * root;
     assert_within(analysis.sag(), weight() * length.powi(4) / stiffness, 0.06);
 }
