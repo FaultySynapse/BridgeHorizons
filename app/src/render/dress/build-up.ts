@@ -9,12 +9,10 @@ const CHAMFER = { timber: 0.022, concrete: 0.035, steel: 0.008 };
 /** Thickness of a flange, and at most this share of the height of its member. */
 const FLANGE = 0.055;
 const FLANGE_SHARE = 0.2;
-/** Steel up to this height is a box, and otherwise a girder with ribs. */
-const BOX_HEIGHT = 0.45;
-/** How far the side of a box is behind its edges, and half the thickness of the web of a girder. */
-const RECESS = 0.035;
+/** Half the thickness of the web between flanges. */
 const HALF_WEB = 0.035;
-const RIB = { spacing: 1.5, half: 0.014, recess: 0.03 };
+/** Ribs, on members that are at least this high. */
+const RIB = { from: 0.45, spacing: 1.5, half: 0.014, recess: 0.03 };
 /** Far enough apart for the graphics card to tell which of two faces is in front. */
 const LIFT = 0.0006;
 
@@ -31,7 +29,22 @@ export function solid({ shape, place, grain, members }: Built): Piece[] {
   const { material, axis } = shape;
   const chamfer = Math.min(CHAMFER[material], (axis[0]?.height ?? 0) / 8);
   const bends = axis.length > 2;
-  const body: Piece = { surface: material, area: shape, ...place, chamfer, grain, bends, members };
+  const body: Piece = {
+    surface: material,
+    area: shape,
+    back: place.back,
+    front: place.front,
+    chamfer,
+    grain,
+    bends,
+    members,
+  };
+  if (place.gap) {
+    const { back, front, gap } = place;
+    // Each has its rounded edges on the outside.
+    const half = { ...body, back: gap.front, front, twinAbout: (back + front) / 2 };
+    return [half];
+  }
   if (axis.length > 1 || material !== 'steel') return [body];
   // A pin with a nut on it.
   const middle = axis[0]?.position ?? { x: 0, y: 0 };
@@ -46,6 +59,10 @@ export function solid({ shape, place, grain, members }: Built): Piece[] {
   ];
 }
 
+/** How far the front of the web of a steel member is from the middle of the bridge. */
+export const webOf = ({ back, front }: Place) =>
+  (back + front) / 2 + Math.min(HALF_WEB, (front - back) / 4);
+
 /**
  * A steel member as a thin web with flanges around its whole edge. `covers` are those that it goes
  * into or is one with, so its flanges stop there. The higher its `rank`, the more it is in front.
@@ -56,12 +73,11 @@ export function steelwork(
   rank: number,
 ): Piece[] {
   const heights = shape.axis.map(({ height }) => height);
-  const isBox = Math.max(...heights) < BOX_HEIGHT;
   const flange = Math.min(FLANGE, FLANGE_SHARE * Math.min(...heights));
   const middle = (place.back + place.front) / 2;
   const lift = LIFT * rank;
   const half = (place.front - place.back) / 2;
-  const web = (isBox ? half - Math.min(RECESS, half / 2) : Math.min(HALF_WEB, half / 2)) + lift;
+  const web = Math.min(HALF_WEB, half / 2) + lift;
   const deep = (reach: number) => ({ back: middle - reach, front: middle + reach });
   const common = { surface: 'steel', grain, members } as const;
   const bends = shape.axis.length > 2;
@@ -79,7 +95,7 @@ export function steelwork(
       });
     }
   }
-  if (isBox) return pieces;
+  if (Math.max(...heights) < RIB.from) return pieces;
   const axis = axisOf(shape.axis);
   const count = Math.round(axis.length / RIB.spacing);
   for (let i = 1; i < count; i++) {

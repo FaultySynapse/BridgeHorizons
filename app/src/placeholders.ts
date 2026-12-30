@@ -11,7 +11,7 @@ export const STRUCTURE_WIDTH = 4;
  * PLACEHOLDER: how far the front of the bridge and the sides of the roadway are drawn from the
  * middle, and how deep the layer of members is, in metres. Only for looks (#15). The truck is 2.7 m wide.
  */
-export const DRAWN_ROOM: Room = { front: 2.9, inner: 1.9, thickness: 0.56 };
+export const DRAWN_ROOM: Room = { front: 2.9, inner: 1.9, thickness: 0.8 };
 
 /** PLACEHOLDER: points snap to a grid of this many metres (#25). */
 export const GRID_STEP = 1;

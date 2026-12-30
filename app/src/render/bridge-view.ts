@@ -6,6 +6,7 @@ import { BRACING_COLOR } from './colours';
 import { castShadows } from './daylight';
 import { dress } from './dress/dress';
 import { DressedView } from './dress/dressed-view';
+import { makesOf } from './dress/makes';
 import { cutBackIn, meetingsOf } from './dress/meetings';
 import type { Dress } from './dress/pieces';
 import { layOut, type Place, type Room } from './layout';
@@ -77,15 +78,15 @@ export class BridgeView {
       .filter(({ craft }) => craft === 'passing')
       .map(({ host, guest }) => [host.member, guest.member] as const);
     const materials = all.map(({ material }) => material);
-    const places = layOut(materials, passing, this.room);
+    const places = layOut(materials, passing, this.room, makesOf(all, meetings));
     const roads = new Set(road.members);
 
     // Not to the draft, whose bars would jump about as it is drawn.
     const braced = members.flatMap(({ axis }, index) => {
       const place = places[index];
       if (!place || axis.length === 1 || isRoad(index)) return [];
-      // To the middle, so that it does not end in the air beside a thin web.
-      const back = (place.back + place.front) / 2;
+      // Close to the middle, so that it does not end in the air beside a thin web, or go through it.
+      const back = (place.back + place.front) / 2 - 0.09;
       return [{ member: index, axis, place: { ...place, back } }];
     });
     const decks = all.filter((_, index) => isRoad(index));

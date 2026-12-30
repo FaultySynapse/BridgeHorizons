@@ -8,6 +8,7 @@ import {
 } from '../src/engine';
 import { DRAWN_ROOM, STRUCTURE_WIDTH } from '../src/placeholders';
 import { Recording } from '../src/playback';
+import { STYLE, type Style } from '../src/render/dress/style';
 import { Viewport } from '../src/render/viewport';
 import { FIRST_CROSSING } from '../src/scenarios/first-crossing';
 
@@ -367,10 +368,18 @@ const viewport = new Viewport(
 viewport.setGrid(false);
 const engine = startEngine();
 
+/** What the game shows. */
+const SHOWN = { ...STYLE };
+
 async function show(
   name: string,
-  { view, ground = true }: { view?: [number, number, number]; ground?: boolean },
+  {
+    view,
+    ground = true,
+    style = {},
+  }: { view?: [number, number, number]; ground?: boolean; style?: Partial<Style> },
 ) {
+  Object.assign(STYLE, SHOWN, style);
   const structure = SCENES[name]?.();
   if (!structure) throw new Error(`No scene ${name}`);
   const on = ground ? site : { anchors: [] };

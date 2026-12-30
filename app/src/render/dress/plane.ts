@@ -96,8 +96,8 @@ export function tidy(ring: readonly Point[]): Point[] {
 
 /** A stretch of an edge, with the way inwards at each point. */
 export interface Stretch {
-  readonly points: Point[];
-  readonly inwards: Point[];
+  readonly points: readonly Point[];
+  readonly inwards: readonly Point[];
   readonly closed: boolean;
 }
 
@@ -107,18 +107,27 @@ export function stretches(
   others: readonly MemberArea[],
   wanted: 'inside' | 'outside',
 ): Stretch[] {
-  const ways = inwards(ring);
+  return cutUp({ points: ring, inwards: inwards(ring), closed: true }, others, wanted);
+}
+
+/** The parts of a stretch that are in (or out of) other shapes. */
+export function cutUp(
+  { points: ring, inwards: ways, closed }: Stretch,
+  others: readonly MemberArea[],
+  wanted: 'inside' | 'outside',
+): Stretch[] {
   const edges = others.flatMap(({ outline, holes }) =>
     [outline, ...holes].flatMap((other) => {
       const corners = pointsOf(other);
       return corners.map((a, i) => [a, corners[(i + 1) % corners.length] ?? a] as const);
     }),
   );
-  const found: Stretch[] = [];
+  const found: { points: Point[]; inwards: Point[]; closed: boolean }[] = [];
   let open: { points: Point[]; inwards: Point[]; closed: boolean } | null = null;
   let whole = true;
   ring.forEach((a, i) => {
     const j = (i + 1) % ring.length;
+    if (!closed && j === 0) return;
     const b = ring[j] ?? a;
     const along = minus(b, a);
     const cuts = [0, 1];
@@ -153,6 +162,7 @@ export function stretches(
   });
   const [first] = found;
   const last = found.at(-1);
+  if (!closed) return found;
   if (whole && first) {
     first.points.pop();
     first.inwards.pop();

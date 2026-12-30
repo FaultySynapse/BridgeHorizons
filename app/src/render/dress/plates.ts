@@ -18,7 +18,7 @@ import {
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. They say nothing about strength. */
 const BOLT_SPACING = 0.19;
 const BOLT_EDGE = 0.075;
-const WOOD_SPACING = 0.26;
+const WOOD_SPACING = 0.4;
 const WOOD_EDGE = 0.1;
 /** The most in a row, so that large joints get larger gaps and not hundreds of bolts. */
 const MOST = 9;
@@ -72,6 +72,58 @@ function reachOf(role: Role, roles: readonly Role[]): number {
     return on.height / 2 / slant;
   });
   return Math.max(0, ...reaches);
+}
+
+/** PLACEHOLDER (#159): iron straps on wood, next to the height of what they are on, and in metres. */
+const STRAP = { wide: 0.42, reach: 0.75, end: 0.11, spacing: 0.24 };
+
+/** A strap along each member from where they meet, and the bolts in it. */
+export function strapsOver(roles: readonly Role[]): { area: MemberArea; bolts: Point[] }[] {
+  const seen = new Set<number>();
+  return roles.flatMap((role) => {
+    const { member, axis, on, ends } = role;
+    if (seen.has(member)) return [];
+    seen.add(member);
+    const bare = reachOf(role, roles);
+    const far = bare + Math.max(0.35, STRAP.reach * on.height);
+    // Up to the middle of what it ends in, so that the straps meet.
+    const main = roles.find((other) => other.member !== member && !other.ends) ?? role;
+    const tip = ends ? on.s + ends * toLine(on, main.on) : 0;
+    const low = Math.max(0, on.s - far);
+    const high = Math.min(axis.length, on.s + far);
+    const [from, to] = ends ? (ends > 0 ? [low, tip] : [tip, high]) : [low, high];
+    const [a, b] = [axis.at(from), axis.at(to)];
+    const half = Math.min(0.13, (STRAP.wide * on.height) / 2);
+    const sideOf = ({ at, way }: typeof a, by: number) => add(at, left(way), by);
+    const middle = axis.at(on.s);
+    const area = areaOf([
+      sideOf(a, -half),
+      sideOf(middle, -half),
+      sideOf(b, -half),
+      sideOf(b, half),
+      sideOf(middle, half),
+      sideOf(a, half),
+    ]);
+    const bolts: Point[] = [];
+    for (const [end, inwards] of [
+      [from, 1],
+      [to, -1],
+    ] as const) {
+      if (ends && end === tip) continue;
+      for (const k of [0, 1]) {
+        const s = end + inwards * (STRAP.end + k * STRAP.spacing);
+        if (Math.abs(s - on.s) > 0.7 * bare) bolts.push(axis.at(s).at);
+      }
+    }
+    return [{ area, bolts }];
+  });
+}
+
+/** How far it is along a member to the middle line of another, forwards or back. */
+function toLine(from: Role['on'], to: Role['on']): number {
+  const slant = cross(from.way, to.way);
+  if (Math.abs(slant) < 0.3) return 0;
+  return Math.abs(cross(minus(to.at, from.at), to.way) / slant);
 }
 
 /** Rows of bolts along every member under a plate. */

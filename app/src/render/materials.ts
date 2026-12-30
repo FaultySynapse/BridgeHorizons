@@ -65,11 +65,11 @@ function timber(): Look {
     (_, x, y) => {
       const { board, fibre, isLine, isJoint, other } = at(x, y);
       const tone =
-        (0.6 + 0.8 * fibre) *
+        (0.68 + 0.64 * fibre) *
         board.tone *
         (other ? 0.95 : 1.03) *
-        (isLine ? 0.62 : isJoint ? 0.72 : 1);
-      return [178 * tone * board.red, 127 * tone, 78 * tone];
+        (isLine ? 0.72 : isJoint ? 0.84 : 1);
+      return [168 * tone * board.red, 128 * tone, 86 * tone];
     },
     size,
   );

@@ -26,6 +26,8 @@ function paramsOf(surface: Surface): MeshStandardMaterialParameters {
   if (surface === 'gap') return { color: 0x24170c, roughness: 1 };
   if (surface === 'glue') return { color: 0xcfae6a, roughness: 0.5 };
   if (surface === 'plate') return { ...lookOf('steel'), color: 0xd8dcde };
+  if (surface === 'iron') return { color: 0x4d5052, metalness: 0.45, roughness: 0.55 };
+  if (surface === 'weld') return { color: 0x93a3ab, metalness: 0.4, roughness: 0.5 };
   return lookOf(surface);
 }
 
@@ -71,7 +73,11 @@ const PARTS = {
     { shape: HEAD, material: BOLT, wide: 1, high: 0.032 },
     { shape: ROUND, material: BOLT, wide: 1.45, high: 0.009 },
   ],
-  peg: [{ shape: ROUND, material: PEG, wide: 1, high: 0.022 }],
+  lag: [
+    { shape: HEAD, material: BOLT, wide: 1, high: 0.055 },
+    { shape: ROUND, material: BOLT, wide: 1.9, high: 0.014 },
+  ],
+  peg: [{ shape: ROUND, material: PEG, wide: 1, high: 0.03 }],
 };
 
 /** Bolts and pegs, on both sides of the bridge. */
@@ -85,11 +91,11 @@ export class StudView {
   }[];
 
   constructor(studs: readonly Stud[]) {
-    this.parts = (['bolt', 'peg'] as const).flatMap((kind) => {
+    this.parts = (['bolt', 'lag', 'peg'] as const).flatMap((kind) => {
       const some = studs.filter((stud) => stud.kind === kind);
       if (some.length === 0) return [];
       return PARTS[kind].map(({ shape, material, wide, high }) => {
-        const mesh = new InstancedMesh(shape, material, 2 * some.length);
+        const mesh = new InstancedMesh(shape, material, 4 * some.length);
         castShadows(mesh);
         // Its bounds change with every movement.
         mesh.frustumCulled = false;
@@ -107,9 +113,11 @@ export class StudView {
       studs.forEach((stud, i) => {
         const { x, y } = placeOf(stud);
         matrix.makeScale(wide * stud.radius, wide * stud.radius, high);
-        for (const [k, side] of [1, -1].entries()) {
-          matrix.setPosition(x, y, side * (stud.z + 0.45 * high));
-          mesh.setMatrixAt(2 * i + k, matrix);
+        const out = stud.z + 0.45 * high;
+        const back = stud.back === undefined ? out : stud.back - 0.45 * high;
+        for (const [k, z] of [out, -out, back, -back].entries()) {
+          matrix.setPosition(x, y, z);
+          mesh.setMatrixAt(4 * i + k, matrix);
         }
       });
       mesh.instanceMatrix.needsUpdate = true;

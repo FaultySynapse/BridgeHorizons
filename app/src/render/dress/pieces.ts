@@ -4,7 +4,7 @@ import type { Grain } from '../grain';
 /** What surrounds something in the design plane. */
 export type Box = readonly [left: number, low: number, right: number, high: number];
 
-export type Surface = 'timber' | 'steel' | 'concrete' | 'plate' | 'gap' | 'glue';
+export type Surface = 'timber' | 'steel' | 'concrete' | 'plate' | 'iron' | 'weld' | 'gap' | 'glue';
 
 /** A flat part of a bridge, on the near side. The far side has its mirror image. */
 export interface Piece {
@@ -20,19 +20,23 @@ export interface Piece {
   readonly bends?: boolean;
   /** Leaves out all but the front, for a face that lies on another. */
   readonly faceOnly?: boolean;
+  /** Has a mirror image on the other face of its member, whose middle is this far out. */
+  readonly twinAbout?: number;
   /** The member that it belongs to, by index, and then others whose material it may also lie on. */
   readonly members: readonly [number, ...number[]];
   /** Where it is held, if it is stiff. Any other piece bends and breaks with the material under it. */
   readonly heldAt?: Point;
 }
 
-/** The head of a bolt, or the end of a wooden peg. */
+/** The head of a bolt in steel or in wood, or the end of a wooden peg. */
 export interface Stud {
-  readonly kind: 'bolt' | 'peg';
+  readonly kind: 'bolt' | 'lag' | 'peg';
   readonly members: readonly [number, ...number[]];
   readonly at: Point;
   /** How far the surface under it is from the middle of the bridge, in metres. */
   readonly z: number;
+  /** The same for one on the other face, which looks the other way. */
+  readonly back?: number;
   readonly radius: number;
   /** Where the plate that it is on is held, if it is on one. */
   readonly heldAt?: Point;

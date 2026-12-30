@@ -17,6 +17,27 @@ const INSIDE = 0.01;
 
 /** The surface of a piece. */
 export function trianglesOf(piece: Piece): Triangles {
+  const made = nearSideOf(piece);
+  return piece.twinAbout === undefined ? made : withTwin(made, piece.twinAbout);
+}
+
+/** With a mirror image of it, which faces the other way. */
+function withTwin({ position, normal, uv }: Triangles, about: number): Triangles {
+  const twin: Triangles = { position: [...position], normal: [...normal], uv: [...uv] };
+  for (let first = 0; first < position.length / 3; first += 3) {
+    // The other way around, to be seen from the other side.
+    for (const corner of [first, first + 2, first + 1]) {
+      const [x = 0, y = 0, z = 0] = position.slice(3 * corner, 3 * corner + 3);
+      const [nx = 0, ny = 0, nz = 0] = normal.slice(3 * corner, 3 * corner + 3);
+      twin.position.push(x, y, 2 * about - z);
+      twin.normal.push(nx, ny, -nz);
+      twin.uv.push(uv[2 * corner] ?? 0, uv[2 * corner + 1] ?? 0);
+    }
+  }
+  return twin;
+}
+
+function nearSideOf(piece: Piece): Triangles {
   const { area, back, front, grain, bends, faceOnly } = piece;
   const chamfer = Math.min(piece.chamfer ?? 0, front - back);
   const made: Triangles = { position: [], normal: [], uv: [] };

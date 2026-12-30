@@ -5,7 +5,12 @@ export interface Place {
   /** Distances from the middle of the bridge, in metres. */
   readonly back: number;
   readonly front: number;
+  /** The room between its two halves, if it has any. */
+  readonly gap?: { readonly back: number; readonly front: number };
 }
+
+/** A beam in one, two halves with a gap, or one that fits in such a gap. */
+export type Make = 'whole' | 'halves' | 'core';
 
 export interface Room {
   /** How far the front of the bridge is from its middle, in metres. */
@@ -16,8 +21,10 @@ export interface Room {
   readonly thickness: number;
 }
 
-/** PLACEHOLDER (#159): what goes around others is deeper than what goes into it. Of the layer. */
-const DEPTH: Record<MaterialId, number> = { concrete: 1, timber: 0.8, steel: 0.6 };
+/** PLACEHOLDER (#159): how deep members are, as a share of the layer. */
+const WHOLE: Record<MaterialId, number> = { concrete: 1, timber: 0.68, steel: 0.36 };
+const HALVES = 0.92;
+const CORE = 0.36;
 /** Of its share of the layer, for a member that passes others, so that they do not touch. */
 const SLIM = 0.92;
 
@@ -32,6 +39,7 @@ export function layOut(
   materials: readonly MaterialId[],
   passing: readonly (readonly [number, number])[],
   { front, thickness }: Room,
+  makes: readonly Make[] = [],
 ): Place[] {
   const layers = new Map<number, number>();
   for (const member of new Set(passing.flat())) {
@@ -47,8 +55,15 @@ export function layOut(
   const middle = front - thickness / 2;
   return materials.map((material, member) => {
     const layer = layers.get(member);
-    const half = (DEPTH[material] * thickness) / 2;
-    if (layer === undefined || count === 1) return { back: middle - half, front: middle + half };
+    const make = makes[member] ?? 'whole';
+    const depth = make === 'whole' ? WHOLE[material] : make === 'halves' ? HALVES : CORE;
+    const half = (depth * thickness) / 2;
+    if (layer === undefined || count === 1) {
+      const place = { back: middle - half, front: middle + half };
+      if (make !== 'halves') return place;
+      const room = (CORE * thickness) / 2;
+      return { ...place, gap: { back: middle - room, front: middle + room } };
+    }
     // Within its usual depth, so that whatever goes around it still does.
     const share = (2 * half) / count;
     const own = middle + half - (layer + 0.5) * share;
