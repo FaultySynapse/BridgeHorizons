@@ -1,7 +1,7 @@
 //! Parts that push each other away along a line, and otherwise do not notice each other.
 //!
 //! Nothing searches for collisions. Which points rest against which line is given, so a step only
-//! has to follow each point along its own line. `docs/tech/collapse.md` explains the method.
+//! has to follow each point along its own line. `docs/tech/analysis.md` explains the method.
 
 use crate::element::{Side, curved_side};
 use crate::{FeaError, MaterialPoint, Mesh, Model, Stiffness, Tie, Vec2};
@@ -55,10 +55,10 @@ pub(crate) struct Touch {
     pub gap: f64,
 }
 
-/// How a point rests on its line before anything has moved.
+/// How a point rests on its line while the parts hardly move.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Rest {
-    /// Pushes as the contact does while the parts have hardly moved, but also pulls.
+    /// Pushes as the contact does, but also pulls.
     pub tie: Tie,
     /// As in [`Touch`].
     pub normal: Vec2,
@@ -113,7 +113,8 @@ impl Contact {
         let target = place_of(point);
         let count = self.line.len();
         let mut place = from;
-        let mut came_from = None;
+        // The side before, and whether the point is outside of it.
+        let mut before: Option<(usize, bool)> = None;
         for _ in 0..2 * count + 2 {
             let (element, side) = self.line[place.side];
             let nodes = curved_side(side)
@@ -132,10 +133,19 @@ impl Contact {
             // Past the end of the line.
             let (next, start) = next?;
             let stays = next == place.side && along.abs() <= 1.0 + ROUNDING;
+            let length = tangent[0].hypot(tangent[1]);
+            let normal = [tangent[1] / length, -tangent[0] / length];
+            let gap = apart[0] * normal[0] + apart[1] * normal[1];
             // In the notch or on the point where two sides meet, each sends it to the other.
-            if stays || came_from == Some(next) {
-                let length = tangent[0].hypot(tangent[1]);
-                let normal = [tangent[1] / length, -tangent[0] / length];
+            let turned_back = before.filter(|&(side, _)| side == next && !stays);
+            if stays || turned_back.is_some() {
+                // Beyond a sharp point, it can be behind the line that goes on from one side.
+                let is_outside = gap > 0.0 || turned_back.is_some_and(|(_, outside)| outside);
+                let gap = if turned_back.is_some() && is_outside {
+                    apart[0].hypot(apart[1])
+                } else {
+                    gap
+                };
                 let along = along.clamp(-1.0, 1.0);
                 return Some(Touch {
                     place: Place { along, ..place },
@@ -145,12 +155,12 @@ impl Contact {
                         local: side.anticlockwise(along),
                     },
                     normal,
-                    gap: apart[0] * normal[0] + apart[1] * normal[1],
+                    gap,
                 })
                 // `tangent` is for half a side.
                 .filter(|touch| touch.gap > -DEEPEST * 2.0 * length);
             }
-            came_from = Some(place.side);
+            before = Some((place.side, gap > 0.0));
             place = Place {
                 side: next,
                 along: start,
@@ -199,7 +209,10 @@ impl Follower {
                 let target = model.mesh.position(at.element, at.local);
                 let distance = |side: usize| {
                     let (element, side) = c.line[side];
-                    let [x, y] = model.mesh.position(element, side.anticlockwise(0.0));
+                    let nodes = curved_side(side).map(|n| model.mesh.elements[element].nodes[n]);
+                    let (along, ..) = nearest(nodes.map(|n| model.mesh.nodes[n]), target, 0.0);
+                    let at = side.anticlockwise(along.clamp(-1.0, 1.0));
+                    let [x, y] = model.mesh.position(element, at);
                     (x - target[0]).hypot(y - target[1])
                 };
                 let side = (0..c.line.len())
@@ -240,12 +253,11 @@ impl Follower {
         })
     }
 
-    /// `None` if it is not on its line as built.
-    pub fn as_built(&self, model: &Model) -> Option<Rest> {
-        let still = vec![[0.0; 2]; model.mesh.nodes.len()];
+    /// `None` past an end of the line.
+    pub fn rest(&self, model: &Model, displacements: &[Vec2]) -> Option<Rest> {
         let Touch {
             point, on, normal, ..
-        } = self.touch(model, &still)?;
+        } = self.touch(model, displacements)?;
         let stiffness = self.stiffness(model);
         Some(Rest {
             tie: Tie {

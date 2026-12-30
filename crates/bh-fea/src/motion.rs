@@ -159,7 +159,11 @@ impl Motion {
         };
         let followers = Follower::all(&model);
         Ok(Self {
-            equations: Equations::new(&model, &elements, &touching(&model, &followers, None)),
+            equations: Equations::new(
+                &model,
+                &elements,
+                &touching(&model, &followers, &still.displacements),
+            ),
             pressing: vec![true; followers.len()],
             followers,
             seams: Seams::new(&model.mesh),
@@ -334,25 +338,32 @@ impl Motion {
 
     /// Prepares for the next step after the mesh has changed.
     pub(crate) fn reconnected(&mut self) {
-        let pairs = touching(&self.model, &self.followers, Some(&self.now.displacements));
-        self.equations = Equations::new(&self.model, &self.elements, &pairs);
+        let pairs = touching(&self.model, &self.followers, &self.now.displacements);
+        self.make_room(&pairs);
+    }
+
+    fn make_room(&mut self, pairs: &[(usize, usize)]) {
+        self.equations = Equations::new(&self.model, &self.elements, pairs);
         self.factor = None;
     }
 
-    /// Moves the points of contacts along with their parts, and makes room in the matrix for
-    /// elements that have come to touch.
+    /// Makes room in the matrix for pairs of elements that touch at `u`, if any has none.
+    fn make_room_at(&mut self, u: &[Vec2]) -> bool {
+        let pairs = touching(&self.model, &self.followers, u);
+        let has_room = |pair| self.equations.contacts.contains_key(pair);
+        if pairs.iter().all(has_room) {
+            return false;
+        }
+        self.make_room(&pairs);
+        true
+    }
+
+    /// Moves the points of contacts along with their parts.
     fn follow(&mut self) {
         for follower in &mut self.followers {
             if let Some(touch) = follower.touch(&self.model, &self.now.displacements) {
                 follower.place = touch.place;
             }
-        }
-        let pairs = touching(&self.model, &self.followers, Some(&self.now.displacements));
-        if !pairs
-            .iter()
-            .all(|pair| self.equations.contacts.contains_key(pair))
-        {
-            self.reconnected();
         }
     }
 
@@ -365,7 +376,8 @@ impl Motion {
 
     /// The model's ties, and what its contacts would be if they also pulled.
     fn all_ties(&self) -> Vec<Tie> {
-        let rests = (self.followers.iter()).filter_map(|f| f.as_built(&self.model));
+        let rests =
+            (self.followers.iter()).filter_map(|f| f.rest(&self.model, &self.now.displacements));
         (self.model.ties.iter().copied())
             .chain(rests.map(|rest| rest.tie))
             .collect()
@@ -409,6 +421,9 @@ impl Motion {
         self.factor = None;
         let mut unbalanced = self.unbalanced(step, &u);
         for _ in 0..REST_TRIES {
+            if self.make_room_at(&u) {
+                unbalanced = self.unbalanced(step, &u);
+            }
             let matrix = self.matrix(step, &u, false);
             let ldl = Ldl::new(&matrix).map_err(|_| MotionError::NoRest)?;
             let mut change = unbalanced.clone();
@@ -422,6 +437,7 @@ impl Motion {
             // Newton's method squares the error, so the next change would be far smaller.
             if size <= TOLERANCE.sqrt() / 10.0 {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
+                self.make_room_at(&u);
                 Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
                 self.now = State {
                     stresses: self.settle(&u),
@@ -622,6 +638,10 @@ impl Motion {
                 None => {
                     factors_left = factors_left.checked_sub(1)?;
                     last_size = None;
+                    if self.make_room_at(&u) {
+                        // The equations have a new order.
+                        unbalanced = self.unbalanced(step, &u);
+                    }
                     let ldl = Ldl::new(&self.matrix(step, &u, false))
                         .or_else(|_| Ldl::new(&self.matrix(step, &u, true)))
                         .ok()?;
@@ -815,12 +835,8 @@ impl Motion {
             let Some(touch) = follower.touch(&self.model, u).filter(presses) else {
                 continue;
             };
-            // Without a place for it, the point has gone on to another element within the step. The
-            // force on it still counts, so only the way to the balance is a little longer.
             let pair = (touch.point.element, touch.on.element);
-            let Some(places) = self.equations.contacts.get(&pair) else {
-                continue;
-            };
+            let places = &self.equations.contacts[&pair];
             let weights = tie_weights(&self.model, touch.point, touch.on);
             let stiffness = Stiffness::along(touch.normal, follower.stiffness(&self.model)).rows();
             for (&place, (p, q)) in places.iter().zip(tied_pairs()) {
@@ -848,15 +864,8 @@ fn presses(touch: &Touch) -> bool {
     touch.gap <= NONE
 }
 
-/// The pairs of elements that may push each other, in order and each once. As built if nothing has
-/// moved.
-fn touching(
-    model: &Model,
-    followers: &[Follower],
-    displacements: Option<&[Vec2]>,
-) -> Vec<(usize, usize)> {
-    let still = vec![[0.0; 2]; model.mesh.nodes.len()];
-    let displacements = displacements.unwrap_or(&still);
+/// The pairs of elements that may push each other, in order and each once.
+fn touching(model: &Model, followers: &[Follower], displacements: &[Vec2]) -> Vec<(usize, usize)> {
     let pairs: BTreeSet<(usize, usize)> = (followers.iter())
         .filter_map(|follower| follower.touch(model, displacements))
         .map(|touch| (touch.point.element, touch.on.element))

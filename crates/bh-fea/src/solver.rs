@@ -34,8 +34,9 @@ impl Solver {
     pub fn new(model: Model) -> Result<Self, FeaError> {
         model.validate()?;
         let body_of = bodies_by_element(&model);
+        let still = vec![[0.0; 2]; model.mesh.nodes.len()];
         let rests: Vec<Rest> = (Follower::all(&model).iter())
-            .filter_map(|follower| follower.as_built(&model))
+            .filter_map(|follower| follower.rest(&model, &still))
             .collect();
         let ties: Vec<Tie> = (model.ties.iter().copied())
             .chain(rests.iter().map(|rest| rest.tie))
@@ -219,25 +220,36 @@ impl Solver {
         if openings.iter().all(|&o| o <= 0.0) {
             return Ok(touching);
         }
-        let released = self.release.find(&openings);
+        let apart = self.release.find(&openings);
+        if let Some(node) = self.find_fallen_node(&apart) {
+            return Err(FeaError::Unstable { node });
+        }
         let mut loads = loads.clone();
-        for (i, &newtons) in released.apart.iter().enumerate() {
+        for (i, &newtons) in apart.iter().enumerate() {
             self.part(&mut loads, &self.rests[i], newtons);
         }
-        let solution = self.solve_touching(&loads);
-        match released.falls {
-            None => Ok(solution),
-            Some(rest) => {
-                let Tie { a, b, .. } = self.rests[rest].tie;
-                let far = |at| {
-                    let [x, y] = self.displacement_at(&solution, at);
-                    x.hypot(y)
-                };
-                let part = if far(a) >= far(b) { a } else { b };
-                let node = self.model.mesh.elements[part.element].nodes[0];
-                Err(FeaError::Unstable { node })
-            }
+        Ok(self.solve_touching(&loads))
+    }
+
+    /// A node on a part that has come loose, given what pushes each contact point apart.
+    fn find_fallen_node(&self, apart: &[f64]) -> Option<usize> {
+        /// Without a point that opens by this share of the structure's size, nothing has moved far
+        /// enough to be loose. One that balances on a point is not loose either until then.
+        const FAR: f64 = 0.01;
+        let size = [0, 1].map(|c| {
+            let along = || self.model.mesh.nodes.iter().map(|node| node[c]);
+            along().fold(f64::MIN, f64::max) - along().fold(f64::MAX, f64::min)
+        });
+        let far = FAR * size[0].hypot(size[1]);
+        let points = || self.rests.iter().zip(apart);
+        if points().all(|(rest, &newtons)| newtons < far * rest.stiffness) {
+            return None;
         }
+        let still_rest = points()
+            .filter(|&(_, &newtons)| newtons == 0.0)
+            .map(|(rest, _)| rest.tie);
+        let ties: Vec<Tie> = self.model.ties.iter().copied().chain(still_rest).collect();
+        find_loose_node(&self.model, &ties, &bodies_by_element(&self.model))
     }
 
     /// As if everything that touches were held together.

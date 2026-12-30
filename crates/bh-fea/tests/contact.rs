@@ -362,3 +362,123 @@ fn contacts_that_make_no_sense_are_refused() {
         "it can turn"
     );
 }
+
+#[test]
+fn a_block_flies_past_a_sharp_corner_untouched() {
+    // The right end leans in below, and the block starts on the top, just before the corner.
+    for (lean, up) in [(0.3, 2.0), (0.3, 5.0), (0.1, 2.0), (0.0, 2.0), (-0.3, 2.0)] {
+        let mut mesh = Mesh::mapped(4, 2, 0, |s, t| [2.0 * s - lean * s * (1.0 - t), t - 1.0]);
+        let supports = (0..mesh.nodes.len())
+            .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+            .collect();
+        let (_, block) = mesh.append(&Mesh::mapped(1, 1, 0, |s, t| [1.55 + 0.2 * s, 0.2 * t]));
+        let line = [6, 7].map(|e| (e, Side::Right)).into_iter();
+        let contact = Contact {
+            points: [0.0, 1.0].map(|s| within(block, [1, 1], [s, 0.0])).to_vec(),
+            line: line.chain([7, 5, 3, 1].map(|e| (e, Side::Top))).collect(),
+            is_closed: false,
+            stiffness: 10.0 * E,
+        };
+        let model = Model {
+            mesh,
+            sections: vec![steel(1.0)],
+            supports,
+            ties: vec![],
+            contacts: vec![contact],
+        };
+        let mut motion = Motion::new(model.clone(), &[DENSITY], 0.002).unwrap();
+        let middle = within(block, [1, 1], [0.5, 0.5]);
+        let mass = DENSITY * 0.04;
+        let mut throw = Loads::new(&model);
+        throw
+            .point(&model, middle, [20.0 * mass, up * mass])
+            .unwrap();
+        for step in 0..80 {
+            let nothing = Loads::new(&model);
+            let loads = if step < 10 { &throw } else { &nothing };
+            motion.step(loads, STEP).unwrap();
+        }
+        // Ten steps of the push, as if nothing else were there.
+        let [x, y] = motion.velocity_at(middle);
+        let expected = [20.0, up].map(|a| a * 10.0 * STEP);
+        let error = (x - expected[0]).hypot(y - expected[1]) / expected[0];
+        assert!(error < 0.1, "{x}, {y} at a lean of {lean}");
+    }
+}
+
+/// A beam held by its left end, with one point near the other end on a block.
+fn resting(length: f64, depth: f64) -> (Model, usize) {
+    let mut mesh = Mesh::mapped(1, 1, 0, |s, t| [length - 1.0 + s, t - 1.0]);
+    let mut supports: Vec<(usize, Axis)> = (0..mesh.nodes.len())
+        .flat_map(|n| [(n, Axis::X), (n, Axis::Y)])
+        .collect();
+    let along = (2.0 * length / depth) as usize;
+    let (nodes, bar) = mesh.append(&Mesh::mapped(along, 2, 0, |s, t| [length * s, depth * t]));
+    let left = (nodes..mesh.nodes.len()).filter(|&n| mesh.nodes[n][0] == 0.0);
+    supports.extend(left.flat_map(|n| [(n, Axis::X), (n, Axis::Y)]));
+    let contact = Contact {
+        points: vec![within(bar, [along, 2], [1.0 - 0.5 / length, 0.0])],
+        line: vec![(0, Side::Top)],
+        is_closed: false,
+        stiffness: 100.0 * E,
+    };
+    let model = Model {
+        mesh,
+        sections: vec![steel(1.0)],
+        supports,
+        ties: vec![],
+        contacts: vec![contact],
+    };
+    (model, bar)
+}
+
+#[test]
+fn a_flexible_beam_may_lift_off_far_and_still_stand() {
+    for (length, depth) in [(10.0, 1.0), (40.0, 1.0), (10.0, 0.2)] {
+        let (model, bar) = resting(length, depth);
+        let solver = Solver::new(model).unwrap();
+        let along = (2.0 * length / depth) as usize;
+        let tip = within(bar, [along, 2], [1.0, 0.5]);
+        let mut loads = Loads::new(solver.model());
+        loads.point(solver.model(), tip, [0.0, 1e5]).unwrap();
+        let solution = solver.solve(&loads).unwrap();
+        let expected = 1e5 * length.powi(3) / (3.0 * E * depth.powi(3) / 12.0);
+        let lift = solver.displacement_at(&solution, tip)[1];
+        assert!(
+            (lift / expected - 1.0).abs() < 0.02,
+            "{lift} not {expected}"
+        );
+        assert!(solver.pushes(&solution).is_empty());
+    }
+}
+
+#[test]
+fn a_light_part_that_lifts_off_is_found_beside_a_heavy_load() {
+    let (mut model, bar) = overhanging(2);
+    // Beside the beam, a small block on the same seat.
+    let (_, block) = (model.mesh).append(&Mesh::mapped(1, 1, 0, |s, t| [0.2 + 0.5 * s, 0.5 * t]));
+    let side = node_at(&model.mesh, 0.2, 0.25);
+    model.supports.push((side, Axis::X));
+    let mut contact = model.contacts[0].clone();
+    contact.points = [0.0, 0.5, 1.0]
+        .map(|s| within(block, [1, 1], [s, 0.0]))
+        .to_vec();
+    model.contacts.push(contact);
+    let solver = Solver::new(model).unwrap();
+    let model = solver.model();
+    let solve = |newtons: f64| {
+        let mut loads = Loads::new(model);
+        loads
+            .point(model, within(bar, [16, 2], [0.3, 1.0]), [0.0, -1e7])
+            .unwrap();
+        loads
+            .point(model, within(block, [1, 1], [0.5, 0.5]), [0.0, newtons])
+            .unwrap();
+        solver.solve(&loads)
+    };
+    assert!(solve(-10.0).is_ok());
+    let Err(FeaError::Unstable { node }) = solve(10.0) else {
+        panic!("it floats");
+    };
+    assert!(model.mesh.elements[block].nodes.contains(&node));
+}

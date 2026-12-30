@@ -7,8 +7,6 @@
 /// The share of its hold that a point keeps after it lifts off. It keeps the small system solvable
 /// when a part comes loose, and is far too little to change an answer.
 const LEFT: f64 = 1e-12;
-/// A part has come loose if what is left of the hold carries more than this share of the forces.
-const LOOSE: f64 = 1e-5;
 /// Rounds in a row that may fail to help before points change one at a time, which always ends.
 const PATIENCE: usize = 5;
 
@@ -20,14 +18,6 @@ pub(crate) struct Release {
     openings: Vec<Vec<f64>>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Released {
-    /// The newtons that push each point apart, to cancel the pull. Zero where it still rests.
-    pub apart: Vec<f64>,
-    /// The point that opens furthest, if a part has come loose.
-    pub falls: Option<usize>,
-}
-
 impl Release {
     /// `openings_for` gives how far all points open when one newton pushes a certain one apart.
     pub fn new(stiffness: Vec<f64>, openings_for: impl Fn(usize) -> Vec<f64>) -> Self {
@@ -37,8 +27,11 @@ impl Release {
         }
     }
 
+    /// The newtons that push each point apart, to cancel the pull. Zero where it still rests. The
+    /// point opens by them over its stiffness, which is very far if its part has come loose.
+    ///
     /// `held` is how far each point would open if all were held.
-    pub fn find(&self, held: &[f64]) -> Released {
+    pub fn find(&self, held: &[f64]) -> Vec<f64> {
         let count = held.len();
         let forces: f64 = (held.iter().zip(&self.stiffness))
             .map(|(o, k)| (o * k).abs())
@@ -79,14 +72,7 @@ impl Release {
             }
             apart = self.cancel(held, &free);
         }
-        let left: f64 = apart.iter().map(|p| LEFT * p.abs()).sum();
-        let falls = (left > LOOSE * forces).then(|| {
-            let opening = |i: usize| apart[i] / self.stiffness[i];
-            (0..count)
-                .max_by(|&i, &j| opening(i).total_cmp(&opening(j)))
-                .expect("something holds")
-        });
-        Released { apart, falls }
+        apart
     }
 
     /// The forces that leave no pull at the free points.
