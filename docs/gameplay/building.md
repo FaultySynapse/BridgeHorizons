@@ -60,7 +60,7 @@ How we read v's five joints, to be tried out:
 
 How we read [above, on or below the line](https://github.com/FaultySynapse/BridgeHorizons/issues/170), to be tried out. The core can do this, and the switch for it comes with [shaping by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/155):
 
-- The edge on the line runs exactly through the points, so a deck that lies below its line can get deeper without moving its road. One that lies above it starts with a step as high as it is thick, and vehicles stop at more than about a metre. An arch or a taper then shapes only the other edge.
+- The edge on the line runs exactly through the points, so a deck that lies below its line can get deeper without moving its road. One that lies above it, drawn level with the bank, starts with a step as high as it is thick, and vehicles stop at more than about a metre. An arch or a taper then shapes only the other edge.
 - A member keeps its side of the line when it is turned or bent. With all of its thickness on the inside of a bend, it runs out of room there twice as soon.
 - A circle has no line, so it has no sides.
 

@@ -544,6 +544,25 @@ mod tests {
     }
 
     #[test]
+    fn ends_of_a_ring_stay_where_its_material_is() {
+        let points = [(0.0, 5.0), (5.0, 0.0), (0.0, -5.0), (-5.0, 0.0), (0.0, 5.0)];
+        let mut ring = member(CurveType::Smooth, &points.map(|(x, y)| (x, y, 1.0)));
+        ring.stations[4].height = 1.2;
+        // Drawn clockwise, so left is outside.
+        for (placement, from, to) in [
+            (Placement::Centred, 4.5, 5.5),
+            (Placement::Left, 5.0, 6.0),
+            (Placement::Right, 4.0, 5.0),
+        ] {
+            ring.placement = placement;
+            let nodes = sweep(&ring, 0).unwrap().mesh.nodes;
+            for (node, radius) in [(nodes[0], from), (nodes[2 * ACROSS], to)] {
+                assert!((node[0].hypot(node[1]) - radius).abs() < 1e-9, "{node:?}");
+            }
+        }
+    }
+
+    #[test]
     fn only_a_narrow_notch_in_a_ring_is_closed() {
         let touch = |placement, side: f64, last_height: f64| {
             let mut ring = member(
