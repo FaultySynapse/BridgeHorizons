@@ -68,7 +68,7 @@ What works now, as a placeholder:
 - The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
 - After the drag the member can be shaped at once, with the same controls as when it is selected later. The tool stays active. A drag that does not begin on the new member draws the next one, so there is no need to confirm each. To begin on the new member, such as at its end, press Done first.
 - Curve type and material keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between. While a new member is not done, a change is for that one too.
-- Cancel or Escape takes back the new member, and undo brings it back. During a drag it takes back only that. Pressed again, it puts the tool down. Putting it down with its own button, or picking another tool, keeps the member.
+- Cancel or Escape takes back the new member, and undo brings it back. Pressed again, it puts the tool down. During a drag it only stops that drag. Putting it down with its own button, or picking another tool, keeps the member.
 - The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
 - The **shape tool** has only circles so far.
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member. Done lets go of it.
