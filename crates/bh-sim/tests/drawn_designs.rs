@@ -1275,3 +1275,12 @@ fn members_that_share_a_circle_turn_about_it() {
         assert_within(foot.newtons[1], up, 5e-3);
     }
 }
+
+#[test]
+fn ground_that_is_thinner_than_what_it_holds_carries_all_of_it() {
+    let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 4.0), (13.0, 0.0, 4.0)]);
+    let ledges = vec![block(-14.0, -10.0, -1.0, 1.0), block(10.0, 14.0, -1.0, 1.0)];
+    let (_, result) = own_weight(vec![beam], ledges);
+    let ([_, weighs], [_, up]) = (total(&result.weights), total(&result.ground));
+    assert_within(up, -weighs, 1e-6);
+}

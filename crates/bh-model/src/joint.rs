@@ -739,6 +739,64 @@ mod tests {
         }
     }
 
+    fn circle(x: f64, y: f64, diameter: f64) -> Member {
+        shape(CurveType::Circle, diameter, &[(x, y)])
+    }
+
+    #[test]
+    fn what_a_circle_goes_through_slides_around_it_and_ignores_the_rest() {
+        let beams = || {
+            vec![
+                straight(&[(0.0, 0.0), (10.0, 0.0)]),
+                straight(&[(5.0, -5.0), (5.0, 5.0)]),
+                straight(&[(8.0, -5.0), (8.0, 5.0)]),
+            ]
+        };
+        let members = |x: f64| [beams(), vec![circle(x, 0.0, 0.4)]].concat();
+        let types = |x: f64, settings: Vec<JointSetting>| -> Vec<_> {
+            (joints_of(members(x), settings).iter())
+                .map(|joint| (joint.between, joint.joint, joint.kept))
+                .collect()
+        };
+        let slide = JointType::Slide { kept: None };
+        let crossings = |first, second| {
+            [
+                ([Beam(0), Beam(1)], first, Beam(0)),
+                ([Beam(0), Beam(2)], second, Beam(0)),
+            ]
+        };
+        // It goes along when it is moved to another crossing.
+        for (x, through, joints) in [
+            (5.0, 1, crossings(JointType::Separate, JointType::Merged)),
+            (8.0, 2, crossings(JointType::Merged, JointType::Separate)),
+        ] {
+            let around = [0, through].map(|beam| ([Beam(beam), Beam(3)], slide, Beam(3)));
+            let mut expected = [joints, around].concat();
+            let mut found = types(x, vec![]);
+            let order = |(between, ..): &([PartId; 2], JointType, PartId)| format!("{between:?}");
+            expected.sort_by_key(order);
+            found.sort_by_key(order);
+            assert_eq!(found, expected);
+        }
+        // The player can still choose otherwise.
+        let bolted = JointSetting {
+            between: [Beam(0), Beam(1)],
+            near: at(5.0, 0.0),
+            joint: JointType::Bolted,
+        };
+        assert_eq!(types(5.0, vec![bolted])[0].1, JointType::Bolted);
+        let all = joints_of(members(5.0), vec![]);
+        for joint in &all {
+            assert_eq!(joint.choices[0], joint.joint);
+            assert_eq!(joint.choices.len(), 5);
+        }
+        // Both beams make room for it, and nobody pays for that space twice.
+        let area = circle(0.0, 0.0, 0.4).area().unwrap();
+        for given_up in &areas_given_up(&all, 4)[..2] {
+            assert!((given_up - area).abs() < 1e-6, "{given_up}");
+        }
+    }
+
     #[test]
     fn shapes_stay_simple_where_many_members_merge() {
         let beams = (0..20)

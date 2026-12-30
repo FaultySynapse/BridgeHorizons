@@ -28,6 +28,7 @@ Drawing a member, v's first version of the loop:
 
 Curve types so far, one per member:
 
+- **Circle** has one point, its centre, and its height is its diameter.
 - **Straight** runs in straight lines with a clean corner at each point.
 - **Smooth** passes through every point without corners. Three points make a circular arc, unless one stretch covers more than about half the circle.
 
@@ -65,6 +66,7 @@ Joints so far, as a placeholder:
 - Every overlap is joined, between members and with the ground. It starts out **merged** if both are of the same material, and **bolted** if not. Only the same material counts as similar.
 - The player can choose **bolted**, **sliding** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default.
 - In a **sliding** joint a button changes which of the two keeps the space. The edge that they slide along is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
+- What a **circle** goes through slides around it, and ignores the other members that the circle also goes through where it holds them together. These are defaults that the player can change. The simulation has circles, but no tool draws them yet.
 - Two members that ignore each other show in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
 - A **pinned** joint, which stays until the circle replaces it, holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.

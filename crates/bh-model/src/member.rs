@@ -700,12 +700,34 @@ mod tests {
     }
 
     #[test]
+    fn a_circle_is_as_wide_as_its_height() {
+        let circle = member(CurveType::Circle, &[(3.0, -1.0, 0.5)]);
+        assert_eq!(circle.as_circle(), Some((Point { x: 3.0, y: -1.0 }, 0.25)));
+        assert_relative(circle.area().unwrap(), PI * 0.25 * 0.25, 2e-3);
+        for p in circle.outline().unwrap().boundary {
+            assert_relative((p - Point { x: 3.0, y: -1.0 }).length(), 0.25, 1e-12);
+        }
+        assert_eq!(circle.middles(), Ok(vec![]));
+        let profile = HeightProfile::Constant { height: 2.0 };
+        assert_eq!(circle.with_height_profile(profile), Ok(circle.clone()));
+        assert_eq!(straight(&[(0.0, 0.0, 1.0)]).as_circle(), None);
+    }
+
+    #[test]
     fn rejects_invalid_members() {
         let cases = [
             (straight(&[(0.0, 0.0, 1.0)]), ModelError::TooFewStations),
             (
                 straight(&[(0.0, 0.0, 1.0), (0.0, 0.0, 1.0)]),
                 ModelError::CoincidentStations,
+            ),
+            (
+                member(CurveType::Circle, &[(0.0, 0.0, 1.0), (1.0, 0.0, 1.0)]),
+                ModelError::NotOneCentre,
+            ),
+            (
+                member(CurveType::Circle, &[(0.0, 0.0, 0.0)]),
+                ModelError::InvalidHeight,
             ),
             (
                 straight(&[(0.0, 0.0, 0.0), (1.0, 0.0, 1.0)]),

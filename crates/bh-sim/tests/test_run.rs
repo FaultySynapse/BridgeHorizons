@@ -568,7 +568,7 @@ fn on_circles(member: Member, radius: f64, places: &[f64]) -> Structure {
         curve: CurveType::Circle,
         ..straight(MaterialId::Steel, &[(x, 0.0, 2.0 * radius)])
     };
-    Structure::from(vec![vec![member], places.iter().map(circle).collect()].concat())
+    Structure::from([vec![member], places.iter().map(circle).collect()].concat())
 }
 
 #[test]

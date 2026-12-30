@@ -78,6 +78,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - Where members merge, only the first of them keeps its material. Each later one makes room: its elements there keep a thousandth of their thickness, and one partly inside keeps the part that is outside. Its stress there is still that of the solid, because it stretches along.
    - Members that ignore each other have no ties.
    - Where parts slide, one is [cut back](../../crates/bh-sim/src/carve.rs) to the edge of the other. Its nodes near the edge move onto it, and each element is then kept or left out whole. So the edge is smooth, though a corner in it is cut off by up to half an element, and a layer thinner than about a third of an element can be lost. The two only [push](../../crates/bh-sim/src/contact.rs), as if a thin layer of the softer one lay between them.
+   - A circle gets its own round mesh, and [finer elements](../../crates/bh-sim/src/round.rs) in rings around it in what it goes through, because stress there changes over a distance that goes with its size. They share the nodes of the coarser ones further out. A circle without room for them, at an edge or end or close to another one, only cuts the coarse mesh as any other part would.
+   - A circle that nothing else holds is free to spin where it lies, which would count as loose. A slight resistance to turning holds it while everything is at rest.
    - A pinned joint has a single tie, so both parts can turn about it. The elements around it spread its force.
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
@@ -97,6 +99,9 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Test load on the first beam at midspan: added stress, deflection | 1%, 1% |
 | Test loads on the cantilever: added stress | 1% |
 | Beam on two posts: push in the posts | 1% |
+| Beam on two circles, 0.1 to 0.35 m in radius: midspan stress | 2% |
+| Two bars leaning on each other, with circles at three points: push along them | 0.1% |
+| Bar hanging from a circle: greatest push, against 0.85 × 4P/(πDt) | 5% |
 | Slender circular arch: push at the crown, against a parabola | 3% |
 | Beam that slides on two banks: midspan stress | 3% |
 | Beam on two pins: midspan stress, deflection | under 0.1% |
@@ -122,6 +127,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 - **Tie stiffness is a compromise.** Use 3×3 points per element, with 1000 × Young's modulus ÷ depth² per unit area. Ten times softer adds visible give. Many more points, or far stiffer ones, lock the elements.
 - **On a curve tighter than half the depth**, the inner edge stops just short of the centre of the curve, so elements there are thin wedges. Do not judge failure on their stress alone. Lines across the member are shortened where they would run into each other, and a few such curves are still refused.
 - **Parts that can move freely are an error**, with a node on the loose part, so the game can show it. The check treats each member as rigid.
+- **Around a circle without room for fine elements**, the coarse mesh hides much of the stress. This is so for one at the very edge or end of a member, or one that almost touches another circle.
 - **Extremely slender members are refused**, with a node on the member. Rounding grows with slenderness and with finer meshes. At 0.05 m deep and two elements through the depth, a 100 m cantilever is within 0.5% and a 110 m one is refused.
 - **Sharp corners can fail** when the height changes near them, because the fan folds ([#40](https://github.com/FaultySynapse/BridgeHorizons/issues/40)). It is common beyond 150° and happens now and then from about 100°. The player is told which member. About 1 in 40 random members that lie over themselves are refused, for this or for a tight curve.
 - **Many members on top of each other are refused**, to limit memory.
