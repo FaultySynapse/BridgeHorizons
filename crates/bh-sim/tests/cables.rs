@@ -242,7 +242,7 @@ fn a_suspension_bridge_stands() {
     assert_eq!(recording.meshes.len(), 1);
     let tested = of_deck(&recording.frames.last().unwrap().result);
     let checked = of_deck(&analysis.under_own_weight());
-    // Check leaves out how the cables line up with their pull as they move.
+    // The still picture leaves out how the cables line up with their pull as they move.
     assert_within(checked, tested, 0.15);
     let loaded = analysis.under(&[load(-3.0, 1.0, 30e3)]).unwrap().result;
     // It stands under the load too, and not far from where it was.
