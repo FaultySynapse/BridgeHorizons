@@ -51,7 +51,7 @@ What works now, as a placeholder:
 
 ## Open
 
-- [Should a road start with a ramp, and should its surface cost money?](https://github.com/FaultySynapse/BridgeHorizons/issues/112)
+- [Should a road start with a ramp?](https://github.com/FaultySynapse/BridgeHorizons/issues/112)
 - [Can players reshape the structure while checking it?](https://github.com/FaultySynapse/BridgeHorizons/issues/49)
 - [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)

@@ -12,7 +12,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - **Achievements** are optional, and each scenario has its own list. They add replayability, variety and a difficulty that players choose, because no single design meets all of them. ([#13](https://github.com/FaultySynapse/BridgeHorizons/issues/13))
   - Most scenarios start with a tighter cost target, and with nothing getting within about 10% of failure.
   - The others are sillier and fit the scenario, such as "use only wood", "no bolted joins" or a ludicrously low budget. (v wrote "boiled joins". We read this as bolted.)
-- **Cost** is a price per volume for each material and a price for each joint. It should be predictable and should not penalise strange shapes.
+- **Cost** is a price per volume for each material and a price for each joint. Cost should be predictable and should not penalise strange shapes. A road surface is free.
 
 ## Current direction
 

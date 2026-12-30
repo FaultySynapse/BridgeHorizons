@@ -60,6 +60,16 @@ mod tests {
     }
 
     #[test]
+    fn a_road_surface_is_free() {
+        let mut structure = Structure::from(vec![beam(MaterialId::Steel)]);
+        let cost =
+            |structure: &Structure| structure_cost(structure, &Site::default(), 4.0).unwrap();
+        let bare = cost(&structure);
+        structure.members[0].road = true;
+        assert_eq!(cost(&structure), bare);
+    }
+
+    #[test]
     fn each_joint_adds_its_price_whatever_its_size() {
         let cost =
             |structure: &Structure, site: &Site| structure_cost(structure, site, 4.0).unwrap();
