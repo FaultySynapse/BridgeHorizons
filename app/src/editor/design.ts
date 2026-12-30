@@ -45,6 +45,10 @@ export function selectedMember({ structure, selection }: Design): Member | null 
   return (selection && structure.members[selection.member]) ?? null;
 }
 
+export function isCircle(member: Member | null | undefined): boolean {
+  return member?.curve === 'circle';
+}
+
 export function snapToGrid({ x, y }: Point, step: number): Point {
   // Adding zero turns -0 into 0.
   return { x: Math.round(x / step) * step + 0, y: Math.round(y / step) * step + 0 };

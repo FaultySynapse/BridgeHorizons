@@ -1,6 +1,7 @@
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { BuildTools } from './build-tools';
 import {
+  beginMember,
   changeHeight,
   type Design,
   Editor,
@@ -48,17 +49,25 @@ function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     gridStep: 1,
     pinStep: 0.25,
     height: 1,
+    circle: { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 },
     get extension() {
       return mode.extension;
     },
     drawn: () => ({
       members: drawn,
       shapes: drawn
-        .map(({ stations }) => stations[0]?.position.y ?? 0)
-        .map((y) => ({
+        .map(({ curve, stations: [first] }) => ({
+          y: first?.position.y ?? 0,
+          isCircle: curve === 'circle',
+          sides:
+            curve === 'circle' && first
+              ? [first.position.x - 0.25, first.position.x + 0.25]
+              : [0, 10],
+        }))
+        .map(({ y, isCircle, sides: [left = 0, right = 0] }) => ({
           material: 'steel',
-          middles: [{ position: at(5, y), height: 1 }],
-          outline: new Float64Array([0, y + 0.5, 10, y + 0.5, 10, y - 0.5, 0, y - 0.5]),
+          middles: isCircle ? [] : [{ position: at(5, y), height: 1 }],
+          outline: new Float64Array([left, y + 0.5, right, y + 0.5, right, y - 0.5, left, y - 0.5]),
           holes: [],
         })),
       joints,
@@ -535,4 +544,77 @@ test('a choice that does not suit the materials is not shown', () => {
   expect(tools.joint?.joint.type).toBe('bolted');
   editor.apply((design) => setJoint(design, joint, { type: 'separate' }));
   expect(tools.joint?.joint.type).toBe('separate');
+});
+
+describe('circles', () => {
+  const circleAt = (x: number, y: number, height = 0.5): Member => ({
+    material: 'steel',
+    curve: 'circle',
+    stations: [{ position: at(x, y), height }],
+  });
+  const withCircle = (circle: Member, selected: boolean): Design => ({
+    ...DESIGN,
+    // First, so that it is not only on top for being the newest.
+    structure: { members: [circle, ...DESIGN.structure.members], joints: [] },
+    selection: selected ? { member: 0, point: null } : null,
+  });
+  const circleOf = (editor: Editor) => editor.design.structure.members[0]?.stations;
+
+  test('one press places a circle on a fine grid and selects it', () => {
+    const { editor, tools } = setup();
+    editor.apply((design) => beginMember(design, { material: 'timber', curve: 'circle' }));
+    tools.grab(pixel(3, 5));
+    tools.move(pixel(3.3, 5.2), true);
+    const circle = { ...circleAt(3.25, 5.25), material: 'timber' };
+    expect(tools.subject.active).toEqual(circle);
+    tools.drop(pixel(3.3, 5.2), true);
+    expect(editor.design.structure.members[2]).toEqual(circle);
+    expect(editor.design).toMatchObject({ draft: null, selection: { member: 2 } });
+  });
+
+  test('dragging its centre moves it', () => {
+    const { editor, tools } = setup(withCircle(circleAt(3, 5), true));
+    expect(tools.handles).toMatchObject({ points: [at(3, 5)], additions: [at(5.25, 5)] });
+    tools.grab(pixel(3, 5));
+    tools.move(pixel(3.5, 5.3), true);
+    tools.drop(pixel(3.5, 5.3), true);
+    expect(circleOf(editor)).toEqual([{ position: at(3.5, 5.25), height: 0.5 }]);
+  });
+
+  test('dragging the dot next to it changes its size in steps, down to the least', () => {
+    const { editor, tools } = setup(withCircle(circleAt(3, 5), true));
+    tools.grab(pixel(5.3, 5));
+    // The side moves by 0.16 m, so the diameter by twice that.
+    tools.move(pixel(5.46, 7), true);
+    expect(tools.subject.active?.stations[0]?.height).toBeCloseTo(0.8);
+    expect(tools.handles.additions[0]?.x).toBeCloseTo(5.4);
+    tools.drop(pixel(5.46, 7), true);
+    expect(circleOf(editor)?.[0]?.height).toBeCloseTo(0.8);
+    expect(circleOf(editor)?.[0]?.position).toEqual(at(3, 5));
+    tools.grab(pixel(5.4, 5));
+    tools.drop(pixel(0, 5), true);
+    expect(circleOf(editor)?.[0]?.height).toBe(0.1);
+    editor.undo();
+    editor.undo();
+    expect(circleOf(editor)?.[0]?.height).toBe(0.5);
+  });
+
+  test('pressing the same place goes through the circle, its joints and what it goes through', () => {
+    const joints = [jointAt(3, 5, 'bolted', 0), jointAt(3.1, 5, 'bolted', 1)];
+    const { editor, tools } = setup(withCircle(circleAt(3, 5), false), joints);
+    const press = () => {
+      if (tools.grab(pixel(3, 5))) tools.drop(pixel(3, 5), false);
+      else tools.tap(pixel(3, 5));
+    };
+    for (let round = 0; round < 2; round++) {
+      press();
+      expect(editor.design.selection).toEqual({ member: 0, point: null });
+      for (const joint of joints) {
+        press();
+        expect(tools.joint).toBe(joint);
+      }
+      press();
+      expect(editor.design.selection).toEqual({ member: 2, point: null });
+    }
+  });
 });

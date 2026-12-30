@@ -6,6 +6,9 @@ export interface Style {
   curve: CurveType;
 }
 
+/** Curves to pick from. A circle has a button of its own. */
+type Drawable = Exclude<CurveType, 'circle'>;
+
 export interface ToolbarState {
   /** Whether the design can be changed. If not, only the controls for the view are offered. */
   editing: boolean;
@@ -13,6 +16,8 @@ export interface ToolbarState {
   note: string;
   /** Points placed in the member being drawn, or null when not drawing. */
   pointsPlaced: number | null;
+  /** Whether it is a circle that is being drawn. */
+  placingCircle: boolean;
   canFinish: boolean;
   /** The member being adjusted, or null. */
   selected: SelectedState | null;
@@ -79,7 +84,7 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
   timber: 'Timber',
 };
 
-const CURVE_NAMES: Record<CurveType, string> = { straight: 'Straight', smooth: 'Smooth' };
+const CURVE_NAMES: Record<Drawable, string> = { straight: 'Straight', smooth: 'Smooth' };
 
 const JOINT_NAMES: Record<JointType['type'], string> = {
   merged: 'Merged',
@@ -122,6 +127,7 @@ export class Toolbar {
   private readonly keepOther: HTMLButtonElement;
   private readonly material = picker('Material', MATERIAL_NAMES);
   private readonly draw: HTMLButtonElement;
+  private readonly circle: HTMLButtonElement;
   private readonly finish: HTMLButtonElement;
   private readonly cancel: HTMLButtonElement;
   private readonly undo: HTMLButtonElement;
@@ -134,6 +140,7 @@ export class Toolbar {
     }
     this.draw = button('Draw', () => actions.draw(this.style));
     this.draw.classList.add('primary');
+    this.circle = button('Circle', () => actions.draw({ ...this.style, curve: 'circle' }));
     this.finish = button('Done', actions.finish);
     this.finish.classList.add('primary');
     this.cancel = button('Cancel', actions.cancel);
@@ -186,6 +193,7 @@ export class Toolbar {
       this.curve,
       this.material,
       this.draw,
+      this.circle,
       this.addLoad,
       this.finish,
       this.cancel,
@@ -199,10 +207,11 @@ export class Toolbar {
   update(state: ToolbarState): void {
     const { editing, pointsPlaced, canFinish, selected, canUndo, canRedo } = state;
     const drawing = pointsPlaced !== null;
-    for (const element of [this.curve, this.material, this.draw]) {
+    for (const element of [this.curve, this.material, this.draw, this.circle]) {
       element.hidden = !editing || drawing;
     }
-    for (const element of [this.finish, this.cancel]) element.hidden = !editing || !drawing;
+    this.cancel.hidden = !editing || !drawing;
+    this.finish.hidden = this.cancel.hidden || state.placingCircle;
     for (const element of [this.undo, this.redo]) element.hidden = !editing;
     this.finish.disabled = !canFinish;
     this.undo.disabled = !canUndo;
@@ -213,8 +222,12 @@ export class Toolbar {
     // On a phone this row scrolls. It starts at the front again for the next member.
     if (wasHidden) this.adjust.scrollLeft = 0;
     if (selected) {
+      const isCircle = selected.curve === 'circle';
       this.showStyle(selected);
-      this.heights.textContent = `${selected.point ? 'Point height' : 'Height'} ${formatHeights(selected.heights)}`;
+      const what = isCircle ? 'Size' : selected.point ? 'Point height' : 'Height';
+      this.heights.textContent = `${what} ${formatHeights(selected.heights)}`;
+      this.curve.hidden ||= isCircle;
+      for (const element of [this.removePoint, this.road, this.profile]) element.hidden = isCircle;
       this.profile.value = selected.profile ?? '';
       this.road.setAttribute('aria-pressed', String(selected.road));
       this.removePoint.disabled = !selected.canRemovePoint;
@@ -254,7 +267,7 @@ export class Toolbar {
   }
 
   private showStyle({ curve, material }: Style): void {
-    this.curve.value = curve;
+    if (curve !== 'circle') this.curve.value = curve;
     this.material.value = material;
   }
 }
@@ -269,8 +282,10 @@ function hintFor(state: ToolbarState): string {
   if (loads?.hanging) return 'A load has nothing under it, so it does not count';
   if (loads?.selected) return 'Drag the load to move it';
   if (joint) return JOINT_HINTS[joint.type];
+  if (selected?.curve === 'circle') return 'Drag its centre to move it, or the dot to resize it';
   if (selected) return 'Press or drag a point, or drag a dot to add one';
   if (pointsPlaced === null) return note;
+  if (state.placingCircle) return 'Press where parts should turn, well inside each of them';
   if (pointsPlaced === 0) return 'Choose where the member starts';
   if (pointsPlaced === 1) return 'Add the next point';
   return 'Add more points, or press Done';

@@ -12,7 +12,8 @@ export interface Station {
 
 export type MaterialId = 'steel' | 'concrete' | 'timber';
 
-export type CurveType = 'straight' | 'smooth';
+/** A circle has one point, its centre, and its height is its diameter. */
+export type CurveType = 'straight' | 'smooth' | 'circle';
 
 export interface Member {
   material: MaterialId;

@@ -1126,7 +1126,7 @@ impl Equations {
 /// Whether any element has turned so far between two sets of displacements that contacts push another
 /// way.
 fn has_turned(mesh: &Mesh, before: &[Vec2], after: &[Vec2]) -> bool {
-    /// In radians. More than a loaded structure bends, and less than a falling part turns in a step.
+    /// In radians. More than a standing structure turns in a step, and less than a falling part.
     const LEAST: f64 = 1e-3;
     (mesh.elements.iter()).any(|element| {
         let across = |u: &[Vec2]| {

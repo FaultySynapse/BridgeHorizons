@@ -5,21 +5,24 @@ import {
   choiceFor,
   type Design,
   type Editor,
+  isCircle,
   movePoint,
   placePoint,
   previewDraft,
   renumberJoints,
+  resizeCircle,
   samePoint,
   select,
   selectedJoint,
   selectedMember,
   selectJoint,
   setJoint,
+  sizeHandle,
   snapToGrid,
 } from './editor';
 import { isInside, memberWithin, pointWithin } from './editor/hit';
 import type { Subject } from './editor/live-shapes';
-import type { JointShape, Member, MemberShape, Point } from './engine';
+import type { JointShape, Member, MemberArea, MemberShape, Point } from './engine';
 import type { ScreenPoint } from './ui/gestures';
 import type { PointerInputHandlers } from './ui/pointer-input';
 
@@ -27,6 +30,9 @@ import type { PointerInputHandlers } from './ui/pointer-input';
 const REACH = 22;
 /** The same for a joint. Shorter, because joints crowd the members they are on. */
 const JOINT_REACH = 11;
+
+/** Takes the place of a shape that is passed over. */
+const NOWHERE: MemberArea = { outline: new Float64Array(), holes: [] };
 
 /** The parts of the viewport that the tools need. */
 export interface Camera {
@@ -46,6 +52,8 @@ export interface BuildToolsOptions {
   pinStep: number;
   /** Height of a new point. */
   height: number;
+  /** For circles: the diameter of a new one, its steps and the least, and the grid for centres. */
+  circle: CircleSizes;
   /** How far past the ends of a member it can be taken hold of to extend it, in metres. */
   extension: number;
   /** The finished members as last drawn, which may be a moment behind the design. */
@@ -56,6 +64,13 @@ export interface BuildToolsOptions {
   hasOther(at: ScreenPoint): boolean;
   /** What the tools show has changed, though the design has not. */
   onPreview(): void;
+}
+
+export interface CircleSizes {
+  readonly size: number;
+  readonly sizeStep: number;
+  readonly least: number;
+  readonly gridStep: number;
 }
 
 export interface Drawn {
@@ -72,9 +87,12 @@ interface Drag {
   /** Where the dragged point was, and where it would go. */
   readonly start: Point;
   readonly to: Point;
-  /** What is dragged: the pin of a joint, a point that is added, or else the selected point. */
+  /** What is dragged: the pin of a joint, a point that is added, the size of a circle, or else
+   * the selected point. */
   readonly joint: JointShape | null;
   readonly addition: Addition | null;
+  /** The diameter of the circle when the drag began. */
+  readonly size: number | null;
   /** Whether it went further than a press wobbles. */
   readonly moved: boolean;
   /** Whether it was selected before this press. */
@@ -111,7 +129,7 @@ export class BuildTools implements PointerInputHandlers {
     // An unfinished member waits, out of sight, until the player can go on with it.
     if (!this.options.canEdit()) return { members, joints, active: null };
     if (design.draft) {
-      const active = previewDraft(design, this.cursor, this.options.height);
+      const active = previewDraft(design, this.cursor, this.newHeight);
       return { members, joints, active };
     }
     const { dragged } = this;
@@ -142,14 +160,39 @@ export class BuildTools implements PointerInputHandlers {
     const points = shaped?.stations.map(({ position }) => position) ?? [];
     const current = design.draft ? this.cursor : points[dragged.selection?.point ?? -1];
     // While one is dragged, the others would only be in the way.
-    const additions = this.drag ? [] : this.additions.map(({ station }) => station.position);
+    const size = sizeHandle(dragged, this.options.extension);
+    const additions = this.additions.map(({ station }) => station.position);
+    if (this.drag) return { points, current: current ?? null, additions: size ? [size] : [] };
+    if (size) additions.push(size);
     return { points, current: current ?? null, additions };
   }
 
   /** The design as it would be if the drag ended here. The same design if that changes nothing. */
   private get dragged(): Design {
     const { design } = this.options.editor;
-    return this.drag && !this.drag.joint ? endDrag(design, this.drag) : design;
+    return this.drag && !this.drag.joint ? this.endDrag(design, this.drag) : design;
+  }
+
+  /** Moves or adds the point that was dragged, or changes the size of the circle. */
+  private endDrag(design: Design, { start, to, moved, addition, size }: Drag): Design {
+    if (size !== null) {
+      const { sizeStep, least } = this.options.circle;
+      const wanted = Math.round((size + 2 * (to.x - start.x)) / sizeStep) * sizeStep;
+      return moved ? resizeCircle(design, Math.max(least, wanted)) : design;
+    }
+    if (!addition) return movePoint(design, to);
+    if (!moved) return design;
+    return addPoint(design, { ...addition, station: { ...addition.station, position: to } });
+  }
+
+  /** Whether the member being drawn or adjusted is a circle. */
+  private get isCircle(): boolean {
+    const { design } = this.options.editor;
+    return isCircle(design.draft ?? selectedMember(design));
+  }
+
+  private get newHeight(): number {
+    return this.isCircle ? this.options.circle.size : this.options.height;
   }
 
   /** Where the selected member can gain a point. None until it is drawn as it is now. */
@@ -210,14 +253,28 @@ export class BuildTools implements PointerInputHandlers {
       this.drag = { ...startDrag(from, pinned.pin), joint: pinned, again: true };
       return true;
     }
-    if (from && this.grabAddition(at, from)) return true;
+    if (from && (this.grabSize(at, from) || this.grabAddition(at, from))) return true;
     const { selection } = editor.design;
     const points = this.handles.points;
     const point = from && pointWithin(points, from, this.reachAt(at, REACH));
     const start = point === null ? undefined : points[point];
     if (!from || !selection || point === null || !start) return false;
     editor.apply((design) => select(design, { member: selection.member, point }), false);
-    this.drag = { ...startDrag(from, start), again: selection.point === point };
+    // A circle has no other point, so its centre is selected with it.
+    const again = this.isCircle || selection.point === point;
+    this.drag = { ...startDrag(from, start), again };
+    return true;
+  }
+
+  /** The dot next to a circle. It gives way to the centre, and to what else is there. */
+  private grabSize(at: ScreenPoint, from: Point): boolean {
+    const { editor, extension } = this.options;
+    const handle = sizeHandle(editor.design, extension);
+    const [station] = selectedMember(editor.design)?.stations ?? [];
+    if (!handle || !station) return false;
+    const nearest = pointWithin([handle, station.position], from, this.reachAt(at, REACH));
+    if (nearest !== 0 || this.options.hasOther(at)) return false;
+    this.drag = { ...startDrag(from, handle), size: station.height };
     return true;
   }
 
@@ -248,29 +305,29 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   drop(at: ScreenPoint, moved: boolean): void {
-    const { editor, height, onPreview } = this.options;
+    const { editor, onPreview } = this.options;
     const { drag, placing } = this;
     this.drag = null;
     this.placing = false;
     if (drag) {
-      const { joint, addition, again } = drag;
+      const { joint, addition, size, again } = drag;
       if (moved) {
         const to = this.dragTarget(drag, at);
-        if (!joint) editor.apply((design) => endDrag(design, { ...drag, to, moved }));
+        if (!joint) editor.apply((design) => this.endDrag(design, { ...drag, to, moved }));
         else if (!samePoint(to, drag.start)) {
           editor.apply((design) => setJoint(design, joint, { type: 'pinned', at: to }));
         }
-      } else if (addition) {
+      } else if (addition || size !== null) {
         this.pressDot(at);
       } else if (again) {
         // Points and pins lie on joints, so pressing one again goes on to what is under it.
         if (joint) this.tap(at);
-        else if (this.upToDate) this.pressJoint(at);
+        else if (this.upToDate && !this.pressCircle(at)) this.pressJoint(at);
       }
     } else if (placing) {
       const point = this.gridPointAt(at);
       this.cursor = null;
-      if (point) editor.apply((design) => placePoint(design, point, height));
+      if (point) editor.apply((design) => placePoint(design, point, this.newHeight));
     }
     // The edit may change nothing, but the preview still has to go.
     onPreview();
@@ -330,7 +387,7 @@ export class BuildTools implements PointerInputHandlers {
   private selectPressed(): void {
     if (!this.waitingTap) return;
     if (this.upToDate) {
-      if (this.pressJoint(this.waitingTap)) {
+      if (this.pressCircle(this.waitingTap) || this.pressJoint(this.waitingTap)) {
         this.waitingTap = null;
         return;
       }
@@ -377,6 +434,26 @@ export class BuildTools implements PointerInputHandlers {
     return next !== undefined;
   }
 
+  /**
+   * Selects the circle at a pixel. It lies on the joints with all that it goes through, so it goes
+   * before them. Returns false if there is none, or if this press is to go on from it. What is
+   * drawn must be up to date.
+   */
+  private pressCircle(at: ScreenPoint): boolean {
+    const { camera, editor, drawn } = this.options;
+    const { design } = editor;
+    const point = camera.pointAt(at);
+    // From one of the joints there, it goes on to the next.
+    if (!point || design.joint) return false;
+    const { members, shapes } = drawn();
+    const circles = members.flatMap((member, index) => (isCircle(member) ? [index] : []));
+    const areas = circles.flatMap((index) => shapes[index] ?? []);
+    const member = circles[memberWithin(areas, point, this.reachAt(at, JOINT_REACH)) ?? -1];
+    if (member === undefined || member === design.selection?.member) return false;
+    editor.apply((design) => select(design, { member, point: null }), false);
+    return true;
+  }
+
   /** Shows where a point would go. */
   private aim(at: ScreenPoint | null): void {
     if (!this.options.canEdit()) return;
@@ -388,25 +465,36 @@ export class BuildTools implements PointerInputHandlers {
 
   private gridPointAt(at: ScreenPoint): Point | null {
     const point = this.options.camera.pointAt(at);
-    return point && snapToGrid(point, this.options.gridStep);
+    return point && snapToGrid(point, this.pointStep);
+  }
+
+  /** How far apart points can be. */
+  private get pointStep(): number {
+    return this.isCircle ? this.options.circle.gridStep : this.options.gridStep;
   }
 
   /** Moves by as much as the pointer did, so that a point does not jump to an off-centre press. */
-  private dragTarget({ from, start, to, joint }: Drag, at: ScreenPoint): Point {
+  private dragTarget({ from, start, to, joint, size }: Drag, at: ScreenPoint): Point {
     const now = this.options.camera.pointAt(at) ?? from;
     const moved = { x: start.x + now.x - from.x, y: start.y + now.y - from.y };
-    if (!joint) return snapToGrid(moved, this.options.gridStep);
+    if (size !== null) return moved;
+    if (!joint) return snapToGrid(moved, this.pointStep);
     // A pin stops at the edge of its joint.
     const pin = snapToGrid(moved, this.options.pinStep);
     return isInside(joint.region, pin) ? pin : to;
   }
 
-  /** Prefers the front face, then the other visible faces, then what is nearly under the pixel. */
+  /**
+   * Prefers the front face, then the other visible faces, then what is nearly under the pixel. A
+   * circle comes after what it goes through, because `pressCircle` had its turn.
+   */
   private memberAt(at: ScreenPoint): number | null {
     const { camera, drawn } = this.options;
-    const { shapes } = drawn();
+    const { shapes, members } = drawn();
     const point = camera.pointAt(at);
+    const around = shapes.map((shape, index) => (isCircle(members[index]) ? NOWHERE : shape));
     return (
+      (point && memberWithin(around, point, 0)) ??
       (point && memberWithin(shapes, point, 0)) ??
       camera.memberAt(at) ??
       (point && memberWithin(shapes, point, this.reachAt(at, REACH)))
@@ -423,12 +511,6 @@ export class BuildTools implements PointerInputHandlers {
 
 /** A drag that has yet to move, of the selected point unless told otherwise. */
 function startDrag(from: Point, start: Point): Drag {
-  return { from, start, to: start, joint: null, addition: null, moved: false, again: false };
-}
-
-/** Moves or adds the point that was dragged. */
-function endDrag(design: Design, { to, moved, addition }: Drag): Design {
-  if (!addition) return movePoint(design, to);
-  if (!moved) return design;
-  return addPoint(design, { ...addition, station: { ...addition.station, position: to } });
+  const other = { joint: null, addition: null, size: null };
+  return { from, start, to: start, ...other, moved: false, again: false };
 }
