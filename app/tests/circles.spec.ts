@@ -56,6 +56,8 @@ test('its size changes in steps, by its buttons and its dot', async ({ page, has
   const dot = PLACE.x + 2.3 * metre;
   const drag = await startDrag(page, hasTouch, dot, PLACE.y);
   await drag.to(dot + metre, PLACE.y);
+  // It shows the size while it is dragged.
+  await expect(size(page)).toHaveText(/^Size 2\.[3-9] m$/);
   await drag.lift();
   await expect(size(page)).toHaveText(/^Size 2\.[3-9] m$/);
   await press(page, 'Undo');

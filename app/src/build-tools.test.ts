@@ -554,7 +554,6 @@ describe('circles', () => {
   });
   const withCircle = (circle: Member, selected: boolean): Design => ({
     ...DESIGN,
-    // First, so that it is not only on top for being the newest.
     structure: { members: [circle, ...DESIGN.structure.members], joints: [] },
     selection: selected ? { member: 0, point: null } : null,
   });
@@ -599,22 +598,73 @@ describe('circles', () => {
     expect(circleOf(editor)?.[0]?.height).toBe(0.5);
   });
 
-  test('pressing the same place goes through the circle, its joints and what it goes through', () => {
-    const joints = [jointAt(3, 5, 'bolted', 0), jointAt(3.1, 5, 'bolted', 1)];
-    const { editor, tools } = setup(withCircle(circleAt(3, 5), false), joints);
-    const press = () => {
+  test('a drag that ends at the same size changes nothing', () => {
+    const { editor, tools } = setup(withCircle(circleAt(3, 5, 0.6), true));
+    tools.grab(pixel(5.3, 5));
+    tools.drop(pixel(5.31, 5), true);
+    expect(editor.canUndo).toBe(false);
+  });
+
+  test('the dot next to it gives way to a load, and a press on it means what is under it', () => {
+    const { editor, tools, mode } = setup(withCircle(circleAt(3, 5), true));
+    mode.hasOther = true;
+    expect(tools.grab(pixel(5.25, 5))).toBe(false);
+    mode.hasOther = false;
+    expect(tools.grab(pixel(5.25, 5))).toBe(true);
+    tools.drop(pixel(5.25, 5), false);
+    expect(editor.design.selection).toEqual({ member: 2, point: null });
+    expect(editor.canUndo).toBe(false);
+  });
+
+  test('pressing a selected point again goes to a circle there before the joints', () => {
+    const { editor, tools } = setup(
+      {
+        ...withCircle(circleAt(10, 5), false),
+        selection: { member: 2, point: 1 },
+      },
+      [jointAt(10, 5, 'bolted', 0)],
+    );
+    tools.grab(pixel(10, 5));
+    tools.drop(pixel(10, 5), false);
+    expect(editor.design.selection).toEqual({ member: 0, point: null });
+  });
+
+  test('circles inside each other are each reached', () => {
+    const { editor, tools } = setup({
+      ...DESIGN,
+      structure: { members: [circleAt(3, 5), circleAt(3, 5, 2)], joints: [] },
+    });
+    for (const member of [0, 1]) {
       if (tools.grab(pixel(3, 5))) tools.drop(pixel(3, 5), false);
       else tools.tap(pixel(3, 5));
-    };
-    for (let round = 0; round < 2; round++) {
-      press();
-      expect(editor.design.selection).toEqual({ member: 0, point: null });
-      for (const joint of joints) {
-        press();
-        expect(tools.joint).toBe(joint);
-      }
-      press();
-      expect(editor.design.selection).toEqual({ member: 2, point: null });
+      expect(editor.design.selection?.member).toBe(member);
     }
   });
+
+  test.each([
+    ['before', [2, 0, 1], 0],
+    ['after', [0, 1, 2], 2],
+  ])(
+    'pressing goes on from a circle drawn %s the member to its joints and the member',
+    (_, order, circle) => {
+      const joints = [jointAt(3, 5, 'bolted', 0), jointAt(3.1, 5, 'bolted', 1)];
+      const all = [...DESIGN.structure.members, circleAt(3, 5)];
+      const members = order.flatMap((index) => all[index] ?? []);
+      const { editor, tools } = setup({ ...DESIGN, structure: { members, joints: [] } }, joints);
+      const press = () => {
+        if (tools.grab(pixel(3, 5))) tools.drop(pixel(3, 5), false);
+        else tools.tap(pixel(3, 5));
+      };
+      for (let round = 0; round < 2; round++) {
+        press();
+        expect(editor.design.selection).toEqual({ member: circle, point: null });
+        for (const joint of joints) {
+          press();
+          expect(tools.joint).toBe(joint);
+        }
+        press();
+        expect(editor.design.selection).toEqual({ member: order.indexOf(1), point: null });
+      }
+    },
+  );
 });

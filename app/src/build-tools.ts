@@ -2,6 +2,7 @@ import {
   type Addition,
   additionsTo,
   addPoint,
+  type CircleSteps,
   choiceFor,
   type Design,
   type Editor,
@@ -66,10 +67,8 @@ export interface BuildToolsOptions {
   onPreview(): void;
 }
 
-export interface CircleSizes {
+export interface CircleSizes extends CircleSteps {
   readonly size: number;
-  readonly sizeStep: number;
-  readonly least: number;
   readonly gridStep: number;
 }
 
@@ -168,7 +167,7 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   /** The design as it would be if the drag ended here. The same design if that changes nothing. */
-  private get dragged(): Design {
+  get dragged(): Design {
     const { design } = this.options.editor;
     return this.drag && !this.drag.joint ? this.endDrag(design, this.drag) : design;
   }
@@ -176,9 +175,8 @@ export class BuildTools implements PointerInputHandlers {
   /** Moves or adds the point that was dragged, or changes the size of the circle. */
   private endDrag(design: Design, { start, to, moved, addition, size }: Drag): Design {
     if (size !== null) {
-      const { sizeStep, least } = this.options.circle;
-      const wanted = Math.round((size + 2 * (to.x - start.x)) / sizeStep) * sizeStep;
-      return moved ? resizeCircle(design, Math.max(least, wanted)) : design;
+      const wanted = size + 2 * (to.x - start.x);
+      return moved ? resizeCircle(design, wanted, this.options.circle) : design;
     }
     if (!addition) return movePoint(design, to);
     if (!moved) return design;
@@ -435,8 +433,8 @@ export class BuildTools implements PointerInputHandlers {
   }
 
   /**
-   * Selects the circle at a pixel. It lies on the joints with all that it goes through, so it goes
-   * before them. Returns false if there is none, or if this press is to go on from it. What is
+   * Selects the circle at a pixel, or the next one there. They lie on the joints with all that they
+   * go through, so they go before those. Returns false when past the last. What is
    * drawn must be up to date.
    */
   private pressCircle(at: ScreenPoint): boolean {
@@ -446,10 +444,17 @@ export class BuildTools implements PointerInputHandlers {
     // From one of the joints there, it goes on to the next.
     if (!point || design.joint) return false;
     const { members, shapes } = drawn();
-    const circles = members.flatMap((member, index) => (isCircle(member) ? [index] : []));
-    const areas = circles.flatMap((index) => shapes[index] ?? []);
-    const member = circles[memberWithin(areas, point, this.reachAt(at, JOINT_REACH)) ?? -1];
-    if (member === undefined || member === design.selection?.member) return false;
+    const circles = shapes.flatMap((area, member) =>
+      isCircle(members[member]) ? [{ area, member }] : [],
+    );
+    const under = circles.filter(({ area }) => isInside(area, point)).map(({ member }) => member);
+    if (under.length === 0) {
+      const areas = circles.map(({ area }) => area);
+      const near = circles[memberWithin(areas, point, this.reachAt(at, JOINT_REACH)) ?? -1];
+      if (near) under.push(near.member);
+    }
+    const member = under[under.indexOf(design.selection?.member ?? -1) + 1];
+    if (member === undefined) return false;
     editor.apply((design) => select(design, { member, point: null }), false);
     return true;
   }

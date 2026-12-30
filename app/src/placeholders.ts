@@ -1,3 +1,4 @@
+import type { CircleSizes } from './build-tools';
 import type { MemberStyle } from './editor';
 import type { Anchor, Challenge, Site } from './engine';
 
@@ -16,13 +17,11 @@ export const DEFAULT_HEIGHT = 1;
 export const HEIGHT_STEP = 0.25;
 export const LOWEST_HEIGHT = 0.25;
 
-/** PLACEHOLDER: the diameter of a new circle, how much one press changes it, and the least (#89). */
-export const CIRCLE_SIZE = 0.5;
-export const CIRCLE_SIZE_STEP = 0.1;
-export const LEAST_CIRCLE_SIZE = 0.1;
-
-/** PLACEHOLDER: centres of circles snap to a finer grid, to fit in the middle of sloped members. */
-export const CIRCLE_STEP = 0.25;
+/**
+ * PLACEHOLDER: the diameter of a new circle, its steps and the least (#120). Centres snap to a
+ * finer grid than points, to fit in the middle of sloped members.
+ */
+export const CIRCLE: CircleSizes = { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 };
 
 /** PLACEHOLDER: how far past an end of a member the dot to extend it is, in metres (#93). The one
  * that changes the size of a circle is as far from its side. */

@@ -13,6 +13,7 @@ import {
   profileFor,
   removeSelected,
   replaceMember,
+  resizeCircle,
   restyle,
   select,
   selectedHeights,
@@ -182,4 +183,26 @@ test('marks a member as road and back, and leaves no undo step when nothing chan
   // It stays road when something else about it changes.
   expect(changeHeight(road, 1, 0.25).structure.members[1]?.road).toBe(true);
   expect(setRoad(EMPTY_DESIGN, true)).toBe(EMPTY_DESIGN);
+});
+
+test('a circle takes another material but stays a circle', () => {
+  const before = design(null, { ...member([3, 0.5]), curve: 'circle' });
+  const after = restyle(before, { material: 'timber', curve: 'straight' });
+  expect(after.structure.members[1]).toMatchObject({ material: 'timber', curve: 'circle' });
+  expect(restyle(before, { material: 'steel', curve: 'smooth' })).toBe(before);
+});
+
+test('the size of a circle goes in clean steps and stops at the least', () => {
+  let circle = design(null, { ...member([3, 0.6]), curve: 'circle' });
+  const steps = { sizeStep: 0.1, least: 0.1 };
+  const sizes = [];
+  for (let i = 0; i < 5; i++) {
+    circle = resizeCircle(circle, (heights(circle)?.[0] ?? 0) - 0.1, steps);
+    sizes.push(heights(circle)?.[0]);
+  }
+  expect(sizes).toEqual([0.5, 0.4, 0.3, 0.2, 0.1]);
+  expect(resizeCircle(circle, 0, steps)).toBe(circle);
+  expect(resizeCircle(circle, 0.12, steps)).toBe(circle);
+  const straight = design(null);
+  expect(resizeCircle(straight, 2, steps)).toBe(straight);
 });

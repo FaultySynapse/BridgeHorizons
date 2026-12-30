@@ -80,11 +80,25 @@ export function sizeHandle(design: Design, beyond: number): Point | null {
   return { x: position.x + height / 2 + beyond, y: position.y };
 }
 
-/** Gives the selected circle another diameter. */
-export function resizeCircle(design: Design, diameter: number): Design {
+/** The steps that the diameter of a circle goes in, and the least. */
+export interface CircleSteps {
+  readonly sizeStep: number;
+  readonly least: number;
+}
+
+/** Gives the selected circle about this diameter. */
+export function resizeCircle(
+  design: Design,
+  about: number,
+  { sizeStep, least }: CircleSteps,
+): Design {
   const member = selectedMember(design);
   const [station] = member?.stations ?? [];
-  if (!station || !isCircle(member) || station.height === diameter) return design;
+  if (!station || !isCircle(member)) return design;
+  // Without the rounding errors of decimal steps, which would count as a change.
+  const rounded = Number((Math.round(about / sizeStep) * sizeStep).toFixed(6));
+  const diameter = Math.max(least, rounded);
+  if (station.height === diameter) return design;
   return change(design, { stations: [{ ...station, height: diameter }] });
 }
 

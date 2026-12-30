@@ -73,7 +73,7 @@ Joints so far, as a placeholder:
 - A **pinned** joint, which stays until the circle replaces it, holds at one point and lets the parts turn. Members whose middle lines meet at one point turn about that point.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
-- Joints are marked on the front of the structure in Build and Check. Pressing one selects it, and the player picks its type. Pressing the same place again goes on to the next joint there, and then to the member. A circle goes before the joints around it.
+- Joints are marked on the front of the structure in Build and Check. Pressing one selects it, and the player picks its type. Pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
 - The player can drag the pin of a selected joint in steps of 0.25 m. It stops at the edge of the joint. A pin left outside by a later change goes back to its usual place, and so does one whose joint was given another type in between.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
@@ -85,6 +85,7 @@ Joints so far, as a placeholder:
 - [How should players add points to a finished member?](https://github.com/FaultySynapse/BridgeHorizons/issues/93)
 - [How should players set a member's height?](https://github.com/FaultySynapse/BridgeHorizons/issues/32)
 - [What if an arched profile on three or more points has none near the middle?](https://github.com/FaultySynapse/BridgeHorizons/issues/29)
+- [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [Should a road start with a ramp, and should its surface cost money?](https://github.com/FaultySynapse/BridgeHorizons/issues/112)
 - [Does the player control how wide the structure is?](https://github.com/FaultySynapse/BridgeHorizons/issues/15)
