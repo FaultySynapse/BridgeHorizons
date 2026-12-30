@@ -16,7 +16,7 @@ async function runTest(page: Page): Promise<void> {
   await expect(timeline(page)).toBeVisible();
   const testing = () => page.workers().some((w) => w.url().includes('test-worker'));
   await expect.poll(testing, { timeout: 20_000 }).toBe(false);
-  await timeline(page).fill((await timeline(page).getAttribute('max')) ?? '');
+  await timeline(page).press('End');
 }
 
 test.beforeEach(async ({ page }) => {

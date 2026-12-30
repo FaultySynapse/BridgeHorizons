@@ -5,6 +5,7 @@ import {
   memberOutline,
   structureCost,
   structureJoints,
+  structureRamps,
   structureRoad,
 } from './pkg/bh_wasm.js';
 import { serve } from './serve';
@@ -43,6 +44,7 @@ serve(
         ? {
             members: [...structureRoad(structure, site, route)],
             picked: !structure.members.some(({ road }) => road),
+            ramps: structureRamps(structure, site, route) as Float64Array<ArrayBuffer>,
           }
         : null,
     };

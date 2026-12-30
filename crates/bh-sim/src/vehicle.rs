@@ -4,6 +4,7 @@ use bh_fea::{Motion, Vec2};
 use bh_model::{Progress, Route, Vehicle};
 
 use crate::build::GRAVITY;
+use crate::ramps::On;
 use crate::road::FACE;
 use crate::surface::{CLIMB, Ground, Surface, Ways};
 use crate::test_run::{Force, LoadCase};
@@ -376,19 +377,21 @@ fn careful_speed(surface: &Surface, wheels: &[Wheel], most: f64) -> f64 {
 }
 
 /// The fixed road at `x`, if there is any at these heights.
-fn fixed_road(route: &Route, x: f64, between: [f64; 2]) -> Option<Ground> {
-    let height = if x <= route.from.x + LIP {
+fn fixed_road(surface: &Surface, route: &Route, x: f64, between: [f64; 2]) -> Option<Ground> {
+    let level = if x <= route.from.x + LIP {
         route.from.y
     } else if x >= route.to.x - LIP {
         route.to.y
     } else {
         return None;
     };
+    let [rise, slope] = surface.ramps().on(On::Fixed, [x, level]);
+    let height = level + rise;
     (between[0]..=between[1])
         .contains(&height)
         .then_some(Ground {
             height,
-            slope: 0.0,
+            slope,
             rising: 0.0,
             at: None,
             is_road: true,
@@ -398,7 +401,7 @@ fn fixed_road(route: &Route, x: f64, between: [f64; 2]) -> Option<Ground> {
 /// Whether a wheel in the air can come down on the road.
 fn road_below(surface: &Surface, structure: &Motion, route: &Route, hanging: Vec2) -> bool {
     let between = [hanging[1] - DEEP, hanging[1] + CATCH];
-    fixed_road(route, hanging[0], between).is_some()
+    fixed_road(surface, route, hanging[0], between).is_some()
         || (surface.under_wheel(structure, hanging[0], between, 0.0)).is_some_and(|g| g.is_road)
 }
 
@@ -417,7 +420,7 @@ fn ground_under(
     // Looks lower than it reaches, so that a wheel that bounces off a deck comes back to it instead
     // of landing on something steep that comes up through the deck there.
     let between = [hanging[1] - CLIMB, from + reach];
-    let Some(road) = fixed_road(route, hanging[0], between) else {
+    let Some(road) = fixed_road(surface, route, hanging[0], between) else {
         return surface.under_wheel(structure, hanging[0], between, duration);
     };
     (surface.at(structure, hanging[0], between, duration))
@@ -508,6 +511,22 @@ mod tests {
         ] {
             assert_eq!(state(driving, pressing, speed).progress(), expected);
         }
+    }
+
+    #[test]
+    fn the_fixed_road_slopes_where_a_ramp_lies_on_it() {
+        // The deck begins with the route, half a metre above it.
+        let mut model = beam(12.0, 1.0, 2e11);
+        model.mesh.nodes.iter_mut().for_each(|node| node[1] += 0.5);
+        let motion = Motion::new(model, &[1000.0], 0.0).unwrap();
+        let route = level(0.0, 12.0);
+        let surface = Surface::new(&motion, &Ways::default(), &route);
+        let look = |x| fixed_road(&surface, &route, x, [-1.0, 1.0]).unwrap();
+        for (x, slope) in [(-1.5, 0.25), (13.5, -0.25)] {
+            assert!((look(x).slope - slope).abs() < 1e-6, "{:?}", look(x));
+            assert!((look(x).height - 0.25).abs() < 0.03, "{:?}", look(x));
+        }
+        assert_eq!((look(-5.0).slope, look(-5.0).height), (0.0, 0.0));
     }
 
     #[test]

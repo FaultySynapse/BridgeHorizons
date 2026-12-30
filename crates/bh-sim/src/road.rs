@@ -10,6 +10,7 @@ use bh_model::{
 
 use crate::carve::carve;
 use crate::overlaps::Overlaps;
+use crate::ramps::RampPiece;
 use crate::round::{Circle, mesh_shape};
 use crate::surface::{Side, Way, drivable_sides, find_road, open_sides, steepness};
 use crate::sweep::Swept;
@@ -45,32 +46,82 @@ pub fn with_road(
     let count = structure.members.len();
     let mut order: Vec<usize> = (0..count).collect();
     order.sort_by(|&a, &b| by_shape(&structure.members[a], &structure.members[b]));
-    let joints = joints(&structure, site).map_err(|error| error.reason)?;
-    let members = order.iter().map(|&member| PartId::Member(member));
-    let anchors = (0..site.anchors.len()).map(PartId::Anchor);
-    let mut mesh = Mesh::default();
-    let mut elements = Vec::new();
-    for part in members.chain(anchors) {
-        let first = mesh.elements.len();
-        let (Swept { mesh: mut body, .. }, cut) = mesh_shape(&structure, site, &joints, part)?;
-        let mut kept = carve(&mut body, &cut).into_iter();
-        (body.elements).retain(|_| kept.next().expect("one each"));
-        mesh.append(&body);
-        elements.push(first..mesh.elements.len());
-    }
-    let mut place = vec![0; count];
-    for (at, &member) in order.iter().enumerate() {
-        place[member] = at;
-    }
-    let index = |part: PartId| match part {
-        PartId::Member(member) => place[member],
-        PartId::Anchor(anchor) => count + anchor,
-    };
-    let overlaps = Overlaps::new(elements.clone(), &joints, |joint| joint.between.map(index));
-    for at in pick(&mesh, &overlaps, &elements, count, route) {
+    let built = Built::new(&structure, site, &order)?;
+    for at in pick(&built, route) {
         structure.members[order[at]].road = true;
     }
     Ok(structure)
+}
+
+/// The ramps on small steps along the road of a structure, as built. They are where vehicles find
+/// them in a test, and only for drawing.
+pub fn ramps(
+    structure: &Structure,
+    site: &Site,
+    route: &Route,
+) -> Result<Vec<RampPiece>, ModelError> {
+    let structure = with_road(structure, site, route)?;
+    let order: Vec<usize> = (0..structure.members.len()).collect();
+    let road: Vec<usize> = (order.iter().copied())
+        .filter(|&member| structure.members[member].road)
+        .collect();
+    let way = Built::new(&structure, site, &order)?.way_on(&road, route);
+    Ok(way.ramps.pieces())
+}
+
+/// The shapes of a structure and its site as built, not joined.
+struct Built {
+    mesh: Mesh,
+    overlaps: Overlaps,
+    /// Those of each member, and then of each anchor.
+    elements: Vec<Range<usize>>,
+    /// How many are members.
+    count: usize,
+}
+
+impl Built {
+    /// With the members in this order.
+    fn new(structure: &Structure, site: &Site, order: &[usize]) -> Result<Self, ModelError> {
+        let count = order.len();
+        let joints = joints(structure, site).map_err(|error| error.reason)?;
+        let members = order.iter().map(|&member| PartId::Member(member));
+        let anchors = (0..site.anchors.len()).map(PartId::Anchor);
+        let mut mesh = Mesh::default();
+        let mut elements = Vec::new();
+        for part in members.chain(anchors) {
+            let first = mesh.elements.len();
+            let (Swept { mesh: mut body, .. }, cut) = mesh_shape(structure, site, &joints, part)?;
+            let mut kept = carve(&mut body, &cut).into_iter();
+            (body.elements).retain(|_| kept.next().expect("one each"));
+            mesh.append(&body);
+            elements.push(first..mesh.elements.len());
+        }
+        let mut place = vec![0; count];
+        for (at, &member) in order.iter().enumerate() {
+            place[member] = at;
+        }
+        let index = |part: PartId| match part {
+            PartId::Member(member) => place[member],
+            PartId::Anchor(anchor) => count + anchor,
+        };
+        let overlaps = Overlaps::new(elements.clone(), &joints, |joint| joint.between.map(index));
+        Ok(Self {
+            mesh,
+            overlaps,
+            elements,
+            count,
+        })
+    }
+
+    /// The way that vehicles take if only these members are road.
+    fn way_on(&self, members: &[usize], route: &Route) -> Way {
+        let ignored: Vec<Range<usize>> = (0..self.count)
+            .filter(|member| !members.contains(member))
+            .map(|member| self.elements[member].clone())
+            .collect();
+        let open = drivable_sides(&self.mesh, &ignored);
+        find_road(&self.mesh, &self.overlaps, &open, route)
+    }
 }
 
 fn by_shape(a: &Member, b: &Member) -> Ordering {
@@ -88,25 +139,14 @@ fn by_shape(a: &Member, b: &Member) -> Ordering {
         .unwrap_or(a.len().cmp(&b.len()))
 }
 
-/// The best road among the first `count` parts. `elements` are those of each part.
-fn pick(
-    mesh: &Mesh,
-    overlaps: &Overlaps,
-    elements: &[Range<usize>],
-    count: usize,
-    route: &Route,
-) -> Vec<usize> {
+/// The members of the best road, by their place in the order.
+fn pick(built: &Built, route: &Route) -> Vec<usize> {
+    let count = built.count;
     let part_of = |element: usize| {
-        let part = elements.iter().position(|part| part.contains(&element));
+        let part = (built.elements.iter()).position(|part| part.contains(&element));
         part.expect("every element is in a part")
     };
-    let way_on = |members: &[usize]| {
-        let ignored: Vec<Range<usize>> = (0..count)
-            .filter(|member| !members.contains(member))
-            .map(|member| elements[member].clone())
-            .collect();
-        find_road(mesh, overlaps, &drivable_sides(mesh, &ignored), route)
-    };
+    let way_on = |members: &[usize]| built.way_on(members, route);
     let all: Vec<usize> = (0..count).collect();
     let way = way_on(&all);
     let mut picked: Vec<usize> = (way.road.iter())

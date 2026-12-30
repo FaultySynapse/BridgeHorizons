@@ -30,6 +30,87 @@ export function movedRoad(
   return line;
 }
 
+/** Pieces of ramp, as x, y and the height above that at both ends of each, in metres. */
+export type Ramps = number[];
+
+/** Numbers for each piece of `Road.ramps`. */
+const PIECE = 6;
+/** How far from the road a ramp can be and still lie on it, in metres. */
+const NEAR = 0.02;
+
+/** A place on the road: how far it is from node `a` to node `b`, as a share. */
+interface Place {
+  a: number;
+  b: number;
+  share: number;
+}
+/** What each piece lies on, or null for the ground. Kept, because only a break changes it. */
+let lastPlaces: { ramps: Float64Array; road: Uint32Array; on: (Place | null)[] } | null = null;
+
+/** Ramps where they are built. */
+export function standingRamps(ramps: Float64Array): Ramps {
+  return moveRamps(ramps, () => [0, 0]);
+}
+
+/**
+ * Ramps of an analysed structure. Each moves with the road that it lies on, also after a break, and
+ * those on the ground stay.
+ */
+export function movedRamps(
+  ramps: Float64Array,
+  { nodes, road }: AnalysisMesh,
+  displacements: ArrayLike<number>,
+  exaggeration: number,
+): Ramps {
+  if (!road) return standingRamps(ramps);
+  const at = (values: ArrayLike<number>, node: number) =>
+    [values[2 * node] ?? 0, values[2 * node + 1] ?? 0] as const;
+  /** The pair of nodes with this place between them, and how far along it is. */
+  const lyingOn = (x: number, y: number): Place | null => {
+    for (let i = 0; i < road.length; i += 2) {
+      const [a, b] = [road[i] ?? 0, road[i + 1] ?? 0];
+      const [[x0, y0], [x1, y1]] = [at(nodes, a), at(nodes, b)];
+      const share = (x - x0) / (x1 - x0);
+      if (share >= 0 && share <= 1 && Math.abs(y0 + share * (y1 - y0) - y) < NEAR)
+        return { a, b, share };
+    }
+    return null;
+  };
+  let places = lastPlaces;
+  if (places?.ramps !== ramps || places.road !== road) {
+    places = { ramps, road, on: middlesOf(ramps).map(([x, y]) => lyingOn(x, y)) };
+    lastPlaces = places;
+  }
+  const { on } = places;
+  return moveRamps(ramps, (piece) => {
+    const place = on[piece];
+    if (!place) return [0, 0];
+    const { a, b, share } = place;
+    const [[u0, v0], [u1, v1]] = [at(displacements, a), at(displacements, b)];
+    return [exaggeration * (u0 + share * (u1 - u0)), exaggeration * (v0 + share * (v1 - v0))];
+  });
+}
+
+function middlesOf(ramps: Float64Array): [number, number][] {
+  const middles: [number, number][] = [];
+  for (let i = 0; i < ramps.length; i += PIECE) {
+    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = ramps.subarray(i, i + PIECE);
+    middles.push([(x0 + x1) / 2, (y0 + y1) / 2]);
+  }
+  return middles;
+}
+
+/** `move` tells how far each piece has moved as a whole, so that none is torn at a break. */
+function moveRamps(ramps: Float64Array, move: (piece: number) => [number, number]): Ramps {
+  const moved: Ramps = [];
+  for (let i = 0; i < ramps.length; i += PIECE) {
+    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0, rise0 = 0, rise1 = 0] = ramps.subarray(i, i + PIECE);
+    const [u, v] = move(i / PIECE);
+    moved.push(x0 + u, y0 + v, rise0, x1 + u, y1 + v, rise1);
+  }
+  return moved;
+}
+
 function facingUp(ring: Outline, materialOnLeft: boolean): RoadLine {
   const line: RoadLine = [];
   forEachEdge(ring, (x0, y0, x1, y1) => {

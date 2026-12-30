@@ -8,7 +8,7 @@ use bh_model::{
 };
 use bh_sim::{
     Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, Share, Stretch,
-    Trial, VehicleState, with_road,
+    Trial, VehicleState, ramps, with_road,
 };
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::Serialize;
@@ -114,6 +114,21 @@ pub fn structure_road(
     Ok((structure.members.iter().enumerate())
         .filter(|(_, member)| member.road)
         .map(|(index, _)| index)
+        .collect())
+}
+
+/// The ramps on small steps along the road that vehicles would take, in pieces of six numbers: x and y
+/// of both ends of what it lies on, and how high it is at each.
+#[wasm_bindgen(js_name = structureRamps)]
+pub fn structure_ramps(
+    structure: JsValue,
+    site: JsValue,
+    route: JsValue,
+) -> Result<Vec<f64>, JsError> {
+    let pieces = ramps(&read(structure)?, &read(site)?, &read(route)?)?;
+    Ok((pieces.iter())
+        .flat_map(|piece| [piece.foot[0], piece.foot[1], piece.rise])
+        .flatten()
         .collect())
 }
 

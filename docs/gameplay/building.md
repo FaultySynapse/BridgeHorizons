@@ -13,7 +13,7 @@ The player should feel they are shaping material, not assembling sticks.
 - A pin is not a joint of its own. A tool makes it easy to add a circle that slides against what is around it. Its size spreads the load, and its centre is what things turn about.
 - The player should not have to draw matching edges, or waste material, to make parts slide.
 - A member that crosses itself, or is too thick for its bends, becomes one solid shape. Nothing is counted twice where it meets itself. Some limits are fine.
-- The player selects which members are road. Every bridge needs a road. Its surface adds weight, and is free. It should be predictable where vehicles drive, though the game may pick a deck if the player marks none. Road also changes [how the bridge looks](vision.md).
+- The player selects which members are road. Every bridge needs a road. Its surface adds weight, and is free. Small steps on the road get ramps by themselves, which are free and weigh nothing. It should be predictable where vehicles drive, though the game may pick a deck if the player marks none. Road also changes [how the bridge looks](vision.md).
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
@@ -57,6 +57,7 @@ What works now, as a placeholder:
 - **Circle** places a circle of the chosen material with one press, 0.5 m across, on a finer grid of 0.25 m. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
+- A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.
 - Minus and plus change the height at the selected point, or of the whole member when no point is selected.
 - Undo steps back one point at a time, even into a finished or cancelled member.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. A new member cannot be finished until it is fixed. A finished one goes back to how it was before the change.
@@ -89,6 +90,5 @@ Joints so far, as a placeholder:
 - [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
-- [Should a road start with a ramp?](https://github.com/FaultySynapse/BridgeHorizons/issues/112)
 
 Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`build-tools.ts`](../../app/src/build-tools.ts) for what pressing does, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.

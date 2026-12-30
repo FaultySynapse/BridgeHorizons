@@ -151,7 +151,7 @@ export class LiveShapes {
       problem,
       cost: evaluation.cost,
       achievements: evaluation.achievements,
-      road: evaluation.road ?? { members: [], picked: false },
+      road: evaluation.road ?? { members: [], picked: false, ramps: new Float64Array() },
     });
   }
 
