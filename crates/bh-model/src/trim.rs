@@ -129,11 +129,12 @@ pub fn trimmed(structure: &Structure, site: &Site) -> Result<Vec<Trimmed>, PartE
         // Not the parts themselves, so that slivers between them are gone too. What is left is taken
         // out a little larger, or a hairline along its outside would count as cut away.
         let (whole, left) = (&whole[member], with_rim(&rings_of(&left), CUT));
-        let regions: Vec<Outline> = (pieces(&rings_of(&whole.outlines), &left, Combine::Without)
-            .into_iter())
-        // Where a cut runs on past a corner, it takes a shred of what is beside it.
-        .filter(|region| region.area() > SAME_PLACE * region.length())
-        .collect();
+        let regions = combine(&rings_of(&whole.outlines), &left, Combine::Without);
+        let regions: Vec<Outline> = (regions.into_iter())
+            .filter_map(cleaned)
+            // Where a cut runs on past a corner, it takes a shred of what is beside it.
+            .filter(|region| region.area() > SAME_PLACE * region.length())
+            .collect();
         let edge = (regions.iter())
             .flat_map(|region| edge_inside(region, whole.rings()))
             .collect();
@@ -172,16 +173,8 @@ fn left_of(bodies: &[Part], member: usize, trims: &[Trim]) -> Option<Vec<Outline
         Combine::Without,
     );
     let left = (left.into_iter())
-        .map(|rings| {
-            let mut rings: Vec<Vec<Point>> = rings.into_iter().map(without_spikes).collect();
-            let boundary = rings.remove(0);
-            rings.retain(|ring| ring.len() > 2);
-            Outline {
-                boundary,
-                holes: rings,
-            }
-        })
-        .filter(|piece| piece.boundary.len() > 2 && body.is_substantial(piece))
+        .filter_map(cleaned)
+        .filter(|piece| body.is_substantial(piece))
         .collect();
     Some(left)
 }
@@ -413,6 +406,17 @@ fn pieces(a: &[Rings], b: &[Rings], how: Combine) -> Vec<Outline> {
         .into_iter()
         .map(Outline::from_rings)
         .collect()
+}
+
+/// A shape without spikes, or `None` if it was nothing else.
+fn cleaned(rings: Rings) -> Option<Outline> {
+    let mut rings: Rings = rings.into_iter().map(without_spikes).collect();
+    let boundary = rings.remove(0);
+    rings.retain(|ring| ring.len() > 2);
+    (boundary.len() > 2).then_some(Outline {
+        boundary,
+        holes: rings,
+    })
 }
 
 /// Takes out places where an edge goes out and straight back. They are left between two parts that
