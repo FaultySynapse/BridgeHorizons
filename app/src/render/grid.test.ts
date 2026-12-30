@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { gridReach } from './grid';
+import { Grid, gridReach } from './grid';
 
 test.each([5, 40, 51.2, 99, 400])(
   'the grid fills the view at %d m without passing the camera',
@@ -9,3 +9,7 @@ test.each([5, 40, 51.2, 99, 400])(
     expect(reach).toBeLessThan(distance * 2.5 + 1e-9);
   },
 );
+
+test('markers, which are drawn in order 1, stay on top of the grid', () => {
+  for (const lines of new Grid(1).object.children) expect(lines.renderOrder).toBeLessThan(1);
+});

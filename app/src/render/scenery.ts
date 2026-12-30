@@ -44,7 +44,7 @@ const FOOTING_TINT = 0x9a968c;
 export class Scenery {
   readonly object = new Group();
   private readonly surroundings = new Group();
-  private readonly sky = new Mesh(new SphereGeometry(1000, 24, 12), skyMaterial());
+  private readonly sky = new Mesh(new SphereGeometry(1, 24, 12), skyMaterial());
   private readonly room: Room;
   private surfaces: Surfaces | null = null;
 
@@ -89,7 +89,7 @@ export class Scenery {
     setFade(faded ? FADED : 0);
   }
 
-  /** The sky is as far away from wherever the camera is. */
+  /** The sky is around wherever the camera is. */
   follow(camera: Vector): void {
     this.sky.position.copy(camera);
   }
@@ -152,9 +152,11 @@ function landOf(bank: Bank, water: number, { front, inner }: Room, surfaces: Sur
   const height = top - water + 1;
   const { grass, earth, road } = surfaces;
 
-  const open = new BoxGeometry(WIDE, height, FAR + front);
-  inMetres(open, WIDE, height, FAR + front);
-  open.translate(bank.outer + (side * WIDE) / 2, top - height / 2, (front - FAR) / 2);
+  // A little behind the front of the bridge, so that members show where they reach into it.
+  const face = 0.998 * front;
+  const open = new BoxGeometry(WIDE, height, FAR + face);
+  inMetres(open, WIDE, height, FAR + face);
+  open.translate(bank.outer + (side * WIDE) / 2, top - height / 2, (face - FAR) / 2);
   const cut = [earth, earth, grass, earth, earth, earth];
 
   // Seen from the front, with its foot in the water.
@@ -183,6 +185,8 @@ function waterAt(height: number, surface: Material): Mesh {
   const plane = new PlaneGeometry(900, 500).rotateX(-Math.PI / 2);
   inMetres(plane, 900, 500);
   const water = new Mesh(plane.translate(0, height, -100), surface);
+  // Before the grid and everything else that is see-through.
+  water.renderOrder = -1;
   water.receiveShadow = true;
   return water;
 }
@@ -208,7 +212,7 @@ function hills(foot: number, surface: Material): Mesh[] {
 
 /** Clumps of leaves on open land, well behind the road. */
 function treesOn({ side, outer, top }: Bank, surface: Material): InstancedMesh {
-  const crown = new IcosahedronGeometry(1, 2);
+  const crown = new IcosahedronGeometry(1, 1);
   // Neighbouring triangles share their corners after this, and look smooth.
   crown.deleteAttribute('normal');
   crown.deleteAttribute('uv');
@@ -277,6 +281,8 @@ function skyMaterial(): ShaderMaterial {
       void main() {
         direction = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        // Behind everything, however far the view is zoomed out.
+        gl_Position.z = gl_Position.w;
       }
     `,
     fragmentShader: /* glsl */ `

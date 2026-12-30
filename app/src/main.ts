@@ -449,6 +449,8 @@ function showOwnWeight(): void {
   const { status } = designTest;
   if (status.state === 'refused') viewport.setFaulty(status.member);
   else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
+  const checking = modes.rules.results === 'own-weight';
+  viewport.setWaiting(checking && !analysis && editor.design.structure.members.length > 0);
   if (analysis === shownAnalysis) return;
   const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
   shownAnalysis = analysis;

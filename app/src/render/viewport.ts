@@ -110,6 +110,8 @@ export class Viewport {
   private readonly site: Bounds;
   /** Null if the bridge stands alone, on a pale background. */
   private readonly scenery: Scenery | null;
+  private faded = false;
+  private waiting = false;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
@@ -257,6 +259,13 @@ export class Viewport {
     if (mesh) this.forceScale.length = FORCE_LENGTH * sizeOf(mesh);
     this.showForces();
     this.showAnalysis();
+  }
+
+  /** While results are on their way, the surroundings stay as they are rather than flash. */
+  setWaiting(waiting: boolean): void {
+    if (waiting === this.waiting) return;
+    this.waiting = waiting;
+    this.fade();
   }
 
   setAnalysisResult(result: AnalysisResult): void {
@@ -416,9 +425,15 @@ export class Viewport {
   private showAnalysis(): void {
     this.bridge.object.visible = !this.analysis.object.visible;
     this.joints.setFilled(!this.analysis.coloured);
-    this.scenery?.setFaded(this.analysis.coloured);
-    this.grid.setPale(!this.scenery || this.analysis.coloured);
+    this.fade();
     this.showRoad();
+  }
+
+  private fade(): void {
+    this.faded = this.analysis.coloured || (this.waiting && this.faded);
+    this.scenery?.setFaded(this.faded);
+    this.grid.setPale(!this.scenery || this.faded);
+    this.requestFrame(false);
   }
 
   /** Lies on whatever is shown of the structure. */

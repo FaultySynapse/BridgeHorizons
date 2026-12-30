@@ -16,6 +16,7 @@ app/src/main.ts          wires the parts together
   saved-designs.ts       the latest design of each scenario, saved on the device
   score.ts               what is known of the goal at the moment on screen
   scenarios/             the places to build in, as data
+  graphics.ts            whether to draw what is around the bridge
   progress/              what the player has passed and earned, saved on the device
   editor/                the design being edited, with undo
   playback/              saved frames of a test, and where the player is in it
