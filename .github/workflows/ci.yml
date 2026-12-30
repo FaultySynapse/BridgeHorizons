@@ -49,10 +49,11 @@ jobs:
       - run: npm run build
       - run: npm test
 
+      # When ten browser tests fail, they mostly share a cause, so stop paying for more.
       - name: Browser tests in Chromium
         run: |
           npx playwright install --only-shell chromium
-          npm run test:e2e -- --project '*-chromium'
+          npm run test:e2e -- --project '*-chromium' --max-failures 10
       # Pull requests only. A WebKit fault that appears only when two changes combine is caught by the next one.
       - name: Install WebKit
         if: github.event_name == 'pull_request'
@@ -61,7 +62,7 @@ jobs:
         run: npx playwright install --with-deps webkit
       - name: Browser tests in WebKit
         if: github.event_name == 'pull_request'
-        run: npm run test:e2e -- --project '*-webkit'
+        run: npm run test:e2e -- --project '*-webkit' --max-failures 10
 
       - uses: actions/upload-artifact@v7
         with:
