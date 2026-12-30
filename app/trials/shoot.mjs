@@ -1,7 +1,8 @@
-// node trials/shoot.mjs out.png scene [x,y,distance] [styleJSON] ...
+// Takes pictures of the scenes in look.ts: `node trials/shoot.mjs jobs.json`, with `npm run dev -- --port 5199` running.
+// Jobs are { scale?, shots: [{ out, scene, view?, run? }] }.
 
 import { readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { chromium } from '@playwright/test';
 
 const jobs = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const browser = await chromium.launch({

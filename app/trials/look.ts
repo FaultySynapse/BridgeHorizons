@@ -457,5 +457,5 @@ function cost() {
   const { render } = renderer.info;
   return { triangles: render.triangles, calls: render.calls };
 }
-Object.assign(window, { show, run, cost, viewport });
+Object.assign(window, { SCENES, show, run, cost, viewport });
 document.title = 'ready';
