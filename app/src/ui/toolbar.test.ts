@@ -24,7 +24,7 @@ const STATE: ToolbarState = {
   trim: { hasParts: true, overlapping: 0 },
   problem: null,
   ownWeightProblem: null,
-  loads: null,
+  loads: { canAdd: true, hanging: false, selected: null },
   canUndo: false,
   canRedo: false,
 };
@@ -33,6 +33,7 @@ test('says what the active tool is waiting for', () => {
   expect(hintFor(STATE)).toBe('A note');
   expect(hintFor({ ...STATE, tool: 'build' })).toBe('Choose where the member starts');
   expect(hintFor({ ...STATE, tool: 'shape' })).toMatch(/where parts should turn/);
+  expect(hintFor({ ...STATE, tool: 'load' })).toBe('Press where a load should stand');
   expect(hintFor({ ...STATE, tool: 'joint' })).toMatch(/Press a joint/);
   expect(hintFor({ ...STATE, tool: 'joint', hasJoints: false })).toMatch(/no joints yet/);
 });

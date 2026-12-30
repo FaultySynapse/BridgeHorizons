@@ -19,7 +19,7 @@ The player should feel they are shaping material, not assembling sticks.
 
 Asked for on 2026-12-30, and built in a first version:
 
-- **Tools** fit the controls to the task: build, joint, shape and trim. With none active, the player can select a member or a joint and change it. [Test loads](testing.md) become a tool [later](https://github.com/FaultySynapse/BridgeHorizons/issues/152).
+- **Tools** fit the controls to the task: build, joint, shape, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
@@ -77,6 +77,7 @@ What works now, as a placeholder:
 - The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
 - The **shape tool** has only circles so far.
 - The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. The pointer lights up what a press would change. Where members overlap, each press goes on: every one of them alone, starting with the newest, then all, then none. How to choose there is part of [a wider question](https://github.com/FaultySynapse/BridgeHorizons/issues/153).
+- The **load tool** shows stress and places [test loads](testing.md).
 - Pressing shows where a point will go, sliding adjusts it, and lifting places it. Done, or pressing the last point again, ends the member and selects it.
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member.
 - The selected member shows small dots between its points and past each end. Dragging one adds a point there, so the player can bend a member further or make it longer. A press that does not drag means what is next to or under the dot.
@@ -106,13 +107,13 @@ Joints so far, as a placeholder:
 - In a **glued** or **sliding** joint a button changes which of the two keeps the space. The edge between them is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - **Glue** is as strong on every material. It outlasts concrete, holds half of what timber takes, and is far weaker than steel. Pressing glued parts together does it no harm. Where it has let go, they are as in a sliding joint.
 - **Bolts** hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
-- Both give way first where they are pulled hardest. The rest takes over, or follows. [Check](testing.md) shows how near a joint is to that.
+- Both give way first where they are pulled hardest. The rest takes over, or follows. The [load tool](testing.md) shows how near a joint is to that.
 - What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
 - Two members that ignore each other show side by side. While stress or strain is shown, they are in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
-- Joints are marked on the front of the structure in Design and Check. Pressing one selects it, and the player picks its type. Without the joint tool, pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
+- Joints are marked on the front of the structure while building. Pressing one selects it, and the player picks its type. Without the joint tool, pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
 ## Open
