@@ -348,6 +348,11 @@ test('a bend that turns straight back is taken back, and the player is told why'
   const straight = await cost(page).textContent();
   await dragMouse(page, [0.35, 0.5], [0.95, 0.5]);
   await expect(hint(page)).toHaveText(/turns back too sharply/);
+  // Moving on does not take the reason away.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.move(0.4 * width, 0.25 * height, { steps: 4 });
+  await page.waitForTimeout(300);
+  await expect(hint(page)).toHaveText(/turns back too sharply/);
   await expect(cost(page)).toHaveText(straight ?? '');
   await expect(done(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();

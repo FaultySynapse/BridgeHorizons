@@ -22,8 +22,11 @@ import { type Handles, type Span, Tool, type ToolOptions } from './tool';
 export class BuildTool extends Tool {
   private readonly style: () => MemberStyle;
   private readonly shaping: Shaping;
-  /** Where the current press began, if that is to draw. */
-  private pressed: Point | null = null;
+  /**
+   * The press under way, if that is to draw: where its member starts, and whether that was placed
+   * before. Kept here, because an undo during the press can bring back another start.
+   */
+  private press: { readonly start: Point; readonly begun: boolean } | null = null;
   /** Where the next point would go. */
   private cursor: Point | null = null;
 
@@ -71,14 +74,16 @@ export class BuildTool extends Tool {
       this.cursor = null;
       return true;
     }
-    this.pressed = this.gridPointAt(at);
+    const { draft } = this.options.editor.design;
+    const start = draft?.start ?? this.gridPointAt(at);
+    this.press = start && { start, begun: draft !== null };
     this.aim(at);
     return true;
   }
 
   override move(at: ScreenPoint, moved: boolean): void {
     if (this.shaping.holds) this.shaping.move(at, moved);
-    else if (this.pressed) this.aim(at);
+    else if (this.press) this.aim(at);
   }
 
   override drop(at: ScreenPoint, moved: boolean): void {
@@ -93,20 +98,24 @@ export class BuildTool extends Tool {
       }, false);
       return;
     }
-    const { start, pressed } = this;
+    const { press } = this;
     const end = this.gridPointAt(at);
     this.cancel();
-    if (!pressed || !start || !end) return;
-    if (!moved && !editor.design.draft) {
+    if (!press || !end) return;
+    if (!moved && !press.begun) {
       editor.apply((design) => startMember(design, this.style(), end));
       return;
     }
-    const member = memberBetween(this.style(), start, end, height);
+    const member = memberBetween(this.style(), press.start, end, height);
     if (member) editor.apply((design) => addNewMember(design, member));
   }
 
+  override get busy(): boolean {
+    return this.press !== null || this.shaping.holds;
+  }
+
   override cancel(): void {
-    this.pressed = null;
+    this.press = null;
     this.cursor = null;
     this.shaping.cancel();
   }
@@ -117,7 +126,7 @@ export class BuildTool extends Tool {
 
   /** Where the member that is being drawn begins. */
   private get start(): Point | null {
-    return this.options.editor.design.draft?.start ?? this.pressed;
+    return this.press?.start ?? this.options.editor.design.draft?.start ?? null;
   }
 
   /** That member as it would be if it ended at the cursor. */
@@ -131,7 +140,10 @@ export class BuildTool extends Tool {
     const next = at && this.gridPointAt(at);
     if (samePoint(next, this.cursor)) return;
     this.cursor = next;
-    this.options.onPreview();
+    // Without a start there is no member to show. Asking for shapes would also clear why the last
+    // one was refused.
+    if (this.start) this.options.onPreview();
+    else this.options.onHandles();
   }
 
   private gridPointAt(at: ScreenPoint): Point | null {

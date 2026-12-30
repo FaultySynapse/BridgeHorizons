@@ -27,7 +27,7 @@ What works now, as a placeholder:
 
 - Entering Test starts one at once: the structure under its own weight, and a truck that crosses it. It ends about two seconds after it is decided. A line then says whether it was passed, with how many achievements, or why not. It appears when playback gets to that moment, and goes away when the player goes back. Leaving Test drops it, and coming back runs it again.
 - A **Goals** button shows or hides the main goal and the achievements, in every mode. On a phone the list keeps clear of the stress legend and the controls, and scrolls where it does not fit. On a small phone, an open list folds away the legend and the controls for the tool or what is selected until it closes. Each is open, done or missed. While building, it shows at once what the design rules out.
-- The player switches modes at any time, with one press. Design and Check allow edits. Test only lets the player look around, and a member left unfinished is waiting on return.
+- The player switches modes at any time, with one press. Design and Check allow edits. Test only lets the player look around, and a member that has only a start is waiting on return.
 - In Check, results follow each finished edit.
 - With a tool active in Check, presses are for that tool, and loads stay where they are.
 - In Check, the player adds a test load by pressing where it should stand, then drags it along and makes it lighter or heavier. It rests on the nearest top surface, and stress follows as it moves. If nothing is under it, it turns pale and the player is told that it does not count.

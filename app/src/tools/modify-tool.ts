@@ -64,6 +64,10 @@ export class ModifyTool extends Tool {
     else if (grip.again && this.targets.upToDate && !this.pressCircle(at)) this.pressJoint(at);
   }
 
+  override get busy(): boolean {
+    return this.shaping.holds;
+  }
+
   override cancel(): void {
     this.waitingTap = null;
     this.shaping.cancel();

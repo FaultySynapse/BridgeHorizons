@@ -46,6 +46,10 @@ export class ShapeTool extends Tool {
     if (point) this.options.editor.apply((design) => addMember(design, this.circleAt(point)));
   }
 
+  override get busy(): boolean {
+    return this.placing;
+  }
+
   override cancel(): void {
     this.cursor = null;
     this.placing = false;

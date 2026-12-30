@@ -80,11 +80,14 @@ export class Toolbox implements PointerInputHandlers {
     this.options.onPreview();
   }
 
-  /** Takes back the member that is being drawn, or puts the tool down if there is none. */
+  /** Takes back the latest thing: the press under way, or else the new member, or else the tool. */
   back(): void {
     const { editor } = this.options;
     const { design } = editor;
-    this.tool.cancel();
+    if (this.tool.busy) {
+      this.cancel();
+      return;
+    }
     editor.apply(dropMember);
     if (editor.design === design) this.pick('modify');
   }

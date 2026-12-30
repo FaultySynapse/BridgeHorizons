@@ -255,13 +255,75 @@ describe('build tool', () => {
     }
   });
 
+  test('going back during a drag takes back only that drag', () => {
+    const world = setup();
+    const { editor, tools } = world;
+    const backDuring = (from: [number, number]) => {
+      const before = editor.design;
+      tools.grab(pixel(...from));
+      tools.move(pixel(4, 8), true);
+      tools.back();
+      expect(tools.subject.active).toBeNull();
+      tools.drop(pixel(4, 8), true);
+      expect(editor.design).toBe(before);
+      expect(tools.active).toBe('build');
+    };
+    tools.toggle('build');
+    backDuring([0, 2]);
+    drag(world, [0, 2], [4, 2]);
+    // The next member, and then a bend of this one.
+    backDuring([8, 8]);
+    backDuring([2, 2]);
+  });
+
   test('a press that began before the tool was left draws nothing', () => {
     const { editor, tools } = setup();
     tools.toggle('build');
     tools.grab(pixel(0, 2));
-    tools.back();
+    tools.pick('modify');
     tools.drop(pixel(4, 2), true);
     expect(editor.design).toBe(DESIGN);
+  });
+
+  test('an undo during a drag does not move where the next member starts', () => {
+    const world = setup();
+    const { editor, tools } = world;
+    beginStart(world);
+    press(world, 4, 2);
+    tools.grab(pixel(8, 8));
+    tools.move(pixel(9, 8), true);
+    editor.undo();
+    tools.drop(pixel(12, 8), true);
+    expect(positions(world, 2)).toEqual([at(8, 8), at(12, 8)]);
+  });
+
+  test('an undo during a bend leaves nothing to let go of', () => {
+    const world = setup();
+    const { editor, tools } = world;
+    begin(world);
+    drag(world, [2, 2], [2, 3]);
+    tools.grab(pixel(1, 2.5));
+    tools.move(pixel(1, 5), true);
+    editor.undo();
+    const undone = editor.design;
+    tools.drop(pixel(1, 5), true);
+    expect(editor.design).toBe(undone);
+  });
+
+  test('hovering asks for no shapes until a member has a start', () => {
+    // Asking would clear the reason why the last shape was refused.
+    const world = setup();
+    const { tools, onPreview, onHandles } = world;
+    begin(world);
+    onPreview.mockClear();
+    onHandles.mockClear();
+    tools.hover(pixel(8, 8));
+    expect(onHandles).toHaveBeenCalled();
+    expect(onPreview).not.toHaveBeenCalled();
+    press(world, 8, 8);
+    onPreview.mockClear();
+    tools.hover(pixel(9, 8));
+    expect(onPreview).toHaveBeenCalled();
   });
 
   test('a second finger draws nothing', () => {

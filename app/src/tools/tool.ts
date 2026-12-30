@@ -112,6 +112,11 @@ export abstract class Tool {
 
   tap(_at: ScreenPoint): void {}
 
+  /** Whether a press is under way that would change the design. */
+  get busy(): boolean {
+    return false;
+  }
+
   /** Forgets everything about the current press. Also called when the tool is put down. */
   cancel(): void {}
 
