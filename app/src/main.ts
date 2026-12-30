@@ -124,7 +124,7 @@ const goals = new GoalPanel(
   scenario.name,
   challenge.goal,
   challenge.achievements,
-  () => map.open(pointsOf(progress.all), mapOf(TREE, progress.all, scenario)),
+  showMap,
 );
 showKept();
 
@@ -397,6 +397,12 @@ function keep(standings: AchievementStanding[]): void {
   opened = newlyOpen(TREE, before, progress.all);
   showKept();
   showToolbar();
+}
+
+function showMap(): void {
+  progress.refresh();
+  showKept();
+  map.open(pointsOf(progress.all), mapOf(TREE, progress.all, scenario), progress.lasts);
 }
 
 function showKept(): void {

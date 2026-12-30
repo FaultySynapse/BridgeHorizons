@@ -53,6 +53,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - Each test gets [a worker of its own](../../app/src/engine/run-test.ts), which sends it in parts and ends with it. Ending the worker is also how a test is cut short, and it frees all its memory.
 - One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
 - Progress is the one set of rules outside the core, because nothing in the core needs it. Moving to another scenario loads the page again with its id in the address, so nothing of the last one can stay behind.
+- [`run-in-place.ts`](../../app/src/engine/run-in-place.ts) runs the core in unit tests. They use the last build of it, so build first after a change in Rust.
 - No shared-memory threads, because they need special server headers.
 - A member's shape is computed in one place, `outline.rs`. It builds strips between corners, which may lie over each other where a member crosses itself or has no room to bend. Analysis meshes them, from `Member::strips`. Cost and drawing use `Member::outline`, which merges them into one boundary with holes.
 - `Structure.joints` holds only the player's choices. [`joints`](../../crates/bh-model/src/joint.rs) finds every overlap and applies them. It is the only place that decides what is joined, for cost, analysis and drawing alike.

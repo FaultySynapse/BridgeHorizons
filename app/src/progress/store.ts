@@ -6,16 +6,28 @@ const KEY = 'bridge-horizons.progress.1';
 /**
  * The player's progress, saved on their device.
  *
- * Where nothing can be saved, as in some private windows, it lasts until the page closes.
+ * Where nothing can be saved, as in some private windows, it only lasts until the page closes or
+ * moves to another scenario.
  */
 export class ProgressStore {
   private readonly storage: () => Pick<Storage, 'getItem' | 'setItem'>;
   private progress: Progress;
+  private lasting = true;
 
   /** `storage` may throw, as `localStorage` does where it is blocked. */
   constructor(storage: () => Pick<Storage, 'getItem' | 'setItem'>) {
     this.storage = storage;
     this.progress = this.load();
+  }
+
+  /** Whether progress outlasts the page, as far as known. */
+  get lasts(): boolean {
+    return this.lasting;
+  }
+
+  /** Takes in what other tabs have saved since. */
+  refresh(): void {
+    this.progress = combine(this.progress, this.load());
   }
 
   get all(): Progress {
@@ -35,8 +47,10 @@ export class ProgressStore {
     this.progress = combine(next, this.load());
     try {
       this.storage().setItem(KEY, JSON.stringify(this.progress));
+      this.lasting = true;
     } catch {
       // Full or blocked. It still counts until the page closes.
+      this.lasting = false;
     }
     return true;
   }
@@ -45,6 +59,7 @@ export class ProgressStore {
     try {
       return parseProgress(this.storage().getItem(KEY));
     } catch {
+      this.lasting = false;
       return {};
     }
   }

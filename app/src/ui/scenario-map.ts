@@ -41,8 +41,10 @@ export class ScenarioMap {
     root.append(this.dialog);
   }
 
-  open(points: number, first: MapEntry): void {
-    this.points.textContent = `You have ${describePoints(points)}`;
+  /** `lasts` is whether progress is still there after moving to another scenario. */
+  open(points: number, first: MapEntry, lasts: boolean): void {
+    const warning = lasts ? '' : '. This browser does not let the game save them';
+    this.points.textContent = `You have ${describePoints(points)}${warning}`;
     this.tree.replaceChildren(list([first]));
     this.dialog.showModal();
   }

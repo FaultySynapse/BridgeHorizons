@@ -108,3 +108,16 @@ test('the map fits on a narrow phone, and keys do not reach the design behind it
   await expect(map(page)).toBeHidden();
   await expect(cost).toBeVisible();
 });
+
+test('says when the browser does not let it save', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('Blocked');
+      },
+    });
+  });
+  await open(page);
+  await openMap(page);
+  await expect(map(page)).toContainText('This browser does not let the game save them');
+});

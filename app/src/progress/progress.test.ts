@@ -50,6 +50,31 @@ test('goes on without storage', () => {
   });
   expect(store.addPass('gap', ['sturdy'])).toBe(true);
   expect(store.of('gap')).toEqual({ achievements: ['sturdy'] });
+  expect(store.lasts).toBe(false);
+});
+
+test('notices when the device has no room left', () => {
+  const full = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error('Full');
+    },
+  };
+  const store = new ProgressStore(() => full);
+  expect(store.lasts).toBe(true);
+  store.addPass('gap', []);
+  expect(store.lasts).toBe(false);
+  store.refresh();
+  expect(store.of('gap')).not.toBeNull();
+});
+
+test('takes in what another tab has saved', () => {
+  const device = storage();
+  const [one, two] = [new ProgressStore(() => device), new ProgressStore(() => device)];
+  one.addPass('gap', ['sturdy']);
+  expect(two.of('gap')).toBeNull();
+  two.refresh();
+  expect(two.of('gap')).toEqual({ achievements: ['sturdy'] });
 });
 
 test('damaged saves are skipped, and the rest is kept', () => {

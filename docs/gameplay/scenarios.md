@@ -44,6 +44,7 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 - Every achievement is worth one point, wherever it was earned. A scenario that takes points opens once the player has that many in all, and they are not used up.
 - **Scenarios**, in the list of goals, shows the tree: what is passed, what is open, and what a locked one still takes. A scenario that was passed stays open.
 - When a test opens a scenario, a line says so as soon as playback shows the pass.
+- Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further. The map says so.
 - The game starts in the first scenario. Moving to another one leaves the design behind, and it is lost ([#133](https://github.com/FaultySynapse/BridgeHorizons/issues/133)).
 - Each scenario has five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned, but the lowest cost target and only timber rule each other out in the designs we tried.
 
