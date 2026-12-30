@@ -1,0 +1,128 @@
+import {
+  CylinderGeometry,
+  DoubleSide,
+  FrontSide,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  type MeshStandardMaterialParameters,
+} from 'three';
+import type { Point } from '../../engine';
+import { castShadows } from '../daylight';
+import { lookOf } from '../materials';
+import type { Stud, Surface } from './pieces';
+import { geometryOf, type Triangles } from './triangles';
+
+/** PLACEHOLDER (#17): tuned by eye. */
+const FAULTY_COLOR = 0xa01808;
+const DRAFT_OPACITY = 0.7;
+
+/** `faulty` stands out, `draft` is see-through, and `torn` can be looked into. */
+export type Look = 'plain' | 'faulty' | 'draft' | 'moving' | 'torn';
+
+function paramsOf(surface: Surface): MeshStandardMaterialParameters {
+  if (surface === 'gap') return { color: 0x24170c, roughness: 1 };
+  if (surface === 'glue') return { color: 0xcfae6a, roughness: 0.5 };
+  if (surface === 'plate') return { ...lookOf('steel'), color: 0xd8dcde };
+  if (surface === 'iron') return { color: 0x4d5052, metalness: 0.45, roughness: 0.55 };
+  if (surface === 'weld') return { color: 0x93a3ab, metalness: 0.4, roughness: 0.5 };
+  return lookOf(surface);
+}
+
+/** Kept, because the renderer would have to build new ones from scratch at every change. */
+const made = new Map<string, MeshStandardMaterial>();
+
+function materialOf(surface: Surface, look: Look): MeshStandardMaterial {
+  const key = `${surface} ${look}`;
+  const material =
+    made.get(key) ??
+    new MeshStandardMaterial({
+      ...paramsOf(surface),
+      emissive: look === 'faulty' ? FAULTY_COLOR : 0x000000,
+      transparent: look === 'draft',
+      opacity: look === 'draft' ? DRAFT_OPACITY : 1,
+      // Flat, so that it needs no normals, which would have to change with every movement.
+      flatShading: look === 'moving' || look === 'torn',
+      side: look === 'torn' ? DoubleSide : FrontSide,
+    });
+  made.set(key, material);
+  return material;
+}
+
+/** Draws triangles on both sides of the bridge. They share a geometry, to dispose of when done. */
+export function bothSides(parts: readonly Triangles[], surface: Surface, look: Look): Mesh[] {
+  const geometry = geometryOf(parts);
+  return [1, -1].map((side) => {
+    const mesh = new Mesh(geometry, materialOf(surface, look));
+    mesh.scale.z = side;
+    castShadows(mesh);
+    return mesh;
+  });
+}
+
+const BOLT = new MeshStandardMaterial({ color: 0xa4adb1, metalness: 0.75, roughness: 0.38 });
+/** Shared by all, so nobody may dispose of them. They point at the player, and are 1 m in size. */
+const HEAD = new CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2);
+const ROUND = new CylinderGeometry(0.94, 1, 1, 14).rotateX(Math.PI / 2);
+/** Of each: its shape, its radius next to that of the stud, and how far it sticks out in metres. */
+const PARTS = {
+  bolt: [
+    { shape: HEAD, material: BOLT, wide: 1, high: 0.032 },
+    { shape: ROUND, material: BOLT, wide: 1.45, high: 0.009 },
+  ],
+  lag: [
+    { shape: HEAD, material: BOLT, wide: 1, high: 0.055 },
+    { shape: ROUND, material: BOLT, wide: 1.9, high: 0.014 },
+  ],
+};
+
+/** Bolts, on both sides of the bridge. */
+export class StudView {
+  readonly object = new Group();
+  private readonly parts: {
+    mesh: InstancedMesh;
+    studs: readonly Stud[];
+    high: number;
+    wide: number;
+  }[];
+
+  constructor(studs: readonly Stud[]) {
+    this.parts = (['bolt', 'lag'] as const).flatMap((kind) => {
+      const some = studs.filter((stud) => stud.kind === kind);
+      if (some.length === 0) return [];
+      return PARTS[kind].map(({ shape, material, wide, high }) => {
+        const mesh = new InstancedMesh(shape, material, 4 * some.length);
+        castShadows(mesh);
+        // Its bounds change with every movement.
+        mesh.frustumCulled = false;
+        this.object.add(mesh);
+        return { mesh, studs: some, wide, high };
+      });
+    });
+    this.place(({ at }) => at);
+  }
+
+  /** Puts every stud where `placeOf` says. */
+  place(placeOf: (stud: Stud) => Point): void {
+    const matrix = new Matrix4();
+    for (const { mesh, studs, wide, high } of this.parts) {
+      studs.forEach((stud, i) => {
+        const { x, y } = placeOf(stud);
+        matrix.makeScale(wide * stud.radius, wide * stud.radius, high);
+        const out = stud.z + 0.45 * high;
+        const back = stud.back - 0.45 * high;
+        for (const [k, z] of [out, -out, back, -back].entries()) {
+          matrix.setPosition(x, y, z);
+          mesh.setMatrixAt(4 * i + k, matrix);
+        }
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  dispose(): void {
+    for (const { mesh } of this.parts) mesh.dispose();
+  }
+}

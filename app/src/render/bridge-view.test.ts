@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, InstancedMesh, Mesh, type MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import type { JointShape, MemberShape } from '../engine';
 import { BridgeView } from './bridge-view';
@@ -30,16 +30,42 @@ test('a press finds the member in front, and never the draft, the bracing or bol
   const view = new BridgeView(ROOM);
   const members = [beam(0, 2, 'steel'), beam(0, 0.5, 'timber')];
   view.set({ members, draft: beam(5, 1, 'steel'), joints: [bolted(0, 1)], road: none });
+  // Wood goes around steel.
   expect(view.memberUnder(lookAt(0, 0))).toBe(1);
-  const [bolt] = view.form.bolts;
+  const [bolt] = view.form.dress.studs;
   expect(view.memberUnder(lookAt(bolt?.at.x ?? 99, bolt?.at.y ?? 99))).toBe(1);
   expect(view.memberUnder(lookAt(0, 0.8))).toBe(0);
   expect(view.memberUnder(lookAt(0, 5))).toBeNull();
   expect(view.memberUnder(lookAt(0, 20))).toBeNull();
 });
 
+test('a circle sticks out of whatever it goes through, and is what a press finds', () => {
+  const all = ['steel', 'concrete', 'timber'] as const;
+  for (const material of all) {
+    for (const pin of all) {
+      const circle = {
+        ...beam(0, 0.4, pin),
+        areas: [{ outline: new Float64Array([-0.2, 0, 0, -0.2, 0.2, 0, 0, 0.2]), holes: [] }],
+        axis: [{ position: { x: 0, y: 0 }, height: 0.4 }],
+      };
+      const joint = { ...bolted(0, 1), joint: { type: 'slide', kept: null }, kept: { member: 1 } };
+      const view = new BridgeView(ROOM);
+      const joints = [joint as unknown as JointShape];
+      view.set({ members: [beam(0, 1, material), circle], draft: null, joints, road: none });
+      expect(view.memberUnder(lookAt(0.02, 0.01)), `${pin} in ${material}`).toBe(1);
+      const [held, through] = view.form.places;
+      expect(through?.front).toBeGreaterThan(held?.front ?? 99);
+      expect(through?.back).toBeLessThan(held?.back ?? 0);
+      // Also what is drawn of it.
+      const fronts = (owner: number) =>
+        view.form.dress.pieces.filter((p) => p.members[0] === owner).map(({ front }) => front);
+      expect(Math.max(...fronts(1))).toBeGreaterThan(Math.max(...fronts(0)));
+    }
+  }
+});
+
 test('only a road closes the space between the two sides', () => {
-  const between = new Raycaster(new Vector3(1.3, 50, 0), new Vector3(0, -1, 0));
+  const between = new Raycaster(new Vector3(1.3, 50, 0.1), new Vector3(0, -1, 0));
   for (const material of ['steel', 'concrete', 'timber'] as const) {
     for (const isRoad of [true, false]) {
       const view = new BridgeView(ROOM);
@@ -66,15 +92,16 @@ test('changes keep the materials and let go of the shapes', () => {
   view.set(bridge);
   const before = meshes();
   let kept = 0;
-  let gone = 0;
+  const gone = new Set<object>();
   for (const mesh of before) {
-    if (mesh instanceof InstancedMesh) mesh.addEventListener('dispose', () => gone++);
-    else mesh.geometry.addEventListener('dispose', () => gone++);
+    if (mesh instanceof InstancedMesh) mesh.addEventListener('dispose', () => gone.add(mesh));
+    else mesh.geometry.addEventListener('dispose', () => gone.add(mesh.geometry));
   }
   view.set(bridge);
   const materials = new Set(before.map(({ material }) => material));
   for (const { material } of meshes()) if (materials.has(material)) kept++;
-  expect(gone).toBe(before.length);
+  const own = before.map((mesh) => (mesh instanceof InstancedMesh ? mesh : mesh.geometry));
+  expect(gone).toEqual(new Set<object>(own));
   expect(kept).toBe(before.length);
 });
 
@@ -82,8 +109,9 @@ test('both sides mirror each other', () => {
   const view = new BridgeView(ROOM);
   view.set({ members: [beam(0, 1, 'steel')], draft: null, joints: [], road: none });
   const { min, max } = new Box3().setFromObject(view.object);
-  expect(min.z).toBeCloseTo(-3);
-  expect(max.z).toBeCloseTo(3);
+  expect(max.z).toBeGreaterThan(2.8);
+  expect(max.z).toBeLessThanOrEqual(ROOM.front);
+  expect(min.z).toBeCloseTo(-max.z);
 });
 
 test('bracing goes away where the ground turns out to be', () => {
@@ -95,18 +123,43 @@ test('bracing goes away where the ground turns out to be', () => {
   expect(bracing?.children).toHaveLength(0);
 });
 
-test('tells what else draws it where each member is, its colour and its bracing', () => {
+test('tells what else draws it where each member is, and its bracing', () => {
   const view = new BridgeView(ROOM);
   const members = [beam(0, 1, 'concrete'), beam(-3, 1, 'steel')];
   const road = { members: [0], picked: false, ramps: new Float64Array() };
   view.set({ members, draft: beam(-6, 1, 'timber'), joints: [], road });
-  const { places, materials, ties } = view.form;
+  const { places, ties, key } = view.form;
   // The deck is solid, and the others are not.
   expect(places.map(({ back }) => back > 0)).toEqual([false, true, true]);
-  expect(places.map(({ front }) => front)).toEqual([3, 3, 3]);
-  expect(materials).toEqual(['concrete', 'steel', 'timber']);
   expect(ties.length).toBeGreaterThan(0);
   for (const { member, from } of ties) expect([member, from.y]).toEqual([1, -3]);
+  view.set({ members, draft: null, joints: [], road });
+  expect(view.form.key).not.toBe(key);
+});
+
+test('points out one member at a time', () => {
+  const view = new BridgeView(ROOM);
+  view.set({
+    members: [beam(0, 1, 'steel'), beam(9, 1, 'steel')],
+    draft: null,
+    joints: [],
+    road: none,
+  });
+  const glowing = () => {
+    const boxes: number[] = [];
+    view.object.traverse((object) => {
+      if (!(object instanceof Mesh) || object instanceof InstancedMesh) return;
+      const { emissive } = object.material as MeshStandardMaterial;
+      if (emissive.getHex() > 0) boxes.push(new Box3().setFromObject(object).min.y);
+    });
+    return new Set(boxes.map(Math.round));
+  };
+  expect(glowing().size).toBe(0);
+  expect(view.setFaulty(1)).toBe(true);
+  expect(glowing()).toEqual(new Set([9]));
+  expect(view.setFaulty(1)).toBe(false);
+  view.setFaulty(null);
+  expect(glowing().size).toBe(0);
 });
 
 test('a member with a part cut away has a gap, without anything floating in it', () => {
@@ -123,7 +176,9 @@ test('a member with a part cut away has a gap, without anything floating in it',
       view.set({ members: [shape], draft: null, joints: [], road });
     set(whole);
     expect(view.memberUnder(lookAt(0, 0))).toBe(0);
+    const { key } = view.form;
     set(cut);
+    expect(view.form.key).not.toBe(key);
     expect(view.memberUnder(lookAt(0, 0))).toBeNull();
     expect(view.memberUnder(lookAt(-6, 0))).toBe(0);
     expect(view.memberUnder(lookAt(6, 0))).toBe(0);

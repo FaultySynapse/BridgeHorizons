@@ -1,4 +1,4 @@
-import type { JointShape } from '../engine';
+import type { MaterialId } from '../engine';
 
 /** Where a member is across the bridge, on one side of it. The other side is its mirror image. */
 export interface Place {
@@ -12,89 +12,66 @@ export interface Room {
   readonly front: number;
   /** The same for what vehicles need. No side comes closer to the middle than this. */
   readonly inner: number;
-  /** How thick a layer is where there is room for it. */
+  /** How deep the layer is that all members share. */
   readonly thickness: number;
 }
 
-/** What the layout needs to know of a member. */
-export interface Laid {
-  readonly circle: boolean;
-  readonly road: boolean;
-  /** Its greatest height, in metres. */
-  readonly height: number;
+/** PLACEHOLDER (#159): how deep members are, as a share of the layer. */
+const DEPTH: Record<MaterialId, number> = { concrete: 1, timber: 0.68, steel: 0.36, cable: 0.36 };
+/** Of its share of the layer, for a member that passes others, so that they do not touch. */
+const SLIM = 0.92;
+
+/** How far a pin sticks out of what it goes through, in metres. */
+const PIN = 0.03;
+
+/** Members that are not only as deep as their material. */
+export interface Special {
+  /** As thin as steel, so that one plate can lie on both. */
+  readonly slim?: ReadonlySet<number>;
+  /** Circles, each with a member that it goes through. */
+  readonly pinned?: readonly (readonly [pin: number, member: number])[];
 }
 
-/** How far a circle sticks out of what it holds together, in metres. */
-const STICKS_OUT = 0.06;
-
-type Overlap = Pick<JointShape, 'between' | 'joint'>;
-
 /**
- * Gives every member its layer. It is for looks only: the simulation knows nothing of it.
+ * Puts every member in one layer, around the same middle. It is for looks only: the simulation knows
+ * nothing of it.
  *
- * Members that are merged share a layer. Others that overlap lie side by side, slender ones in front
- * so that none is hidden, and road furthest in so that everything else passes beside it. A circle
- * reaches through all that it touches.
+ * PLACEHOLDER (#167): only members that pass each other without any effect stand side by side. Each
+ * pair in `passing` holds the indices of two.
  */
 export function layOut(
-  members: readonly Laid[],
-  overlaps: readonly Overlap[],
-  room: Room,
+  materials: readonly MaterialId[],
+  passing: readonly (readonly [number, number])[],
+  { front, thickness }: Room,
+  { slim = new Set(), pinned = [] }: Special = {},
 ): Place[] {
-  const pairs = overlaps.flatMap(({ between: [a, b], joint }) =>
-    'member' in a && 'member' in b ? [{ a: a.member, b: b.member, type: joint.type }] : [],
-  );
-  const group = members.map((_, i) => i);
-  const find = (i: number): number => {
-    const parent = group[i] ?? i;
-    return parent === i ? i : find(parent);
-  };
-  for (const { a, b, type } of pairs) if (type === 'merged') group[find(a)] = find(b);
-
-  const isCircle = (i: number) => members[i]?.circle === true;
-  const beside = new Map<number, Set<number>>();
-  const roads = new Set<number>();
-  members.forEach((member, i) => {
-    if (!member.circle) beside.set(find(i), beside.get(find(i)) ?? new Set());
-    if (member.road) roads.add(find(i));
-  });
-  for (const { a, b } of pairs) {
-    const [p, q] = [find(a), find(b)];
-    if (p === q || isCircle(a) || isCircle(b)) continue;
-    beside.get(p)?.add(q);
-    beside.get(q)?.add(p);
-  }
-
   const layers = new Map<number, number>();
-  const heightOf = (one: number) =>
-    Math.max(...members.map(({ height }, i) => (find(i) === one && !isCircle(i) ? height : 0)));
-  const inOrder = [...beside.keys()]
-    .map((one) => ({ one, road: roads.has(one), height: heightOf(one) }))
-    .sort((a, b) => Number(a.road) - Number(b.road) || a.height - b.height);
-  for (const { one } of inOrder) {
-    const taken = [...(beside.get(one) ?? [])].flatMap((other) => layers.get(other) ?? []);
-    let layer = roads.has(one) ? Math.max(-1, ...taken) + 1 : 0;
+  for (const member of new Set(passing.flat())) {
+    const taken = passing.flatMap(([a, b]) => {
+      const other = a === member ? b : b === member ? a : null;
+      return other === null ? [] : (layers.get(other) ?? []);
+    });
+    let layer = 0;
     while (taken.includes(layer)) layer++;
-    layers.set(one, layer);
+    layers.set(member, layer);
   }
-
-  const deepest = Math.max(0, ...layers.values()) + 1;
-  const thickness = Math.min(room.thickness, (room.front - room.inner) / deepest);
-  const placeOf = (layer: number): Place => ({
-    back: room.front - (layer + 1) * thickness,
-    front: room.front - layer * thickness,
+  const count = Math.max(0, ...layers.values()) + 1;
+  const middle = front - thickness / 2;
+  const places = materials.map((material, member) => {
+    const layer = layers.get(member);
+    const half = (DEPTH[slim.has(member) ? 'steel' : material] * thickness) / 2;
+    if (layer === undefined || count === 1) return { back: middle - half, front: middle + half };
+    // Within its usual depth, so that whatever goes around it still does.
+    const share = (2 * half) / count;
+    const own = middle + half - (layer + 0.5) * share;
+    return { back: own - (SLIM * share) / 2, front: own + (SLIM * share) / 2 };
   });
-  return members.map((_, i) => {
-    if (!isCircle(i)) return placeOf(layers.get(find(i)) ?? 0);
-    const held = pairs
-      .filter(({ a, b }) => a === i || b === i)
-      .map(({ a, b }) => (a === i ? b : a))
-      .filter((other) => !isCircle(other))
-      .map((other) => placeOf(layers.get(find(other)) ?? 0));
-    if (held.length === 0) return placeOf(0);
-    return {
-      back: Math.min(...held.map(({ back }) => back)) - STICKS_OUT,
-      front: Math.max(...held.map(({ front }) => front)) + STICKS_OUT,
-    };
-  });
+  const through = new Map<number, Place>();
+  for (const [pin, member] of pinned) {
+    const [own, other] = [through.get(pin) ?? places[pin], places[member]];
+    if (!own || !other) continue;
+    const back = Math.min(own.back, other.back - PIN);
+    through.set(pin, { back, front: Math.max(own.front, other.front + PIN) });
+  }
+  return places.map((place, member) => through.get(member) ?? place);
 }
