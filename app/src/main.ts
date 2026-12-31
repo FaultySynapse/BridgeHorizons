@@ -395,7 +395,7 @@ const pulls: PullActions = {
   step: (pull, across, up) => tools.step(pull, across, up),
 };
 /** What comes, goes and changes size along the top of the view. */
-const panelsOnTop = [header, ...ui.querySelectorAll('.goals-button, .drawer, .layers')];
+const panelsOnTop = [...header.children, ...ui.querySelectorAll('.goals-button, .drawer, .layers')];
 const pointMenu = new PointMenu(
   ui,
   {
@@ -467,7 +467,7 @@ const sizes = new ResizeObserver(() => {
   showPointMenu();
   choiceList.refit();
 });
-for (const part of [canvas, dock, ...panelsOnTop]) sizes.observe(part);
+for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
