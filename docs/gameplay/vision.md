@@ -50,7 +50,7 @@ What v has said of trial pictures so far:
 - Bolts have heads, and are for joints with metal, not between wood alone. Modern wood has small metal fixtures.
 - Steel enters wood between two halves of it, or through a section with metal plates and an opening.
 - Wooden members are thick.
-- A joint changes the members themselves: it is not a model put on top of them. Steel sits in a real pocket in wood, and where the metals meet can be seen. It has to look right from above and from an angle too.
+- A joint changes the members themselves: it is not a model put on top of them. Steel sits in a real pocket in wood. Only the wood is cut for it, not the steel plate that reinforces the joint. It has to look right from above and from an angle too.
 
 What we made of it, for v to react to:
 
@@ -63,7 +63,7 @@ What we made of it, for v to react to:
 | --- | --- | --- |
 | Wood and wood | Fingers of one are glued into the other | Iron straps along each member, let into the wood |
 | Steel and steel | Cut and welded, with rounded corners | A plate over both, with bolts |
-| Steel in wood | | Steel that ends there sits in an open pocket lined with iron. Steel that goes through has wood on both sides. An iron plate is let into the wood around it |
+| Steel in wood | | The steel goes into a pocket in the wood, with wood on both sides of it. A whole iron plate is let into each face of the wood, over the joint |
 | Wood that ends at steel or a cable | | A steel plate over both, with bolts |
 | Concrete | One piece | The other goes into it, with a steel plate along the face of the concrete |
 | Cable, with steel or another cable | A plate over both, with bolts | The same |

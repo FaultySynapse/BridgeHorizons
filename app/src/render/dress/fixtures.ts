@@ -1,10 +1,9 @@
 import type { MemberArea } from '../../engine';
-import { grown, joined, shared, without } from './areas';
+import { grown } from './areas';
 import type { Meeting, Role } from './meetings';
 import { grouped, type Piece, type Stud } from './pieces';
-import { add, areaOf, centreOf, left, pointsOf, strip } from './plane';
+import { add, areaOf, centreOf, left, pointsOf } from './plane';
 import { boltsOn, clusters, plateOver, strapsOver } from './plates';
-import { seamsIn } from './seams';
 import { depthOf, middleOf, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. */
@@ -12,10 +11,8 @@ export const PLATE = { thickness: 0.025, chamfer: 0.007, bolt: 0.034 };
 const STRAP = { chamfer: 0.004, step: 0.004 };
 /** Of the plate around a pocket: how far it reaches past it, and where its bolts are. */
 const OPENING = { arm: 0.3, bolts: 0.12, edge: 0.05 };
-/** Room around steel in a pocket, the iron that lines it, and how far that sticks out: less than the room. */
-const POCKET = { room: 0.012, lining: 0.022, lip: 0.006 };
-/** Where steel comes out of the side of wood, seen from its edge. */
-const CAP = { high: 0.03, reach: 0.06 };
+/** Room around steel in a pocket. */
+const POCKET_ROOM = 0.022;
 /** How deep iron lies in wood, and how far it sticks out. */
 const INLAY = { deep: 0.014, out: 0.005 };
 
@@ -120,9 +117,8 @@ export function pocketsIn(
 }
 
 /**
- * Cuts a pocket for all steel that meets a beam in one place. Where steel ends in the beam, the
- * pocket is open to the front and lined with iron. Where it goes through, there is wood on both sides
- * of it. A plate that is let into the wood holds the steel.
+ * Cuts a pocket for all steel that meets a beam in one place, with wood left on both sides of it. A
+ * plate that is let into the wood lies over the whole joint.
  */
 function pocketIn(
   cluster: readonly Meeting[],
@@ -133,47 +129,17 @@ function pocketIn(
   const [first] = cluster;
   if (!first) return { pieces: [], studs: [] };
   const { on, axis } = woodOf(first);
-  const { place, grain, members, shape } = beam;
-  const half = depthOf(place);
+  const { place, grain, members } = beam;
   const middle = middleOf(place);
   const held = { members, twinAbout: middle, heldAt: on.at };
-  const common = { ...held, grain };
   const slots = cluster.flatMap(({ joint, host, guest }) => {
     const wood = woodOf({ host, guest } as Meeting);
-    const role = wood === host ? guest : host;
-    const bar = workpieces[role.member];
-    return bar ? [{ bar, area: joint.region, isOpen: role.ends !== 0 && wood.ends === 0 }] : [];
+    const bar = workpieces[(wood === host ? guest : host).member];
+    return bar ? [{ bar, area: joint.region }] : [];
   });
-  const pieces: Piece[] = [];
-  const linings: MemberArea[] = [];
-  const openings: MemberArea[] = [];
-  for (const { bar, area, isOpen } of slots) {
-    const room = grown([area], POCKET.room);
-    if (!isOpen) {
-      beam.cuts.push({ areas: room, from: 0, to: depthOf(bar.place) + POCKET.room });
-      for (const edge of seamsIn(shape, bar.shape, area, [])) {
-        const cap = areaOf(strip(edge, -CAP.high, 0.01, CAP.reach));
-        pieces.push({
-          ...common,
-          surface: 'iron',
-          area: cap,
-          back: middle,
-          front: middle + depthOf(bar.place) + CAP.reach,
-        });
-      }
-      continue;
-    }
-    const outer = grown([area], POCKET.room + POCKET.lining);
-    beam.cuts.push({ areas: outer, from: 0, to: half });
-    openings.push(...room);
-    linings.push(...outer);
-  }
-  if (linings.length > 0) {
-    const inBeam = shared(joined(linings), grown(beam.areas, POCKET.lip));
-    for (const area of without(inBeam, openings)) {
-      const front = place.front + POCKET.lip;
-      pieces.push({ ...common, surface: 'iron', area, back: middle, front, chamfer: 0.004 });
-    }
+  for (const { bar, area } of slots) {
+    const to = depthOf(bar.place) + POCKET_ROOM;
+    beam.cuts.push({ areas: grown([area], POCKET_ROOM), from: 0, to });
   }
   const spots = slots.flatMap(({ area }) => pointsOf(area.outline).map((at) => axis.nearest(at).s));
   const low = Math.max(0, Math.min(...spots) - OPENING.arm);
@@ -188,16 +154,14 @@ function pocketIn(
     ...steps.map((s) => spotAt(s, -0.5, OPENING.edge)),
     ...steps.reverse().map((s) => spotAt(s, 0.5, -OPENING.edge)),
   ]);
-  const plates = without([whole], linings);
-  inlay(beam, plates, place.front);
+  inlay(beam, [whole], place.front);
   const front = place.front + INLAY.out;
   const back = place.front - INLAY.deep;
-  for (const area of plates) {
-    pieces.push({ ...common, surface: 'iron', area, back, front, chamfer: STRAP.chamfer });
-  }
+  const { chamfer } = STRAP;
+  const plate = { ...held, grain, surface: 'iron', area: whole, back, front, chamfer } as const;
   const rows = on.height < 0.5 ? [-0.24, 0.24] : [-0.3, 0, 0.3];
   const studs = [low + OPENING.bolts, high - OPENING.bolts].flatMap((s) =>
     rows.map((row) => boltAt(spotAt(s, row), front, boltFor(beam), 'lag', held)),
   );
-  return { pieces, studs };
+  return { pieces: [plate], studs };
 }

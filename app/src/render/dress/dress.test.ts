@@ -188,38 +188,33 @@ test('steel has no flange where it is joined to other steel', () => {
   }
 });
 
-test('steel that ends in wood lies in a pocket that is cut into the wood', () => {
-  const found = made('timber', 'steel', 'bolted');
-  // No wood at any depth where the steel is, nor right next to it.
-  for (const off of [-0.19, -0.1, 0, 0.1, 0.19]) {
-    for (const x of [-0.305, 0, 0.29, 0.305]) {
-      expect(filled(found, { x, y: 0.2 }, off)).not.toContain('timber');
+test('steel sits in a pocket that is cut into the wood, under a plate that is whole', () => {
+  const crossing: Between = [0, 1, [-0.3, -0.5, 0.3, -0.5, 0.3, 0.5, -0.3, 0.5]];
+  const through = dressed(
+    [box('timber', [-5, -0.5, 5, 0.5]), box('steel', [-0.3, -4, 0.3, 4])],
+    'bolted',
+    [crossing],
+  );
+  for (const found of [made('timber', 'steel', 'bolted'), through]) {
+    // No wood where the steel is, nor right next to it.
+    for (const off of [-0.1, 0, 0.1]) {
+      for (const x of [-0.31, 0, 0.29, 0.31]) {
+        for (const y of [0.02, 0.2, 0.49]) {
+          expect(filled(found, { x, y }, off)).not.toContain('timber');
+        }
+      }
+      expect(filled(found, { x: 0.33, y: 0.2 }, off)).toEqual(['timber']);
     }
-    // Iron lines it on three sides, and there is wood right behind that.
-    for (const at of [
-      { x: -0.32, y: 0.2 },
-      { x: 0.32, y: 0.2 },
-      { x: 0, y: -0.02 },
-    ]) {
-      expect(filled(found, at, off)).toEqual(['iron']);
+    // In front of it is wood, and then the plate, on both faces.
+    for (const side of [-1, 1]) {
+      expect(filled(found, { x: 0.05, y: 0.2 }, side * 0.17)).toEqual(['timber']);
+      for (const x of [-0.4, 0.05, 0.4]) {
+        expect(filled(found, { x, y: 0.2 }, side * 0.195)).toEqual(['iron']);
+      }
     }
-    expect(filled(found, { x: 0, y: -0.05 }, 0.9 * off)).toEqual(['timber']);
   }
-  // Open to the side that the steel comes from, and to the front.
-  expect(filled(found, { x: 0, y: 0.505 }, 0.1)).not.toContain('iron');
-  expect(filled(found, { x: 0.1, y: 0.2 }, 0.202)).toEqual([]);
-});
-
-test('steel that goes through wood has wood on both sides of it', () => {
-  const members = [box('timber', [-5, -0.5, 5, 0.5]), box('steel', [-0.2, -4, 0.2, 4])];
-  const found = dressed(members, 'bolted', [[0, 1, [-0.2, -0.5, 0.2, -0.5, 0.2, 0.5, -0.2, 0.5]]]);
-  const at = { x: 0.05, y: 0.1 };
-  expect(filled(found, at, 0)).toEqual(['steel']);
-  // Under the plate that is let into the face.
-  for (const side of [-1, 1]) {
-    expect(filled(found, at, side * 0.17)).toEqual(['timber']);
-    expect(filled(found, at, side * 0.195)).toEqual(['iron']);
-  }
+  // It is as deep as the steel is long.
+  expect(filled(made('timber', 'steel', 'bolted'), { x: 0, y: -0.05 }, 0)).toEqual(['timber']);
 });
 
 test('one plate is let into the wood around all steel that is close', () => {
