@@ -33,6 +33,12 @@ export function heightsOf(material: MaterialId): Heights {
     : { usual: 1, step: 0.25, lowest: 0.25 };
 }
 
+/** PLACEHOLDER: how far a drag from a button goes for each step of thickness, in CSS pixels (#32). */
+export const PIXELS_PER_STEP = 12;
+
+/** PLACEHOLDER: how far the button at a point moves it, as a share of the drag (#25). */
+export const FINENESS = 0.25;
+
 /**
  * PLACEHOLDER: in metres, the diameter of a circle and the length of another shape that one press
  * places, the steps of their width and the least (#120, #185). They snap to a finer grid than points,

@@ -45,12 +45,17 @@ export function addPoint(design: Design, { index, station }: Addition): Design {
   };
 }
 
-/** Changes the height at the selected point, or everywhere when no point is selected. */
-export function changeHeight(design: Design, by: number, lowest: number): Design {
+/** Changes the height of the selected member at one of its points, or everywhere without one. */
+export function changeHeight(
+  design: Design,
+  by: number,
+  lowest: number,
+  point: number | null = null,
+): Design {
   const stations = selectedMember(design)?.stations;
   if (!stations) return design;
   const next = stations.map((station, index): Station => {
-    if (!isSelected(design, index)) return station;
+    if (point !== null && index !== point) return station;
     const height = Math.max(lowest, rounded(station.height + by));
     return height === station.height ? station : { ...station, height };
   });
@@ -59,10 +64,9 @@ export function changeHeight(design: Design, by: number, lowest: number): Design
     : changeSelected(design, { stations: next });
 }
 
-/** The lowest and highest of the heights that `changeHeight` would change. */
+/** The lowest and highest that the selected member is at its points. */
 export function selectedHeights(design: Design): [number, number] | null {
-  const stations = selectedMember(design)?.stations;
-  const heights = stations?.filter((_, i) => isSelected(design, i)).map(({ height }) => height);
+  const heights = selectedMember(design)?.stations.map(({ height }) => height);
   return heights?.length ? [Math.min(...heights), Math.max(...heights)] : null;
 }
 
@@ -179,7 +183,8 @@ export function removeSelected(design: Design): Design {
   return canRemovePoint(design) ? removePoint(design) : removeMember(design);
 }
 
-function sameStations(a: Member, b: Member): boolean {
+/** Whether both have the same points, as thick as each other. */
+export function sameStations(a: Member, b: Member): boolean {
   return (
     a.stations.length === b.stations.length &&
     a.stations.every(({ position, height }, index) => {
@@ -187,10 +192,6 @@ function sameStations(a: Member, b: Member): boolean {
       return height === other?.height && samePoint(position, other.position);
     })
   );
-}
-
-function isSelected({ selection }: Design, point: number): boolean {
-  return selection !== null && (selection.point === null || selection.point === point);
 }
 
 /** Without the rounding errors of decimal steps, which would count as a change. */

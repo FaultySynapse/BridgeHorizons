@@ -71,17 +71,6 @@ function placeIn({ stations: [a, b] }: Member, { x, y }: Point): { along: number
   return { along: (px * dx + py * dy) / length ** 2, across: (dx * py - dy * px) / length };
 }
 
-/** Moves the selected shape as a whole. */
-export function moveShape(design: Design, by: Point): Design {
-  const member = selectedMember(design);
-  if (!member || !isShape(member) || (by.x === 0 && by.y === 0)) return design;
-  const stations = member.stations.map(({ position: { x, y }, height }) => ({
-    position: { x: x + by.x, y: y + by.y },
-    height,
-  }));
-  return changeSelected(design, { stations });
-}
-
 /** Moves the selected end of a shape. It keeps its proportions, but is no narrower than the least. */
 export function scaleShape(design: Design, end: Point, least: number): Design {
   const before = selectedMember(design);

@@ -21,6 +21,8 @@ const STATE: ToolbarState = {
   newShape: 'circle',
   started: false,
   selected: null,
+  pulls: null,
+  moved: null,
   joint: null,
   hasJoints: true,
   pattern: { kind: 'zigzag', material: 'steel', made: null, filling: 'first' },
@@ -41,9 +43,7 @@ test('says what the active tool is waiting for', () => {
     slope: 'level' as const,
     heights: [1, 1] as [number, number],
     road: false,
-    point: false,
     profile: null,
-    canRemovePoint: false,
   };
   const drawn = { ...STATE, tool: 'build' as const, selected: { ...selected, isNew: true } };
   expect(hintFor(drawn)).toMatch(/draw the next one/);
@@ -89,4 +89,11 @@ test('the pattern tool says which member to press, and what can change', () => {
   const made = { count: 4, height: 0.5, ...can };
   expect(hint({ made })).toMatch(/^Change it as a whole/);
   expect(hint({ made, filling: 'second' })).toMatch(/on the other side/);
+});
+
+test('while a button is held it says what a drag does, and then how far the point went', () => {
+  const state = { ...STATE, tool: 'build', pulls: 'nudge' } as const;
+  expect(hintFor(state)).toMatch(/^Drag to move the point/);
+  expect(hintFor({ ...state, moved: '0.25 m up' })).toBe('0.25 m up');
+  expect(hintFor({ ...STATE, pulls: 'arch' })).toMatch(/thicker ends/);
 });

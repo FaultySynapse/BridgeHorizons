@@ -21,7 +21,7 @@ import { type Handles, type Span, Tool, type ToolOptions } from './tool';
  */
 export class BuildTool extends Tool {
   private readonly style: () => MemberStyle;
-  private readonly shaping: Shaping;
+  override readonly shaping: Shaping;
   /**
    * The press under way, if that is to draw: where its member starts, and whether that was placed
    * before. Kept here, because an undo during the press can bring back another start.

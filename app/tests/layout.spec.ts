@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { dragMouse, draw, drawStrongBridge, press, showStress } from './drawing';
+import { dragMouse, draw, drawn, drawStrongBridge, press, showStress } from './drawing';
 
 const PHONES = [
   [320, 460],
@@ -27,7 +27,8 @@ const PANELS = [
   '.verdict',
   '.hint',
   '.playback',
-  '.toolbar',
+  '.toolbar:not(.point-menu)',
+  '.point-menu',
 ];
 
 /** Pairs of panels that overlap, and panels that leave the screen. The dock scrolls and clips its own. */
@@ -35,6 +36,7 @@ const clashes = (page: Page) =>
   page.evaluate((selectors) => {
     const boxes = selectors.flatMap((name) =>
       [...document.querySelectorAll(name)]
+        .filter((element) => getComputedStyle(element).visibility === 'visible')
         .map((element) => {
           const { left, right, ...box } = element.getBoundingClientRect().toJSON() as DOMRect;
           const dock = element.closest('.dock')?.getBoundingClientRect();
@@ -63,6 +65,7 @@ const clashes = (page: Page) =>
 const unreachable = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('#ui button, #ui select, #ui input')]
+      .filter((control) => getComputedStyle(control).visibility === 'visible')
       .filter((control) => control.getClientRects().length > 0)
       .filter((control) => {
         control.scrollIntoView({ block: 'nearest' });
@@ -96,6 +99,8 @@ const cutOff = (page: Page) =>
 async function expectRoom(page: Page, state: string, goals: boolean): Promise<void> {
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
+    // The menu at a point follows with the view. Waiting takes long without a graphics card.
+    if (await page.locator('.point-menu').isVisible()) await drawn(page);
     const at = `${state}, ${width}×${height}`;
     expect.soft(await clashes(page), at).toEqual([]);
     expect.soft(await unreachable(page), at).toEqual([]);
@@ -138,6 +143,32 @@ test('nothing covers anything else in Build with a member selected, at any phone
   await expectRoomWithGoals(page, 'Build');
 });
 
+test('the menu at a point covers nothing else, and not the point, at any phone size', async ({
+  page,
+}) => {
+  const menu = page.getByRole('group', { name: 'Point' });
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await showStress(page);
+  await pressBridge(page, 0.3);
+  // This gives it a point in the middle.
+  await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');
+  await expect(page.getByText('Height 0.5 to 1 m')).toBeVisible();
+  await page.mouse.click(0.5 * width, 0.5 * height);
+  await expect(menu).toBeVisible();
+  await expectRoom(page, 'A selected point with stress', false);
+  await press(page, 'Close layers');
+  await expectRoomWithGoals(page, 'A selected point');
+  for (const [width, height] of PHONES) {
+    await page.setViewportSize({ width, height });
+    await drawn(page);
+    const box = await menu.boundingBox();
+    if (!box) throw new Error('Not on screen');
+    // The point is halfway up the view, and about 8 px large.
+    const distance = Math.max(height / 2 - box.y - box.height, box.y - height / 2);
+    expect.soft(distance, `${width}×${height}`).toBeGreaterThan(height < 330 ? 15 : 22);
+  }
+});
+
 test('nothing covers anything else with a tool, at any phone size', async ({ page }) => {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await press(page, 'Joint');
@@ -145,10 +176,17 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
   await page.getByRole('combobox', { name: 'Joint type' }).selectOption('slide');
   await expect(page.getByRole('button', { name: 'Keep the other' })).toBeVisible();
   await expectRoomWithGoals(page, 'Joint with one selected');
-  for (const tool of ['Shape', 'Build', 'Pattern', 'Trim', 'Loads']) {
+  for (const tool of ['Shape', 'Build', 'Trim', 'Loads']) {
     await press(page, tool);
     await expectRoom(page, tool, false);
   }
+});
+
+test('nothing covers anything else with a new shape or member, at any phone size', async ({
+  page,
+}) => {
+  // Results stay on with every tool.
+  await showStress(page);
   await press(page, 'Shape');
   await page.getByRole('combobox', { name: 'Shape' }).selectOption('hexagon');
   await expectRoom(page, 'Shape with a hexagon', false);
@@ -160,7 +198,11 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
   await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Build with a new member');
+});
+
+test('nothing covers anything else with a new pattern, at any phone size', async ({ page }) => {
   await press(page, 'Pattern');
+  await expectRoom(page, 'Pattern', false);
   await dragMouse(page, [0.2, 0.2], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Thicker' })).toBeVisible();
   await expectRoomWithGoals(page, 'A new pattern');
@@ -192,6 +234,17 @@ test('the controls for a level bridge leave its points in view on upright phones
   await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectInView('drawn');
+});
+
+test('the controls for a member take one row on low phones', async ({ page }) => {
+  for (const [width, height] of [
+    [667, 375],
+    [844, 390],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const row = await page.locator('.toolbar.member').boundingBox();
+    expect.soft(row?.height, `${width}×${height}`).toBeLessThan(80);
+  }
 });
 
 test('the controls for a load leave the sagging bridge in view on upright phones', async ({
@@ -244,7 +297,15 @@ test('the row of controls that scrolls shows the one in focus, and starts at the
   for (const width of [320, 375, 412]) {
     await page.setViewportSize({ width, height: 667 });
     await row.getByRole('button', { name: 'Lower' }).focus();
-    for (const name of ['Higher', 'Road', 'Height profile', 'Delete member']) {
+    for (const name of [
+      /^Height \d/,
+      'Higher',
+      'Arch',
+      'Move',
+      'Road',
+      'Height profile',
+      'Delete member',
+    ]) {
       await page.keyboard.press('Tab');
       const control = row.getByLabel(name).or(row.getByRole('button', { name, exact: true }));
       await expect(control).toBeFocused();

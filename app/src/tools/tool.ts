@@ -1,4 +1,4 @@
-import type { Design, Editor, PatternLimits, SizeSteps } from '../editor';
+import type { Design, Editor, PatternLimits, SizeSteps, ThicknessSteps } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type {
   JointShape,
@@ -10,9 +10,23 @@ import type {
   Trim,
 } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
+import type { Shaping } from './shaping';
 
 /** What the player can work with. `modify` is what is left when no tool is picked. */
 export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'trim' | 'load';
+
+/** What a button changes about the selected member while the player drags from it. */
+export type Pull =
+  /** Every point by the same. */
+  | 'thickness'
+  /** The ends most, and the middle not at all. */
+  | 'arch'
+  /** Its place. */
+  | 'move'
+  /** Only the selected point. */
+  | 'point-thickness'
+  /** The place of that, finer than a drag of the point itself. */
+  | 'nudge';
 
 /** The parts of the viewport that the tools need. */
 export interface Camera {
@@ -63,6 +77,12 @@ export interface ToolOptions {
     /** Height of the members of a new pattern of this material. */
     heightOf(material: MaterialId): number;
   };
+  /** The steps for the thickness of a member of this material. */
+  stepsOf(material: MaterialId): ThicknessSteps;
+  /** How far a drag goes for one of those steps, in CSS pixels. */
+  pixelsPerStep: number;
+  /** How far a point goes when it is moved with a button, as a share of the drag. */
+  fineness: number;
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;
   /** What the tools show has changed, though the design has not. */
@@ -95,6 +115,8 @@ export interface Span {
  */
 export abstract class Tool {
   protected readonly options: ToolOptions;
+  /** How it shapes the selected member, or null if it does not. */
+  readonly shaping: Shaping | null = null;
 
   constructor(options: ToolOptions) {
     this.options = options;

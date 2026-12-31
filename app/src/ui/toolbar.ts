@@ -1,4 +1,5 @@
 import type { MaterialId, ShapeType } from '../engine';
+import type { Pull } from '../tools';
 import {
   type JointActions,
   JointControls,
@@ -29,6 +30,7 @@ import { type StyleActions, StyleControls } from './controls/style-controls';
 import type { Style } from './controls/style-pickers';
 import { ToolBar, type ToolBarActions, type ToolBarState } from './controls/tool-bar';
 import { type TrimState, trimHint } from './controls/trim-controls';
+import { PULL_HINTS } from './pull-button';
 
 export interface ToolbarState extends ToolBarState {
   /** What to say when there is nothing more pressing, or an empty string. */
@@ -41,6 +43,10 @@ export interface ToolbarState extends ToolBarState {
   started: boolean;
   /** The member being adjusted, or null. */
   selected: SelectedState | null;
+  /** What the button that is held changes about it, or null. */
+  pulls: Pull | null;
+  /** How far the point went that is moved with a button, or null. */
+  moved: string | null;
   /** The joint being set up, or null. */
   joint: JointState | null;
   /** The test loads. */
@@ -92,6 +98,11 @@ export class Toolbar {
     this.bar = new ToolBar(root, actions);
   }
 
+  /** Moves the focus to the first thing to change about the selected member as a whole. */
+  focusMember(): void {
+    this.member.focus();
+  }
+
   update(state: ToolbarState): void {
     const { editing, tool, newStyle, newShape, joint, selected, loads } = state;
     const building = tool === 'build';
@@ -117,6 +128,7 @@ export class Toolbar {
     const hint = hintFor(state);
     this.hint.hidden = hint === '';
     this.hint.textContent = hint;
+    this.hint.dataset.urgent = String(state.problem !== null || state.pulls !== null);
   }
 }
 
@@ -126,6 +138,7 @@ export function hintFor(state: ToolbarState): string {
   // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
   if (!editing) return note;
+  if (state.pulls) return state.moved ?? PULL_HINTS[state.pulls];
   // While something is added, what is wrong elsewhere can wait.
   if (tool === 'build') {
     if (selected) return memberHint(selected);

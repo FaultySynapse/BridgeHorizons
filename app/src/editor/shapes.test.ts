@@ -3,7 +3,7 @@ import type { CurveType, Point } from '../engine';
 import {
   type Design,
   EMPTY_DESIGN,
-  moveShape,
+  moveMember,
   resizeShape,
   restyle,
   scaleShape,
@@ -50,11 +50,10 @@ test('scaling keeps the proportions, down to the least width', () => {
 test('only shapes are moved or resized as a whole', () => {
   const steps = { sizeStep: 0.1, least: 0.1 };
   const straight = design('straight');
-  expect(moveShape(straight, at(1, 1))).toBe(straight);
   expect(resizeShape(straight, 1, steps)).toBe(straight);
   expect(sizeHandle(straight, 1)).toBeNull();
   const oval = design('oval');
-  expect(moveShape(oval, at(0, 0))).toBe(oval);
+  expect(moveMember(oval, at(0, 0))).toBe(oval);
   expect(resizeShape(oval, 2.04, steps)).toBe(oval);
   expect(heights(resizeShape(oval, 2.06, steps))).toEqual([2.1, 2.1]);
 });
