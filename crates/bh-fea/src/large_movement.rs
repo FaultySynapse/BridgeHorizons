@@ -5,6 +5,7 @@
 
 use crate::element::{GAUSS_3, gauss_3x3, gradients, shape};
 use crate::fibres::Fibres;
+use crate::shearing::Shearing;
 use crate::yielding::{Lasting, Response, UNYIELDED, Yielding, elastic_tangent};
 use crate::{IsotropicElastic, Section, Strain, Stress, Vec2};
 
@@ -27,6 +28,8 @@ pub(crate) struct LargeElement {
     material: IsotropicElastic,
     /// How the material gives way, unless it is elastic up to where it breaks.
     pub yielding: Option<Yielding>,
+    /// How it slides along itself, if it is ground. It has no `yielding` then.
+    pub shearing: Option<Shearing>,
     /// If it has any, `material` is only the soft body that they are in.
     fibres: Option<Fibres>,
     /// What yielding has left so far. Trying out a shape does not change it.
@@ -78,6 +81,7 @@ impl LargeElement {
             points,
             material: section.material,
             yielding: None,
+            shearing: None,
             fibres: None,
             lasting: [UNYIELDED; 9],
             mass,
@@ -140,14 +144,20 @@ impl LargeElement {
 
     fn respond(&self, point: usize, strain: Strain) -> Response {
         let before = &self.lasting[point];
-        match &self.yielding {
-            Some(yielding) => yielding.respond(&self.material, strain, before),
-            None => Response {
+        match (&self.yielding, &self.shearing) {
+            (Some(yielding), _) => yielding.respond(&self.material, strain, before),
+            (None, Some(shearing)) => shearing.respond(&self.material, strain, before),
+            (None, None) => Response {
                 stress: self.material.stress(strain),
                 tangent: elastic_tangent(&self.material),
                 lasting: *before,
             },
         }
+    }
+
+    /// Whether it can keep a new shape.
+    pub fn can_yield(&self) -> bool {
+        self.yielding.is_some() || self.shearing.is_some()
     }
 
     /// The most lasting stretch near each corner.
@@ -164,15 +174,23 @@ impl LargeElement {
 
     /// Stress at a local position. Lasting strain is blended between integration points.
     pub fn stress_at(&self, nodes: &Nodal, moved: &Nodal, at: Vec2) -> Stress {
-        let mut elastic = strain_at(nodes, moved, at);
-        if self.yielding.is_some() {
+        let mut strain = strain_at(nodes, moved, at);
+        let mut left = UNYIELDED;
+        if self.can_yield() {
             for (weight, lasting) in blend(at).iter().zip(&self.lasting) {
-                elastic.xx -= weight * lasting.strain.xx;
-                elastic.yy -= weight * lasting.strain.yy;
-                elastic.gamma_xy -= weight * lasting.strain.gamma_xy;
+                left.strain.xx += weight * lasting.strain.xx;
+                left.strain.yy += weight * lasting.strain.yy;
+                left.strain.gamma_xy += weight * lasting.strain.gamma_xy;
+                left.amount += weight * lasting.amount;
             }
         }
-        (self.material.stress(elastic)).plus(self.fibre_stress(moved).0)
+        if let Some(shearing) = &self.shearing {
+            return shearing.respond(&self.material, strain, &left).stress;
+        }
+        strain.xx -= left.strain.xx;
+        strain.yy -= left.strain.yy;
+        strain.gamma_xy -= left.strain.gamma_xy;
+        (self.material.stress(strain)).plus(self.fibre_stress(moved).0)
     }
 
     /// The force each node needs to hold the element in this shape.
@@ -420,9 +438,14 @@ mod tests {
             hardening: 50.0,
             stretch: 1.0,
         };
-        for yielding in [None, Some(yielding)] {
+        let shearing = Shearing {
+            strength: 5.0,
+            hardening: 20.0,
+        };
+        for (yielding, shearing) in [(None, None), (Some(yielding), None), (None, Some(shearing))] {
             let element = LargeElement {
                 yielding,
+                shearing,
                 ..element()
             };
             check_stiffness(&element);

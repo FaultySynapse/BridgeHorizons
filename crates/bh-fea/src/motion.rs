@@ -18,8 +18,8 @@ use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
 use crate::stability::{bodies_by_element, find_loose_node, unsupported_nodes};
 use crate::{
-    Axis, FeaError, Loads, MaterialPoint, Mesh, Model, Stiffness, Strain, Stress, Tie, Vec2,
-    Yielding,
+    Axis, FeaError, Loads, MaterialPoint, Mesh, Model, Shearing, Stiffness, Strain, Stress, Tie,
+    Vec2, Yielding,
 };
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
@@ -198,15 +198,33 @@ impl Motion {
     /// Lets a section of the model give way before it breaks. Set this before anything moves.
     pub fn set_yielding(&mut self, section: usize, yielding: Yielding) -> Result<(), FeaError> {
         yielding.validate()?;
+        for element in self.elements_of(section)? {
+            (element.yielding, element.shearing) = (Some(yielding), None);
+        }
+        Ok(())
+    }
+
+    /// Lets a section of the model slide along itself, as ground does. Its material should be one
+    /// [in plane strain](crate::IsotropicElastic::in_plane_strain). Set this before anything moves.
+    pub fn set_shearing(&mut self, section: usize, shearing: Shearing) -> Result<(), FeaError> {
+        shearing.validate()?;
+        for element in self.elements_of(section)? {
+            (element.yielding, element.shearing) = (None, Some(shearing));
+        }
+        Ok(())
+    }
+
+    fn elements_of(
+        &mut self,
+        section: usize,
+    ) -> Result<impl Iterator<Item = &mut LargeElement>, FeaError> {
         if section >= self.model.sections.len() {
             return Err(FeaError::MissingReference);
         }
-        for (element, e) in self.elements.iter_mut().zip(&self.model.mesh.elements) {
-            if e.section == section {
-                element.yielding = Some(yielding);
-            }
-        }
-        Ok(())
+        Ok((self.elements.iter_mut())
+            .zip(&self.model.mesh.elements)
+            .filter(move |(_, e)| e.section == section)
+            .map(|(element, _)| element))
     }
 
     /// How much an element has yielded for good near each of its corners, as a strain.
@@ -219,7 +237,7 @@ impl Motion {
     }
 
     fn can_yield(&self) -> bool {
-        self.elements.iter().any(|e| e.yielding.is_some())
+        self.elements.iter().any(LargeElement::can_yield)
     }
 
     pub fn model(&self) -> &Model {

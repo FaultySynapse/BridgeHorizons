@@ -23,6 +23,7 @@ mod mesh;
 mod model;
 mod motion;
 mod release;
+mod shearing;
 mod solver;
 mod stability;
 mod yielding;
@@ -37,6 +38,7 @@ pub use loads::Loads;
 pub use mesh::{Element, Mesh};
 pub use model::{Axis, Cable, MaterialPoint, Model, Section, Stiffness, Tie};
 pub use motion::{Motion, MotionError, Work};
+pub use shearing::Shearing;
 pub use solver::{Solution, Solver};
 pub use yielding::Yielding;
 
