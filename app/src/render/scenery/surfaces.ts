@@ -477,6 +477,7 @@ const SEEN_THROUGH: ReadonlyMap<string, number> = new Map([
   ['river', 9],
   ['sea', 9],
   ['mud', 9],
+  ['stream', 9],
 ]);
 
 export type SurfaceName = keyof typeof MAKE | 'road';
