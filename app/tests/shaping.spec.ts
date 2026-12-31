@@ -71,3 +71,24 @@ test('the arrow keys do the same, and Escape drops a drag', async ({ page, hasTo
   await drag.lift();
   await expect(heights(page)).toHaveText('Height 1 m');
 });
+
+test('a drag that is interrupted changes nothing', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'A mouse is enough to try this.');
+  const button = page.locator('.member').getByRole('button', { name: /^Height/ });
+  await button.evaluate((element: HTMLElement) => {
+    element.addEventListener('pointerdown', ({ pointerId }) => {
+      element.dataset.pointer = String(pointerId);
+    });
+  });
+  const drag = await pull(page, hasTouch, /^Height/, 0, 50);
+  await expect(heights(page)).toHaveText('Height 2 m');
+  await button.evaluate((element: HTMLElement) => {
+    const pointerId = Number(element.dataset.pointer);
+    element.dispatchEvent(new PointerEvent('pointercancel', { pointerId }));
+  });
+  await expect(heights(page)).toHaveText('Height 1 m');
+  await drag.to(0.5, 0.2);
+  await drag.lift();
+  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();
+});

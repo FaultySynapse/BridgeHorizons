@@ -142,22 +142,31 @@ export class Toolbox implements PointerInputHandlers {
     return this.tool.shaping?.pulls ?? null;
   }
 
-  /** The player pressed a button that changes the selected member while it is dragged from. */
-  hold(pull: Pull): void {
-    if (!this.options.canEdit()) return;
-    this.tool.shaping?.hold(pull);
+  /**
+   * The player pressed a button that changes the selected member while it is dragged from. Returns
+   * false if that cannot be now, such as while another finger draws or holds another button.
+   */
+  hold(pull: Pull): boolean {
+    if (!this.options.canEdit() || this.tool.busy || !this.tool.shaping?.hold(pull)) return false;
     this.options.onPreview();
+    return true;
   }
 
-  /** The pointer that holds the button went from one pixel to another. */
-  pull(from: ScreenPoint, to: ScreenPoint): void {
-    this.tool.shaping?.pull(from, to);
+  /** The pointer that holds this button went from one pixel to another. */
+  pull(pull: Pull, from: ScreenPoint, to: ScreenPoint): void {
+    if (this.pulls === pull) this.tool.shaping?.pull(from, to);
   }
 
-  release(): void {
+  release(pull: Pull): void {
+    if (this.pulls !== pull) return;
     this.tool.shaping?.release();
     // The edit may change nothing, but the preview still has to go.
     this.options.onPreview();
+  }
+
+  /** The press on this button was interrupted, so nothing changes. */
+  letGo(pull: Pull): void {
+    if (this.pulls === pull) this.cancel();
   }
 
   /** Does what a drag of one step from that button would. */
@@ -252,6 +261,7 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   tap(at: ScreenPoint): void {
+    if (this.pulls) return;
     this.options.onTap(at);
     if (this.options.canEdit()) this.tool.tap(at);
   }

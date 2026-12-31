@@ -2,7 +2,8 @@ import { button } from './elements';
 import type { ScreenPoint } from './gestures';
 
 export interface PullHandlers {
-  hold(): void;
+  /** Returns whether it took hold. If not, the rest of the press means nothing. */
+  hold(): boolean;
   /** Where the press began, and where it is now. */
   pull(from: ScreenPoint, to: ScreenPoint): void;
   release(): void;
@@ -29,15 +30,15 @@ export function pullButton(
   handlers: PullHandlers,
 ): HTMLButtonElement {
   const element = button(name, () => {});
-  element.title = help;
+  element.title = `${help}, or use the arrow keys`;
   element.classList.add('pull', ways);
   let held: { pointer: number; from: ScreenPoint } | null = null;
   const placeOf = ({ clientX: x, clientY: y }: PointerEvent): ScreenPoint => ({ x, y });
   element.addEventListener('pointerdown', (event) => {
     if (held || event.button !== 0) return;
+    if (!handlers.hold()) return;
     element.setPointerCapture(event.pointerId);
     held = { pointer: event.pointerId, from: placeOf(event) };
-    handlers.hold();
   });
   element.addEventListener('pointermove', (event) => {
     if (held?.pointer === event.pointerId) handlers.pull(held.from, placeOf(event));

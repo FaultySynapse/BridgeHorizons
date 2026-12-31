@@ -134,6 +134,28 @@ describe('arch', () => {
     expect(heights(arch(before, -9, STEPS))).toEqual([0.25, 1, 0.75]);
   });
 
+  test('comes down again to a middle that is as thin as can be', () => {
+    // By straight lines, the third of these is not quite in the middle.
+    for (const [bend, rise] of [
+      [1, 3],
+      [2, 5],
+      [3, 1],
+      [3, 7],
+      [4, 3],
+    ] as const) {
+      const [member] = design([[0, 0.25]]).structure.members;
+      const places = [at(0), at(bend, rise), at(10, rise + 1), at(20 - bend, rise), at(20)];
+      const stations = places.map((position) => ({ position, height: 0.25 }));
+      if (!member) throw new Error('No member');
+      const before = {
+        ...design([[0, 1]]),
+        structure: { members: [{ ...member, stations }], joints: [] },
+      };
+      const after = arch(arch(before, 1, STEPS), -1, STEPS);
+      for (const height of heights(after)) expect(height).toBeCloseTo(0.25, 5);
+    }
+  });
+
   test('what goes up comes down again', () => {
     const before = design([
       [0, 1],

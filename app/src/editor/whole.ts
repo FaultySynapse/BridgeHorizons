@@ -34,13 +34,17 @@ export function arch(design: Design, by: number, steps: ThicknessSteps): Design 
   const arched = addThickness(
     design,
     { ...member, stations },
-    placesAlong(stations).map((place) => (2 * place - 1) ** 2),
+    placesAlong(stations).map((place) => {
+      const share = (2 * place - 1) ** 2;
+      // The middle is often not quite in the middle.
+      return share < 1e-6 ? 0 : share;
+    }),
     by,
     steps,
   );
   const { selection } = design;
-  if (arched === design || !selection || stations === member.stations) return arched;
-  // The points have other numbers now.
+  if (arched === design || !selection) return arched;
+  // It is about the whole member, and the points may have other numbers now.
   return { ...arched, selection: { member: selection.member, point: null } };
 }
 
@@ -74,7 +78,9 @@ function addThickness(
   const wanted = snapToward(most, by, edgeStep) - most;
   // As far as the thinnest goes, so that the shape is kept.
   const least = Math.max(...changing.map(({ height, share }) => (lowest - height) / share));
-  const added = rounded(Math.max(wanted, Math.min(0, least)));
+  // Rounded heights can seem to be in the way of what fits exactly.
+  const fits = wanted >= least - 1e-4;
+  const added = rounded(fits ? wanted : Math.min(0, least));
   if (added === 0) return design;
   return changeSelected(design, {
     stations: stations.map((station, i): Station => {

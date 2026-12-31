@@ -350,9 +350,9 @@ const toolbar = new Toolbar(dock, scenario.materials, {
       return resizeShape(design, size + direction * SHAPES.sizeStep, SHAPES);
     }),
   hold: (pull) => tools.hold(pull),
-  pull: (from, to) => tools.pull(from, to),
-  release: () => tools.release(),
-  letGo: () => tools.cancel(),
+  pull: (pull, from, to) => tools.pull(pull, from, to),
+  release: (pull) => tools.release(pull),
+  letGo: (pull) => tools.letGo(pull),
   step: (pull, across, up) => tools.step(pull, across, up),
   toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),
   fillHeights: (type) => void profiles.fill(type),

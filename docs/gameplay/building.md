@@ -66,8 +66,8 @@ How we read v's five joints, to be tried out:
 
 How we read shaping by dragging, to be tried out:
 
-- Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps.
-- **Height** changes every point by the same, or only the selected one. The edges go in steps of a quarter metre from the line, finer for cables, so that members line up. The plus and minus beside it take half such a step where the material lies on both sides of the line.
+- Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps. A way to use Arch and Move by touch without dragging is still missing.
+- **Height** changes every point by the same, or only the selected one. At the thickest point the edges go in steps of a quarter metre from the line, finer for cables, so that members line up. Whether every point should land on the grid is open, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
 - **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
 - **Move** shifts the member on the same grid as points.
 - It stops at the least thickness, and keeps its shape there.

@@ -200,11 +200,12 @@ export class Shaping {
     return null;
   }
 
-  /** A button that changes the member was pressed. */
-  hold(pull: Pull): void {
-    if (this.holds || !this.member) return;
+  /** A button that changes the member was pressed. Returns whether there is one to change. */
+  hold(pull: Pull): boolean {
+    if (this.holds || !this.member) return false;
     this.setHovered(null);
     this.held = { pull, result: this.options.editor.design };
+    return true;
   }
 
   /** The pointer that holds the button went from one pixel to another. */

@@ -27,11 +27,11 @@ export interface MemberActions {
   /** `direction` is 1 for higher and -1 for lower. */
   changeHeight(direction: 1 | -1): void;
   /** A button that changes the member while the player drags from it was pressed. */
-  hold(pull: Pull): void;
-  pull(from: ScreenPoint, to: ScreenPoint): void;
-  release(): void;
+  hold(pull: Pull): boolean;
+  pull(pull: Pull, from: ScreenPoint, to: ScreenPoint): void;
+  release(pull: Pull): void;
   /** The press was interrupted, so nothing changes. */
-  letGo(): void;
+  letGo(pull: Pull): void;
   /** An arrow key was pressed on it: 1 is to the right or up, and -1 to the left or down. */
   step(pull: Pull, across: number, up: number): void;
   toggleRoad(): void;
@@ -68,9 +68,9 @@ export class MemberControls {
     const pull = (kind: Pull, name: string) =>
       pullButton(name, PULL_HINTS[kind], kind === 'move' ? 'all' : 'up-down', {
         hold: () => actions.hold(kind),
-        pull: actions.pull,
-        release: actions.release,
-        cancel: actions.letGo,
+        pull: (from, to) => actions.pull(kind, from, to),
+        release: () => actions.release(kind),
+        cancel: () => actions.letGo(kind),
         step: (across, up) => actions.step(kind, across, up),
       });
     this.height = pull('thickness', '');
