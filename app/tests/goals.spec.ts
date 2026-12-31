@@ -41,7 +41,7 @@ test('says while building what the design rules out', async ({ page }) => {
   await expect(mark(page, /timber/)).toHaveAccessibleName('open');
 });
 
-test('a bridge that carries the truck passes, once playback gets there', async ({ page }) => {
+test('a bridge that carries the vehicle passes, once playback gets there', async ({ page }) => {
   await drawStrongBridge(page);
   await runTest(page);
   await expect(verdict(page)).toHaveText('Passed, with 1 of 5 achievements');
@@ -95,7 +95,7 @@ test('nothing is kept before playback shows it', async ({ page }) => {
   await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(2);
 });
 
-test('a bridge that drops the truck does not pass', async ({ page }) => {
+test('a bridge that drops the vehicle does not pass', async ({ page }) => {
   await drawBridge(page);
   await runTest(page);
   await expect(verdict(page)).toHaveText('Not passed: A vehicle fell');

@@ -12,6 +12,7 @@ export const HEAVY_LOAD: Scenario = {
     route: { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } },
     goal: [{ type: 'vehiclesCross', within: 60 }],
   },
+  vehicleLook: 'truck',
   achievements: {
     thrifty: { type: 'costsAtMost', cost: 10_000 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },

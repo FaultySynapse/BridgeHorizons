@@ -1,5 +1,15 @@
 import type { Vehicle } from '../engine';
 
+/** PLACEHOLDER: a family car of 1.5 tonnes, with its engine in front. */
+export const CAR: Vehicle = {
+  axles: [
+    { position: 0, mass: 800 },
+    { position: 2.6, mass: 700 },
+  ],
+  centreHeight: 0.6,
+  speed: 5,
+};
+
 /**
  * PLACEHOLDER: a loaded truck of 24 tonnes. It goes slowly enough to watch, and not to flip over
  * where an arch leaves the bank.

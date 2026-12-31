@@ -49,7 +49,7 @@ export function mapOf(
 ): MapEntry {
   const entry = (stage: Stage): MapEntry => {
     const { scenario, after, price } = stage;
-    const { id, name, site, task, achievements } = scenario;
+    const { id, name, site, task, vehicleLook, achievements } = scenario;
     const earned = progress.passed[id]?.achievements ?? [];
     return {
       id,
@@ -64,6 +64,7 @@ export function mapOf(
       site,
       route: task.route,
       vehicle: task.vehicle,
+      vehicleLook,
       current: scenario === current,
       href: `?${new URLSearchParams({ [PARAMETER]: id })}`,
       next: tree.filter((other) => other.after === id).map(entry),
