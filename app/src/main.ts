@@ -13,6 +13,7 @@ import {
   isShape,
   notKept,
   type Pattern,
+  patternPoints,
   removeMember,
   removePoint,
   removeSelected,
@@ -841,6 +842,7 @@ function patternStateOf(design: Design): PatternState['made'] {
     canHaveFewer: tools.withCount(design, -1) !== design,
     canBeThicker: canSize(1),
     canBeThinner: canSize(-1),
+    canMove: patternPoints(design).length > 0,
   };
 }
 

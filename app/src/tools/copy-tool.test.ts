@@ -220,3 +220,21 @@ test('pointing lights up what a press would mean, next to what is picked', () =>
   tools.hover(pixel(3.1, 5));
   expect(onMarks).not.toHaveBeenCalled();
 });
+
+test('the dot in the first copy changes the distance of all, and the button does so finely', () => {
+  const world = begin();
+  const { tools, editor } = world;
+  drag(world, [3, 5], [3, 8]);
+  editor.apply((design) => tools.withCount(design, 1));
+  expect(tools.handles.points).toEqual([at(5, 8)]);
+  // The dot goes before the copy that it is on.
+  drag(world, [5, 8], [5, 9]);
+  expect(starts(world).slice(2)).toEqual([at(0, 9), at(0, 13)]);
+  tools.hold('pattern');
+  tools.pull('pattern', pixel(0, 0), pixel(1, 0));
+  tools.release('pattern');
+  expect(starts(world).slice(2)).toEqual([at(0.25, 9), at(0.5, 13)]);
+  editor.undo();
+  editor.undo();
+  expect(starts(world).slice(2)).toEqual([at(0, 8), at(0, 11)]);
+});

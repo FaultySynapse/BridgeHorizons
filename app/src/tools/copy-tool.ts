@@ -17,8 +17,9 @@ import {
   pointedAmong,
   sameChoices,
 } from './choices';
+import { PatternShaping } from './pattern-shaping';
 import type { Targets } from './targets';
-import { type Span, Tool, type ToolOptions } from './tool';
+import { type Handles, type Span, Tool, type ToolOptions } from './tool';
 
 interface Drag {
   readonly from: Point;
@@ -36,6 +37,7 @@ interface Drag {
 export class CopyTool extends Tool {
   private readonly targets: Targets;
   private readonly chooser: Chooser;
+  override readonly shaping: PatternShaping;
   private picked: Member[] = [];
   /** Where the pointer is. */
   private place: ScreenPoint | null = null;
@@ -47,6 +49,7 @@ export class CopyTool extends Tool {
     super(options);
     this.targets = targets;
     this.chooser = chooser;
+    this.shaping = new PatternShaping(options, targets);
   }
 
   /** How many members are picked. */
@@ -60,19 +63,26 @@ export class CopyTool extends Tool {
 
   override get dragged(): Design {
     const { step, drag } = this;
-    if (!drag || !step || drag.isUnclear) return this.options.editor.design;
+    if (!drag || !step || drag.isUnclear) return this.shaping.dragged;
     return this.withCopy(drag.members, step);
+  }
+
+  override get handles(): Handles {
+    const { drag, place, shaping } = this;
+    const current = shaping.current ?? (place && shaping.pointAt(place));
+    return { points: drag ? [] : shaping.points, current, additions: [] };
   }
 
   override get span(): Span | null {
     const { drag, step } = this;
+    if (this.shaping.holds) return this.shaping.span;
     if (!drag || !step || (step.x === 0 && step.y === 0)) return null;
     return { from: drag.from, to: { x: drag.from.x + step.x, y: drag.from.y + step.y } };
   }
 
   override get pointed(): Pointed {
     const { drag } = this;
-    if (drag?.isUnclear) return NOTHING;
+    if (drag?.isUnclear || this.shaping.holds) return NOTHING;
     if (drag) return { ...NOTHING, picked: this.choicesOf(drag.members) };
     return {
       ...pointedAmong(this.pointedChoices(this.place)),
@@ -81,13 +91,17 @@ export class CopyTool extends Tool {
   }
 
   override hover(at: ScreenPoint | null): void {
-    const before = this.pointedChoices(this.place);
+    const { place, shaping } = this;
+    const before = this.pointedChoices(place);
+    const point = place && shaping.pointAt(place);
     this.place = at;
-    if (!sameChoices(before, this.pointedChoices(at))) this.options.onMarks();
+    const isSame = samePoint(point, at && shaping.pointAt(at));
+    if (!isSame || !sameChoices(before, this.pointedChoices(at))) this.options.onMarks();
   }
 
-  /** A drag that begins on another member copies only that. Without any, it moves the view. */
+  /** The place of the first copy goes before members. A drag that begins on another member copies only that. Without any, it moves the view. */
   override grab(at: ScreenPoint): boolean {
+    if (this.shaping.grab(at)) return true;
     const from = this.options.camera.pointAt(at);
     const under = this.membersAt(at);
     const isOther = under.length > 0 && !under.some((member) => this.picked.includes(member));
@@ -98,6 +112,7 @@ export class CopyTool extends Tool {
   }
 
   override move(at: ScreenPoint, moved: boolean): void {
+    this.shaping.move(at, moved);
     const { drag, step } = this;
     const to = moved ? this.options.camera.pointAt(at) : drag?.from;
     if (!drag || !to) return;
@@ -106,6 +121,10 @@ export class CopyTool extends Tool {
   }
 
   override drop(at: ScreenPoint, moved: boolean): void {
+    if (this.shaping.holds) {
+      if (!this.shaping.drop(at, moved)) this.tap(at);
+      return;
+    }
     if (!this.drag) return;
     if (!moved) {
       this.drag = null;
@@ -138,7 +157,7 @@ export class CopyTool extends Tool {
   }
 
   override get busy(): boolean {
-    return this.drag !== null;
+    return this.drag !== null || this.shaping.holds;
   }
 
   /** Lets go of the member that was picked last. */
@@ -153,6 +172,7 @@ export class CopyTool extends Tool {
 
   /** What is picked stays, so that the player can move the view with two fingers. */
   override cancel(): void {
+    this.shaping.cancel();
     this.drag = null;
     this.place = null;
     this.waitingTaps = [];
@@ -163,6 +183,7 @@ export class CopyTool extends Tool {
   }
 
   override designChanged(): void {
+    this.shaping.cancel();
     const { members } = this.options.editor.design.structure;
     this.picked = this.picked.filter((member) => members.includes(member));
     this.drag = null;

@@ -5,6 +5,7 @@ import {
   lengthOf,
   nearestAlong,
   placesAlong,
+  placesOnEach,
   type Rail,
   type Rails,
   SAME_PLACE,
@@ -89,13 +90,18 @@ export function fittingCount(kind: PatternKind, about: number, mostSteps: number
 
 /** The count that is one press further, in the direction of 1 or -1. */
 export function nextCount(pattern: Pattern, direction: number, mostSteps: number): number {
-  const { kind, count, rails } = pattern;
-  return countOn(rails, kind, count + direction * STEPS_AT_ONCE[kind], mostSteps);
+  const { kind, count } = pattern;
+  return countOn(pattern, kind, count + direction * STEPS_AT_ONCE[kind], mostSteps);
 }
 
 /** The nearest count for a kind on these rails. Both sides of a mast share the limit. */
-export function countOn(rails: Rails, kind: PatternKind, about: number, mostSteps: number): number {
-  return fittingCount(kind, about, mostSteps / placesAlong(rails, 1).length);
+export function countOn(
+  on: Pick<Pattern, 'rails' | 'ownRails'>,
+  kind: PatternKind,
+  about: number,
+  mostSteps: number,
+): number {
+  return fittingCount(kind, about, mostSteps / placesOn(on, 1).length);
 }
 
 /** A count that makes steps about as long as the rails are apart. */
@@ -105,7 +111,12 @@ export function usualCount(kind: PatternKind, rails: Rails, mostSteps: number): 
     const apart = average(a.map(({ position }, i) => distance(position, b[i]?.position)));
     return Math.max(lengthOf(a), lengthOf(b)) / (apart * STEP_LENGTH[kind]);
   });
-  return countOn(rails, kind, Math.max(...counts), mostSteps);
+  return countOn({ rails, ownRails: false }, kind, Math.max(...counts), mostSteps);
+}
+
+/** The sides of a truss are divided evenly, whatever its shape, so that it reaches all its corners. */
+function placesOn({ rails, ownRails }: Pick<Pattern, 'rails' | 'ownRails'>, count: number) {
+  return ownRails ? [placesOnEach(rails, count)] : placesAlong(rails, count);
 }
 
 /** The members of a pattern: first its rails, if they belong to it. None if there is no room. */
@@ -144,8 +155,9 @@ function usedPart(rail: Rail, lines: [Station, Station][]): Rail[] {
 }
 
 /** Both ends of each member between the rails. */
-function linesOf({ kind, count, rails }: Pattern): [Station, Station][] {
-  const lines = placesAlong(rails, count).flatMap((places) => linesBetween(kind, count, places));
+function linesOf(pattern: Pattern): [Station, Station][] {
+  const { kind, count } = pattern;
+  const lines = placesOn(pattern, count).flatMap((places) => linesBetween(kind, count, places));
   // Both sides of a mast that does not touch the deck begin with the same one.
   const names = lines.map((line) => JSON.stringify(line.map(({ position }) => position)));
   return lines.filter((_, i) => names.indexOf(names[i] ?? '') === i);

@@ -24,13 +24,20 @@ export const SAME_PLACE = 1e-6;
  * stands in the middle of a deck gives two sets of places, one for each side.
  */
 export function placesAlong(rails: Rails, count: number): [Station[], Station[]][] {
-  const steps = Array.from({ length: count + 1 }, (_, i) => i / count);
-  const across = placesAcross(rails, steps);
+  const across = placesAcross(rails, sharesOf(count));
   if (across) return [across];
-  const divide = (rail: Rail) => steps.map((share) => placeAt(rail, share * lengthOf(rail)));
   const [ofA, ofB] = partsFromMeeting(rails);
-  return ofA.flatMap((a) => ofB.map((b): [Station[], Station[]] => [divide(a), divide(b)]));
+  return ofA.flatMap((a) => ofB.map((b) => placesOnEach([a, b], count)));
 }
+
+/** Places at equal steps along each rail on its own, from its start to its end. */
+export function placesOnEach([a, b]: Rails, count: number): [Station[], Station[]] {
+  const divide = (rail: Rail) =>
+    sharesOf(count).map((share) => placeAt(rail, share * lengthOf(rail)));
+  return [divide(a), divide(b)];
+}
+
+const sharesOf = (count: number) => Array.from({ length: count + 1 }, (_, i) => i / count);
 
 /** Places straight across from each other, or null for rails that do not lie beside each other. */
 function placesAcross([a, b]: Rails, steps: number[]): [Station[], Station[]] | null {
