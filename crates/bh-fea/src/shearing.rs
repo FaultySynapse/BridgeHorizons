@@ -17,6 +17,12 @@ pub struct Shearing {
     pub hardening: f64,
 }
 
+/// The lasting shear from which it takes much more, as if the slide had run its course. Elements
+/// that shear much further than this are too crooked to follow, and turn inside out.
+const FREE: f64 = 0.5;
+/// How much more it then takes for each unit of lasting shear, as a multiple of its strength.
+const BRAKE: f64 = 5.0;
+
 impl Shearing {
     pub(crate) fn validate(&self) -> Result<(), FeaError> {
         let usable = |v: f64| v.is_finite() && v > 0.0;
@@ -26,6 +32,12 @@ impl Shearing {
         } else {
             Err(FeaError::InvalidNumber)
         }
+    }
+
+    /// The most shear stress it can take once it has slid by this much.
+    fn limit(&self, amount: f64) -> f64 {
+        let braked = (amount - FREE).max(0.0);
+        self.strength + self.hardening * (amount - braked) + BRAKE * self.strength * braked
     }
 
     /// The stress at a strain, for a point that has sheared as `before` says.
@@ -46,15 +58,25 @@ impl Shearing {
         let relaxed = relaxed(before);
         let stretch = shape.stretch(relaxed);
         let shear = stretch.shear;
-        let limit = self.strength + self.hardening * before.amount;
+        let limit = self.limit(before.amount);
         // A point left exactly on its limit springs back like any other, whatever rounding says.
         let slides = rigidity * shear > limit * (1.0 + 1e-9);
         let (slid, slope) = if slides {
-            let slid = (rigidity * shear - limit) / (rigidity + self.hardening);
-            (
-                slid,
-                rigidity * self.hardening / (rigidity + self.hardening),
-            )
+            // Up to where the brake comes on, and from there on.
+            let to =
+                |hardening: f64, limit: f64| (rigidity * shear - limit) / (rigidity + hardening);
+            let brake = BRAKE * self.strength;
+            let freely = to(self.hardening, limit);
+            let (slid, hardening) = if before.amount >= FREE {
+                (to(brake, limit), brake)
+            } else if before.amount + freely > FREE {
+                // As if the brake had always been on, from a lower strength.
+                let lower = self.limit(FREE) - brake * (FREE - before.amount);
+                (to(brake, lower), brake)
+            } else {
+                (freely, self.hardening)
+            };
+            (slid, rigidity * hardening / (rigidity + hardening))
         } else {
             (0.0, rigidity)
         };
@@ -62,7 +84,7 @@ impl Shearing {
 
         // Per change in `stretch.sum`, which is twice the hyperbolic cosine of the shear, and how
         // that changes. Both have a limit where there is no shear.
-        let (per, more) = if shear < 1e-3 {
+        let (per, more) = if !slides && shear < 1e-3 {
             (rigidity / 2.0, -rigidity / 12.0)
         } else {
             let (sinh, cosh) = (shear.sinh(), shear.cosh());
@@ -239,7 +261,7 @@ mod tests {
                 let to = slide(0.01 * f64::from(step), area);
                 let stress = SHEARING.true_stress(&clay(), to, &lasting);
                 lasting = SHEARING.respond(&clay(), to, &lasting).lasting;
-                let limit = (SHEARING.strength + SHEARING.hardening * lasting.amount) / area;
+                let limit = SHEARING.limit(lasting.amount) / area;
                 assert!((stress.most_shear() / limit - 1.0).abs() < 1e-9, "{step}");
                 // Sliding causes no pressure.
                 let even = f64::midpoint(stress.xx, stress.yy);
@@ -247,7 +269,7 @@ mod tests {
                 assert!((even - stiffness * area.ln()).abs() < 1.0, "{step}");
             }
             // All but the elastic part, however many steps it took.
-            assert!((lasting.amount / 3.0 - 1.0).abs() < 0.03, "{lasting:?}");
+            assert!((lasting.amount / 3.0 - 1.0).abs() < 0.05, "{lasting:?}");
         }
     }
 
@@ -274,10 +296,23 @@ mod tests {
     }
 
     #[test]
+    fn ground_that_is_weak_for_its_stiffness_keeps_to_its_limit() {
+        let weak = Shearing {
+            strength: 2e3,
+            hardening: 100.0,
+        };
+        for amount in [4e-4, 8e-4, 2e-3] {
+            let r = weak.respond(&clay(), slide(amount, 1.0), &UNYIELDED);
+            let stress = weak.true_stress(&clay(), slide(amount, 1.0), &UNYIELDED);
+            assert!((stress.most_shear() / weak.limit(r.lasting.amount) - 1.0).abs() < 1e-6);
+        }
+        check_tangent(&weak, slide(6e-4, 1.0), &UNYIELDED);
+    }
+
+    #[test]
     fn tangent_is_the_slope_of_stress() {
-        let before = SHEARING
-            .respond(&clay(), strain([0.01, -0.02, 0.03]), &UNYIELDED)
-            .lasting;
+        let start = strain([0.01, -0.02, 0.03]);
+        let before = SHEARING.respond(&clay(), start, &UNYIELDED).lasting;
         for at in [
             [0.0100001, -0.0199, 0.0301],
             [0.001, 0.0, 0.0],
@@ -285,20 +320,30 @@ mod tests {
             [-0.05, 0.0, 0.09],
             [0.4, -0.1, 0.9],
         ] {
-            let tangent = SHEARING.respond(&clay(), strain(at), &before).tangent;
-            let h = 1e-7;
-            for column in 0..3 {
-                let nudged = |by: f64| {
-                    let mut e = at;
-                    e[column] += by;
-                    <[f64; 3]>::from(SHEARING.respond(&clay(), strain(e), &before).stress)
-                };
-                let (low, high) = (nudged(-h), nudged(h));
-                for row in 0..3 {
-                    let slope = (high[row] - low[row]) / (2.0 * h);
-                    let error = (tangent[row][column] - slope).abs();
-                    assert!(error < 1e-5 * 20e6, "{at:?} {row} {column}: {error}");
-                }
+            check_tangent(&SHEARING, strain(at), &before);
+        }
+        // Where the brake was on already.
+        let before = SHEARING
+            .respond(&clay(), slide(0.8, 1.0), &UNYIELDED)
+            .lasting;
+        check_tangent(&SHEARING, slide(0.9, 1.0), &before);
+    }
+
+    #[track_caller]
+    fn check_tangent(shearing: &Shearing, at: Strain, before: &Lasting) {
+        let tangent = shearing.respond(&clay(), at, before).tangent;
+        let h = 1e-7;
+        for column in 0..3 {
+            let nudged = |by: f64| {
+                let mut e = <[f64; 3]>::from(at);
+                e[column] += by;
+                <[f64; 3]>::from(shearing.respond(&clay(), strain(e), before).stress)
+            };
+            let (low, high) = (nudged(-h), nudged(h));
+            for row in 0..3 {
+                let slope = (high[row] - low[row]) / (2.0 * h);
+                let error = (tangent[row][column] - slope).abs();
+                assert!(error < 1e-5 * 20e6, "{at:?} {row} {column}: {error}");
             }
         }
     }

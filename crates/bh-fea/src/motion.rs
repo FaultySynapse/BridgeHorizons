@@ -632,7 +632,9 @@ impl Motion {
         let velocities: Vec<Vec2> = (displacements.iter().zip(&step.past_velocity))
             .map(|(u, past)| [0, 1].map(|c| rate * u[c] + past[c]))
             .collect();
-        if self.is_false(&velocities) {
+        let folds = (self.elements.iter().zip(&self.model.mesh.elements))
+            .any(|(element, e)| element.is_folded(&e.nodes.map(|n| displacements[n])));
+        if folds || self.is_false(&velocities) {
             return false;
         }
         let stresses = self.settle(&displacements);

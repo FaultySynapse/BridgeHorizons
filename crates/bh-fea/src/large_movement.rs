@@ -155,6 +155,15 @@ impl LargeElement {
         }
     }
 
+    /// Whether it is ground that a shape would turn inside out, which its strain cannot tell.
+    pub fn is_folded(&self, moved: &Nodal) -> bool {
+        self.shearing.is_some()
+            && self.points.iter().any(|p| {
+                let [[a, b], [c, d]] = deformation(&p.gradients, moved);
+                a * d - b * c <= 0.0
+            })
+    }
+
     /// Whether it can keep a new shape.
     pub fn can_yield(&self) -> bool {
         self.yielding.is_some() || self.shearing.is_some()
