@@ -29,6 +29,7 @@ function analyse({ structure, loads, site, width, route }: AnalysisRequest): Ana
       weights: answer.weights,
       ground: answer.ground,
       soil: answer.soil,
+      pilingDisplacements: answer.pilingDisplacements,
     } as AnalysisResult;
     const standing = readStanding(loads, answer.standing);
     const bonds = readBonds(answer.bonds);
@@ -36,7 +37,18 @@ function analyse({ structure, loads, site, width, route }: AnalysisRequest): Ana
     let mesh: AnalysisMesh | null = null;
     if (sent !== loadable) {
       const { nodes, triangles, road, members, soilNodes, soilTriangles } = loadable;
-      mesh = { nodes, triangles, road, members, soilNodes, soilTriangles } as AnalysisMesh;
+      const { pilingNodes, pilingTriangles, pilingAnchors } = loadable;
+      mesh = {
+        nodes,
+        triangles,
+        road,
+        members,
+        soilNodes,
+        soilTriangles,
+        pilingNodes,
+        pilingTriangles,
+        pilingAnchors,
+      } as AnalysisMesh;
       sent = loadable;
     }
     return { possible: true, mesh, result, sag: loadable.sag, standing, bonds };

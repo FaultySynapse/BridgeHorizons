@@ -42,7 +42,9 @@ fn most_used(Frame { mesh, result, .. }: &Frame) -> f64 {
         return f64::INFINITY;
     }
     let of_bonds = result.bonds.iter().map(|bond| bond.used);
-    (result.stress.iter().map(|share| share.worst()))
+    let of_pilings = result.pilings.iter().map(|state| &state.stress);
+    (result.stress.iter().chain(of_pilings))
+        .map(|share| share.worst())
         .chain(of_bonds)
         .fold(0.0, f64::max)
 }
@@ -144,6 +146,7 @@ mod tests {
                     ground: vec![],
                     bonds: bonds.collect(),
                     soil: vec![],
+                    pilings: vec![],
                 },
             })
         };

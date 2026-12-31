@@ -307,9 +307,14 @@ export interface AnalysisMesh {
   road?: Uint32Array<ArrayBuffer>;
   /** For each member, how many triangles there are up to its last. A break does not change it. */
   members?: Uint32Array<ArrayBuffer>;
-  /** The ground that moves, laid out like the nodes and triangles, with nodes of its own. */
+  /** The ground that slides, laid out like the nodes and triangles, with nodes of its own. */
   soilNodes?: Float64Array<ArrayBuffer>;
   soilTriangles?: Uint32Array<ArrayBuffer>;
+  /** The ground that can break, in the same way. */
+  pilingNodes?: Float64Array<ArrayBuffer>;
+  pilingTriangles?: Uint32Array<ArrayBuffer>;
+  /** For each anchor of the site, how many triangles there are up to its last. */
+  pilingAnchors?: Uint32Array<ArrayBuffer>;
 }
 
 /** What the analysis found for one position of the loads. */
@@ -340,6 +345,8 @@ export interface AnalysisResult {
    * soil there has sheared for good. There are always as many in one test.
    */
   soil?: Float32Array<ArrayBuffer>;
+  /** How far each node of the pilings moves, laid out like the displacements. */
+  pilingDisplacements?: Float32Array<ArrayBuffer>;
 }
 
 /** Where a vehicle is at one moment of a test. All in the design plane, in metres. */

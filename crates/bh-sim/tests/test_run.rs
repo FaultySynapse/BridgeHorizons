@@ -120,6 +120,7 @@ fn assert_well_formed(recording: &Recording) {
         let mesh = &recording.meshes[frame.mesh];
         assert_eq!(frame.result.stress.len(), mesh.nodes.len());
         assert_eq!(frame.result.displacements.len(), mesh.nodes.len());
+        assert_eq!(frame.result.pilings.len(), mesh.pilings.nodes.len());
         if let Some(last) = last {
             let same = last.mesh == frame.mesh;
             assert!(!same || last.result.weights.len() == frame.result.weights.len());
@@ -129,6 +130,13 @@ fn assert_well_formed(recording: &Recording) {
             assert_eq!((frame.mesh, frame.time), (last.mesh + 1, last.time));
             // Nothing has moved yet: every corner of every triangle is where it was.
             let old = &recording.meshes[last.mesh];
+            assert_eq!(old.pilings.anchors, mesh.pilings.anchors);
+            for (a, b) in (old.pilings.triangles.iter()).zip(&mesh.pilings.triangles) {
+                for (&a, &b) in a.iter().zip(b) {
+                    assert_eq!(old.pilings.nodes[a], mesh.pilings.nodes[b]);
+                    assert_eq!(last.result.pilings[a], frame.result.pilings[b]);
+                }
+            }
             assert_eq!(old.triangles.len(), mesh.triangles.len());
             assert_eq!(old.member_triangles, mesh.member_triangles);
             for (a, b) in old.triangles.iter().zip(&mesh.triangles) {
@@ -879,7 +887,7 @@ fn a_bolted_plate_is_pulled_out_of_its_seat() {
         ..Structure::default()
     };
     // Anchor bolts along its top and both ends.
-    let bolts = 5e6 * (2.0 + 2.0 * 0.5) * WIDTH;
+    let bolts = 1e6 * (2.0 + 2.0 * 0.5) * WIDTH;
     let share = pulled_off(&plate, &site, bolts);
     assert!((0.8..1.02).contains(&share), "{share} of its strength");
 }
@@ -903,7 +911,7 @@ fn the_ground_bears_what_is_bolted_to_it_however_hard_that_is_pressed_down() {
     };
     let mut run = TestRun::new(&column(JointType::Bolted), &site, WIDTH).unwrap();
     // More than three times what the bolts would take the other way.
-    let bolts = 5e6 * (2.0 + 2.0 * 0.25) * WIDTH;
+    let bolts = 1e6 * (2.0 + 2.0 * 0.25) * WIDTH;
     let elements = &run.structure().model().mesh.elements;
     let mut load = Pull {
         elements: elements.iter().filter(|e| e.section == 0).count(),
@@ -947,7 +955,7 @@ fn a_block_whose_anchor_bolts_have_failed_drops_back_into_its_seat() {
     let mut load = Lift {
         pull: Pull {
             elements: elements.iter().filter(|e| e.section == 0).count(),
-            newtons_per_second: -5e6 * 3.0 * WIDTH,
+            newtons_per_second: -1e6 * 3.0 * WIDTH,
         },
         lets_go: f64::INFINITY,
     };
@@ -963,4 +971,54 @@ fn a_block_whose_anchor_bolts_have_failed_drops_back_into_its_seat() {
     assert!(highest > 0.003, "{highest}");
     let end = heights(recording.frames.last().unwrap());
     assert!(end.iter().all(|y| y.abs() < 0.02), "{end:?}");
+}
+
+#[test]
+fn a_piling_that_is_pulled_too_hard_snaps_and_takes_what_is_glued_to_it_along() {
+    // A concrete post, 1 m wide and held underneath, with a steel cap on it.
+    let post = straight(MaterialId::Concrete, &[(-0.5, -2.0, 4.0), (0.5, -2.0, 4.0)]);
+    let site = Site {
+        anchors: vec![Anchor {
+            body: post,
+            goes_on: None,
+        }],
+    };
+    let cap = straight(MaterialId::Steel, &[(-0.5, 0.0, 1.0), (0.5, 0.0, 1.0)]);
+    let strength = MaterialId::Concrete.properties().tensile_strength * WIDTH;
+    let pulled = |joint| {
+        let structure = Structure {
+            members: vec![cap.clone()],
+            joints: joined(PartId::Member(0), PartId::Anchor(0), joint),
+            ..Structure::default()
+        };
+        let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+        let elements = &run.structure().model().mesh.elements;
+        let mut load = Pull {
+            elements: elements.iter().filter(|e| e.section == 0).count(),
+            newtons_per_second: -strength,
+        };
+        run.record(60, &mut load)
+    };
+
+    let glued = pulled(JointType::Glued { kept: None });
+    assert_well_formed(&glued);
+    let first = glued.frames.iter().find(|f| f.mesh == 1).unwrap();
+    // Glue holds more than concrete does. The weight of the cap and some of the post help.
+    assert!((0.8..1.15).contains(&first.time), "{}", first.time);
+    let last = glued.frames.last().unwrap();
+    assert_eq!(last.result.bonds[0].left, 1.0);
+    let mesh = glued.meshes.last().unwrap();
+    // The members are whole.
+    assert_eq!(mesh.nodes, glued.meshes[0].nodes);
+    assert!(mesh.pilings.nodes.len() > glued.meshes[0].pilings.nodes.len());
+    let highest = |frame: &bh_sim::Frame| {
+        (frame.result.pilings.iter()).fold(0.0f64, |most, state| most.max(state.displacement[1]))
+    };
+    assert!(highest(last) > 0.1, "{}", highest(last));
+
+    // Bolts let go first, and leave the post as it was.
+    let bolted = pulled(JointType::Bolted);
+    assert_eq!(bolted.meshes.len(), 1);
+    assert!(bolted.frames.last().unwrap().result.bonds[0].left < 1.0);
+    assert!(highest(bolted.frames.last().unwrap()) < 0.001);
 }

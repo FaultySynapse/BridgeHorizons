@@ -1,5 +1,6 @@
 //! Turns the solver's mesh and answers into triangles and values to draw.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use bh_fea::{Loads, Mesh, Solution, Solver, Strain, Stress, Vec2};
@@ -23,8 +24,29 @@ pub struct AnalysisMesh {
     /// The nodes along every road surface, in pairs that lie next to each other. Each piece of a broken
     /// road keeps its own.
     pub road: Vec<[usize; 2]>,
-    /// The ground that moves. It never breaks, so it is the same on every mesh of a test.
+    /// The ground that slides. It never breaks, so it is the same on every mesh of a test.
     pub soil: SoilMesh,
+    /// The ground that can break.
+    pub pilings: PilingMesh,
+}
+
+/// Anchors that can break as triangles, with nodes of their own. Those as built come first, and then
+/// copies in the order that breaks made them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PilingMesh {
+    pub nodes: Vec<Vec2>,
+    /// Anticlockwise. A break leaves as many.
+    pub triangles: Vec<[usize; 3]>,
+    /// The triangles of every anchor of the site, in order. Those that cannot break have none.
+    pub anchors: Vec<Range<usize>>,
+}
+
+/// What a node of a [`PilingMesh`] does.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PilingState {
+    /// Metres.
+    pub displacement: Vec2,
+    pub stress: Share,
 }
 
 /// Anchors of soil as triangles, with nodes of their own.
@@ -61,6 +83,8 @@ pub struct AnalysisResult {
     pub bonds: Vec<BondState>,
     /// One for each node of the [`SoilMesh`].
     pub soil: Vec<SoilState>,
+    /// One for each node of the [`PilingMesh`].
+    pub pilings: Vec<PilingState>,
 }
 
 /// How the bolts or the glue of one joint are doing.
@@ -157,6 +181,7 @@ pub(crate) fn read_mesh(mesh: &Mesh, parts: &Parts) -> AnalysisMesh {
         member_triangles: member_triangles(members),
         road: parts.along_road(mesh),
         soil: read_soil(mesh, parts),
+        pilings: read_pilings(mesh, parts, &piling_nodes(parts).collect::<Vec<_>>()),
     }
 }
 
@@ -203,7 +228,57 @@ pub(crate) fn read_result(
         ),
         bonds: parts.bonds(model, &solver.bonds_used(solution)),
         soil: soil_states(parts, &solution.displacements, |_| 0.0),
+        pilings: (pilings(parts))
+            .flat_map(|part| {
+                let nodes = |element: usize| model.mesh.elements[element].nodes;
+                let stresses = averages(part, nodes, |e| solver.nodal_stresses(solution, e));
+                let displacements = &solution.displacements[part.nodes.clone()];
+                (stresses.into_iter().zip(displacements))
+                    .map(|(stress, &displacement)| PilingState {
+                        displacement,
+                        stress: share_of_limit(&stress, &part.material),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect(),
     }
+}
+
+/// Whether ground of this material can break. Soil slides instead.
+///
+/// PLACEHOLDER: metal would give way before it breaks, and as ground it does neither.
+pub(crate) fn can_ground_break(material: &Material) -> bool {
+    material.slides_at.is_none() && material.ductility == 0.0
+}
+
+/// The anchors that can break.
+pub(crate) fn pilings(parts: &Parts) -> impl Iterator<Item = &Part> {
+    let anchors = &parts.all()[parts.members().len()..];
+    (anchors.iter()).filter(|part| can_ground_break(&part.material))
+}
+
+/// The nodes of those as built.
+pub(crate) fn piling_nodes(parts: &Parts) -> impl Iterator<Item = usize> {
+    pilings(parts).flat_map(|part| part.nodes.clone())
+}
+
+/// `nodes` are all those of the pilings, as built and copied.
+pub(crate) fn read_pilings(mesh: &Mesh, parts: &Parts, nodes: &[usize]) -> PilingMesh {
+    let numbers: HashMap<usize, usize> = nodes.iter().enumerate().map(|(i, &n)| (n, i)).collect();
+    let mut read = PilingMesh {
+        nodes: nodes.iter().map(|&node| mesh.nodes[node]).collect(),
+        ..PilingMesh::default()
+    };
+    for part in &parts.all()[parts.members().len()..] {
+        let first = read.triangles.len();
+        if can_ground_break(&part.material) {
+            let elements = mesh.elements[part.elements.clone()].iter();
+            (read.triangles)
+                .extend(elements.flat_map(|e| TRIANGLES.map(|t| t.map(|i| numbers[&e.nodes[i]]))));
+        }
+        read.anchors.push(first..read.triangles.len());
+    }
+    read
 }
 
 /// The anchors of soil. A break leaves their nodes and elements as they are.
