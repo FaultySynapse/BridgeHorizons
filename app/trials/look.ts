@@ -499,6 +499,21 @@ const onPilings = (material: MaterialId, joint: JointType, height = 1): Structur
   };
 };
 const SCENES: Record<string, () => Structure> = {
+  /** Level with the banks. */
+  pilingFlush: () => ({
+    members: [
+      m(
+        'steel',
+        1,
+        [
+          [-12.5, -0.5],
+          [12.5, -0.5],
+        ],
+        road,
+      ),
+    ],
+    joints: [],
+  }),
   ...Object.fromEntries(
     (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
       (['merged', 'bolted', 'glued', 'slide', 'separate'] as const).map((type) => [

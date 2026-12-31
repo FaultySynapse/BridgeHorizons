@@ -58,7 +58,12 @@ const [BEHIND, WITHIN, BEFORE] = [2, 2.5, 2.8];
 test('ground without members is one block', () => {
   const [block, ...rest] = groundwork([BANK], [], [], [], FRONT);
   expect(rest).toEqual([]);
-  expect(block).toMatchObject({ surface: 'ground', front: FRONT });
+  // Not two halves, which would leave a groove between them.
+  expect(block).toMatchObject({ surface: 'ground', back: 0 });
+  expect(block?.twinAbout).toBeUndefined();
+  // Whatever is as deep as the bridge covers it.
+  expect(block?.front).toBeLessThan(FRONT);
+  expect(block?.front).toBeGreaterThan(FRONT - 0.02);
   expect(sizeOf(block ? [block.area] : [])).toBeCloseTo(16);
 });
 
@@ -84,6 +89,12 @@ test('a bolted member sits in a seat that is open to the front, on a shoe with b
   }
 });
 
+test('nothing lies on a member whose top is level with the ground', () => {
+  const pieces = seat({ type: 'bolted' });
+  const above = boxFrom(-13, 0, -10, 1);
+  for (const { area } of pieces) expect(sizeOf(shared([area], [above]))).toBeCloseTo(0);
+});
+
 test('the shoe leaves room for another member that goes through the seat', () => {
   const mast = box('timber', [-11.3, -2, -10.7, 4]);
   const pieces = seat({ type: 'bolted' }, 'steel', [mast]);
@@ -91,6 +102,17 @@ test('the shoe leaves room for another member that goes through the seat', () =>
   expect(fixed.length).toBeGreaterThan(0);
   expect(sizeOf(shared(fixed, mast.areas))).toBeCloseTo(0);
 });
+
+test.each(['glued', 'slide'] as const)(
+  'what is in the seat of a %s member hides no other',
+  (type) => {
+    const other = box('timber', [-11.9, -2, -11.4, 4]);
+    const pieces = seat({ type, kept: null }, 'steel', [other]);
+    const fixed = pieces.filter(({ surface }) => surface !== 'ground').map(({ area }) => area);
+    expect(fixed.length).toBeGreaterThan(0);
+    expect(sizeOf(shared(fixed, other.areas))).toBeCloseTo(0);
+  },
+);
 
 test('a glued member is cast in, and shows only if it is as deep as the ground', () => {
   const thin = seat({ type: 'glued', kept: null });
@@ -125,6 +147,9 @@ test('merged concrete fills the space that the ground leaves, with nothing betwe
   const [own] = groundIn([joint({ type: 'merged' })]);
   expect(own).toMatchObject({ member: 0, gone: [] });
   expect(sizeOf(own?.smooth ?? [])).toBeGreaterThan(1);
+  // Nor is an edge broken off along it.
+  const [inFront] = of(pieces, 'ground').filter(({ front }) => front > WITHIN);
+  expect(sizeOf(shared(inFront?.smooth ?? [], grown([REGION], 0.01)))).toBeGreaterThan(1);
 });
 
 test('what passes the ground has a gap around it and nothing that holds it', () => {

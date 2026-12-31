@@ -140,7 +140,16 @@ export class BridgeView {
       dress: dress(all, meetings, places, roads, cutBackIn(joints), groundIn(joints)),
       ties,
     };
-    this.builtGround = groundwork(this.ground, all, places, joints, this.room.front);
+    this.builtGround = groundwork(
+      this.ground,
+      all,
+      // A road of concrete reaches from side to side.
+      places.map((place, i) =>
+        isRoad(i) && all[i]?.material === 'concrete' ? { ...place, back: 0 } : place,
+      ),
+      joints,
+      this.room.front,
+    );
     this.dressed.set(this.builtForm.dress, this.lookOf);
     this.bracing.traverse(castShadows);
     this.applyExtent();

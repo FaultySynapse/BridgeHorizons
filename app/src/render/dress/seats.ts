@@ -1,15 +1,17 @@
 import type { JointShape, MemberArea, MemberShape, Point } from '../../engine';
 import { grainOf } from '../grain';
 import type { Place } from '../layout';
-import { grown, shared, sizeOf, without } from './areas';
+import { boxOf, grown, shared, sizeOf, without } from './areas';
 import type { Piece, Surface } from './pieces';
 import { add, along, areaOf, isIn, left, length, mix, unit } from './plane';
 import { carve, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#219): sizes chosen by eye, in metres. */
 const CHAMFER = 0.035;
-/** The steel that lines the seat of a bolted member, and how far it reaches out of the ground. */
-const SHOE = { thickness: 0.045, lip: 0.03, recess: 0.03 };
+/** The steel that lines the seat of a bolted member. */
+const SHOE = { thickness: 0.045, recess: 0.03 };
+/** Members as deep as the ground stand out from it by this much, so that the two never flicker. */
+const BEHIND = 0.006;
 /** Room for the grout around a member that is glued in, and how far its face lies inside. */
 const GROUT = { room: 0.07, recess: 0.02 };
 /** The gap around a member that slides, and the bearings in it. */
@@ -49,8 +51,9 @@ export function groundwork(
   members: readonly MemberShape[],
   places: readonly Place[],
   joints: readonly JointShape[],
-  front: number,
+  roomFront: number,
 ): Piece[] {
+  const front = roomFront - BEHIND;
   return anchors.flatMap((anchor, index) => {
     // Soil moves, so it is drawn elsewhere.
     if (anchor.material === 'soil') return [];
@@ -63,12 +66,21 @@ export function groundwork(
       cuts: [],
       holes: [],
       overhangs: [],
-      planks: null,
+      // One, because a solid would be made in two halves, with an edge between them once it is whole.
+      planks: [{ back: 0, front }],
       smooth: [],
     };
     const fixed = joints.flatMap((joint) => {
       const seated = seatedIn(joint, index, members, places);
-      return seated && !isUsedUp(anchor, joint) ? seatFor(joint, seated, ground, members) : [];
+      if (!seated || isUsedUp(anchor, joint)) return [];
+      // Others that go through the same seat have to show, and are held on their own.
+      const others = members
+        .filter((other) => other !== seated.shape)
+        .flatMap(({ areas }) => areas)
+        .filter((area) => isClose(area, joint.region));
+      return seatFor(joint, seated, ground, others).flatMap((piece) =>
+        without([piece.area], others).map((area) => ({ ...piece, area })),
+      );
     });
     return [...carve(ground, { surface: 'ground', chamfer: CHAMFER }), ...fixed];
   });
@@ -102,6 +114,13 @@ function seatedIn(
   return shape && place ? { shape, place } : null;
 }
 
+/** Whether what surrounds one comes near to what surrounds the other. */
+function isClose(one: MemberArea, other: MemberArea): boolean {
+  const near = SOCKET.reach + SOCKET.room;
+  const [a, b] = [boxOf(one), boxOf(other)];
+  return a[0] < b[2] + near && b[0] < a[2] + near && a[1] < b[3] + near && b[1] < a[3] + near;
+}
+
 /** Whether hardly any ground would be left, because it lies in the member. */
 const isUsedUp = ({ areas }: MemberShape, { region }: JointShape) =>
   sizeOf(without(areas, [region])) < 0.02 * sizeOf(areas);
@@ -111,7 +130,7 @@ function seatFor(
   joint: JointShape,
   seated: Seated,
   ground: Workpiece,
-  members: readonly MemberShape[],
+  others: readonly MemberArea[],
 ): Piece[] {
   const { region, kept } = joint;
   const { shape, place } = seated;
@@ -181,12 +200,9 @@ function seatFor(
       ];
     });
   }
-  const { thickness, lip, recess } = SHOE;
-  const lined = shared(cut(thickness), grown(ground.areas, lip));
-  // Open where the member comes out of the ground, and where others go through.
-  const others = members.filter((other) => other !== shape).flatMap(({ areas }) => areas);
-  const taken = [...shape.areas, ...others];
-  const shoe = without(lined, taken).map(
+  const { thickness, recess } = SHOE;
+  const lined = shared(cut(thickness), ground.areas);
+  const shoe = without(lined, [region]).map(
     pieceOf('iron', place.back - thickness, front - recess, 0.006),
   );
   return [...shoe, ...anchorBolts(joint, others, place.front, front - recess, pieceOf)];
