@@ -1,4 +1,11 @@
-import type { Design, Editor, PatternLimits, SizeSteps, ThicknessSteps } from '../editor';
+import type {
+  CopyLimits,
+  Design,
+  Editor,
+  PatternLimits,
+  SizeSteps,
+  ThicknessSteps,
+} from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type {
   JointShape,
@@ -12,8 +19,11 @@ import type {
 import type { ScreenPoint } from '../ui/gestures';
 import type { Shaping } from './shaping';
 
-/** What the player can work with. `modify` is what is left when no tool is picked. */
-export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'trim' | 'load';
+/**
+ * What the player can work with. `modify` is what is left when no tool is picked. `copy` has no button
+ * of its own, but is one of the types of pattern.
+ */
+export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'copy' | 'trim' | 'load';
 
 /** What a button changes about the selected member while the player drags from it. */
 export type Pull =
@@ -73,7 +83,7 @@ export interface ToolOptions {
   heightOf(material: MaterialId): number;
   shapes: ShapeSizes;
   patterns: {
-    readonly limits: PatternLimits;
+    readonly limits: PatternLimits & CopyLimits;
     /** Height of the members of a new pattern of this material. */
     heightOf(material: MaterialId): number;
   };

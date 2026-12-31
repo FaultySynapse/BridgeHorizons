@@ -1,4 +1,5 @@
-import type { Design } from './design';
+import { type Design, NOTHING_IN_HAND } from './design';
+import { renumberJoints } from './joints';
 import { type Pattern, patternMembers } from './pattern';
 
 // Edits for a pattern that was just made. Its members are the last ones of the structure. Until the
@@ -11,11 +12,8 @@ export function addPattern(design: Design, pattern: Pattern): Design {
   const added = patternMembers(pattern);
   if (added.length === 0) return design;
   return {
+    ...NOTHING_IN_HAND,
     structure: { ...structure, members: [...structure.members, ...added] },
-    draft: null,
-    selection: null,
-    isNew: false,
-    joint: null,
     pattern: { ...pattern, size: added.length },
   };
 }
@@ -26,23 +24,31 @@ export function changePattern(design: Design, changes: Partial<Pattern>): Design
   if (!pattern) return design;
   const names = Object.keys(changes) as (keyof Pattern)[];
   if (names.every((name) => changes[name] === pattern[name])) return design;
-  const after = addPattern(withoutNew(design, pattern.size), { ...pattern, ...changes });
+  const after = addPattern(withoutLast(design, pattern.size), { ...pattern, ...changes });
   return after.pattern ? after : design;
 }
 
-/** The player is done with the new pattern. */
+/** The player is done with the new pattern or copies. */
 export function confirmPattern(design: Design): Design {
-  return design.pattern ? { ...design, pattern: null } : design;
+  if (!design.pattern && !design.copies) return design;
+  return { ...design, pattern: null, copies: null };
 }
 
-/** Takes back the new pattern. */
+/** Takes back the new pattern or copies. */
 export function dropPattern(design: Design): Design {
-  return design.pattern ? withoutNew(design, design.pattern.size) : design;
+  const made = design.pattern ?? design.copies;
+  return made ? withoutLast(design, made.size) : design;
 }
 
-/** Nothing refers to the new members yet, because joints and trims wait until the pattern is done. */
-function withoutNew(design: Design, size: number): Design {
-  const { structure } = design;
-  const members = structure.members.slice(0, structure.members.length - size);
-  return { ...design, structure: { ...structure, members }, pattern: null };
+/** Without its last members, and nothing in hand. Trims wait until these are done, so none name them. */
+export function withoutLast({ structure }: Design, size: number): Design {
+  const left = structure.members.length - size;
+  return {
+    ...NOTHING_IN_HAND,
+    structure: {
+      ...structure,
+      members: structure.members.slice(0, left),
+      joints: renumberJoints(structure.joints, (index) => (index < left ? index : null)),
+    },
+  };
 }

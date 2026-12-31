@@ -58,3 +58,26 @@ test('fills the space between two members, and keeps that', async ({ page, hasTo
   await page.reload();
   await expect(page.getByText(/^Cost /)).toHaveText(filled);
 });
+
+test('copies a post along the bridge', async ({ page, hasTouch }) => {
+  await page.goto('./');
+  await draw(page, 0.1, 0.9, 0.5);
+  await press(page, 'Build');
+  const post = await startDrag(page, hasTouch, 0.2, 0.5);
+  await post.to(0.2, 0.4);
+  await post.lift();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+  const before = dollars(await settledCost(page));
+  await press(page, 'Pattern');
+  await kind(page).selectOption('copies');
+  await expect(hint(page)).toHaveText(/^Drag a member to copy it/);
+  const drag = await startDrag(page, hasTouch, 0.2, 0.42);
+  await drag.to(0.4, 0.42);
+  await drag.lift();
+  await expect(page.getByText('1 copy')).toBeVisible();
+  await press(page, 'More');
+  await press(page, 'More');
+  await expect(page.getByText('3 copies')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thicker' })).toBeHidden();
+  await expect.poll(async () => dollars(await settledCost(page))).toBeGreaterThan(before);
+});

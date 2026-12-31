@@ -24,7 +24,7 @@ Asked for on 2026-12-30, and built in a first version:
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed.
-- **Helpers** take over laborious work, such as making a truss. Repeating a part along a line is still to come. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
+- **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 - **Shaping** a whole member is by dragging up or down from a button: its thickness, evenly or as an arch. Its place too.
 - **A small menu at a point** changes or removes only that one, and moves it with a finer touch.
 - **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
@@ -101,6 +101,7 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 - Pressing one member and then another fills the space between them. Any two paths will do, such as an arch and its deck. A mast and a deck are joined from where they meet outwards, on both sides if the mast stands in between. What would lie almost wholly inside either of them is left out. It does not know yet what was trimmed from them, so a post can end where nothing is left. The pointer lights up what a press would pick.
 - It starts with steps about as long as the two sides are apart, and with members half as thick as usual. Until the player is done with it, or makes the next one, its type, material, number of steps and thickness change it as a whole. After that they are ordinary members. ([Should it stay linked?](https://github.com/FaultySynapse/BridgeHorizons/issues/168))
 - There are at most 20 steps, shared by both sides of a mast, because more take too long to test on a phone.
+- **Copies** repeat members along a line. A drag shows where the first copy of a member goes, on the grid, and more follow at the same distance. Pressing several members first copies them together. Copies keep the joints that the player chose, also with what is not copied, such as a deck under a row of posts. They come back whole where the original was trimmed. There are at most 20 of each, and 60 in all.
 - The whole pattern is one step to undo, and so is each change to it.
 
 What works now, as a placeholder:

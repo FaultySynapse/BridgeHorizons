@@ -3,6 +3,7 @@ import type { Design, Edit } from './design';
 import { type History, record, redo, startHistory, undo } from './history';
 
 export * from './adjust';
+export * from './copies';
 export * from './design';
 export * from './draw';
 export * from './joints';
