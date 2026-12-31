@@ -1,6 +1,6 @@
 import { Group, LineLoop, Mesh, ShapeGeometry } from 'three';
 import type { MemberArea } from '../engine';
-import { look, ringGeometry } from './marks';
+import { type Look, look as plainLook, ringGeometry } from './marks';
 import { memberShape } from './member-geometry';
 
 /** PLACEHOLDER: the same colour as for what is selected, until the art direction is chosen (#17). */
@@ -10,9 +10,13 @@ const COLOR = 0xe0701a;
 export class HighlightView {
   readonly object = new Group();
   // Kept, because the renderer would have to build new ones from scratch at every change.
-  private readonly look = look(COLOR, 0.45);
+  private readonly look: Look;
   private filled: readonly MemberArea[] = [];
   private outlined: readonly MemberArea[] = [];
+
+  constructor(look: Look = plainLook(COLOR, 0.45)) {
+    this.look = look;
+  }
 
   /** Returns whether that is a change. */
   set(filled: readonly MemberArea[], outlined: readonly MemberArea[]): boolean {
