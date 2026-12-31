@@ -9,7 +9,7 @@ import { placementOn, sideOf } from './sides';
 export function startMember(design: Design, style: MemberStyle, start: Point): Design {
   const { material, curve, side } = style;
   const draft = { material, curve, side, start };
-  return { ...design, draft, selection: null, isNew: false, joint: null };
+  return { ...design, draft, selection: null, isNew: false, joint: null, pattern: null };
 }
 
 /** The member between two places, or null if they are the same. */
@@ -37,6 +37,7 @@ export function addMember({ structure }: Design, member: Member): Design {
     selection: { member: structure.members.length, point: null },
     isNew: false,
     joint: null,
+    pattern: null,
   };
 }
 

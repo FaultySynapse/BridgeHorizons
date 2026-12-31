@@ -3,15 +3,22 @@ import { DesignTest } from './design-test';
 import {
   canRemovePoint,
   changeHeight,
+  changePattern,
   chosen,
+  confirmPattern,
+  type Design,
+  dropPattern,
   Editor,
   EMPTY_DESIGN,
   isShape,
+  nextCount,
   notKept,
+  type Pattern,
   removeMember,
   removePoint,
   removeSelected,
   resizeShape,
+  rounded,
   select,
   selectedHeights,
   selectedMember,
@@ -41,6 +48,7 @@ import {
   FINENESS,
   FIRST_CURVE,
   FIRST_LOAD,
+  FIRST_PATTERN,
   FIRST_SHAPE,
   FIRST_SIDE,
   GRID_STEP,
@@ -48,7 +56,9 @@ import {
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   MOVEMENT_SECONDS,
+  PATTERN_LIMITS,
   PIXELS_PER_STEP,
+  patternHeightOf,
   SHAPES,
   SHOWN_MOVEMENT,
   SLENDER_SHARE,
@@ -74,6 +84,7 @@ import { type Drawn, Toolbox } from './tools';
 import type { JointState } from './ui/controls/joint-controls';
 import { HANGING, type LoadsState } from './ui/controls/load-controls';
 import type { SelectedState } from './ui/controls/member-controls';
+import type { PatternState } from './ui/controls/pattern-controls';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
@@ -154,6 +165,8 @@ let drawn: Drawn = {
   preview: false,
 };
 let problem: string | null = null;
+/** What can change about the new pattern. For the design that it was last worked out for, because it takes long enough to slow a drag. */
+let madePattern: { design: Design; state: PatternState['made'] } | null = null;
 /** Whether the game picked the road, because the player marked none. */
 let roadPicked = false;
 /** What the design could still earn. */
@@ -204,6 +217,8 @@ const tools = new Toolbox({
   fineness: FINENESS,
   style: { material: scenario.materials[0], curve: FIRST_CURVE, side: FIRST_SIDE },
   shape: FIRST_SHAPE,
+  pattern: FIRST_PATTERN,
+  patterns: { limits: PATTERN_LIMITS, heightOf: patternHeightOf },
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
   onPreview: show,
@@ -317,6 +332,7 @@ const commands = {
   finish: () => {
     // It counts as done once it is not selected.
     if (editor.design.selection) editor.apply((design) => select(design, null), false);
+    editor.apply(confirmPattern, false);
   },
   cancel: () => {
     if (tools.active !== 'modify' || tools.pulls) tools.back();
@@ -324,7 +340,7 @@ const commands = {
   },
   remove: () => {
     if (loads.selected !== null) loads.remove();
-    else editor.apply(removeSelected);
+    else editor.apply(editor.design.pattern ? dropPattern : removeSelected);
   },
   removePoint: () => editor.apply(removePoint),
   removeMember: () => editor.apply(removeMember),
@@ -373,6 +389,13 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   toggleTool: (tool) => tools.toggle(tool),
   restyle: (style) => tools.restyle(style),
   pickShape: (shape) => tools.pickShape(shape),
+  pickPattern: (kind) => tools.pickPattern(kind),
+  changeCount: (direction) =>
+    tools.changePattern((pattern) => ({
+      count: nextCount(pattern, direction, PATTERN_LIMITS.mostSteps),
+    })),
+  changeThickness: (direction) =>
+    tools.changePattern((pattern) => ({ height: nextThickness(pattern, direction) })),
   changeHeight: (direction) =>
     editor.apply((design) => {
       const member = selectedMember(design);
@@ -730,6 +753,12 @@ function showToolbar(): void {
       tools.pulls === 'nudge' && tools.span ? describeSpan(tools.span.from, tools.span.to) : null,
     joint: jointState(),
     hasJoints: drawn.joints.length > 0,
+    pattern: {
+      kind: tools.pattern,
+      material: tools.style.material,
+      made: patternState(),
+      filling: tools.filling,
+    },
     trim: {
       hasParts: drawn.parts?.length !== 0,
       overlapping: tools.parts?.pointed.length ?? 0,
@@ -740,6 +769,35 @@ function showToolbar(): void {
     canUndo,
     canRedo,
   });
+}
+
+function patternState(): PatternState['made'] {
+  const { design } = editor;
+  if (madePattern?.design !== design) madePattern = { design, state: patternStateOf(design) };
+  return madePattern.state;
+}
+
+function patternStateOf(design: Design): PatternState['made'] {
+  const { pattern } = design;
+  if (!pattern) return null;
+  const { count, height } = pattern;
+  const allows = (changes: Partial<Pattern>) => changePattern(design, changes) !== design;
+  const canCount = (by: 1 | -1) =>
+    allows({ count: nextCount(pattern, by, PATTERN_LIMITS.mostSteps) });
+  const canSize = (by: 1 | -1) => allows({ height: nextThickness(pattern, by) });
+  return {
+    count,
+    height,
+    canHaveMore: canCount(1),
+    canHaveFewer: canCount(-1),
+    canBeThicker: canSize(1),
+    canBeThinner: canSize(-1),
+  };
+}
+
+function nextThickness({ material, height }: Pattern, direction: 1 | -1): number {
+  const { step, lowest } = heightsOf(material);
+  return Math.max(lowest, rounded(height + direction * step));
 }
 
 function anyHanging(): boolean {

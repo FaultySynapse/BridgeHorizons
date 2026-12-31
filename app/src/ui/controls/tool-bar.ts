@@ -23,6 +23,7 @@ const TOOL_NAMES: Record<Exclude<ToolId, 'modify'>, string> = {
   build: 'Build',
   joint: 'Joint',
   shape: 'Shape',
+  pattern: 'Pattern',
   trim: 'Trim',
   load: 'Loads',
 };
@@ -31,6 +32,7 @@ const TOOL_ICONS: Record<Exclude<ToolId, 'modify'>, IconName> = {
   build: 'build',
   joint: 'joint',
   shape: 'shape',
+  pattern: 'pattern',
   trim: 'trim',
   load: 'load',
 };

@@ -19,11 +19,12 @@ The player should feel they are shaping material, not assembling sticks.
 
 Asked for on 2026-12-30, and built in a first version:
 
-- **Tools** fit the controls to the task: build, joint, shape, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
+- **Tools** fit the controls to the task: build, joint, shape, pattern, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there, and the middle is marked and snaps. Curve type and material stay in view and can change at any moment. After the drag there is a button to confirm.
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed.
+- **Helpers** take over laborious work, such as making a truss. Repeating a part along a line is still to come. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 - **Shaping** a whole member is by dragging up or down from a button: its thickness, evenly or as an arch. Its place too.
 - **A small menu at a point** changes or removes only that one, and moves it with a finer touch.
 - **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
@@ -31,7 +32,6 @@ Asked for on 2026-12-30, and built in a first version:
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
-- **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 
 ## Current direction
 
@@ -93,6 +93,15 @@ How we read trimming, to be tried out:
 - A trimmed part has no price, weight or joints. If the place that two members share is trimmed from one of them, they only touch there, so nothing holds them together.
 - Trimming one member never changes how it splits others.
 - When members move, a trimmed part stays with what it lies between. If that is gone, the part is back, and is trimmed again once it returns. A new member through a trimmed part does not bring it back. Deleting what it lies between brings it back for good.
+
+How we read v's helpers, to be tried out. They are for players who want a truss or a row of posts, while [solid shapes](vision.md) stay at the heart of the game:
+
+- The **pattern tool** makes many members at once: a zigzag, posts, posts with slopes between them, or posts with crosses. Each is even about its middle.
+- A drag from corner to corner makes a whole truss along the longer side of that box, at least 2 m deep. One that is drawn flat lies above the line.
+- Pressing one member and then another fills the space between them. Any two paths will do, such as an arch and its deck. A mast and a deck are joined from where they meet outwards, on both sides if the mast stands in between. What would lie almost wholly inside either of them is left out. It does not know yet what was trimmed from them, so a post can end where nothing is left. The pointer lights up what a press would pick.
+- It starts with steps about as long as the two sides are apart, and with members half as thick as usual. Until the player is done with it, or makes the next one, its type, material, number of steps and thickness change it as a whole. After that they are ordinary members. ([Should it stay linked?](https://github.com/FaultySynapse/BridgeHorizons/issues/168))
+- There are at most 20 steps, shared by both sides of a mast, because more take too long to test on a phone.
+- The whole pattern is one step to undo, and so is each change to it.
 
 What works now, as a placeholder:
 
@@ -164,4 +173,4 @@ Joints so far, as a placeholder:
 - [Which side is "above" on an upright post, and what stays in place when switching?](https://github.com/FaultySynapse/BridgeHorizons/issues/170)
 - [Should a repeated pattern stay linked after it is made?](https://github.com/FaultySynapse/BridgeHorizons/issues/168)
 
-Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`app/src/tools/`](../../app/src/tools/toolbox.ts) for the tools and what pressing does, [`app/src/ui/controls/`](../../app/src/ui/toolbar.ts) for their controls, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`shape.rs`](../../crates/bh-model/src/shape.rs) for preset shapes, [`placement.rs`](../../crates/bh-model/src/placement.rs) for the side of the line, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`trim.rs`](../../crates/bh-model/src/trim.rs) for trimming, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.
+Code: [`app/src/editor/`](../../app/src/editor/index.ts) for drawing, adjusting, joints and undo, [`app/src/tools/`](../../app/src/tools/toolbox.ts) for the tools and what pressing does, [`pattern.ts`](../../app/src/editor/pattern.ts) for what a pattern consists of, [`app/src/ui/controls/`](../../app/src/ui/toolbar.ts) for their controls, [`member.rs`](../../crates/bh-model/src/member.rs) for members, [`shape.rs`](../../crates/bh-model/src/shape.rs) for preset shapes, [`placement.rs`](../../crates/bh-model/src/placement.rs) for the side of the line, [`joint.rs`](../../crates/bh-model/src/joint.rs) for joints, [`trim.rs`](../../crates/bh-model/src/trim.rs) for trimming, [`bond.rs`](../../crates/bh-model/src/bond.rs) for the strength of glue and bolts, [`curve.rs`](../../crates/bh-model/src/curve.rs) for curve types and [`height.rs`](../../crates/bh-model/src/height.rs) for profiles.

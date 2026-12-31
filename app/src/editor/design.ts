@@ -7,6 +7,7 @@ import type {
   PresetShape,
   Structure,
 } from '../engine';
+import type { Pattern } from './pattern';
 import type { Side } from './sides';
 
 /** The member the player is adjusting, and perhaps one of its points. Both are indices. */
@@ -32,7 +33,12 @@ export interface Draft extends MemberStyle {
   readonly start: Point;
 }
 
-/** What the player is working on. At most one of `draft`, `selection` and `joint` is set. */
+/** A pattern that was just made, and how many of the last members it consists of. */
+export interface NewPattern extends Pattern {
+  readonly size: number;
+}
+
+/** What the player is working on. At most one of `draft`, `selection`, `joint` and `pattern` is set. */
 export interface Design {
   readonly structure: Structure;
   /** The start of a member that has no end yet. */
@@ -47,6 +53,8 @@ export interface Design {
   readonly pickedSide?: Side;
   /** The joint the player is setting up. */
   readonly joint: JointPlace | null;
+  /** The pattern that can still change as a whole. */
+  readonly pattern: NewPattern | null;
 }
 
 /** Returns the same design when it does not apply, so that it leaves no undo step. */
@@ -58,16 +66,22 @@ export const EMPTY_DESIGN: Design = {
   selection: null,
   isNew: false,
   joint: null,
+  pattern: null,
 };
 
 /** Selects a member, or nothing at all. A new member is done once it is no longer selected. */
 export function select(design: Design, selection: Selection | null): Design {
   const { draft, structure, selection: current } = design;
   if (draft || (selection && !structure.members[selection.member])) return design;
-  if (!design.joint && current?.member === selection?.member && current?.point === selection?.point)
+  if (
+    !design.joint &&
+    !(design.pattern && selection) &&
+    current?.member === selection?.member &&
+    current?.point === selection?.point
+  )
     return design;
   const isNew = design.isNew && selection?.member === current?.member;
-  return { ...design, selection, isNew, joint: null };
+  return { ...design, selection, isNew, joint: null, pattern: null };
 }
 
 export function selectedMember({ structure, selection }: Design): Member | null {

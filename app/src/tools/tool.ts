@@ -1,4 +1,4 @@
-import type { Design, Editor, SizeSteps, ThicknessSteps } from '../editor';
+import type { Design, Editor, PatternLimits, SizeSteps, ThicknessSteps } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type {
   JointShape,
@@ -13,7 +13,7 @@ import type { ScreenPoint } from '../ui/gestures';
 import type { Shaping } from './shaping';
 
 /** What the player can work with. `modify` is what is left when no tool is picked. */
-export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'trim' | 'load';
+export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'trim' | 'load';
 
 /** What a button changes about the selected member while the player drags from it. */
 export type Pull =
@@ -72,6 +72,11 @@ export interface ToolOptions {
   /** Height of a new member of this material. */
   heightOf(material: MaterialId): number;
   shapes: ShapeSizes;
+  patterns: {
+    readonly limits: PatternLimits;
+    /** Height of the members of a new pattern of this material. */
+    heightOf(material: MaterialId): number;
+  };
   /** The steps for the thickness of a member of this material. */
   stepsOf(material: MaterialId): ThicknessSteps;
   /** How far a drag goes for one of those steps, in CSS pixels. */
@@ -129,6 +134,11 @@ export abstract class Tool {
   /** What to tell the size of while the player draws or drags, or null. */
   get span(): Span | null {
     return null;
+  }
+
+  /** The parts of members that a press would mean. */
+  get pointed(): MemberPart[] {
+    return [];
   }
 
   /** The design as it would be if a drag ended here. The same design if that changes nothing. */

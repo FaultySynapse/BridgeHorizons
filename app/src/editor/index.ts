@@ -7,6 +7,8 @@ export * from './design';
 export * from './draw';
 export * from './joints';
 export * from './path';
+export * from './pattern';
+export * from './pattern-edits';
 export * from './shapes';
 export * from './sides';
 export * from './trims';

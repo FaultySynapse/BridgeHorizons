@@ -22,7 +22,7 @@ export function renumberJoints(
 
 export function selectJoint(design: Design, { between, near }: JointPlace): Design {
   if (design.draft || (design.joint && sameJoint(design.joint, { between, near }))) return design;
-  return { ...design, selection: null, isNew: false, joint: { between, near } };
+  return { ...design, selection: null, isNew: false, joint: { between, near }, pattern: null };
 }
 
 /**
