@@ -370,6 +370,7 @@ test('the controls for a member take one row on low phones, and stay with a poin
     [390, 664],
   ] as const) {
     await page.setViewportSize({ width, height });
+    await press(page, 'Fit');
     await expect(page.getByRole('group', { name: 'Point' })).toBeVisible();
     for (const name of ['Done', 'Arch', 'Road', 'Delete member'])
       await expect(page.getByRole('button', { name, exact: true })).toBeVisible();

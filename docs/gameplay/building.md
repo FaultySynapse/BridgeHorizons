@@ -45,6 +45,10 @@ Asked for on 2026-12-31:
 - There is a way to select all joints in a region and change them at once. v suggested a paint select button on the joint tool.
 - There is a tool for removing many members quickly. Asked whether they should go at once or be selected first, to also change their material together, v chose selecting.
 - The icon for selecting looks like painting, not like dragging a box. While painting, a brush shows how far it reaches.
+- Tools and menus are easy to predict. There is a single toolbar with what matters now, or two stacked if there really are many buttons. A tool's own controls and a back button take the place of the toolbar.
+- Finishing a pattern leaves the pattern tool, and deleting a selection leaves the select tool.
+- The build tool only sets the start and end of a new member. The player is then editing that member, which is what happens without a tool.
+- The menu at a point is close to it without being in the way, and does not hide the controls for the member.
 
 ## Current direction
 
@@ -54,7 +58,7 @@ Drawing a member, built on what v asked for:
 2. Drag from start to end.
 3. Drag the member where it should bend, and its ends to make it longer.
 4. Pick a default height profile, then tune the height at each point if needed.
-5. Draw the next member, or say that this one is done. Selecting a member later brings the same controls back.
+5. Say that this one is done, and pick the build tool for the next. Selecting a member later brings the same controls back.
 
 Curve types so far, one per member:
 
@@ -94,7 +98,7 @@ How we read shaping by dragging, to be tried out:
   | Cable | 0.2 | 0.05 | 0.05 |
 
   So short, straight wood starts out as [planks](vision.md#joints-and-members), and becomes a glued beam when it is made thicker than 0.75 m.
-- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. v asked for the same fine touch when moving a whole member. That speed and grid are our guess for both ([#25](https://github.com/FaultySynapse/BridgeHorizons/issues/25)). It keeps clear of the point and goes away while the point is dragged itself. On low screens the other controls make room for it, and on phones it waits while the goals are open.
+- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. v asked for the same fine touch when moving a whole member. That speed and grid are our guess for both ([#25](https://github.com/FaultySynapse/BridgeHorizons/issues/25)). It comes close to the point, on whichever side it covers least of the member, and goes away while the point is dragged itself. The controls for the whole member stay in the bar meanwhile. On phones it waits while the goals are open.
 
 How we read thickness above, on or below the line, to be tried out:
 
@@ -122,21 +126,22 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 - The **pattern tool** makes many members at once: a zigzag, posts, posts with slopes between them, or posts with crosses. Each is even about its middle.
 - A drag from corner to corner makes a whole truss along the longer side of that box, at least 2 m deep. One that is drawn flat lies above the line.
 - Pressing one member and then another fills the space between them. Any two paths will do, such as an arch and its deck. A mast and a deck are joined from where they meet outwards, on both sides if the mast stands in between. What would lie almost wholly inside either of them is left out. It does not know yet what was trimmed from them, so a post can end where nothing is left. The pointer lights up what a press would pick.
-- It starts with steps about as long as the two sides are apart, and with members about half as thick as usual. Until the player is done with it, or makes the next one, its type, material, number of steps and thickness change it as a whole. After that they are ordinary members. ([Should it stay linked?](https://github.com/FaultySynapse/BridgeHorizons/issues/168))
-- Until then a truss also has a dot at each of its four corners. Dragging one moves only that corner, on the grid, so a truss can slope or taper, down to a tip. A button moves the whole truss as finely as a point. Copies have one dot, in the first copy, which sets how far they are apart, and the same button. A drag from a dot adjusts, and one from elsewhere draws the next. v asked for this on 2026-12-31. A pattern between two members has a dot where it begins and ends on each of them, to fill only a part. On members that run beside each other both sides end together, and on a mast and a deck each ends on its own. Both sides of a mast in the middle of a deck change alike. It stays with its members, so it has no button to move it.
+- It starts with steps about as long as the two sides are apart, and with members about half as thick as usual. Until the player is done with it, its type, material, number of steps and thickness change it as a whole. After that they are ordinary members. ([Should it stay linked?](https://github.com/FaultySynapse/BridgeHorizons/issues/168))
+- Until then a truss also has a dot at each of its four corners. Dragging one moves only that corner, on the grid, so a truss can slope or taper, down to a tip. A button moves the whole truss as finely as a point. Copies have one dot, in the first copy, which sets how far they are apart, and the same button. A drag from a dot adjusts, and one from elsewhere moves the view. A press elsewhere is done with it, and selects what is there. v asked for this on 2026-12-31. A pattern between two members has a dot where it begins and ends on each of them, to fill only a part. On members that run beside each other both sides end together, and on a mast and a deck each ends on its own. Both sides of a mast in the middle of a deck change alike. It stays with its members, so it has no button to move it.
 - There are at most 20 steps, shared by both sides of a mast, because more take too long to test on a phone.
 - **Copies** repeat members along a line. A drag shows where the first copy of a member goes, on the grid, and more follow at the same distance. Pressing several members first copies them together. Copies keep the joints that the player chose, also with what is not copied, such as a deck under a row of posts. They come back whole where the original was trimmed. There are at most 20 of each, and 60 in all.
 - The whole pattern is one step to undo, and so is each change to it.
 
 What works now, as a placeholder:
 
-- One tool is active at a time, or none. While one is, the row of tools gives way to the name of that tool, and its own controls. A line of text says what a press does. Test hides them.
-- **Tools**, in the place of that row, goes back to all of them and keeps what was made. **Cancel** drops what is new or half done, such as a member just drawn or a pattern that can still change, and keeps the tool. **Done** keeps it, and also keeps the tool. Those two are there for the build and pattern tools, always at the same place. The other tools leave nothing half done, so undo takes back what they did.
-- With **no tool**, pressing selects a member, never a joint, and shows what can be changed about it. v may also have meant that a new member can be started this way. For now that takes the build tool.
+- There is one bar of controls, at the bottom. It has all of the tools, until the player picks one or selects a member. Then what that offers takes their place, with the way back first. Undo, redo and Fit are always at its end. On an upright phone it grows by a second row, above the first, for a selected member and for a new pattern. Every control is a picture with a name or value under it. A line of text says what a press does. Test hides all but Fit.
+- **Back**, or **Done** while a member or new pattern is in hand, is always the first button, and always does the same: it goes back to all of the tools, and keeps what was made. Only the start of a member that has no end is dropped. Escape does the same, after it has closed a list or stopped a drag. Enter does what Done does.
+- What is done ends its tool. Drawing a member, placing a shape, finishing a pattern, and deleting a pattern or what is selected with the select tool all do. The joint, trim and load tools stay, because the player often does several in a row.
+- To drop what was just made, delete it or undo. Undo goes back to all of the tools when it takes back a new member or pattern.
+- With **no tool**, pressing selects a member, never a joint, and shows what can be changed about it.
 - The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
-- After the drag the member can be shaped at once, with the same controls as when it is selected later. The tool stays active. A drag that does not begin on the new member draws the next one, so there is no need to confirm each. To begin on the new member, such as at its end, press Done first.
-- Curve type, material and the side for the thickness keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between. While a new member is not done, a change is for that one too.
-- Cancel or Escape takes back the new member, and undo brings it back. Escape again puts the tool down. During a drag it only stops that drag. Going back to the tools keeps the member.
+- That is all it does. The new member is then selected, and changed like any other. The next one takes the build tool again.
+- Curve type, material and the side for the thickness are in the bar before a member is drawn and while one is selected. New members get what was picked last, either way.
 - The **joint tool** is the only one that picks joints. It picks nothing else, so members never get in the way, and a press can be further off. Where there are several, the player picks from the list of them. Going back to the tools lets go of them.
 - **Paint select**, a button of the joint tool, is for changing many joints at once. While it is on, a drag selects every joint that it passes, and more drags add to them. The brush leaves the same trail as with the select tool, and is wider. A press adds a joint or takes it out, and two fingers still move the view. A new type then goes to all that are selected, as one step to undo. A type that only some can have says how many, and the others stay as they are.
 - The **shape tool** places a circle or a preset shape, of the shape and material picked. It is put down after each, and leaves the new one selected.
@@ -149,7 +154,7 @@ What works now, as a placeholder:
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member. Done lets go of it.
 - Dragging a selected path, which is any member but a shape, adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it. Pressing a selected point again offers what lies under it.
 - A point between two others snaps to the grid, or to a place equally far from both. So an arch is even when its middle is not on the grid.
-- On an upright phone, the controls for the selected member leave a level bridge and its dots in view. Those for its height are in one row that scrolls sideways. On a phone held sideways, rows of controls go side by side at the bottom and the line of text goes to the top, so that a level bridge shows between them. On the smallest, 568 px wide, they can still cover it.
+- On a phone, the bar leaves a level bridge and its dots in view, with every control in sight. On one held sideways the line of text goes to the top. Only the smallest, 568 px wide, needs a second row there.
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
 - The shape tool places a **circle** of the chosen material with one press, 0.5 m across, on a finer grid of 0.25 m. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
 - A **preset shape** is drawn with one drag from end to end, with all sides equal and on the same fine grid as circles. A press without a drag places one 2 m long, level, or pointing up if it is a triangle.
@@ -158,9 +163,9 @@ What works now, as a placeholder:
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.
 - Minus and plus below change the height of the whole member, and those in the menu at a point only there.
-- Undo steps back one drag at a time, even into a member that is done or was taken back.
+- Undo steps back one drag at a time, even into a member that is done.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. The member then goes back to how it was before the drag.
-- Two fingers, the mouse wheel or the right button move the view. Without the build tool, one finger or the left button does too, except on the selected member. Fit brings everything back into view.
+- Two fingers, the mouse wheel or the right button move the view. One finger or the left button does too, except on what is selected, and with a tool that draws or paints. Fit brings everything back into view.
 
 Cables, as a placeholder. They are in the material menu wherever steel is, and [how they should behave](https://github.com/FaultySynapse/BridgeHorizons/issues/166) is open:
 

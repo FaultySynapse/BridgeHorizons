@@ -156,6 +156,8 @@ test('until the copies are done, nothing else can be copied', () => {
   expect(tools.pointed.among).toEqual([]);
   // Also not what was picked before an undo or redo brings copies back.
   editor.undo();
+  expect(tools.active).toBe('modify');
+  tools.pick('pattern');
   world.draw();
   press(world, 3, 0);
   expect(tools.picked).toBe(1);

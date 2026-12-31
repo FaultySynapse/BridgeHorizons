@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { addMember, addPattern, circleAt, confirmPattern } from '../editor';
+import { addMember, addPattern, circleAt } from '../editor';
 import type { JointShape, Member } from '../engine';
 import { at, choose, DESIGN, jointAt, nameOf, offered, pixel, setup } from './fixture';
 
@@ -333,8 +333,9 @@ test('Escape stops a drag of a corner, and once done, the next can begin there',
   expect(tools.dragged).toBe(before);
   tools.drop(pixel(15, 13), true);
   expect(editor.design).toBe(before);
-  editor.apply(confirmPattern, false);
+  tools.leave();
   expect(corners(world)).toEqual([]);
+  tools.pick('pattern');
   drag(world, [12, 13], [20, 16]);
   expect(corners(world)[0]).toEqual(at(12, 13));
 });

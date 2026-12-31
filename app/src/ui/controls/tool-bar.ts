@@ -25,24 +25,14 @@ export interface ToolBarActions {
 type ButtonId = Exclude<ToolId, 'modify' | 'copy'>;
 
 /** In the order they are shown. With none of them active, the player modifies what is there. */
-const TOOL_NAMES: Record<ButtonId, string> = {
-  build: 'Build',
-  joint: 'Joint',
-  shape: 'Shape',
-  pattern: 'Pattern',
-  trim: 'Trim',
-  select: 'Select',
-  load: 'Loads',
-};
-
-const TOOL_ICONS: Record<ButtonId, IconName> = {
-  build: 'build',
-  joint: 'joint',
-  shape: 'shape',
-  pattern: 'pattern',
-  trim: 'trim',
-  select: 'select',
-  load: 'load',
+export const TOOLS: Record<ButtonId, { name: string; icon: IconName }> = {
+  build: { name: 'Build', icon: 'build' },
+  joint: { name: 'Joint', icon: 'joint' },
+  shape: { name: 'Shape', icon: 'shape' },
+  pattern: { name: 'Pattern', icon: 'pattern' },
+  trim: { name: 'Trim', icon: 'trim' },
+  select: { name: 'Select', icon: 'select' },
+  load: { name: 'Loads', icon: 'load' },
 };
 
 /**
@@ -66,9 +56,9 @@ export class ToolBar {
   private last: ButtonId | null = null;
 
   constructor(root: HTMLElement, actions: ToolBarActions) {
-    this.tools = (Object.keys(TOOL_NAMES) as ButtonId[]).map((id) => [
+    this.tools = (Object.keys(TOOLS) as ButtonId[]).map((id) => [
       id,
-      signButton(TOOL_ICONS[id], TOOL_NAMES[id], () => actions.pickTool(id)),
+      signButton(TOOLS[id].icon, TOOLS[id].name, () => actions.pickTool(id)),
     ]);
     this.back = signButton('back', 'Back', actions.leave);
     this.done = signButton('check', 'Done', actions.leave);
@@ -116,7 +106,7 @@ export class ToolBar {
     // What is in hand has more controls, and shows by itself what they are for.
     this.active.hidden = !shown || hasInHand;
     if (shown && shown !== before)
-      this.active.replaceChildren(icon(TOOL_ICONS[shown]), TOOL_NAMES[shown]);
+      this.active.replaceChildren(icon(TOOLS[shown].icon), TOOLS[shown].name);
     for (const element of [this.undo, this.redo]) element.hidden = !editing;
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;

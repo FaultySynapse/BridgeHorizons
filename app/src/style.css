@@ -889,7 +889,7 @@ body {
 
   /* What is picked can be long, and is cut short instead. */
   .toolbar.tools:not(.view-only) .pick {
-    min-width: 2.25rem;
+    min-width: 3rem;
   }
 
   /* The longest names. */
@@ -942,6 +942,13 @@ body {
   }
 }
 
+/* Leaves room for names on phones held sideways. */
+@media (max-width: 46rem) {
+  .toolbar.tools:not(.view-only) .icon-only {
+    flex-basis: 2.25rem;
+  }
+}
+
 /* What takes most controls gets a second row, above the one that stays. */
 @media (max-width: 40.99rem) {
   .toolbar.tools {
@@ -960,6 +967,13 @@ body {
     display: flex;
     align-items: center;
     gap: 0.125rem;
+  }
+}
+
+/* The longest names would take from the width of the other buttons. */
+@media (max-width: 24rem) {
+  .toolbar.tools:not(.view-only) button:not(.step) {
+    font-size: 0.625rem;
   }
 }
 
