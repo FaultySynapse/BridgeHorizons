@@ -242,25 +242,6 @@ body {
   touch-action: pan-x;
 }
 
-/* A select with a picture in it. */
-.side {
-  position: relative;
-  display: flex;
-}
-
-.toolbar .side select {
-  padding-left: 2.5rem;
-}
-
-.side .icon {
-  position: absolute;
-  top: calc(50% - 0.75rem);
-  left: 0.625rem;
-  width: 1.5rem;
-  height: 1.5rem;
-  pointer-events: none;
-}
-
 .side[data-steep="true"] .icon {
   transform: rotate(-90deg);
 }
@@ -273,10 +254,12 @@ body {
   transform: translateY(3px);
 }
 
-.heights {
+.heights,
+.number {
   align-self: center;
-  min-width: 9em;
   text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .playback {
@@ -523,9 +506,24 @@ body {
   background: #fff;
 }
 
-/* Always one row, also on the narrowest phones. The names go under the icons. */
+/*
+ * The one bar with the controls. They all look alike: a picture with a name under it. A plus or minus and
+ * what it changes stay together.
+ */
 .toolbar.tools {
   flex-wrap: nowrap;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  /* As wide with anything in it, so that Undo stays in place. */
+  width: min(60rem, 100% - 1rem);
+}
+
+.toolbar.tools.view-only {
+  width: auto;
+}
+
+.cluster {
+  display: contents;
 }
 
 /* What a mode brings with it. */
@@ -540,17 +538,20 @@ body {
   }
 }
 
-.toolbar.tools button {
+.toolbar.tools button,
+.pick {
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 0.125rem;
+  box-sizing: border-box;
   min-width: 3.25rem;
   min-height: 48px;
   padding: 0 0.375rem;
   font-size: 0.75rem;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .toolbar.tools .icon {
@@ -562,15 +563,67 @@ body {
   min-width: 44px;
 }
 
-/* As wide with one tool as with all, so that Undo stays in place. */
-.toolbar.tools.one {
-  box-sizing: border-box;
-  width: min(37.25rem, 100% - 1rem);
-  justify-content: flex-start;
+.toolbar.tools .step {
+  min-width: 2.5rem;
+  font-size: 1.25rem;
 }
 
-.toolbar.tools.one [aria-label="Undo"] {
+.toolbar.tools .pull .heights {
+  min-width: 6.5rem;
+}
+
+.number {
+  min-width: 3.5rem;
+  font-size: 0.8125rem;
+}
+
+.toolbar.tools [aria-label="Undo"] {
   margin-left: auto;
+}
+
+/* A picture and what is picked, with the browser's own list on top, out of sight. */
+.pick {
+  position: relative;
+  border: 1.5px solid var(--edge);
+  border-radius: 0.5rem;
+  background: #fff;
+  font-weight: 600;
+}
+
+.pick .words {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Tells that a list opens. */
+.pick::after {
+  content: "";
+  position: absolute;
+  top: 0.5rem;
+  right: 0.25rem;
+  border: 0.25rem solid transparent;
+  border-top-color: currentColor;
+  border-bottom: 0;
+  pointer-events: none;
+}
+
+.toolbar .pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  /* In Safari, its longest choice would run out of it. */
+  contain: paint;
+  appearance: none;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pick:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Says which tool is active. It is no button. */
@@ -829,25 +882,6 @@ body {
     justify-content: center;
   }
 
-  /* At the right, so that Undo stays in place whatever is in the row or beside it. */
-  .toolbar.tools:is(.all, .one) {
-    width: auto;
-    gap: 0.25rem;
-    margin-left: auto;
-    padding-inline: 0.375rem;
-  }
-
-  /* Rows that scroll are as wide as what is beside them leaves, and no wider than they need. */
-  .dock > .toolbar.one-line {
-    flex: 1 1 14rem;
-    max-width: max-content;
-  }
-
-  /* With a tool, what is beside the row of the tool leaves too little. */
-  .dock:has(> .tools.one) > .toolbar.member {
-    flex-basis: 100%;
-  }
-
   .playback {
     flex: 0 1 calc(100% - 6rem);
     flex-direction: row;
@@ -907,15 +941,6 @@ body {
     display: none;
   }
 
-  /* Two rows and a bit, so that it shows there is more. */
-  .toolbar {
-    max-height: 7.5rem;
-    /* For the ring around the control in focus. */
-    scroll-padding-block: 6px;
-    box-sizing: border-box;
-    overflow-y: auto;
-  }
-
   .drawer {
     width: min(28rem, 100% - 17.5rem);
     padding: 0.5rem;
@@ -937,13 +962,6 @@ body {
     margin: 0 auto 0 0.5rem;
     padding: 0.375rem 0.75rem;
     font-size: 0.875rem;
-  }
-}
-
-/* On the lowest screens only one row and a bit fits. */
-@media (min-width: 35rem) and (max-height: 21rem) {
-  .toolbar {
-    max-height: 4.5rem;
   }
 }
 
@@ -970,103 +988,17 @@ body {
   }
 }
 
-/* The list has little room beside the controls for what is selected, so those wait until it closes. */
+/* The list has little room beside two rows of controls, so the upper one waits until it closes. */
 @media (max-width: 35rem) and (max-height: 45rem) {
-  #ui:has(> .goals:not([hidden])) > .dock > .toolbar:not(:last-child) {
+  #ui:has(> .goals:not([hidden])) > .dock .long {
     display: none;
   }
 }
 
 /* The cost is shorter, so only the lowest screens have no room for both. */
-@media (max-height: 30rem) {
-  #ui:has(> .drawer:not([hidden])) > .dock > .toolbar:not(:last-child) {
+@media (max-width: 40.99rem) and (max-height: 30rem) {
+  #ui:has(> .drawer:not([hidden])) > .dock .long {
     display: none;
-  }
-}
-
-/*
- * A level bridge sits halfway up the view. On a phone these controls would reach that far, so they stay
- * in one row that scrolls sideways.
- */
-@media (max-width: 34.99rem), (max-height: 30rem) {
-  .toolbar.one-line {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    box-sizing: border-box;
-    max-width: calc(100% - 1rem);
-    overflow-x: auto;
-    /* Fades out, to show that there is more. The space lets the last button scroll clear of that. */
-    padding-right: 2rem;
-    scroll-padding-inline: 0.5rem 2rem;
-    /* The mask cuts off what is outside, so the white edge is inside here. */
-    border: 3px solid #fff;
-    box-shadow: inset 0 0 0 2px var(--ink);
-    mask-image: linear-gradient(to left, transparent, #000 2rem);
-  }
-
-  /* With one control there is no more to scroll to. */
-  .toolbar.one-line:not(:has(> :not([hidden]) ~ :not([hidden]))) {
-    padding-right: 0.5rem;
-    mask-image: none;
-  }
-
-  .toolbar.one-line > * {
-    flex-shrink: 0;
-  }
-
-  .toolbar.one-line .pull {
-    padding: 0 0.5rem;
-  }
-
-  .toolbar.one-line .heights {
-    min-width: 7.5em;
-  }
-}
-
-@media (max-width: 34.99rem), (max-height: 30rem) {
-  /* These have to fit without scrolling, so the names give way. */
-  .toolbar.fitted {
-    flex-wrap: nowrap;
-    box-sizing: border-box;
-    max-width: calc(100% - 1rem);
-    gap: 0.25rem;
-  }
-
-  .toolbar.fitted button {
-    flex: none;
-    padding: 0 0.4rem;
-  }
-
-  /* The arrow would take the room of two letters. */
-  .toolbar.fitted select {
-    appearance: none;
-    min-width: 0;
-    padding: 0 0.3rem;
-    text-align: center;
-    text-align-last: center;
-    text-overflow: ellipsis;
-  }
-
-  /* No room for the word, so only the picture shows. */
-  .toolbar.fitted .side {
-    flex: none;
-  }
-
-  .toolbar.fitted .side select {
-    width: 44px;
-    padding: 0;
-    overflow: hidden;
-    color: transparent;
-    text-indent: 44px;
-  }
-
-  .side option {
-    color: CanvasText;
-    text-indent: 0;
-  }
-
-  .toolbar.fitted .heights {
-    min-width: 6em;
   }
 }
 
@@ -1106,51 +1038,107 @@ body {
   }
 }
 
-/* The smallest phones held sideways. Some devices have wide letters, so this leaves room to spare. */
-@media (min-width: 35rem) and (max-width: 40rem) {
-  .toolbar.tools button {
-    min-width: 2.75rem;
-    padding: 0 0.125rem;
-  }
-}
-
-@media (min-width: 35rem) and (max-width: 40rem) and (min-height: 30.01rem) {
-  /* As wide as with all of these smaller buttons, so that Undo stays in place. */
-  .toolbar.tools.one {
-    width: 33.25rem;
-  }
-}
-
-/* On an upright phone, this keeps the tools in one line. */
-@media (max-width: 34.99rem) {
+/* Where not all controls fit at their own size, they share the width. */
+@media (max-width: 61rem) {
   .toolbar.tools {
-    gap: 0.125rem;
-    padding-inline: 0.125rem;
+    gap: 0.25rem;
+    padding-inline: 0.25rem;
   }
 
-  .toolbar.tools button {
+  .toolbar.tools:not(.view-only) :is(button, .pick, .number) {
+    flex: 1 1 0;
+    /* Never narrower than its name. */
+    min-width: min-content;
     padding: 0;
-    /* Ten in a row, one of them with a long name. */
     font-size: 0.6875rem;
   }
 
-  /* All the width there is, for the largest buttons that fit. During a test only one is left. */
-  .toolbar.tools.all {
-    box-sizing: border-box;
-    width: calc(100% - 1rem);
+  /* What is picked can be long, and is cut short instead. */
+  .toolbar.tools:not(.view-only) .pick {
+    min-width: 3rem;
   }
 
-  /* About as wide as with all tools, so that Undo is under the finger that pressed it before. */
-  .toolbar.tools.one .icon-only {
-    flex: 0 0 auto;
-    width: calc((100% - 1rem) / 10);
+  /* The longest names. */
+  .toolbar.tools:not(.view-only) :is(.pick, .number) {
+    flex-grow: 1.4;
+  }
+
+  .toolbar.tools:not(.view-only) .step {
+    font-size: 1.125rem;
+  }
+
+  .toolbar.tools:not(.view-only) .pull.up-down:has(.heights) {
+    flex-grow: 2;
+  }
+
+  .toolbar.tools .pull .heights {
     min-width: 0;
   }
 
-  .toolbar.tools.all button {
-    /* Equal, but a long name takes the room that it needs. */
-    flex: 1 1 0;
-    min-width: min-content;
+  /* The arrows beside it say what the number is. */
+  .what {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* As wide with anything beside them, so that Undo stays under the finger. */
+  .toolbar.tools:not(.view-only) .icon-only {
+    flex: 0 0 min(44px, (100% - 9 * 0.25rem) / 10);
+  }
+
+  .toolbar.tools [aria-label="Undo"] {
+    margin-left: 0;
+  }
+
+  .active-tool {
+    flex: 1.2 1 0;
+    min-width: 0;
+    font-size: 0.6875rem;
+  }
+
+  .pick::after {
+    top: 0.25rem;
+    right: 0.125rem;
+    border-width: 0.1875rem;
+    border-bottom: 0;
+  }
+}
+
+/* Leaves room for names on phones held sideways. */
+@media (max-width: 46rem) {
+  .toolbar.tools:not(.view-only) .icon-only {
+    flex-basis: 2.25rem;
+  }
+}
+
+/* What takes most controls gets a second row, above the one that stays. */
+@media (max-width: 40.99rem) {
+  .toolbar.tools {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.125rem;
+    padding-inline: 0.125rem;
+  }
+
+  .toolbar.tools:not(.view-only) .icon-only {
+    flex-basis: min(44px, (100% - 9 * 0.125rem) / 10);
+  }
+
+  .cluster.long {
+    order: -1;
+    flex: 0 0 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+  }
+}
+
+/* The longest names would take from the width of the other buttons. */
+@media (max-width: 24rem) {
+  .toolbar.tools:not(.view-only) button:not(.step) {
+    font-size: 0.625rem;
   }
 }
 
@@ -1214,30 +1202,19 @@ body {
     font-size: 0.875rem;
   }
 
-  .toolbar {
+  .toolbar.tools {
+    gap: 0.125rem;
+    width: calc(100% - 8px);
     margin: 0 4px;
   }
 
-  .toolbar.tools {
-    padding-inline: 0.125rem;
-  }
-
-  .toolbar.tools:is(.all, .one) {
-    width: calc(100% - 8px);
-  }
-
-  /* Small, but with the names of all tools. */
-  .toolbar.tools.all button {
-    padding: 0;
+  /* Small, but with all of the names. */
+  .toolbar.tools:not(.view-only) :is(button:not(.step), .pick, .number),
+  .active-tool {
     font-size: 0.5625rem;
   }
 
   .toolbar .primary {
     box-shadow: none;
-  }
-
-  .toolbar.fitted select {
-    padding: 0 0 0 0.25rem;
-    font-weight: 500;
   }
 }

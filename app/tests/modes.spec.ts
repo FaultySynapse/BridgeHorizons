@@ -5,6 +5,7 @@ import {
   drawThickBridge,
   holdEngine,
   results,
+  settledCost,
   showStress,
   toggleTool,
 } from './drawing';
@@ -194,7 +195,7 @@ test('a design cannot change during a test', async ({ page }) => {
   await expect(cost(page)).toHaveText('Cost $0');
   await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  const before = (await cost(page).textContent()) ?? '';
+  const before = await settledCost(page);
   await click(page, 0.5, 0.5);
   await expect(button(page, 'Delete member')).toBeVisible();
 
@@ -217,7 +218,7 @@ test('a height profile still being worked out does not land during a test', asyn
   await expect(cost(page)).toHaveText('Cost $0');
   await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  const before = (await cost(page).textContent()) ?? '';
+  const before = await settledCost(page);
   await click(page, 0.5, 0.5);
   await engine.hold();
   await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');

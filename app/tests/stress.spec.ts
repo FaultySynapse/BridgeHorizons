@@ -393,7 +393,6 @@ test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
   await dragMouse(page, [0.2, 0.545], [0.93, 0.5]);
   await dragMouse(page, [0.8, 0.545], [0.93, 0.3]);
   await dragMouse(page, [0.8, 0.406], [0.5, 0.3]);
-  await toggleTool(page, 'Build');
   await showStress(page);
   await expect(results(page)).toBeVisible();
 });
@@ -408,7 +407,6 @@ test('keeps saying why an edit was undone while results arrive', async ({
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   await dragMouse(page, [0.07, 0.5], [0.5, 0.3]);
   await dragMouse(page, [0.285, 0.4], [0.93, 0.5]);
-  await toggleTool(page, 'Build');
   await showStress(page);
   await expect(results(page)).toBeVisible();
   // The free end goes onto the line it came along, so the curve would turn straight back.
@@ -529,12 +527,11 @@ test('strain takes the place of stress, with a scale of its own, also in Test', 
 test('Fit shows the same with stress as without', async ({ page }) => {
   await drawBridge(page);
   // Much taller than the ground, and with bracing in between.
-  await toggleTool(page, 'Build');
   for (const x of [0.4, 0.6]) {
+    await toggleTool(page, 'Build');
     await dragMouse(page, [x, 0.5], [x, 0.25]);
     await press(page, 'Done');
   }
-  await page.keyboard.press('Escape');
   await showStress(page);
   await expect(results(page)).toBeVisible();
   await press(page, 'Fit');

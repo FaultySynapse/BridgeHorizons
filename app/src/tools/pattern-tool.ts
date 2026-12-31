@@ -1,6 +1,5 @@
 import {
   addPattern,
-  confirmPattern,
   type Design,
   type Pattern,
   type PatternKind,
@@ -33,7 +32,8 @@ export interface PatternStyle {
 
 /**
  * Makes many members at once. A drag draws a truss from corner to corner, and a press on each of two
- * members fills the space between them.
+ * members fills the space between them. Until the player is done with what was made, it can only be
+ * changed.
  */
 export class PatternTool extends Tool {
   private readonly targets: Targets;
@@ -83,7 +83,6 @@ export class PatternTool extends Tool {
 
   override get handles(): Handles {
     const { start, span, cursor, shaping } = this;
-    // While a truss is drawn, the points of the last one would only be in the way.
     if (start) return { points: span ? [span.from] : [], current: cursor, additions: [] };
     return { points: shaping.points, current: shaping.current ?? cursor, additions: [] };
   }
@@ -97,14 +96,14 @@ export class PatternTool extends Tool {
   }
 
   override get pointed(): Pointed {
-    if (this.span || this.shaping.holds) return NOTHING;
+    if (this.span || this.hasMade) return NOTHING;
     const pointed = pointedAmong(this.choicesAt(this.place));
     const first = this.first ? this.options.drawn().members.indexOf(this.first) : -1;
     return first === -1 ? pointed : { ...pointed, picked: [{ kind: 'member', member: first }] };
   }
 
   override hover(at: ScreenPoint | null): void {
-    const cursor = at && (this.shaping.pointAt(at) ?? this.gridPointAt(at));
+    const cursor = at && (this.hasMade ? this.shaping.pointAt(at) : this.gridPointAt(at));
     const before = this.choicesAt(this.place);
     this.place = at;
     if (samePoint(cursor, this.cursor) && sameChoices(before, this.choicesAt(at))) return;
@@ -112,9 +111,9 @@ export class PatternTool extends Tool {
     this.options.onMarks();
   }
 
-  /** The points of the last pattern go before the start of the next, until that one is done. */
   override grab(at: ScreenPoint): boolean {
-    if (this.shaping.grab(at)) {
+    if (this.hasMade) {
+      if (!this.shaping.grab(at)) return false;
       this.cursor = null;
       this.options.onMarks();
       return true;
@@ -203,9 +202,8 @@ export class PatternTool extends Tool {
   override designChanged(): void {
     this.shaping.cancel();
     // It can be gone, such as after an undo.
-    if (this.first && !this.options.editor.design.structure.members.includes(this.first)) {
-      this.first = null;
-    }
+    const { members } = this.options.editor.design.structure;
+    if (this.first && (this.hasMade || !members.includes(this.first))) this.first = null;
     this.refused = false;
   }
 
@@ -214,6 +212,11 @@ export class PatternTool extends Tool {
     // A drag goes on from where it is.
     if (this.busy) this.place = null;
     else this.hover(null);
+  }
+
+  /** Whether there is a pattern that can still change. */
+  private get hasMade(): boolean {
+    return this.options.editor.design.pattern !== null;
   }
 
   /** The truss that would be drawn if the drag ended here. */
@@ -254,8 +257,6 @@ export class PatternTool extends Tool {
     this.chooser.close();
     this.first = member;
     this.refused = false;
-    // What was made before is done, because the player went on.
-    if (member) this.options.editor.apply(confirmPattern, false);
     this.options.onMarks();
   }
 

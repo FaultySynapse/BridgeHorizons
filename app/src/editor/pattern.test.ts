@@ -338,7 +338,7 @@ describe('as an edit', () => {
 
   test('adds all members at once, and lets go of what was selected', () => {
     expect(added.structure.members).toEqual([lone, ...patternMembers(posts)]);
-    expect(added).toMatchObject({ selection: null, isNew: false, pattern: { size: 4 } });
+    expect(added).toMatchObject({ selection: null, pattern: { size: 4 } });
   });
 
   test('changes as a whole until it is done', () => {

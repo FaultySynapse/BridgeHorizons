@@ -37,7 +37,6 @@ test('a curved bridge can be drawn, checked and tested', async ({
     await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   }
   await press(page, 'Done');
-  await page.keyboard.press('Escape');
 
   const built = await picture(page);
   await showStress(page);
