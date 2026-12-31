@@ -32,6 +32,7 @@ import {
 } from './engine';
 import { Glide } from './glide';
 import { showsSurroundings } from './graphics';
+import { areasOf, highlightOf } from './highlight';
 import { finishedJoints, givesWay, usedByJoint } from './joint-use';
 import { type Footing, LoadFootings } from './load-footings';
 import { Modes } from './modes';
@@ -71,6 +72,8 @@ import { scoreAt, scoreOfDesign } from './score';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
 import { type Drawn, Toolbox } from './tools';
+import { ChoiceList, type ChoiceListState } from './ui/choice-list';
+import { describeChoices } from './ui/choice-text';
 import type { JointState } from './ui/controls/joint-controls';
 import { HANGING, type LoadsState } from './ui/controls/load-controls';
 import type { SelectedState } from './ui/controls/member-controls';
@@ -98,6 +101,9 @@ const NO_PARTS = { all: [], pointed: [] };
 
 /** How close a press must be to a load, in CSS pixels. Sized for a fingertip. */
 const LOAD_REACH = 22;
+
+/** How much of the view the small pictures in a list show, in CSS pixels. */
+const PICTURED = 160;
 
 const progress = new ProgressStore(() => window.localStorage);
 // Moving to another one loads the page again, so nothing of the last one can stay behind.
@@ -225,6 +231,11 @@ const tools = new Toolbox({
   onTap: (at) => viewport.readAt(at),
 });
 
+const choiceList = new ChoiceList(ui, header, dock, {
+  light: (index) => tools.lightChoice(index),
+  choose: (index) => tools.choose(index),
+});
+
 const profiles = new ProfileFiller(
   engine,
   editor,
@@ -319,6 +330,7 @@ const commands = {
     if (editor.design.selection) editor.apply((design) => select(design, null), false);
   },
   cancel: () => {
+    if (tools.stopChoosing()) return;
     if (tools.active !== 'modify' || tools.pulls) tools.back();
     else editor.apply((design) => select(design, null), false);
   },
@@ -653,11 +665,39 @@ function showHandles(): void {
   spanLabel.show(span && { at: viewport.pixelAt(span.to), text: describeSpan(span.from, span.to) });
   showJoints();
   showParts();
+  const { filled, outlined, point } = highlightOf(tools.pointed, drawn);
+  viewport.setHighlight(filled, outlined, point);
+  choiceList.show(choiceState());
+}
+
+/** What the player can choose between after a press that could mean several things. */
+function choiceState(): ChoiceListState | null {
+  const { choosing } = tools;
+  const centre = choosing && viewport.pointAt(choosing.at);
+  if (!choosing || !centre) return null;
+  const { at, choices, lit } = choosing;
+  const edge = viewport.pointAt({ x: at.x + PICTURED, y: at.y }) ?? centre;
+  const texts = describeChoices(choices, drawn.members);
+  const rows = choices.map((choice, index) => {
+    const [name, detail] = [texts[index]?.name ?? '', texts[index]?.detail ?? ''];
+    const isPart = choice.kind === 'part';
+    const station = choice.kind === 'point' && drawn.members[choice.member]?.stations[choice.point];
+    return {
+      name,
+      detail,
+      areas: isPart ? [choice.part.area] : areasOf(choice, drawn),
+      point: station ? station.position : null,
+      ...(isPart && { pressed: choice.part.isTrimmed }),
+    };
+  });
+  const areas = drawn.shapes.flatMap(({ areas }) => areas);
+  return { at, rows, lit, around: { areas, centre, width: edge.x - centre.x } };
 }
 
 function showPointMenu(): void {
-  const { point, dragged } = tools;
-  const at = point && viewport.pixelAt(point.position);
+  const { point, dragged, choosing } = tools;
+  // One floating menu at a time.
+  const at = !choosing && point && viewport.pixelAt(point.position);
   const { clientWidth, clientHeight } = canvas;
   const inView = at && at.x >= 0 && at.y >= 0 && at.x <= clientWidth && at.y <= clientHeight;
   const now = selectedMember(dragged)?.stations[dragged.selection?.point ?? -1];
@@ -733,7 +773,9 @@ function showToolbar(): void {
     trim: {
       hasParts: drawn.parts?.length !== 0,
       overlapping: tools.parts?.pointed.length ?? 0,
+      choosing: tools.choosing !== null,
     },
+    choices: { count: tools.pointed.among.length, listed: tools.choosing !== null },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),

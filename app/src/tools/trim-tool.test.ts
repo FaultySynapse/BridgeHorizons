@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { MemberPart, Trim } from '../engine';
-import { DESIGN, pixel, setup } from './fixture';
+import { choose, DESIGN, offered, pixel, setup } from './fixture';
 
 const trim = (member: number): Trim => ({ member, inside: [], beside: [], nth: 0, of: 1 });
 /** A part of a member that is 2 m wide and 1 m high. */
@@ -59,15 +59,18 @@ test('points at one part for each member under the pointer, the newest first', (
   const { tools, onMarks } = trimming(parts);
   // Just where one part of member 1 ends and the next begins.
   tools.hover(pixel(2, 5));
+  expect(tools.parts?.pointed).toEqual([parts[2], parts[0]]);
+  expect(onMarks).toHaveBeenCalledTimes(1);
+  tools.hover(pixel(1.9, 5));
   expect(tools.parts?.pointed).toEqual([parts[1], parts[0]]);
-  expect(onMarks).toHaveBeenCalledTimes(1);
+  expect(onMarks).toHaveBeenCalledTimes(2);
   tools.hover(pixel(1, 5));
-  expect(onMarks).toHaveBeenCalledTimes(1);
+  expect(onMarks).toHaveBeenCalledTimes(2);
   tools.hover(pixel(3, 5));
   expect(tools.parts?.pointed).toEqual([parts[2]]);
   tools.hover(null);
   expect(tools.parts?.pointed).toEqual([]);
-  expect(onMarks).toHaveBeenCalledTimes(3);
+  expect(onMarks).toHaveBeenCalledTimes(4);
 });
 
 test('a second press waits until the first is drawn, unless the view moves', () => {
@@ -112,4 +115,43 @@ test('undo takes back the newest press first, also while it waits', () => {
   expect(editor.design.structure.trims).toEqual([trim(1)]);
   tools.undo();
   expect(editor.design.structure).toBe(DESIGN.structure);
+});
+
+test('where members overlap, a list stays open to trim more than one', () => {
+  const { editor, tools, mode, draw } = trimming([part(0, 0, 5), part(1, 0, 5)]);
+  tools.tap(pixel(1, 5));
+  expect(offered(tools)).toEqual(['part of 1', 'part of 0']);
+  expect(editor.canUndo).toBe(false);
+  tools.lightChoice(0);
+  expect(tools.parts?.pointed).toEqual([mode.parts?.[1]]);
+  choose(tools, 'part of 1');
+  expect(editor.design.structure.trims).toEqual([trim(1)]);
+  // The next choice waits until the first is drawn.
+  choose(tools, 'part of 0');
+  expect(editor.design.structure.trims).toEqual([trim(1)]);
+  mode.parts = [part(0, 0, 5), part(1, 0, 5, true)];
+  draw();
+  expect(editor.design.structure.trims).toEqual([trim(1), trim(0)]);
+  mode.parts = [part(0, 0, 5, true), part(1, 0, 5, true)];
+  draw();
+  // It is up to date, and still points at the same.
+  expect(tools.choosing).toMatchObject({ lit: 0, choices: [{ part: { isTrimmed: true } }, {}] });
+  expect(tools.parts?.pointed).toEqual([mode.parts[1]]);
+  choose(tools, 'part of 1');
+  expect(editor.design.structure.trims).toEqual([trim(0)]);
+  tools.back();
+  expect(offered(tools)).toBeNull();
+  expect(tools.active).toBe('trim');
+});
+
+test('the list closes when an undo leaves nothing to choose between', () => {
+  const { editor, tools, mode, draw } = trimming([part(0, 0, 5), part(1, 0, 5)]);
+  editor.apply((design) => ({ ...design, structure: { ...design.structure } }));
+  draw();
+  tools.tap(pixel(1, 5));
+  expect(offered(tools)).toHaveLength(2);
+  mode.parts = [part(1, 0, 5)];
+  editor.undo();
+  draw();
+  expect(offered(tools)).toBeNull();
 });

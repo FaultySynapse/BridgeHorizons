@@ -8,21 +8,38 @@ export function pointWithin(points: Point[], at: Point, reach: number): number |
   );
 }
 
-/** The index of the member under a point, or of the nearest within reach. The newest wins. */
-export function memberWithin(
+/**
+ * The indices of all members that a press could mean: the nearest within reach, and those hardly
+ * further away. The nearest first, and of those as near the newest.
+ */
+export function membersWithin(
   members: Pick<MemberShape, 'areas'>[],
   at: Point,
   reach: number,
-): number | null {
-  return nearest(
-    members.map(({ areas }) => distanceToAny(areas, at)),
-    reach,
-  );
+  slack: number,
+): number[] {
+  const distances = members.map(({ areas }) => distanceToAny(areas, at));
+  return allNearest(distances, reach, slack);
+}
+
+/** The same for points. */
+export function pointsWithin(points: Point[], at: Point, reach: number, slack: number): number[] {
+  const distances = points.map(({ x, y }) => Math.hypot(x - at.x, y - at.y));
+  return allNearest(distances, reach, slack);
 }
 
 /** Whether an area has a point. Its edge counts, though the core rounds where that is. */
 export function isInside(area: MemberArea, at: Point): boolean {
   return distanceTo(area, at) < 1e-6;
+}
+
+function allNearest(distances: number[], reach: number, slack: number): number[] {
+  const least = Math.min(...distances);
+  if (least > reach) return [];
+  const distance = (index: number) => distances[index] ?? Infinity;
+  return [...distances.keys()]
+    .filter((index) => distance(index) <= least + slack)
+    .sort((a, b) => distance(a) - distance(b) || b - a);
 }
 
 function nearest(distances: number[], reach: number): number | null {

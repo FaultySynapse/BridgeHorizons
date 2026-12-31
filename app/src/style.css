@@ -1,4 +1,5 @@
 @import "./theme.css";
+@import "./ui/choice-list.css";
 @import "./ui/scenario-map.css";
 @import "./ui/point-menu.css";
 

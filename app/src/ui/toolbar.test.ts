@@ -25,7 +25,8 @@ const STATE: ToolbarState = {
   moved: null,
   joint: null,
   hasJoints: true,
-  trim: { hasParts: true, overlapping: 0 },
+  trim: { hasParts: true, overlapping: 0, choosing: false },
+  choices: { count: 0, listed: false },
   problem: null,
   ownWeightProblem: null,
   loads: { canAdd: true, hanging: false, selected: null },
@@ -71,11 +72,20 @@ test('without editing there is only the note', () => {
 
 test('the trim tool says what a press does where the pointer is', () => {
   const state = { ...STATE, tool: 'trim' } as const;
-  const hint = (hasParts: boolean, overlapping: number) =>
-    hintFor({ ...state, trim: { hasParts, overlapping } });
+  const hint = (hasParts: boolean, overlapping: number, choosing = false) =>
+    hintFor({ ...state, trim: { hasParts, overlapping, choosing } });
   expect(hint(false, 0)).toMatch(/nothing to trim yet/);
   expect(hint(true, 1)).toMatch(/Press a part/);
   expect(hint(true, 2)).toMatch(/^2 members overlap here/);
+  expect(hint(true, 2, true)).toMatch(/^Pick each part/);
+});
+
+test('says when a press could mean several things, and when to pick one', () => {
+  const hint = (tool: ToolbarState['tool'], count: number, listed = false) =>
+    hintFor({ ...STATE, tool, choices: { count, listed } });
+  expect(hint('modify', 1)).toBe('A note');
+  expect(hint('modify', 3)).toBe('3 things are here. Press to choose');
+  expect(hint('joint', 2, true)).toMatch(/Pick one$/);
 });
 
 test('while a button is held it says what a drag does, and then how far the point went', () => {

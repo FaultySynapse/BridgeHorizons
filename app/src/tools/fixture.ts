@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { type Design, Editor, EMPTY_DESIGN } from '../editor';
 import type { JointShape, MemberPart } from '../engine';
 import { TestLoads } from '../test-loads';
+import type { Choice } from './choices';
 import { Toolbox } from './toolbox';
 
 // A small world for the tests of the tools.
@@ -144,4 +145,29 @@ export function jointAt(x: number, y: number, anchor: number): JointShape {
       holes: [],
     },
   };
+}
+
+/** What the open list offers, in short, or null if none is open. Joints go by their anchor. */
+export function offered(tools: Toolbox): string[] | null {
+  return tools.choosing?.choices.map(nameOf) ?? null;
+}
+
+/** Picks what has this short name from the open list. */
+export function choose(tools: Toolbox, name: string): void {
+  const index = offered(tools)?.indexOf(name) ?? -1;
+  if (index === -1) throw new Error(`${name} is not in ${offered(tools)}`);
+  tools.choose(index);
+}
+
+export function nameOf(choice: Choice): string {
+  switch (choice.kind) {
+    case 'joint': {
+      const [, other] = choice.joint.between;
+      return `joint ${'anchor' in other ? other.anchor : `with ${other.member}`}`;
+    }
+    case 'part':
+      return `part of ${choice.part.member}`;
+    default:
+      return `${choice.kind} ${choice.kind === 'point' ? choice.point : choice.member}`;
+  }
 }

@@ -1,13 +1,20 @@
 import { choiceFor, isCircle, selectedJoint } from '../editor';
-import { isInside, memberWithin } from '../editor/hit';
+import { membersWithin } from '../editor/hit';
 import type { JointShape, MemberShape } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
+import type { Choice } from './choices';
 import type { ToolOptions } from './tool';
 
 /** How close a press must be to a point or member, in CSS pixels. Sized for a fingertip. */
 export const REACH = 22;
 /** The same for a joint or circle among members. Shorter, because they crowd what they are on. */
 export const CROWDED_REACH = 11;
+/**
+ * What is this much further away than the nearest could be meant as well, in CSS pixels. Nobody is
+ * more precise than that.
+ */
+const FINGER_SLACK = 8;
+const MOUSE_SLACK = 2;
 
 /** Takes the place of a shape that is passed over. */
 const NOWHERE: Pick<MemberShape, 'areas'> = { areas: [] };
@@ -47,56 +54,62 @@ export class Targets {
     return { ...drawn, joint: choice, kept };
   }
 
-  /**
-   * The drawn joints under a pixel, or those within reach if there are none. Always in the same
-   * order, so that pressing again passes each one once.
-   */
+  /** Everything that a press could mean, except points: circles, then joints, then members. */
+  choicesAt(at: ScreenPoint): Choice[] {
+    const circles = this.circlesAt(at);
+    const members = this.membersAt(at, circles.length === 0);
+    return [
+      ...circles.map((member): Choice => ({ kind: 'member', member })),
+      ...this.jointsAt(at, CROWDED_REACH).map((joint): Choice => ({ kind: 'joint', joint })),
+      ...members
+        .filter((member) => !circles.includes(member))
+        .map((member): Choice => ({ kind: 'member', member })),
+    ];
+  }
+
+  /** The drawn joints under a pixel, or the nearest within reach if there are none. */
   jointsAt(at: ScreenPoint, reach: number): JointShape[] {
-    const { camera, drawn } = this.options;
-    const point = camera.pointAt(at);
-    if (!point) return [];
-    const { joints } = drawn();
-    const under = joints.filter(({ region }) => isInside(region, point));
-    if (under.length > 0) return under;
-    const metres = this.reachAt(at, reach);
-    return joints.filter(
-      ({ region }) => memberWithin([{ areas: [region] }], point, metres) !== null,
-    );
+    const { joints } = this.options.drawn();
+    const regions = joints.map(({ region }) => ({ areas: [region] }));
+    return this.nearest(regions, at, reach).flatMap((index) => joints[index] ?? []);
   }
 
   /** The indices of the circles under a pixel, or of the nearest within reach if there are none. */
-  circlesAt(at: ScreenPoint): number[] {
-    const { camera, drawn } = this.options;
-    const point = camera.pointAt(at);
-    if (!point) return [];
-    const { members, shapes } = drawn();
-    const circles = shapes.flatMap(({ areas }, member) =>
-      isCircle(members[member]) ? [{ areas, member }] : [],
-    );
-    const under = circles.filter(({ areas }) => areas.some((area) => isInside(area, point)));
-    if (under.length > 0) return under.map(({ member }) => member);
-    const near = circles[memberWithin(circles, point, this.reachAt(at, CROWDED_REACH)) ?? -1];
-    return near ? [near.member] : [];
+  private circlesAt(at: ScreenPoint): number[] {
+    const { members, shapes } = this.options.drawn();
+    const circles = shapes.map((shape, index) => (isCircle(members[index]) ? shape : NOWHERE));
+    return this.nearest(circles, at, CROWDED_REACH);
   }
 
   /**
-   * Prefers what is seen there while the bridge is bent out of place, then the front face, then the
-   * other visible faces, then what is nearly under the pixel. A circle comes after what it goes
-   * through, because `circlesAt` finds those.
+   * The indices of the members under a pixel. While the bridge is bent out of place, the one that is
+   * seen there. If there are none, the one with another visible face there, and else, if `nearby`,
+   * those that are nearly under it. Circles count only then, because `circlesAt` finds the others.
    */
-  memberAt(at: ScreenPoint): number | null {
+  private membersAt(at: ScreenPoint, nearby: boolean): number[] {
     const { camera, drawn } = this.options;
     const { shapes, members } = drawn();
-    const point = camera.pointAt(at);
     const around = shapes.map((shape, index) => (isCircle(members[index]) ? NOWHERE : shape));
+    const under = this.nearest(around, at, 0);
     const moved = camera.movedMemberAt(at);
-    if (moved !== null && !isCircle(members[moved])) return moved;
-    return (
-      (point && memberWithin(around, point, 0)) ??
-      (point && memberWithin(shapes, point, 0)) ??
-      camera.memberAt(at) ??
-      (point && memberWithin(shapes, point, this.reachAt(at, REACH)))
-    );
+    if (moved !== null && !isCircle(members[moved]) && !under.includes(moved)) return [moved];
+    if (under.length > 0) return under;
+    const face = camera.memberAt(at);
+    if (face !== null) return [face];
+    return nearby ? this.nearest(shapes, at, REACH) : [];
+  }
+
+  /** How much further away than the nearest something can be and still be meant, in metres. */
+  slackAt(at: ScreenPoint): number {
+    return this.reachAt(at, at.touch ? FINGER_SLACK : MOUSE_SLACK);
+  }
+
+  private nearest(shapes: Pick<MemberShape, 'areas'>[], at: ScreenPoint, reach: number): number[] {
+    const point = this.options.camera.pointAt(at);
+    if (!point) return [];
+    // The core rounds where edges are, and a press on one is on the member.
+    const metres = Math.max(this.reachAt(at, reach), 1e-6);
+    return membersWithin(shapes, point, metres, this.slackAt(at));
   }
 
   /** A number of pixels around a pixel, in metres. */

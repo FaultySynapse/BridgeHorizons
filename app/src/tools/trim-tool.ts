@@ -1,65 +1,69 @@
-import { trimNext } from '../editor';
-import { isInside, memberWithin } from '../editor/hit';
+import { toggleTrim } from '../editor';
+import { membersWithin } from '../editor/hit';
 import type { Subject } from '../editor/live-shapes';
 import type { MemberPart } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
+import { type Choice, type Chooser, type Pointed, pointedAmong, sameChoices } from './choices';
 import { REACH, type Targets } from './targets';
 import { Tool, type ToolOptions } from './tool';
+
+/** A press on the view, or on the part of one member in the list that such a press opened. */
+interface Press {
+  readonly at: ScreenPoint;
+  readonly member?: number;
+}
 
 /** Cuts away parts of members between the places where others cross them, or brings them back. */
 export class TrimTool extends Tool {
   private readonly targets: Targets;
+  private readonly chooser: Chooser;
   /** Presses that wait until the parts they could mean are on screen, oldest first. */
-  private waitingTaps: ScreenPoint[] = [];
+  private waiting: Press[] = [];
   /** Where the pointer is, or where the last press was. */
   private place: ScreenPoint | null = null;
 
-  constructor(options: ToolOptions, targets: Targets) {
+  constructor(options: ToolOptions, targets: Targets, chooser: Chooser) {
     super(options);
     this.targets = targets;
+    this.chooser = chooser;
   }
 
   override get subject(): Subject {
     return { ...super.subject, parts: true };
   }
 
-  /** The parts that a press would change, at most one for each member. */
-  get pointed(): MemberPart[] {
-    return this.place && this.targets.upToDate ? this.partsAt(this.place) : [];
+  override get pointed(): Pointed {
+    return pointedAmong(this.choicesAt(this.place));
   }
 
   override hover(at: ScreenPoint | null): void {
-    const before = this.pointed;
+    const before = this.choicesAt(this.place);
     this.place = at;
-    const { pointed } = this;
-    const isSame =
-      pointed.length === before.length && pointed.every((part, i) => part === before[i]);
-    if (!isSame) this.options.onMarks();
+    if (!sameChoices(before, this.choicesAt(at))) this.options.onMarks();
   }
 
   override tap(at: ScreenPoint): void {
-    this.waitingTaps.push(at);
     this.place = at;
-    this.membersDrawn();
+    this.press({ at });
     this.options.onMarks();
   }
 
   override membersDrawn(): void {
+    this.refreshList();
     // One that changes the design makes the others wait until that is drawn.
     while (this.targets.upToDate && this.options.drawn().parts) {
-      const at = this.waitingTaps.shift();
-      if (!at) return;
-      const parts = this.partsAt(at);
-      this.options.editor.apply((design) => trimNext(design, parts));
+      const press = this.waiting.shift();
+      if (!press) return;
+      this.carryOut(press);
     }
   }
 
   override takeBack(): boolean {
-    return this.waitingTaps.pop() !== undefined;
+    return this.waiting.pop() !== undefined;
   }
 
   override cancel(): void {
-    this.waitingTaps = [];
+    this.waiting = [];
     this.place = null;
   }
 
@@ -68,19 +72,52 @@ export class TrimTool extends Tool {
     this.options.onMarks();
   }
 
-  /** Those under a pixel, the newest member first, or else the nearest within reach. */
+  private press(press: Press): void {
+    this.waiting.push(press);
+    this.membersDrawn();
+  }
+
+  private carryOut({ at, member }: Press): void {
+    const parts = this.partsAt(at);
+    const part = member === undefined ? parts[0] : parts.find((part) => part.member === member);
+    if (member === undefined && parts.length > 1) this.showList(at);
+    else if (part) this.options.editor.apply((design) => toggleTrim(design, part));
+  }
+
+  /** It stays open, so that the player can trim more than one of the parts there. */
+  private showList(at: ScreenPoint): void {
+    this.chooser.show(at, this.choicesAt(at), (choice) => {
+      if (choice.kind === 'part') this.press({ at, member: choice.part.member });
+    });
+  }
+
+  /** After an edit, the parts in the list are others, or there is nothing left to choose between. */
+  private refreshList(): void {
+    const { choosing } = this.chooser;
+    if (!choosing || !this.targets.upToDate || !this.options.drawn().parts) return;
+    const choices = this.choicesAt(choosing.at);
+    if (choices.length < 2) this.chooser.close();
+    else if (!sameChoices(choices, choosing.choices)) this.showList(choosing.at);
+  }
+
+  private choicesAt(at: ScreenPoint | null): Choice[] {
+    if (!at || !this.targets.upToDate) return [];
+    return this.partsAt(at).map((part) => ({ kind: 'part', part }));
+  }
+
+  /** Those that a press could mean, at most one for each member and the newest member first. */
   private partsAt(at: ScreenPoint): MemberPart[] {
     const point = this.options.camera.pointAt(at);
     const { parts } = this.options.drawn();
     if (!point || !parts) return [];
-    const under = parts.filter(({ area }) => isInside(area, point));
-    // On the edge between two parts of one member, a press means only one of them.
-    const single = under.filter(
-      ({ member }, i) => under.findIndex((other) => other.member === member) === i,
-    );
-    if (single.length > 0) return single.sort((a, b) => b.member - a.member);
     const areas = parts.map(({ area }) => ({ areas: [area] }));
-    const near = parts[memberWithin(areas, point, this.targets.reachAt(at, REACH)) ?? -1];
-    return near ? [near] : [];
+    const [reach, slack] = [this.targets.reachAt(at, REACH), this.targets.slackAt(at)];
+    // Near the edge between two parts of one member, a press means the one that is nearer.
+    const nearest = new Map<number, MemberPart>();
+    for (const index of membersWithin(areas, point, reach, slack)) {
+      const part = parts[index];
+      if (part && !nearest.has(part.member)) nearest.set(part.member, part);
+    }
+    return [...nearest.values()].sort((a, b) => b.member - a.member);
   }
 }

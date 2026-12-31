@@ -10,6 +10,7 @@ import type {
   Trim,
 } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
+import { NOTHING, type Pointed } from './choices';
 import type { Shaping } from './shaping';
 
 /** What the player can work with. `modify` is what is left when no tool is picked. */
@@ -124,6 +125,11 @@ export abstract class Tool {
 
   get handles(): Handles {
     return NO_HANDLES;
+  }
+
+  /** What a press where the pointer is could mean, to light it up. */
+  get pointed(): Pointed {
+    return NOTHING;
   }
 
   /** What to tell the size of while the player draws or drags, or null. */

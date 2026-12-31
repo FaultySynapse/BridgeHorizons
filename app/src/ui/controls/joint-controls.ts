@@ -15,7 +15,7 @@ export interface JointActions {
   keepOther(): void;
 }
 
-const JOINT_NAMES: Record<JointType['type'], string> = {
+export const JOINT_NAMES: Record<JointType['type'], string> = {
   merged: 'Merged',
   bolted: 'Bolted',
   glued: 'Glued',

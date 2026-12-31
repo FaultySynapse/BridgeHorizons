@@ -16,6 +16,7 @@ import type { JointShape, MemberPart, ShapeType, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
+import { Chooser, type Choosing, NOTHING, type Pointed } from './choices';
 import { JointTool } from './joint-tool';
 import { type LoadOptions, LoadTool } from './load-tool';
 import { ModifyTool } from './modify-tool';
@@ -53,7 +54,7 @@ export interface ToolboxOptions extends ToolOptions {
 export class Toolbox implements PointerInputHandlers {
   private readonly options: ToolboxOptions;
   private readonly targets: Targets;
-  private readonly trim: TrimTool;
+  private readonly chooser: Chooser;
   private readonly tools: Record<ToolId, Tool>;
   private current: ToolId;
   private newStyle: MemberStyle;
@@ -64,16 +65,16 @@ export class Toolbox implements PointerInputHandlers {
     this.newStyle = styleInHand(options.editor.design) ?? options.style;
     this.newShape = options.shape;
     this.targets = new Targets(options);
-    this.trim = new TrimTool(options, this.targets);
+    this.chooser = new Chooser(options.onMarks);
     this.tools = {
-      modify: new ModifyTool(options, this.targets),
+      modify: new ModifyTool(options, this.targets, this.chooser),
       build: new BuildTool(options, this.targets, () => this.newStyle),
-      joint: new JointTool(options, this.targets),
+      joint: new JointTool(options, this.targets, this.chooser),
       shape: new ShapeTool(options, () => ({
         shape: this.newShape,
         material: this.newStyle.material,
       })),
-      trim: this.trim,
+      trim: new TrimTool(options, this.targets, this.chooser),
       load: new LoadTool(options, options.loads),
     };
     this.current = toolFor(options.editor.design, 'modify');
@@ -104,8 +105,9 @@ export class Toolbox implements PointerInputHandlers {
     this.options.onPreview();
   }
 
-  /** Takes back the latest thing: the press under way, or else the new member, or else the tool. */
+  /** Takes back the latest thing: the open list, or else the press under way, or else the new member, or else the tool. */
   back(): void {
+    if (this.chooser.close()) return;
     const { editor } = this.options;
     const { design } = editor;
     if (this.tool.busy) {
@@ -201,6 +203,8 @@ export class Toolbox implements PointerInputHandlers {
   /** Call when the design changes. It can have been left with another tool, such as before an undo. */
   designChanged(): void {
     const { design } = this.options.editor;
+    // What is in the list may be gone. The trim tool brings its own list up to date.
+    if (this.current !== 'trim') this.chooser.close();
     this.tool.designChanged();
     this.switchTo(toolFor(design, this.current));
     // Such as after an undo. What is picked must be what is being drawn.
@@ -246,7 +250,38 @@ export class Toolbox implements PointerInputHandlers {
   /** The parts of members that the trim tool shows, or null while it is not active. */
   get parts(): { all: MemberPart[]; pointed: MemberPart[] } | null {
     if (!this.options.canEdit() || this.current !== 'trim') return null;
-    return { all: this.options.drawn().parts ?? [], pointed: this.trim.pointed };
+    const { target, among } = this.pointed;
+    const pointed = (target ? [target] : among).flatMap((choice) =>
+      choice.kind === 'part' ? [choice.part] : [],
+    );
+    return { all: this.options.drawn().parts ?? [], pointed };
+  }
+
+  /** The things to choose between after a press that could mean several, or null. */
+  get choosing(): Choosing | null {
+    return this.options.canEdit() ? this.chooser.choosing : null;
+  }
+
+  /** What to light up: what a press would mean, or what the player chooses between. */
+  get pointed(): Pointed {
+    if (!this.options.canEdit()) return NOTHING;
+    const { choosing } = this;
+    if (!choosing) return this.tool.pointed;
+    return { target: choosing.choices[choosing.lit ?? -1] ?? null, among: choosing.choices };
+  }
+
+  /** The player points at one of the things to choose between, or at none. */
+  lightChoice(index: number | null): void {
+    this.chooser.light(index);
+  }
+
+  choose(index: number): void {
+    if (this.options.canEdit()) this.chooser.choose(index);
+  }
+
+  /** Closes the list without choosing. Returns whether it was open. */
+  stopChoosing(): boolean {
+    return this.chooser.close();
   }
 
   hover(at: ScreenPoint | null): void {
@@ -254,6 +289,8 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   grab(at: ScreenPoint): boolean {
+    // A press beside the list means something new.
+    this.chooser.close();
     // A second finger can only move the view while another holds a button.
     return this.options.canEdit() && !this.pulls && this.tool.grab(at);
   }
@@ -270,6 +307,7 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   cancel(): void {
+    this.chooser.close();
     this.tool.cancel();
     this.options.onPreview();
   }
@@ -281,6 +319,7 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   pan(from: ScreenPoint, to: ScreenPoint): void {
+    this.chooser.close();
     this.tool.viewMoved();
     this.options.camera.pan(from, to);
     this.showSpan();
@@ -292,12 +331,14 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   zoom(at: ScreenPoint, scale: number): void {
+    this.chooser.close();
     this.tool.viewMoved();
     this.options.camera.zoom(at, scale);
     this.showSpan();
   }
 
   fitView(): void {
+    this.chooser.close();
     this.tool.viewMoved();
     this.options.camera.fitView();
     this.showSpan();
@@ -316,6 +357,7 @@ export class Toolbox implements PointerInputHandlers {
     if (id === this.current) return;
     // A press that began with one tool must not finish with another.
     const { tool } = this;
+    this.chooser.close();
     tool.cancel();
     this.current = id;
     tool.putDown();

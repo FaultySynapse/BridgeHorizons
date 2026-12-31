@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, startDrag } from './drawing';
+import { choices, choose, drawStrongBridge, press, startDrag } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
@@ -40,15 +40,21 @@ test('one press places a circle, which the bridge and the bank then turn on', as
   // The price can be that of the preview, and a press before the circle itself is drawn does nothing.
   await expect(async () => {
     await tap(page, hasTouch);
-    await expect(type(page)).toBeVisible({ timeout: 1000 });
+    await expect(choices(page)).toBeVisible({ timeout: 1000 });
   }).toPass();
-  const types = [await type(page).inputValue()];
-  for (let i = 0; i < 2; i++) {
-    await tap(page, hasTouch);
-    await expect(type(page)).toBeVisible();
-    types.push(await type(page).inputValue());
-  }
-  expect(types.sort()).toEqual(['separate', 'slide', 'slide']);
+  const rows = await choices(page).getByRole('button').allInnerTexts();
+  expect(rows.map((row) => row.split('\n')[0])).toEqual([
+    'Steel circle',
+    // Its joints with both, and that between them.
+    expect.any(String),
+    expect.any(String),
+    expect.any(String),
+    'Steel member',
+  ]);
+  expect(rows.filter((row) => row.startsWith('Sliding joint'))).toHaveLength(2);
+  expect(rows.filter((row) => row.startsWith('No interaction'))).toHaveLength(1);
+  await choose(page, /^Sliding joint/);
+  await expect(type(page)).toHaveValue('slide');
   await press(page, 'Undo');
   await expect(size(page)).toBeHidden();
 });
@@ -76,5 +82,6 @@ test('dragging its centre moves it off the bank', async ({ page, hasTouch }) => 
   await page.keyboard.press('Escape');
   // Only the bank and the bridge are left there, and they are bolted again.
   await tap(page, hasTouch);
+  await choose(page, /^Bolted joint/);
   await expect(type(page)).toHaveValue('bolted');
 });

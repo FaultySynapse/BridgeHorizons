@@ -15,6 +15,7 @@ import type {
   AnalysisMesh,
   AnalysisResult,
   JointShape,
+  MemberArea,
   MemberPart,
   MemberShape,
   Point,
@@ -30,6 +31,7 @@ import { ForceView } from './force-view';
 import { forceArrows } from './forces';
 import { Grid } from './grid';
 import { AIR } from './haze';
+import { HighlightView } from './highlight-view';
 import { JointView } from './joint-view';
 import type { Room } from './layout';
 import { type DrawnLoad, LoadView } from './load-view';
@@ -130,6 +132,8 @@ export class Viewport {
   private readonly additions = new Markers(9, 0x1f5fa8);
   private readonly joints = new JointView();
   private readonly parts = new PartView();
+  private readonly highlight = new HighlightView();
+  private readonly highlightedPoint = new Markers(26, 0xe0701a);
   private readonly failedJoints = new FailedJointView();
   private readonly cursor = new Markers(22, 0xe0701a);
   private readonly mark = new Markers(10, 0x1d2733);
@@ -189,6 +193,8 @@ export class Viewport {
     this.additions.object.position.z = width / 2;
     this.joints.object.position.z = width / 2;
     this.parts.object.position.z = width / 2;
+    this.highlight.object.position.z = width / 2;
+    this.highlightedPoint.object.position.z = width / 2;
     this.failedJoints.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
     this.forces.object.position.z = width / 2;
@@ -205,6 +211,8 @@ export class Viewport {
       this.forces.object,
       this.joints.object,
       this.parts.object,
+      this.highlight.object,
+      this.highlightedPoint.object,
       this.failedJoints.object,
       this.additions.object,
       this.points.object,
@@ -353,6 +361,17 @@ export class Viewport {
   /** The parts of members to mark, and those of them that the player points at. */
   setParts(parts: readonly MemberPart[], pointed: readonly MemberPart[]): void {
     this.parts.set(parts, pointed);
+    this.requestFrame(false);
+  }
+
+  /** Lights up what a press would select, and outlines what that involves. */
+  setHighlight(
+    filled: readonly MemberArea[],
+    outlined: readonly MemberArea[],
+    point: Point | null,
+  ): void {
+    this.highlightedPoint.set(point ? [point] : []);
+    this.highlight.set(filled, outlined);
     this.requestFrame(false);
   }
 

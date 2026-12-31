@@ -1,11 +1,26 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, isPurpleAt, press, showStress } from './drawing';
+import {
+  choices,
+  choose,
+  drawBridge,
+  drawStrongBridge,
+  isPurpleAt,
+  press,
+  showStress,
+  startDrag,
+} from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
 const cost = (page: Page) => page.getByText(/^Cost /);
 
-/** Presses the view where the bridge rests on the left bank, clear of the end of the member. */
+/** Picks the joint where the bridge rests on the left bank. */
+async function pickLeftJoint(page: Page, hasTouch: boolean): Promise<void> {
+  await pressLeftJoint(page, hasTouch);
+  await choose(page, /joint/);
+}
+
+/** Presses the view there, clear of the end of the member. */
 async function pressLeftJoint(page: Page, hasTouch: boolean): Promise<void> {
   const { x, y } = leftJoint(page);
   if (hasTouch) await page.touchscreen.tap(x, y);
@@ -37,7 +52,7 @@ test('chooses no interaction, which changes the cost, and undoes it', async ({
 }) => {
   await expect(type(page)).toBeHidden();
   const bolted = await cost(page).textContent();
-  await pressLeftJoint(page, hasTouch);
+  await pickLeftJoint(page, hasTouch);
   await expect(type(page)).toHaveValue('bolted');
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
   await type(page).selectOption('separate');
@@ -48,12 +63,57 @@ test('chooses no interaction, which changes the cost, and undoes it', async ({
   await expect(cost(page)).toHaveText(bolted ?? '');
 });
 
-test('pressing a joint again selects the member under it', async ({ page, hasTouch }) => {
+test('a press on a joint offers it and the member, and lights up what is pointed at', async ({
+  page,
+  hasTouch,
+}) => {
   await pressLeftJoint(page, hasTouch);
-  await expect(type(page)).toBeVisible();
-  await pressLeftJoint(page, hasTouch);
+  await expect(choices(page).getByRole('button')).toHaveText([
+    /^Bolted joint.*steel member/,
+    /^Steel member/,
+  ]);
+  await expect(hint(page)).toHaveText(/Pick one$/);
   await expect(type(page)).toBeHidden();
+  await choose(page, /^Steel member/);
+  await expect(choices(page)).toBeHidden();
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  // The place that was pressed is on the path of what is selected now, and still means both.
+  await pressLeftJoint(page, hasTouch);
+  await choose(page, /joint/);
+  await expect(type(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
+  await pressLeftJoint(page, hasTouch);
+  await page.keyboard.press('Escape');
+  await expect(choices(page)).toBeHidden();
+  await expect(type(page)).toBeVisible();
+});
+
+test('a finger slides over the list and picks where it lifts', async ({ page, hasTouch }) => {
+  await pressLeftJoint(page, hasTouch);
+  const rows = choices(page).getByRole('button');
+  const middle = async (index: number): Promise<[number, number]> => {
+    const box = await rows.nth(index).boundingBox();
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    if (!box) throw new Error('No such row');
+    return [(box.x + box.width / 2) / width, (box.y + box.height / 2) / height];
+  };
+  const finger = await startDrag(page, hasTouch, ...(await middle(0)));
+  await expect(rows.nth(0)).toHaveClass('lit');
+  await finger.to(...(await middle(1)));
+  await expect(rows.nth(1)).toHaveClass('lit');
+  await expect(rows.nth(0)).not.toHaveClass('lit');
+  await finger.lift();
+  await expect(choices(page)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+});
+
+test('the keys can pick from the list', async ({ page, hasTouch }) => {
+  await pressLeftJoint(page, hasTouch);
+  const row = choices(page).getByRole('button', { name: /joint/ });
+  await row.focus();
+  await expect(row).toHaveClass('lit');
+  await page.keyboard.press('Enter');
+  await expect(type(page)).toBeVisible();
 });
 
 test('with the joint tool, presses only pick joints', async ({ page, hasTouch }) => {
@@ -73,7 +133,7 @@ test('with the joint tool, presses only pick joints', async ({ page, hasTouch })
 });
 
 test('similar materials start out merged, and others cannot be', async ({ page, hasTouch }) => {
-  await pressLeftJoint(page, hasTouch);
+  await pickLeftJoint(page, hasTouch);
   await expect(
     type(page).getByRole('option', { name: 'Merged', includeHidden: true }),
   ).toBeDisabled();
@@ -84,14 +144,14 @@ test('similar materials start out merged, and others cannot be', async ({ page, 
   await expect(cost(page)).toHaveText('Cost $0');
   // Of concrete, as the ground is.
   await drawBridge(page);
-  await pressLeftJoint(page, hasTouch);
+  await pickLeftJoint(page, hasTouch);
   await expect(type(page)).toHaveValue('merged');
   await type(page).selectOption('separate');
   await expect(hint(page)).toHaveText(/pass each other/);
 });
 
 test('either part of a joint with an edge can keep the space', async ({ page, hasTouch }) => {
-  await pressLeftJoint(page, hasTouch);
+  await pickLeftJoint(page, hasTouch);
   const other = page.getByRole('button', { name: 'Keep the other' });
   await expect(other).toBeHidden();
   await type(page).selectOption('slide');
@@ -111,10 +171,10 @@ test('either part of a joint with an edge can keep the space', async ({ page, ha
 
 test('says how near a joint is to giving way, and when it does', async ({ page, hasTouch }) => {
   const percent = async () => Number((await hint(page).innerText()).match(/(\d+)%/)?.[1]);
-  await pressLeftJoint(page, hasTouch);
+  await pickLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/bolted together/);
   await showStress(page);
-  await pressLeftJoint(page, hasTouch);
+  await pickLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/pulled hardest, \d+% of what this joint can take/);
   const alone = await percent();
   expect(alone).toBeGreaterThan(0);
@@ -131,7 +191,7 @@ test('says how near a joint is to giving way, and when it does', async ({ page, 
 });
 
 test('a joint that is pulled too hard is marked while stress shows', async ({ page, hasTouch }) => {
-  await pressLeftJoint(page, hasTouch);
+  await pickLeftJoint(page, hasTouch);
   await type(page).selectOption('glued');
   await press(page, 'Loads');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
@@ -141,7 +201,7 @@ test('a joint that is pulled too hard is marked while stress shows', async ({ pa
     while (await heavier.isEnabled()) await heavier.click();
   }
   await press(page, 'Loads');
-  await pressLeftJoint(page, hasTouch);
+  await pickLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/It gives way here: \d{3,}%/);
   await expect.poll(() => isPurple(page)).toBe(true);
   await page.mouse.click(0.45 * width, 0.38 * height);
@@ -152,4 +212,29 @@ test('a joint that is pulled too hard is marked while stress shows', async ({ pa
   for (const y of [0.4, 0.6]) await page.mouse.click(0.45 * width, y * height);
   await expect(hint(page)).toHaveText(/draw the next one/);
   await expect.poll(() => isPurple(page)).toBe(true);
+});
+
+test('pressing a point again swaps its menu for the list, and picking the point brings it back', async ({
+  page,
+  hasTouch,
+}) => {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const pressEnd = async () => {
+    if (hasTouch) await page.touchscreen.tap(0.07 * width, 0.5 * height);
+    else await page.mouse.click(0.07 * width, 0.5 * height);
+  };
+  const menu = page.getByRole('group', { name: 'Point' });
+  await pressEnd();
+  await expect(menu).toBeVisible();
+  await expect(choices(page)).toBeHidden();
+  await pressEnd();
+  await expect(menu).toBeHidden();
+  await expect(choices(page).getByRole('button')).toHaveText([
+    /^Point 1 of 2/,
+    /^Bolted joint/,
+    /^Steel member/,
+  ]);
+  await choose(page, /^Point 1/);
+  await expect(menu).toBeVisible();
+  await expect(choices(page)).toBeHidden();
 });

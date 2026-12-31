@@ -48,6 +48,8 @@ export interface ToolbarState extends ToolBarState {
   /** Whether there is any joint to pick. */
   hasJoints: boolean;
   trim: TrimState;
+  /** How many things a press could mean where the pointer is, and whether they are in a list now. */
+  choices: { count: number; listed: boolean };
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   /** Why own weight cannot be shown, or null. */
@@ -135,9 +137,14 @@ export function hintFor(state: ToolbarState): string {
   }
   if (tool === 'shape') return shapeHint(state.newShape);
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
+  if (tool !== 'trim' && state.choices.count > 1) return choiceHint(state.choices);
   if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);
   if (tool === 'trim') return trimHint(state.trim);
   if (tool === 'load') return loadHint(loads);
   if (joint) return jointHint(joint);
   return selected ? memberHint(selected) : note;
+}
+
+function choiceHint({ count, listed }: ToolbarState['choices']): string {
+  return listed ? 'Several things are here. Pick one' : `${count} things are here. Press to choose`;
 }

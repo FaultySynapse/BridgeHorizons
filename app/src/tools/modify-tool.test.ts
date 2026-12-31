@@ -10,7 +10,7 @@ import {
   startMember,
 } from '../editor';
 import type { JointSetting, JointShape, Member } from '../engine';
-import { at, DESIGN, jointAt, pixel, setup, TOP_FACE } from './fixture';
+import { at, choose, DESIGN, jointAt, nameOf, offered, pixel, setup, TOP_FACE } from './fixture';
 
 const [LEVEL] = DESIGN.structure.members as [Member];
 const SELECTED: Design = { ...DESIGN, selection: { member: 1, point: null } };
@@ -243,7 +243,10 @@ test('pressing the path without dragging adds nothing, and means what is under i
   };
   press(2);
   expect(editor.design).toBe(SELECTED);
+  expect(offered(tools)).toBeNull();
   press(5);
+  expect(editor.design).toBe(SELECTED);
+  choose(tools, 'joint 0');
   expect(tools.joint).toBe(joint);
   expect(editor.canUndo).toBe(false);
 });
@@ -268,7 +271,7 @@ test('between a point and a middle, the nearer goes first, but a press on the po
   }
 });
 
-test('a press that misses a point towards a middle still selects the point, then its joint', () => {
+test('a press that misses a point towards a middle still selects the point, then offers its joint', () => {
   const joint = jointAt(0, 5, 0);
   const { editor, tools } = setup(CROWDED, [joint]);
   const press = () => {
@@ -277,7 +280,9 @@ test('a press that misses a point towards a middle still selects the point, then
   };
   press();
   expect(editor.design.selection).toEqual({ member: 1, point: 0 });
+  expect(offered(tools)).toBeNull();
   press();
+  choose(tools, 'joint 0');
   expect(tools.joint).toBe(joint);
   expect(editor.canUndo).toBe(false);
 });
@@ -390,36 +395,154 @@ test('a press on a point changes nothing until it moves', () => {
   expect(tools.subject.active).not.toBeNull();
 });
 
-test('pressing a place again goes through its joints and then to the member', () => {
+test('a press that could mean several things offers them all, and selects what is chosen', () => {
   // The third is out of reach.
   const joints = [jointAt(5, 5, 0), jointAt(5.4, 5, 1), jointAt(8, 5, 2)];
   const { editor, tools } = setup(DESIGN, joints);
-  for (const joint of joints.slice(0, 2)) {
-    tools.tap(pixel(5, 5));
-    expect(tools.joint).toBe(joint);
-    expect(editor.design.selection).toBeNull();
-  }
+  const all = ['joint 1', 'joint 0', 'member 1'];
   tools.tap(pixel(5, 5));
+  expect(offered(tools)).toEqual(all);
+  expect(tools.choosing?.at).toEqual(pixel(5, 5));
+  expect(editor.design).toBe(DESIGN);
+  choose(tools, 'joint 1');
+  expect(offered(tools)).toBeNull();
+  expect(tools.joint).toBe(joints[1]);
+  // The same press offers the same, whatever is selected.
+  tools.tap(pixel(5, 5));
+  expect(offered(tools)).toEqual(all);
+  choose(tools, 'member 1');
   expect(tools.joint).toBeNull();
   expect(editor.design.selection).toEqual({ member: 1, point: null });
-  tools.tap(pixel(5, 5));
-  expect(tools.joint).toBe(joints[0]);
-  tools.tap(pixel(5, 30));
-  expect(editor.design).toMatchObject({ selection: null, joint: null });
   expect(editor.canUndo).toBe(false);
 });
 
-test('a joint under a point of the selected member is reached by pressing the point again', () => {
+test('one thing under the press is selected at once', () => {
+  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 0)]);
+  tools.tap(pixel(2, 5));
+  expect(offered(tools)).toBeNull();
+  expect(editor.design.selection).toEqual({ member: 1, point: null });
+});
+
+test('the list closes without a choice after a press elsewhere, a step back or a move', () => {
+  const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 0)]);
+  const ways = [
+    () => tools.grab(pixel(5, 30)),
+    () => tools.back(),
+    () => tools.stopChoosing(),
+    () => tools.zoom(pixel(0), 2),
+    () => tools.pan(pixel(0), pixel(1)),
+    () => tools.fitView(),
+    () => tools.cancel(),
+    () => tools.pick('build'),
+  ];
+  for (const close of ways) {
+    tools.tap(pixel(5, 5));
+    expect(offered(tools)).toHaveLength(2);
+    close();
+    expect(offered(tools)).toBeNull();
+    expect(editor.design).toBe(DESIGN);
+  }
+});
+
+test('the list closes when the design changes, and is out of sight where it cannot', () => {
+  const { editor, tools, mode } = setup(DESIGN, [jointAt(5, 5, 0)]);
+  tools.tap(pixel(5, 5));
+  mode.canEdit = false;
+  expect(offered(tools)).toBeNull();
+  tools.choose(0);
+  expect(editor.design).toBe(DESIGN);
+  mode.canEdit = true;
+  editor.apply((design) => addMember(design, LEVEL));
+  expect(offered(tools)).toBeNull();
+});
+
+test('members that are hardly further away are offered too, for a finger more than for a mouse', () => {
+  // The gap is from 5.5 to 5.6 m, and 0.1 m is 4 pixels.
+  const stations = [0, 10].map((x) => ({ position: at(x, 6.1), height: 1 }));
+  const members = [...DESIGN.structure.members, { ...LEVEL, stations }];
+  const { editor, tools } = setup({ ...DESIGN, structure: { members, joints: [] } });
+  tools.tap(pixel(5, 5.45));
+  expect(editor.design.selection?.member).toBe(1);
+  tools.tap({ ...pixel(5, 5.55), touch: true });
+  expect(offered(tools)).toEqual(['member 2', 'member 1']);
+  tools.tap({ ...pixel(5, 5), touch: true });
+  expect(offered(tools)).toBeNull();
+});
+
+test('points that are as near as each other are offered on the first press', () => {
+  const stations = [0, 5, 5.1, 10].map((x) => ({ position: at(x, 5), height: 1 }));
+  const members = [LEVEL, { ...LEVEL, stations }];
+  const { editor, tools } = setup({ ...SELECTED, structure: { members, joints: [] } });
+  const press = { ...pixel(5.04, 5), touch: true };
+  tools.grab(press);
+  tools.drop(press, false);
+  expect(offered(tools)).toEqual(['point 1', 'point 2']);
+  choose(tools, 'point 2');
+  expect(editor.design.selection).toEqual({ member: 1, point: 2 });
+});
+
+test('hovering points at what a press would mean, unless that is selected already', () => {
+  const { editor, tools, onMarks } = setup(DESIGN, [jointAt(5, 5, 0)]);
+  const pointed = (x: number, y: number) => {
+    tools.hover(pixel(x, y));
+    const { target, among } = tools.pointed;
+    return [target && nameOf(target), among.map(nameOf)];
+  };
+  expect(pointed(2, 5)).toEqual(['member 1', ['member 1']]);
+  expect(onMarks).toHaveBeenCalledTimes(1);
+  expect(pointed(2.2, 5)).toEqual(['member 1', ['member 1']]);
+  expect(onMarks).toHaveBeenCalledTimes(1);
+  expect(pointed(5, 5)).toEqual([null, ['joint 0', 'member 1']]);
+  expect(pointed(5, 9)).toEqual([null, []]);
+  tools.tap(pixel(2, 5));
+  expect(editor.design.selection?.member).toBe(1);
+  expect(pointed(2, 5)).toEqual([null, []]);
+  expect(pointed(5, 5)).toEqual([null, ['joint 0', 'member 1']]);
+  expect(pointed(0, 5)).toEqual([null, []]);
+  tools.hover(null);
+  expect(tools.pointed.among).toEqual([]);
+});
+
+test('pointing at one in the list lights it up, among the others', () => {
+  const { tools, onMarks } = setup(DESIGN, [jointAt(5, 5, 0)]);
+  tools.tap(pixel(5, 5));
+  expect(tools.pointed.target).toBeNull();
+  onMarks.mockClear();
+  tools.lightChoice(1);
+  tools.lightChoice(1);
+  expect(onMarks).toHaveBeenCalledOnce();
+  // The pointer passes over the view on its way to the list.
+  tools.hover(pixel(2, 5));
+  expect(tools.pointed.target).toMatchObject({ kind: 'member', member: 1 });
+  expect(tools.pointed.among).toHaveLength(2);
+  tools.lightChoice(null);
+  expect(tools.pointed.target).toBeNull();
+});
+
+test('pressing a point of the selected member again offers what is under it', () => {
   const joint = jointAt(10, 5, 0);
   const { editor, tools } = setup(SELECTED, [joint]);
-  const press = () => {
+  const press = (x: number) => {
+    tools.grab(pixel(x, 5));
+    tools.drop(pixel(x, 5), false);
+  };
+  press(10);
+  expect(editor.design.selection).toEqual({ member: 1, point: 1 });
+  expect(offered(tools)).toBeNull();
+  press(10);
+  expect(offered(tools)).toEqual(['point 1', 'joint 0', 'member 1']);
+  choose(tools, 'joint 0');
+  expect(tools.joint).toBe(joint);
+});
+
+test('pressing a point again changes nothing if only its member is there', () => {
+  const { editor, tools } = setup(SELECTED);
+  for (let i = 0; i < 2; i++) {
     tools.grab(pixel(10, 5));
     tools.drop(pixel(10, 5), false);
-  };
-  press();
-  expect(editor.design.selection).toEqual({ member: 1, point: 1 });
-  press();
-  expect(tools.joint).toBe(joint);
+    expect(editor.design.selection).toEqual({ member: 1, point: 1 });
+    expect(offered(tools)).toBeNull();
+  }
 });
 
 test('joints wait until what is drawn has the members of the design', () => {
@@ -429,7 +552,9 @@ test('joints wait until what is drawn has the members of the design', () => {
   editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
   tools.tap(pixel(5, 5));
   expect(editor.design).toMatchObject({ selection: null, joint: null });
+  expect(offered(tools)).toBeNull();
   draw();
+  choose(tools, 'joint 0');
   expect(tools.joint).toBe(joint);
 });
 
@@ -437,10 +562,10 @@ test('a joint under the press goes before one that is only near', () => {
   const joints = [jointAt(4, 5, 0), jointAt(5.1, 5, 1)];
   const { tools } = setup(DESIGN, joints);
   tools.tap(pixel(4.65, 5));
-  expect(tools.joint).toBe(joints[1]);
+  expect(offered(tools)).toEqual(['joint 1', 'member 1']);
 });
 
-test('pressing a point again does not select a joint that is out of date', () => {
+test('pressing a point again does not offer a joint that is out of date', () => {
   const { editor, tools, draw } = setup(SELECTED, [jointAt(10, 5, 0)]);
   const press = () => {
     tools.grab(pixel(10, 5));
@@ -450,15 +575,16 @@ test('pressing a point again does not select a joint that is out of date', () =>
   const members = [...DESIGN.structure.members];
   editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
   press();
-  expect(editor.design.joint).toBeNull();
+  expect(offered(tools)).toBeNull();
   draw();
   press();
-  expect(editor.design.joint).not.toBeNull();
+  expect(offered(tools)).toContain('joint 0');
 });
 
 test('a new choice shows before it is drawn', () => {
   const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 0)]);
   tools.tap(pixel(5, 5));
+  choose(tools, 'joint 0');
   const { joint } = tools;
   if (!joint) throw new Error('No joint');
   editor.apply((design) => setJoint(design, joint, { type: 'slide', kept: { anchor: 0 } }));
@@ -468,6 +594,7 @@ test('a new choice shows before it is drawn', () => {
 test('a choice that does not suit the materials is not shown', () => {
   const { editor, tools } = setup(DESIGN, [jointAt(5, 5, 0)]);
   tools.tap(pixel(5, 5));
+  choose(tools, 'joint 0');
   const { joint } = tools;
   if (!joint) throw new Error('No joint');
   editor.apply((design) => setJoint(design, joint, { type: 'merged' }));
@@ -531,7 +658,7 @@ describe('circles', () => {
     expect(editor.canUndo).toBe(false);
   });
 
-  test('pressing a selected point again goes to a circle there before the joints', () => {
+  test('pressing a selected point again offers a circle there before the joints', () => {
     const { editor, tools } = setup(
       {
         ...withCircle(circleAt(10, 5), false),
@@ -541,60 +668,51 @@ describe('circles', () => {
     );
     tools.grab(pixel(10, 5));
     tools.drop(pixel(10, 5), false);
+    expect(offered(tools)).toEqual(['point 1', 'member 0', 'joint 0', 'member 2']);
+    choose(tools, 'member 0');
     expect(editor.design.selection).toEqual({ member: 0, point: null });
   });
 
-  test('a press near a circle selects it', () => {
+  test('a press near a circle offers it', () => {
     const { editor, tools } = setup(withCircle(circleAt(3, 5), false));
     // The side is 0.25 m from its centre, and 40 pixels are a metre.
     tools.tap(pixel(3.45, 5));
-    expect(editor.design.selection?.member).toBe(0);
+    expect(offered(tools)).toEqual(['member 0', 'member 2']);
     tools.tap(pixel(3.6, 5));
     expect(editor.design.selection?.member).toBe(2);
-    // Not because the circle was selected already.
-    const other = setup(withCircle(circleAt(3, 5), false));
-    other.tools.tap(pixel(3.6, 5));
-    expect(other.editor.design.selection?.member).toBe(2);
   });
 
-  test('circles inside each other are each reached', () => {
-    const { editor, tools } = setup({
-      ...DESIGN,
-      structure: { members: [circleAt(3, 5), circleAt(3, 5, 2)], joints: [] },
-    });
-    for (const member of [0, 1]) {
-      if (tools.grab(pixel(3, 5))) tools.drop(pixel(3, 5), false);
-      else tools.tap(pixel(3, 5));
-      expect(editor.design.selection?.member).toBe(member);
+  test('one that is alone is selected, and stays so when pressed again', () => {
+    const { editor, tools } = setup(withCircle(circleAt(3, 9), false));
+    for (let i = 0; i < 2; i++) {
+      if (tools.grab(pixel(3, 9))) tools.drop(pixel(3, 9), false);
+      else tools.tap(pixel(3, 9));
+      expect(offered(tools)).toBeNull();
+      expect(editor.design.selection?.member).toBe(0);
     }
   });
 
-  test.each([
-    ['before', [2, 0, 1], 0],
-    ['after', [0, 1, 2], 2],
-  ])(
-    'pressing goes on from a circle drawn %s the member to its joints and the member',
-    (_, order, circle) => {
-      const joints = [jointAt(3, 5, 0), jointAt(3.1, 5, 1)];
-      const all = [...DESIGN.structure.members, circleAt(3, 5)];
-      const members = order.flatMap((index) => all[index] ?? []);
-      const { editor, tools } = setup({ ...DESIGN, structure: { members, joints: [] } }, joints);
-      const press = () => {
-        if (tools.grab(pixel(3, 5))) tools.drop(pixel(3, 5), false);
-        else tools.tap(pixel(3, 5));
-      };
-      for (let round = 0; round < 2; round++) {
-        press();
-        expect(editor.design.selection).toEqual({ member: circle, point: null });
-        for (const joint of joints) {
-          press();
-          expect(tools.joint).toBe(joint);
-        }
-        press();
-        expect(editor.design.selection).toEqual({ member: order.indexOf(1), point: null });
-      }
-    },
-  );
+  test('circles inside each other are both offered', () => {
+    const { tools } = setup({
+      ...DESIGN,
+      structure: { members: [circleAt(3, 5), circleAt(3, 5, 2)], joints: [] },
+    });
+    tools.tap(pixel(3, 5));
+    expect(offered(tools)).toEqual(['member 1', 'member 0']);
+  });
+
+  test('a circle goes before its joints and what it goes through, also when selected', () => {
+    const joints = [jointAt(3, 5, 0), jointAt(3.1, 5, 1)];
+    const { tools } = setup(withCircle(circleAt(3, 5), false), joints);
+    const all = ['member 0', 'joint 1', 'joint 0', 'member 2'];
+    tools.tap(pixel(3, 5));
+    expect(offered(tools)).toEqual(all);
+    choose(tools, 'member 0');
+    // Now it is the centre of the circle that is pressed.
+    expect(tools.grab(pixel(3, 5))).toBe(true);
+    tools.drop(pixel(3, 5), false);
+    expect(offered(tools)).toEqual(all);
+  });
 });
 
 describe('shapes with two ends', () => {
@@ -705,11 +823,12 @@ describe('shapes with two ends', () => {
     expect(shown.tools.grab(pixel(3, 8.8))).toBe(false);
   });
 
-  test('a press on it that does not drag goes on to the joint there', () => {
+  test('a press on it that does not drag offers the joint there', () => {
     const joint = jointAt(4, 5, 0);
     const { editor, tools } = world(oval, [joint]);
     tools.grab(pixel(4, 5));
     tools.drop(pixel(4, 5), false);
+    choose(tools, 'joint 0');
     expect(tools.joint).toBe(joint);
     expect(editor.canUndo).toBe(false);
     expect(stationsOf(editor)).toEqual(oval.stations);
@@ -740,7 +859,7 @@ test('while the bridge is bent out of place, a press means the member that is se
   expect(editor.design.selection).toEqual({ member: 0, point: null });
 });
 
-test('a circle that is seen there still comes after the member that it goes through', () => {
+test('a circle that is seen there is offered with the member that it goes through', () => {
   const [first, second] = DESIGN.structure.members;
   if (!first || !second) throw new Error('No members');
   const circle = {
@@ -749,10 +868,8 @@ test('a circle that is seen there still comes after the member that it goes thro
     stations: [{ position: at(5, 5), height: 0.5 }],
   };
   const structure = { ...DESIGN.structure, members: [first, second, circle] };
-  const { editor, tools, mode } = setup({ ...DESIGN, structure });
+  const { tools, mode } = setup({ ...DESIGN, structure });
   mode.moved = 2;
   tools.tap(pixel(5, 5));
-  expect(editor.design.selection?.member).toBe(2);
-  tools.tap(pixel(5, 5));
-  expect(editor.design.selection?.member).toBe(1);
+  expect(offered(tools)).toEqual(['member 2', 'member 1']);
 });
