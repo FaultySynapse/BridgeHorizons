@@ -24,6 +24,9 @@ export const TRUCK: Vehicle = {
   speed: 4,
 };
 
+/** PLACEHOLDER: the same for long crossings, which would take too long to watch otherwise. */
+export const FAST_TRUCK: Vehicle = { ...TRUCK, speed: 7 };
+
 /** PLACEHOLDER: 60 tonnes, spread over two groups of three axles. */
 export const HEAVY_TRUCK: Vehicle = {
   axles: [0, 1.5, 3, 6, 7.5, 9].map((position) => ({ position, mass: 10_000 })),

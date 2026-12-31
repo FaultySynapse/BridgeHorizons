@@ -36,12 +36,14 @@ impl CrossingRecording {
 }
 
 /// The most that any material or bond takes of what it can, or infinity once something gave way.
+/// Ground that slides may give way under whatever stands on it, as long as that holds.
 fn most_used(Frame { mesh, result, .. }: &Frame) -> f64 {
+    let bonds = || result.bonds.iter().filter(|bond| !bond.clings);
     // It can break and be relieved between two frames.
-    if *mesh > 0 || result.bonds.iter().any(BondState::has_let_go) {
+    if *mesh > 0 || bonds().any(BondState::has_let_go) {
         return f64::INFINITY;
     }
-    let of_bonds = result.bonds.iter().map(|bond| bond.used);
+    let of_bonds = bonds().map(|bond| bond.used);
     let of_pilings = result.pilings.iter().map(|state| &state.stress);
     (result.stress.iter().chain(of_pilings))
         .map(|share| share.worst())
@@ -134,6 +136,7 @@ mod tests {
                 joint: 0,
                 used,
                 left,
+                clings: false,
             });
             Frame {
                 time: 0.0,
@@ -166,5 +169,9 @@ mod tests {
         // A part of a joint let go, or a member broke.
         assert_eq!(used(0.5, &[(0.2, 0.99)], 0), f64::INFINITY);
         assert_eq!(used(0.5, &[(0.2, 1.0)], 1), f64::INFINITY);
+        // Soil slid along what is in it, which harms neither.
+        let mut frame = frame_of(0.5, &[(1.0, 0.4), (0.7, 1.0)], 0);
+        frame.result.bonds[0].clings = true;
+        assert_eq!(most_used(&frame), 0.7);
     }
 }

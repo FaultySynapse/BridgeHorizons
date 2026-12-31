@@ -58,7 +58,10 @@ const DESIGNS: Record<string, Member[][]> = {
   ],
 };
 
-describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {
+/** Those over varied ground take long, so they are tried in files of their own. */
+const TRIED_HERE = TREE.filter(({ scenario }) => scenario.id in DESIGNS);
+
+describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) => {
   test('can be passed, and every achievement earned, but not all by one of these', {
     timeout: 60_000,
   }, async () => {
@@ -108,7 +111,7 @@ test.each(['timber', 'steel'] as const)('a plain beam of %s carries the car', as
 });
 
 // On soft banks it is the ground that fails.
-const HARDER = TREE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
+const HARDER = TRIED_HERE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
 
 test.each(HARDER)('a plain beam fails in $scenario.name', { timeout: 60_000 }, async (stage) => {
   for (const material of ['timber', 'concrete'] as const) {
