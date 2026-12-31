@@ -31,6 +31,8 @@ const WORST_RIVAL: f64 = 1.6;
 /// Starts that cost this many times as much as a plain beam that holds are not looked at.
 const DEAREST_START: f64 = 2.0;
 
+/// Rivals that stay however far they are behind, so that one kind of bridge is never alone.
+const FEWEST: usize = 3;
 /// Times in a race that rivals are compared.
 const ROUNDS: usize = 6;
 
@@ -230,8 +232,6 @@ fn rivals(brief: &Brief, aim: &Aim, dearest: f64, crashes: &Crashes) -> Vec<Vec<
     });
     rivals.retain(|looks| !looks.is_empty());
     rivals.sort_by(|a, b| a[0].badness().total_cmp(&b[0].badness()));
-    let best = rivals.first().map_or(0.0, |looks| looks[0].badness());
-    rivals.retain(|looks| looks[0].badness() <= WORST_RIVAL * best);
     rivals.truncate(RIVALS);
     rivals
 }
@@ -242,7 +242,22 @@ fn race(runs: Vec<Run>, looks: usize) -> Vec<Tried> {
     let mut log = Vec::new();
     parallel::map(&runs, |run| run.lock().unwrap().start());
     for round in 0..ROUNDS {
-        let part = |i| i as f64 / ROUNDS as f64;
+        let standings: Vec<Standing> = (runs.iter_mut())
+            .map(|run| {
+                let run = run.get_mut().unwrap();
+                Standing {
+                    confirmed: run.best,
+                    hoped: run.current.badness(),
+                }
+            })
+            .collect();
+        let mut stays = who_stays(&standings, round).into_iter();
+        for (run, stays) in runs.iter_mut().zip(stays.clone()) {
+            if !stays {
+                log.append(&mut run.get_mut().unwrap().log);
+            }
+        }
+        runs.retain(|_| stays.next().is_some_and(|stays| stays));
         let first = looks * round / ROUNDS;
         let last = looks * (round + 1) / ROUNDS;
         parallel::map(&runs, |run| {
@@ -251,18 +266,44 @@ fn race(runs: Vec<Run>, looks: usize) -> Vec<Tried> {
                 run.improve(1.0 - look as f64 / looks as f64);
             }
         });
-        let mut badness = Vec::new();
-        for run in &mut runs {
-            let run = run.get_mut().unwrap();
-            log.append(&mut run.log);
-            badness.push(run.current.badness());
-        }
-        let best = badness.iter().copied().fold(f64::INFINITY, f64::min);
-        let limit = best * (1.0 + (WORST_RIVAL - 1.0) * (1.0 - part(round + 1)));
-        let mut badness = badness.into_iter();
-        runs.retain(|_| badness.next().is_some_and(|badness| badness <= limit));
+    }
+    for run in runs {
+        log.append(&mut run.into_inner().unwrap().log);
     }
     log
+}
+
+/// How a rival is doing.
+#[derive(Debug, Clone, Copy)]
+struct Standing {
+    /// The cost of its cheapest that passed.
+    confirmed: Option<f64>,
+    /// How bad the design is that it works on, which may never have passed.
+    hoped: f64,
+}
+
+/// Which rivals go on to this round. Only what passed sets the bar. One that has nothing yet gets half of
+/// the race to find something, if others have.
+fn who_stays(standings: &[Standing], round: usize) -> Vec<bool> {
+    let left = 1.0 - round as f64 / ROUNDS as f64;
+    let confirmed = standings.iter().filter_map(|standing| standing.confirmed);
+    let Some(best) = confirmed.reduce(f64::min) else {
+        return vec![true; standings.len()];
+    };
+    let limit = best * (1.0 + (WORST_RIVAL - 1.0) * left);
+    let score = |standing: &Standing| match standing.confirmed {
+        Some(cost) => cost,
+        None if left > 0.5 => standing.hoped,
+        None => f64::INFINITY,
+    };
+    let mut order: Vec<usize> = (0..standings.len()).collect();
+    order.sort_by(|&a, &b| score(&standings[a]).total_cmp(&score(&standings[b])));
+    let mut stays = vec![false; standings.len()];
+    for (place, &rival) in order.iter().enumerate() {
+        let score = score(&standings[rival]);
+        stays[rival] = score.is_finite() && (place < FEWEST || score <= limit);
+    }
+    stays
 }
 
 /// One rival on its way.
@@ -369,6 +410,24 @@ mod tests {
         assert_eq!(passed, [false, true]);
         assert_eq!(run.best, Some(from[1].cost));
         assert_eq!(run.current.cost, from[1].cost);
+    }
+
+    #[test]
+    fn only_rivals_that_passed_set_the_bar() {
+        let passed = |cost| Standing {
+            confirmed: Some(cost),
+            hoped: cost,
+        };
+        let hoping = Standing {
+            confirmed: None,
+            hoped: 500.0,
+        };
+        let standings = [hoping, passed(1000.0), passed(1500.0), passed(1700.0)];
+        assert_eq!(who_stays(&standings, 0), [true, true, true, false]);
+        // It had its chance, so there is room for another.
+        assert_eq!(who_stays(&standings, 3), [false, true, true, true]);
+        // Without anything that passed, nobody can be told apart.
+        assert_eq!(who_stays(&[hoping; 5], 5), [true; 5]);
     }
 
     #[test]
