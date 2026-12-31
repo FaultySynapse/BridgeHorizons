@@ -14,6 +14,7 @@ app/src/main.ts          wires the parts together
   test-player.ts         plays a recorded test in the view
   highlight.ts           what to light up for what the player points at
   campaign.ts            which scenario is open, and the tree as the player sees it
+  dev-mode.ts            whether every scenario is open for testing, saved on the device
   saved-designs.ts       the latest design of each scenario, saved on the device
   score.ts               what is known of the goal at the moment on screen
   scenarios/             the places to build in, as data

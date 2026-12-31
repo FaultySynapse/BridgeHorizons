@@ -76,6 +76,20 @@
   display: none;
 }
 
+/* Quiet, because it is not part of the game. */
+.map > footer {
+  --sign: var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  padding: 0.5rem calc(env(safe-area-inset-right) + 0.75rem)
+    calc(env(safe-area-inset-bottom) + 0.5rem) calc(env(safe-area-inset-left) + 0.75rem);
+}
+
+.map > footer [hidden] {
+  display: none;
+}
+
 .map .tree {
   /* How wide a road is, and how far from the left of a box it leaves. */
   --road: 0.875rem;
@@ -88,8 +102,8 @@
   overflow: auto;
   overscroll-behavior: contain;
   outline: none;
-  padding: 1rem calc(env(safe-area-inset-right) + 0.75rem)
-    calc(env(safe-area-inset-bottom) + 1.5rem) calc(env(safe-area-inset-left) + 0.75rem);
+  padding: 1rem calc(env(safe-area-inset-right) + 0.75rem) 1.5rem
+    calc(env(safe-area-inset-left) + 0.75rem);
 }
 
 .map .tree:focus-visible {
@@ -391,8 +405,8 @@
     --level: 3.75rem;
     --half: calc((var(--gap) - var(--road)) / 2);
     display: flex;
-    padding: 2rem max(2rem, env(safe-area-inset-right) + 0.75rem)
-      max(2rem, env(safe-area-inset-bottom) + 1.5rem) max(2rem, env(safe-area-inset-left) + 0.75rem);
+    padding: 2rem max(2rem, env(safe-area-inset-right) + 0.75rem) 2rem
+      max(2rem, env(safe-area-inset-left) + 0.75rem);
   }
 
   .map .tree > ul {
