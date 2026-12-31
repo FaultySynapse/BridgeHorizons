@@ -113,6 +113,8 @@ test('the view fades from one mode to the other, and into the test', async ({ pa
   await mode(page, 'Design').click();
   await expectFade();
   // A press on the view ends it, so that nothing covers what the player drags.
+  // The test itself has to wait, because it would fade in as well.
+  await engine.hold();
   await mode(page, 'Test').click();
   await expect(cover).toBeVisible();
   await click(page, 0.5, 0.3);
