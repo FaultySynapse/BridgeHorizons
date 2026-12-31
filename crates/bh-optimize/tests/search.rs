@@ -81,6 +81,12 @@ fn finds_something_cheaper_than_a_plain_beam_that_a_player_could_draw() {
     let brief = brief(vec![Achievement::WithoutJoints { joint: bolted }]);
     let finds = run(&brief, 24);
     let beam = finds.beam.expect("a thick enough beam holds");
+    let mut thinner = beam.structure.clone();
+    let step = brief.stock(thinner.members[0].material).unwrap().step;
+    for station in &mut thinner.members[0].stations {
+        station.height -= step;
+    }
+    assert!(try_design(&brief, thinner).is_none_or(|thinner| !thinner.passed));
     let costs: Vec<f64> = (finds.best.iter())
         .map(|(aim, tried)| {
             let tried = (tried.as_ref()).unwrap_or_else(|| panic!("nothing for {}", aim.name));

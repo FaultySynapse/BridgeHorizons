@@ -9,10 +9,9 @@ const THICKNESSES: [f64; 8] = [0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.5];
 /// How much of the thickness of the deck its supports have.
 const SLENDER: f64 = 0.6;
 
-/// One kind of bridge, in every thickness.
+/// One kind of bridge in one material, in every thickness.
 #[derive(Debug, Clone)]
 pub struct Start {
-    pub kind: &'static str,
     pub designs: Vec<Structure>,
 }
 
@@ -56,6 +55,17 @@ impl Gap {
         Point {
             x: on_line.x,
             y: on_line.y + above,
+        }
+    }
+
+    /// A line from bank to bank to drive on.
+    fn deck(&self, pen: &Pen) -> Member {
+        let [a, b] = self.banks(1.0, 0.0);
+        if a.y == b.y {
+            pen.line(&[a, b])
+        } else {
+            // Level on the banks, so that vehicles can get on it.
+            pen.line(&[a, self.from, self.to, b])
         }
     }
 
@@ -115,6 +125,24 @@ impl Pen<'_> {
     }
 }
 
+/// Beams from bank to bank in one material, from the thinnest on, with every thickness that a player can
+/// choose up to what the thickest start has.
+pub fn beams(brief: &Brief, stock: &Stock) -> Vec<Structure> {
+    let gap = Gap::of(brief);
+    let thickest = stock.usual * THICKNESSES[THICKNESSES.len() - 1];
+    let steps = ((thickest - stock.lowest) / stock.step).round() as usize;
+    (0..=steps)
+        .map(|step| {
+            let pen = Pen {
+                stock,
+                height: stock.lowest + step as f64 * stock.step,
+                grid: brief.grid,
+            };
+            Structure::from(vec![gap.deck(&pen)])
+        })
+        .collect()
+}
+
 /// Every kind in every material that is allowed.
 pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start> {
     let gap = Gap::of(brief);
@@ -128,7 +156,7 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
         .filter(|stock| stock.material != MaterialId::Cable);
     let mut starts = Vec::new();
     for stock in decks {
-        let mut add = |kind, build: &dyn Fn(&Pen, &Pen) -> Vec<Member>| {
+        let mut add = |build: &dyn Fn(&Pen, &Pen) -> Vec<Member>| {
             let designs = THICKNESSES.map(|share| {
                 let pen = |share| Pen {
                     stock,
@@ -138,28 +166,22 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
                 Structure::from(build(&pen(share), &pen(share * SLENDER)))
             });
             starts.push(Start {
-                kind,
                 designs: designs.to_vec(),
             });
         };
-        let deck = |pen: &Pen| {
-            let [a, b] = gap.banks(1.0, 0.0);
-            if a.y == b.y {
-                pen.line(&[a, b])
-            } else {
-                // Level on the banks, so that vehicles can get on it.
-                pen.line(&[a, gap.from, gap.to, b])
-            }
-        };
-        add("beam", &|pen, _| vec![deck(pen)]);
+        let deck = |pen: &Pen| gap.deck(pen);
+        // Beam.
+        add(&|pen, _| vec![deck(pen)]);
         for rise in [0.03, 0.07] {
-            add("arch as road", &|pen, _| {
+            // Arch as road.
+            add(&|pen, _| {
                 let [a, b] = gap.banks(1.0, 2.0);
                 vec![pen.curve(&[a, gap.at(0.5, rise * gap.span()), b])]
             });
         }
         for share in [0.2, 0.33] {
-            add("props", &|pen, thin| {
+            // Props.
+            add(&|pen, thin| {
                 let [a, b] = gap.banks(0.5, 3.0);
                 vec![
                     deck(pen),
@@ -168,11 +190,13 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
                 ]
             });
         }
-        add("arch below", &|pen, thin| {
+        // Arch below.
+        add(&|pen, thin| {
             let [a, b] = gap.banks(1.0, 3.0);
             vec![deck(thin), pen.curve(&[a, gap.at(0.5, 0.0), b])]
         });
-        add("arch above", &|pen, thin| {
+        // Arch above.
+        add(&|pen, thin| {
             let [a, b] = gap.banks(1.0, 1.0);
             let rise = 0.2 * gap.span();
             let mut members = vec![deck(thin), pen.curve(&[a, gap.at(0.5, rise), b])];
@@ -193,7 +217,8 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
             }
             members
         });
-        add("truss below", &|pen, thin| {
+        // Truss below.
+        add(&|pen, thin| {
             let depth = -0.1 * gap.span();
             let nodes = [0.0, 0.25, 0.5, 0.75, 1.0].map(|share| gap.at(share, 0.0));
             let feet = [0.25, 0.5, 0.75].map(|share| gap.at(share, depth));
@@ -210,7 +235,8 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
                 height: stock.usual,
                 grid: brief.grid,
             };
-            add("cable below", &|pen, thin| {
+            // Cable below.
+            add(&|pen, thin| {
                 let foot = gap.at(0.5, -0.12 * gap.span());
                 let [a, b] = gap.banks(1.0, 1.0);
                 vec![
@@ -219,7 +245,8 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
                     thin.line(&[foot, gap.at(0.5, 0.0)]),
                 ]
             });
-            add("cable stays", &|pen, _| {
+            // Cable stays.
+            add(&|pen, _| {
                 let height = 0.25 * gap.span();
                 let [a, b] = gap.banks(1.0, 2.0);
                 let [c, d] = gap.banks(3.0, 1.0);
@@ -244,7 +271,8 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
             .collect();
         if !between.is_empty() {
             for spread in [0.0, 0.1, 0.2] {
-                add("piers", &|pen, thin| {
+                // Piers.
+                add(&|pen, thin| {
                     let mut members = vec![deck(pen)];
                     for (low, high) in &between {
                         let foot = Point {
@@ -260,7 +288,8 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
                     members
                 });
             }
-            add("arches between piers", &|pen, _| {
+            // Arches between piers.
+            add(&|pen, _| {
                 let [a, b] = gap.banks(1.0, 2.0);
                 let mut feet = vec![a];
                 feet.extend((between.iter()).map(|(low, high)| Point {
@@ -278,5 +307,12 @@ pub fn starts(brief: &Brief, allowed: impl Fn(MaterialId) -> bool) -> Vec<Start>
             });
         }
     }
-    starts
+    // In a short gap, two can snap to the same points.
+    let mut different: Vec<Start> = Vec::new();
+    for start in starts {
+        if different.iter().all(|other| other.designs != start.designs) {
+            different.push(start);
+        }
+    }
+    different
 }

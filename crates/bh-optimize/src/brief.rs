@@ -62,3 +62,36 @@ impl Brief {
         self.stocks.iter().find(|s| s.material == material)
     }
 }
+
+#[cfg(test)]
+impl Brief {
+    /// A van over 6 m between blocks of concrete, with a budget that nothing keeps to.
+    pub fn example() -> Self {
+        let bank = |from: f64, to: f64| {
+            let station =
+                |x| serde_json::json!({ "position": { "x": x, "y": -2.0 }, "height": 4.0 });
+            let stations = [station(from), station(to)];
+            serde_json::json!({ "body": {
+                "material": "concrete", "curve": "straight", "stations": stations,
+            } })
+        };
+        serde_json::from_value(serde_json::json!({
+            "id": "small", "name": "Small", "width": 1.0, "grid": 1.0,
+            "site": { "anchors": [bank(-7.0, -3.0), bank(3.0, 7.0)] },
+            "stocks": [{ "material": "concrete", "usual": 0.8, "step": 0.1, "lowest": 0.2 }],
+            "challenge": {
+                "vehicle": {
+                    "axles": [{ "position": 0.0, "mass": 6e3 }, { "position": 3.0, "mass": 6e3 }],
+                    "centreHeight": 1.0, "speed": 5.0,
+                },
+                "route": { "from": { "x": -7.0, "y": 0.0 }, "to": { "x": 7.0, "y": 0.0 } },
+                "goal": [
+                    { "type": "vehiclesCross", "within": 30.0 },
+                    { "type": "costsAtMost", "cost": 1.0 },
+                ],
+                "achievements": [],
+            },
+        }))
+        .unwrap()
+    }
+}

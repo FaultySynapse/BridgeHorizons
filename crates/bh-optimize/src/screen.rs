@@ -2,20 +2,32 @@
 //! a test and mostly tells how that would end.
 
 use bh_model::{Challenge, Point, Structure, TestLoad};
-use bh_sim::{Analysis, BondState};
+use bh_sim::{Analysis, with_road};
 
 use crate::Brief;
 
 /// Places that the vehicle stands at, evenly along the route.
 const PLACES: usize = 12;
 
-/// The most that anything takes of what it can while the vehicle stands still at places along the way,
+/// How much of what it can take is used, where that is most.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Use {
+    /// Of members, and of ground that can break.
+    pub solid: f64,
+    /// Of glue and bolts. A bridge can stand without them where it lies on the ground.
+    pub bonds: f64,
+}
+
+/// What the design takes while the vehicle stands still at places along the way,
 /// if nothing gave way. `None` if something is loose or cannot be analysed.
-pub fn most_used(brief: &Brief, structure: &Structure) -> Option<f64> {
-    let analysis = Analysis::new(structure, &brief.site, brief.width).ok()?;
+pub fn quick_look(brief: &Brief, structure: &Structure) -> Option<Use> {
+    // The road weighs more than a car. A design without a way across is looked at as it is.
+    let route = &brief.challenge.route;
+    let structure = with_road(structure, &brief.site, route).unwrap_or_else(|_| structure.clone());
+    let analysis = Analysis::new(&structure, &brief.site, brief.width).ok()?;
     let Challenge { vehicle, route, .. } = &brief.challenge;
     let across = route.to - route.from;
-    let mut most: f64 = 0.0;
+    let mut most = Use::default();
     for place in 1..PLACES {
         let middle = route.from.x + across.x * place as f64 / PLACES as f64;
         let loads: Vec<TestLoad> = (vehicle.axles.iter())
@@ -32,10 +44,10 @@ pub fn most_used(brief: &Brief, structure: &Structure) -> Option<f64> {
             })
             .collect();
         let result = analysis.under(&loads).ok()?.result;
-        most = (result.stress.iter().map(|share| share.worst()))
-            .chain(result.pilings.iter().map(|state| state.stress.worst()))
-            .chain(result.bonds.iter().map(|bond: &BondState| bond.used))
-            .fold(most, f64::max);
+        most.solid = (result.stress.iter())
+            .chain(result.pilings.iter().map(|state| &state.stress))
+            .fold(most.solid, |most, share| most.max(share.worst()));
+        most.bonds = (result.bonds.iter()).fold(most.bonds, |most, bond| most.max(bond.used));
     }
     Some(most)
 }

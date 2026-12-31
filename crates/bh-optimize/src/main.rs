@@ -5,7 +5,7 @@ use std::io::Read;
 use std::time::Instant;
 
 use bh_model::Structure;
-use bh_optimize::{Brief, Effort, Finds, search};
+use bh_optimize::{Brief, Effort, Finds, hide_guarded_panics, search};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -28,8 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text)?;
     let order: Order = serde_json::from_str(&text)?;
-    // A crash of the simulation is one of the finds, not the end of the search.
-    std::panic::set_hook(Box::new(|_| {}));
+    hide_guarded_panics();
     for brief in &order.briefs {
         let began = Instant::now();
         let effort = Effort {
@@ -79,7 +78,8 @@ fn table(brief: &Brief, finds: &Finds, seconds: f64) -> String {
     for (aim, tried) in &finds.best {
         let note = tried.as_ref().map_or(String::new(), |t| {
             let cracks = if t.cracked { ", cracks" } else { "" };
-            format!("{} members{cracks}", t.structure.members.len())
+            let lets_go = if t.let_go { ", a joint gives way" } else { "" };
+            format!("{} members{cracks}{lets_go}", t.structure.members.len())
         });
         row(&aim.name, tried.as_ref().map(|t| t.cost), note);
     }

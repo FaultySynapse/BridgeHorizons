@@ -1,8 +1,7 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
-
 use bh_model::{Challenge, Report, Standing, Structure, Verdict, structure_cost};
-use bh_sim::Trial;
+use bh_sim::{BondState, Trial};
 
+use crate::guard::guarded;
 use crate::{Aim, Brief, aims};
 
 /// Frames to compute between looks at how the test goes.
@@ -20,6 +19,8 @@ pub struct Tried {
     pub passed: bool,
     /// Whether anything broke on the way.
     pub cracked: bool,
+    /// Whether glue or bolts let go anywhere.
+    pub let_go: bool,
     /// Whether it earned the achievement of each of [`aims`] after the first.
     pub earned: Vec<bool>,
     /// Whether the simulation crashed, which is a mistake in it.
@@ -30,9 +31,13 @@ pub struct Tried {
 pub fn try_design(brief: &Brief, structure: Structure) -> Option<Tried> {
     let cost = structure_cost(&structure, &brief.site, brief.width).ok()?;
     let challenge = challenge(brief, &aims(brief));
-    let result = catch_unwind(AssertUnwindSafe(|| run(brief, &challenge, &structure)));
-    let crashed = result.is_err();
-    let (report, breaks) = result.ok().flatten().unzip();
+    let result = guarded(|| run(brief, &challenge, &structure));
+    let crashed = result.is_none();
+    let Ran {
+        report,
+        cracked,
+        let_go,
+    } = result.unwrap_or_default();
     Some(Tried {
         structure,
         cost,
@@ -45,7 +50,8 @@ pub fn try_design(brief: &Brief, structure: Structure) -> Option<Tried> {
                     .collect()
             },
         ),
-        cracked: breaks.is_some_and(|breaks| breaks > 0),
+        cracked,
+        let_go,
         crashed,
     })
 }
@@ -58,16 +64,31 @@ fn challenge(brief: &Brief, aims: &[Aim]) -> Challenge {
     }
 }
 
-/// Also says how often something broke. `None` if it cannot be tested or falls apart.
-fn run(brief: &Brief, challenge: &Challenge, structure: &Structure) -> Option<(Report, usize)> {
-    let mut trial = Trial::new(structure, &brief.site, brief.width, challenge).ok()?;
-    let mut breaks = 0;
+#[derive(Default)]
+struct Ran {
+    /// `None` if the design cannot be tested or falls apart.
+    report: Option<Report>,
+    cracked: bool,
+    let_go: bool,
+}
+
+fn run(brief: &Brief, challenge: &Challenge, structure: &Structure) -> Ran {
+    let mut ran = Ran::default();
+    let Ok(mut trial) = Trial::new(structure, &brief.site, brief.width, challenge) else {
+        return ran;
+    };
+    let mut meshes = 0;
     while trial.report().verdict == Verdict::Undecided && !trial.is_stuck() {
-        breaks += trial.record(FRAMES).structure.meshes.len();
+        let part = trial.record(FRAMES).structure;
         // The first part begins with the mesh as built, and each break adds one.
-        if breaks > 1 + BREAKS {
-            return None;
+        meshes += part.meshes.len();
+        ran.cracked = meshes > 1;
+        ran.let_go |=
+            (part.frames.iter()).any(|frame| frame.result.bonds.iter().any(BondState::has_let_go));
+        if meshes > 1 + BREAKS {
+            return ran;
         }
     }
-    Some((trial.report(), breaks.saturating_sub(1)))
+    ran.report = Some(trial.report());
+    ran
 }

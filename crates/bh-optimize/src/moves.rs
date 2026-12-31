@@ -281,7 +281,7 @@ mod tests {
 
     fn line(points: &[(f64, f64)]) -> Member {
         Member {
-            material: MaterialId::Timber,
+            material: MaterialId::Concrete,
             curve: CurveType::Straight,
             stations: (points.iter())
                 .map(|&(x, y)| Station {
@@ -294,24 +294,9 @@ mod tests {
         }
     }
 
-    /// Over a gap from -10 to 10.
-    fn brief() -> Brief {
-        serde_json::from_value(serde_json::json!({
-            "id": "", "name": "", "width": 1.0, "grid": 1.0,
-            "site": { "anchors": [] },
-            "stocks": [{ "material": "timber", "usual": 0.5, "step": 0.1, "lowest": 0.2 }],
-            "challenge": {
-                "vehicle": { "axles": [], "centreHeight": 1.0, "speed": 1.0 },
-                "route": { "from": { "x": -10.0, "y": 0.0 }, "to": { "x": 10.0, "y": 0.0 } },
-                "goal": [], "achievements": [],
-            },
-        }))
-        .unwrap()
-    }
-
     #[test]
     fn a_change_is_mirrored_where_the_other_side_is_the_same() {
-        let brief = brief();
+        let brief = Brief::example();
         let mover = Mover::new(&brief, |_| true);
         let props = [
             line(&[(-10.0, -3.0), (-4.0, 0.0)]),
@@ -337,7 +322,7 @@ mod tests {
 
     #[test]
     fn choices_for_joints_follow_their_members_when_one_goes() {
-        let brief = brief();
+        let brief = Brief::example();
         let members = [0.0, 1.0, 2.0].map(|y| line(&[(-5.0, y), (6.0, y)]));
         let mut design = Structure::from(members.to_vec());
         let setting = |a, b| JointSetting {

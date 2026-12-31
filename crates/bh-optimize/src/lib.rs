@@ -5,6 +5,7 @@
 
 mod aim;
 mod brief;
+mod guard;
 mod moves;
 mod parallel;
 mod random;
@@ -15,5 +16,6 @@ mod tester;
 
 pub use aim::{Aim, aims};
 pub use brief::{Brief, Stock};
+pub use guard::hide_guarded_panics;
 pub use search::{Effort, Finds, search};
 pub use tester::{Tried, try_design};

@@ -5,7 +5,8 @@
 // See docs/tech/optimizer.md.
 
 import { spawn } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 
@@ -44,6 +45,7 @@ const briefs = scenarios
     grid: GRID_STEP,
   }));
 
+mkdirSync(dirname(values.out), { recursive: true });
 const cargo = spawn('cargo', ['run', '--release', '--quiet', '-p', 'bh-optimize'], {
   cwd: '..',
   stdio: ['pipe', 'pipe', 'inherit'],

@@ -1,13 +1,15 @@
 use std::collections::HashSet;
+use std::sync::Mutex;
 
-use bh_model::{Structure, structure_cost};
+use bh_model::{MaterialId, Outcome, Structure, structure_cost};
 
+use crate::guard::guarded;
 use crate::moves::Mover;
 use crate::random::Random;
-use crate::screen::most_used;
-use crate::starts::{Start, starts};
+use crate::screen::quick_look;
+use crate::starts::{beams, starts};
 use crate::tester::{Tried, try_design};
-use crate::{Aim, Brief, aims, parallel};
+use crate::{Aim, Brief, Stock, aims, parallel};
 
 /// Different bridges that are improved side by side for each aim. It does not depend on the computer,
 /// so that neither do the finds.
@@ -47,6 +49,18 @@ pub struct Finds {
     pub tests: usize,
 }
 
+/// Tries beams of one material from the thinnest on, up to the first that holds.
+fn try_beams(brief: &Brief, stock: &Stock) -> Vec<Tried> {
+    let mut all = Vec::new();
+    for beam in beams(brief, stock) {
+        all.extend(try_design(brief, beam));
+        if all.last().is_some_and(|tried| tried.passed) {
+            break;
+        }
+    }
+    all
+}
+
 /// `report` hears a line now and then on how it is going.
 pub fn search(brief: &Brief, effort: Effort, report: &mut dyn FnMut(String)) -> Finds {
     let aims = aims(brief);
@@ -54,38 +68,44 @@ pub fn search(brief: &Brief, effort: Effort, report: &mut dyn FnMut(String)) -> 
         best: vec![None; aims.len()],
         ..Log::default()
     };
-    let starts = starts(brief, |_| true);
-    // Thinner ones first, up to the first that holds.
-    let beams: Vec<_> = starts.iter().filter(|start| start.kind == "beam").collect();
-    let first_to_hold = |start: &&Start| {
-        let is_worth_it =
-            |beam: &&Structure| most_used(brief, beam).is_some_and(|used| used <= 1.0 + DOUBT);
-        (start.designs.iter().filter(is_worth_it))
-            .filter_map(|beam| try_design(brief, beam.clone()))
-            .find(|tried| tried.passed)
-    };
+    let crashes = Crashes::default();
+    // Nobody would call a cable a beam.
+    let stocks: Vec<&Stock> = (brief.stocks.iter())
+        .filter(|stock| stock.material != MaterialId::Cable)
+        .collect();
+    let tried = parallel::map(&stocks, |stock| try_beams(brief, stock));
     let mut beam = None;
-    for tried in parallel::map(&beams, first_to_hold).into_iter().flatten() {
-        keep_cheaper(&mut beam, &tried);
+    let mut costs: Vec<(MaterialId, f64)> = Vec::new();
+    for tried in tried.into_iter().flatten() {
+        if tried.passed {
+            costs.push((tried.structure.members[0].material, tried.cost));
+            keep_cheaper(&mut beam, &tried);
+        }
         log.add(&aims, tried);
     }
-    let dearest = (beam.as_ref()).map_or(f64::INFINITY, |beam| DEAREST_START * beam.cost);
+    let dearest = |aim: &Aim| {
+        (costs.iter().filter(|(material, _)| aim.allows(*material)))
+            .map(|(_, cost)| DEAREST_START * cost)
+            .reduce(f64::min)
+            .unwrap_or(f64::INFINITY)
+    };
     report("beams tried".to_owned());
 
     for (at, aim) in aims.iter().enumerate() {
         let turn = |kind: usize| Random::new(effort.seed ^ ((at * 1000 + kind) as u64) << 20);
-        let improve = |(kind, start): &(usize, Look), known: Option<f64>| {
+        let improve = |(kind, start): &(usize, Vec<Look>), known: Option<f64>| {
             let mut run = Run {
                 brief,
                 aim,
                 at,
                 best: known,
+                crashes: &crashes,
                 log: Vec::new(),
             };
-            run.improve(start.clone(), effort.looks / 2, &mut turn(*kind));
+            run.improve(start, effort.looks / 2, &mut turn(*kind));
             run.log
         };
-        let rivals: Vec<_> = rivals(brief, aim, dearest)
+        let rivals: Vec<_> = rivals(brief, aim, dearest(aim), &crashes)
             .into_iter()
             .enumerate()
             .collect();
@@ -98,7 +118,10 @@ pub fn search(brief: &Brief, effort: Effort, report: &mut dyn FnMut(String)) -> 
         if let Some(best) = log.best[at].clone() {
             report(format!("{}: ${:.0} so far", aim.name, best.cost));
             let finals: Vec<_> = (0..FINALS)
-                .filter_map(|i| Some((RIVALS + i, look(brief, aim, best.structure.clone())?)))
+                .filter_map(|i| {
+                    let best = look(brief, aim, best.structure.clone(), &crashes)?;
+                    Some((RIVALS + i, vec![best]))
+                })
                 .collect();
             for tried in parallel::map(&finals, |start| improve(start, Some(best.cost)))
                 .into_iter()
@@ -115,7 +138,7 @@ pub fn search(brief: &Brief, effort: Effort, report: &mut dyn FnMut(String)) -> 
     Finds {
         best: aims.into_iter().zip(log.best).collect(),
         beam,
-        crashed: log.crashed,
+        crashed: [log.crashed, crashes.into_inner().unwrap()].concat(),
         tests: log.tests,
     }
 }
@@ -163,13 +186,32 @@ impl Look {
     fn badness(&self) -> f64 {
         self.cost * (1.0 + OVERLOAD * (self.used - 1.0).max(0.0))
     }
+
+    fn is_worth_a_test(&self) -> bool {
+        self.used <= 1.0 + DOUBT
+    }
 }
 
-/// `None` if the design is impossible, not held, or ruled out by the aim.
-fn look(brief: &Brief, aim: &Aim, structure: Structure) -> Option<Look> {
+/// `None` if the design is impossible, not held, or ruled out. Adds it to `crashes` if it crashes.
+fn look(brief: &Brief, aim: &Aim, structure: Structure, crashes: &Crashes) -> Option<Look> {
+    guarded(|| look_at(brief, aim, structure.clone())).unwrap_or_else(|| {
+        crashes.lock().unwrap().push(structure);
+        None
+    })
+}
+
+/// Designs that crashed the quick look.
+type Crashes = Mutex<Vec<Structure>>;
+
+fn look_at(brief: &Brief, aim: &Aim, structure: Structure) -> Option<Look> {
     let structure = aim.comply(brief, structure)?;
     let cost = cost_of(brief, &structure)?;
-    let used = most_used(brief, &structure)? / aim.most_used();
+    // Rules that need no test, such as where nothing may be built.
+    let mut rules = brief.without_prices().goal.into_iter();
+    if rules.any(|rule| matches!(rule.before_test(cost), Outcome::NotMet { .. })) {
+        return None;
+    }
+    let used = aim.load_factor(quick_look(brief, &structure)?);
     Some(Look {
         structure,
         cost,
@@ -181,19 +223,19 @@ fn cost_of(brief: &Brief, structure: &Structure) -> Option<f64> {
     structure_cost(structure, &brief.site, brief.width).ok()
 }
 
-/// The most promising kinds of bridge, each in its best thickness.
-fn rivals(brief: &Brief, aim: &Aim, dearest: f64) -> Vec<Look> {
+/// The most promising kinds of bridge, each with its thicknesses from the best on.
+fn rivals(brief: &Brief, aim: &Aim, dearest: f64, crashes: &Crashes) -> Vec<Vec<Look>> {
     let starts = starts(brief, |material| aim.allows(material));
-    let mut rivals: Vec<Look> = parallel::map(&starts, |start| {
-        (start.designs.iter())
+    let mut rivals = parallel::map(&starts, |start| {
+        let mut looks: Vec<Look> = (start.designs.iter())
             .filter(|design| cost_of(brief, design).is_some_and(|cost| cost <= dearest))
-            .filter_map(|design| look(brief, aim, design.clone()))
-            .min_by(|a, b| a.badness().total_cmp(&b.badness()))
-    })
-    .into_iter()
-    .flatten()
-    .collect();
-    rivals.sort_by(|a, b| a.badness().total_cmp(&b.badness()));
+            .filter_map(|design| look(brief, aim, design.clone(), crashes))
+            .collect();
+        looks.sort_by(|a, b| a.badness().total_cmp(&b.badness()));
+        looks
+    });
+    rivals.retain(|looks| !looks.is_empty());
+    rivals.sort_by(|a, b| a[0].badness().total_cmp(&b[0].badness()));
     rivals.truncate(RIVALS);
     rivals
 }
@@ -206,17 +248,21 @@ struct Run<'a> {
     at: usize,
     /// The cost of the cheapest that a test confirmed.
     best: Option<f64>,
+    crashes: &'a Crashes,
     log: Vec<Tried>,
 }
 
 impl Run<'_> {
     /// Changes the design again and again, and goes on from what is better or hardly worse. Whatever is
     /// cheaper than the best so far and looks as if it holds is tested, and dropped if it does not.
-    fn improve(&mut self, from: Look, looks: usize, random: &mut Random) {
+    fn improve(&mut self, from: &[Look], looks: usize, random: &mut Random) {
         let mover = Mover::new(self.brief, |material| self.aim.allows(material));
         let mut seen = HashSet::new();
-        let mut current = from;
-        self.confirm(&current);
+        // Something that holds is worth more to start from than something that costs less.
+        let holds = |look: &&Look| look.is_worth_a_test() && self.confirm(look);
+        let Some(mut current) = from.iter().find(holds).or(from.first()).cloned() else {
+            return;
+        };
         for done in 0..looks {
             let left = 1.0 - done as f64 / looks as f64;
             let changes = 1 + random.below(3);
@@ -231,7 +277,7 @@ impl Run<'_> {
             if cost_of(self.brief, &changed).is_none_or(|cost| cost >= limit) {
                 continue;
             }
-            let Some(next) = look(self.brief, self.aim, changed) else {
+            let Some(next) = look(self.brief, self.aim, changed, self.crashes) else {
                 continue;
             };
             if next.badness() < limit && self.confirm(&next) {
@@ -242,7 +288,7 @@ impl Run<'_> {
 
     /// Tests a design if it would be the best yet. Says no if it fails.
     fn confirm(&mut self, design: &Look) -> bool {
-        if design.used > 1.0 + DOUBT || self.best.is_some_and(|best| design.cost >= best) {
+        if !design.is_worth_a_test() || self.best.is_some_and(|best| design.cost >= best) {
             return true;
         }
         let Some(tried) = try_design(self.brief, design.structure.clone()) else {
@@ -254,5 +300,48 @@ impl Run<'_> {
         }
         self.log.push(tried);
         holds
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rival_starts_from_the_first_thickness_that_holds() {
+        let brief = Brief::example();
+        let aims = aims(&brief);
+        let crashes = Crashes::default();
+        let beams = beams(&brief, &brief.stocks[0]);
+        // As if the quick look liked one that breaks.
+        let from = [0, 8].map(|i| Look {
+            structure: beams[i].clone(),
+            cost: cost_of(&brief, &beams[i]).unwrap(),
+            used: 1.0,
+        });
+        let mut run = Run {
+            brief: &brief,
+            aim: &aims[0],
+            at: 0,
+            best: None,
+            crashes: &crashes,
+            log: Vec::new(),
+        };
+        run.improve(&from, 0, &mut Random::new(1));
+        let passed: Vec<bool> = run.log.iter().map(|tried| tried.passed).collect();
+        assert_eq!(passed, [false, true]);
+        assert_eq!(run.best, Some(from[1].cost));
+    }
+
+    #[test]
+    fn the_quick_look_counts_the_road_and_finds_more_in_a_thinner_beam() {
+        let brief = Brief::example();
+        let beams = beams(&brief, &brief.stocks[0]);
+        let look = |beam: &Structure| quick_look(&brief, beam).unwrap().solid;
+        assert!(look(&beams[2]) > 1.5 * look(&beams[6]));
+        // Marked as road, it has the same surface that it gets by itself.
+        let mut marked = beams[4].clone();
+        marked.members[0].road = true;
+        assert_eq!(look(&marked), look(&beams[4]));
     }
 }

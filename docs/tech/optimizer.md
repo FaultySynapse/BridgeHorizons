@@ -23,7 +23,7 @@ The same seed gives the same finds on every computer of one kind, whatever its n
 
 ## How far to trust it
 
-- **What it finds can be built.** Every find passed the whole test. As in the game, a bridge may crack on the way, and the table says so. The simulation in the browser can round differently, so check a design there before relying on one that only just holds.
+- **What it finds can be built.** Every find passed the whole test. As in the game, a bridge may crack or lose a joint on the way, and the table says so. The simulation in the browser can round differently, so check a design there before relying on one that only just holds.
 - **It is not the least there is.** Something cheaper may exist, so what it finds is an upper limit. Run it with other seeds before setting a target close to a find.
-- **It leaves out** circles, preset shapes and trimming, and bridges that fall apart behind the vehicle but still pass.
+- **It leaves out** the choice of which part keeps the space in a glued or sliding joint, circles, preset shapes and trimming, and bridges that fall apart behind the vehicle but still pass.
 - **Run it again** when prices, strengths, vehicles or the simulation change.

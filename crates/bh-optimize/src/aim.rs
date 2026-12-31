@@ -3,10 +3,14 @@ use bh_model::{
     joints,
 };
 
+use crate::screen::Use;
 use crate::{Brief, Tried};
 
 /// What a safety margin asks for where the scenario has no achievement for one.
 const MARGIN: f64 = 0.1;
+/// How much a joint that is overloaded counts beside a member that is. Plain beams pass with bolts that
+/// would take up to six times what they can, because they still lie on the banks when those let go.
+const BONDS_MATTER: f64 = 0.2;
 
 /// Something to find the cheapest design for: to pass, and maybe to earn one achievement as well.
 #[derive(Debug, Clone)]
@@ -53,11 +57,13 @@ impl Aim {
         }
     }
 
-    /// How much of what anything can take may be used. A vehicle that moves adds to that.
-    pub fn most_used(&self) -> f64 {
+    /// How many times more a design uses than this allows. A vehicle that moves adds to that.
+    pub fn load_factor(&self, used: Use) -> f64 {
         match self.achievement {
-            Some(Achievement::KeepsClearOfFailure { margin }) => 1.0 - margin,
-            _ => 1.0,
+            Some(Achievement::KeepsClearOfFailure { margin }) => {
+                used.solid.max(used.bonds) / (1.0 - margin)
+            }
+            _ => used.solid.max(used.bonds * BONDS_MATTER),
         }
     }
 
@@ -98,4 +104,24 @@ pub(crate) fn set_joint(
         near,
         joint,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_joint_near_its_limit_matters_most_for_a_margin() {
+        let aims = aims(&Brief::example());
+        let [pass, margin] = &aims[..] else {
+            panic!("{aims:?}")
+        };
+        // As for a thin beam on soil, which passes although its joints give way.
+        let used = Use {
+            solid: 0.6,
+            bonds: 3.0,
+        };
+        assert!((pass.load_factor(used) - 0.6).abs() < 1e-9);
+        assert!((margin.load_factor(used) - 3.0 / 0.9).abs() < 1e-9);
+    }
 }
