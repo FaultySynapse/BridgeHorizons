@@ -768,9 +768,11 @@ fn a_load_stands_on_a_deck_that_the_ground_passes() {
     let beam = straight(MaterialId::Timber, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
     // Low on the left, where it holds the deck, and high on the right.
     let blocks = || vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 6.0)];
+    // A circle holds it there. Without a choice, the deck ignores the ground around it.
+    let members = vec![beam, circle(12.0, 0.0, 0.1)];
     for (joint, height) in [(JointType::Separate, 0.5), (JointType::Bolted, 3.0)] {
         let joint = join(PartId::Member(0), PartId::Anchor(1), joint);
-        let analysis = analyse_joined(vec![beam.clone()], vec![joint], blocks()).unwrap();
+        let analysis = analyse_joined(members.clone(), vec![joint], blocks()).unwrap();
         let loaded = analysis.under(&[load(12.0, 0.6, 1e3)]).unwrap();
         assert_within(loaded.standing[0].unwrap().position[1], height, 1e-6);
     }

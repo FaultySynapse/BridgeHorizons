@@ -85,7 +85,7 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 | Glued | The member goes into a pocket that is filled with light grout |
 | Sliding | Rubber bearings near both ends of the seat, and a gap around the rest |
 | Merged | One piece of concrete, without a gap or an edge between them. The ground is still a little darker |
-| No interaction | A gap all around |
+| Held by a circle | A gap all around the member, which hangs on the circle |
 
 - Where the ground is the one that keeps the space, the member ends at its face, with a line of grout or rubber between them.
 - The seat, the shoe and the bolts belong to the ground. A member that comes off leaves them behind.

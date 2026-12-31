@@ -31,7 +31,7 @@ test('names each thing, and tells members of the same kind apart', () => {
   expect(describeChoices(choices, members)).toEqual([
     { name: 'Point 2 of 2', detail: 'steel member 2' },
     { name: 'Bolted joint', detail: 'steel member 1 and steel member 2' },
-    { name: 'No interaction', detail: 'cable and ground' },
+    { name: 'On the circle', detail: 'cable and ground' },
     { name: 'Steel member 1', detail: 'Straight, 0.5 to 1 m thick, road' },
     { name: 'Timber circle', detail: '0.5 m across' },
   ]);

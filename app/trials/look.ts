@@ -521,7 +521,7 @@ const SCENES: Record<string, () => Structure> = {
   }),
   ...Object.fromEntries(
     (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
-      (['merged', 'bolted', 'glued', 'slide', 'separate'] as const).map((type) => [
+      (['merged', 'bolted', 'glued', 'slide'] as const).map((type) => [
         `piling-${material}-${type}`,
         () =>
           onPilings(

@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { describeBond, type JointState, jointHint, typeLabel } from './controls/joint-controls';
+import {
+  describeBond,
+  type JointState,
+  jointHint,
+  jointName,
+  typeLabel,
+} from './controls/joint-controls';
 import { offeredMaterials } from './controls/style-pickers';
 import { hintFor, type ToolbarState } from './toolbar';
 
@@ -20,10 +26,14 @@ test('sums up several joints', () => {
   expect(jointHint([joint('separate'), joint('bolted'), joint('bolted')])).toBe(
     '3 joints selected: 2 bolted, 1 with no interaction',
   );
+  const held = { ...joint('separate'), onGround: true };
+  expect(jointHint([held, joint('separate'), held])).toBe(
+    '3 joints selected: 2 on the circle, 1 with no interaction',
+  );
   expect(jointHint([joint('glued', 0.2), joint('glued', 0.426)])).toMatch(/limit is at 42%$/);
   expect(jointHint([joint('glued', 1.2), joint('glued', 0.4)])).toMatch(/1 of them gives way$/);
-  expect(typeLabel('merged', 2, 5)).toBe('Merged (2 of 5)');
-  expect(typeLabel('merged', 5, 5)).toBe('Merged');
+  expect(typeLabel('Merged', 2, 5)).toBe('Merged (2 of 5)');
+  expect(typeLabel('Merged', 5, 5)).toBe('Merged');
 });
 
 test('offers only the materials of the scenario', () => {
@@ -62,6 +72,9 @@ test('says how a joint holds, with a member or with the ground', () => {
   const onGround = { ...joint, onGround: true };
   expect(jointHint([onGround])).toMatch(/^It sits in the ground/);
   expect(jointHint([{ ...onGround, used: 0.5 }])).toMatch(/50%/);
+  expect(jointHint([{ ...onGround, type: 'separate' }])).toMatch(/^It hangs on the circle/);
+  expect(jointName('separate', true)).toBe('On the circle');
+  expect(jointName('separate', false)).toBe('No interaction');
 });
 
 test('says what the active tool is waiting for', () => {

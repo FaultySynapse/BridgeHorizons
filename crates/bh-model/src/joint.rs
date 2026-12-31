@@ -47,12 +47,14 @@ pub enum JointType {
         /// if it is not one of the two. One that lies wholly inside the other always keeps it.
         kept: Option<PartId>,
     },
-    /// They pass each other, and neither knows of the other.
+    /// They pass each other, and neither knows of the other. With the ground, only where a circle
+    /// holds the two together.
     Separate,
 }
 
 impl JointType {
-    /// Every type that can join two materials, the one it is until the player chooses first.
+    /// Every type that can join members of two materials, the one it is until the player chooses
+    /// first.
     pub fn choices(a: MaterialId, b: MaterialId) -> Vec<Self> {
         if [a, b].contains(&MaterialId::Soil) {
             // Nothing can be bolted to it. It clings to what is in it.
@@ -114,19 +116,20 @@ impl JointType {
         }
     }
 
-    /// Game currency for each joint, however large.
+    /// Game currency for each cubic metre that a joint takes up. That is the area it covers, seen
+    /// from the side, times the width of the structure, as for materials.
     ///
     /// PLACEHOLDER: untuned.
-    pub fn cost(self) -> f64 {
+    fn cost_per_volume(self) -> f64 {
         match self {
-            Self::Merged | Self::Bolted | Self::Glued { .. } | Self::Slide { .. } => 500.0,
+            Self::Merged | Self::Bolted | Self::Glued { .. } | Self::Slide { .. } => 125.0,
             Self::Separate => 0.0,
         }
     }
 }
 
 /// A player's choice for one joint. Those without one are of the default type, and so are those
-/// whose choice does not suit their materials, but for bolts where there is only a merged joint.
+/// whose choice is not one of theirs, but for bolts where there is only a merged joint.
 ///
 /// It applies to the overlap of the two parts nearest to `near`, however far that is. So it follows
 /// the only joint of two parts anywhere, but can jump between several (#79). It waits, without
@@ -163,6 +166,12 @@ pub struct Joint {
 impl Joint {
     pub fn is_with_ground(&self) -> bool {
         (self.between.iter()).any(|part| matches!(part, PartId::Anchor(_)))
+    }
+
+    /// Game currency for this joint in a structure of this width. It goes by the area that the two
+    /// share, also where only one of them keeps it.
+    pub fn cost(&self, width: f64) -> f64 {
+        self.joint.cost_per_volume() * self.region.area() * width
     }
 
     /// Whether only one of the two keeps the space they share.
@@ -295,9 +304,9 @@ impl From<PartError> for ModelError {
 /// other.
 pub fn joints(structure: &Structure, site: &Site) -> Result<Vec<Joint>, PartError> {
     let parts = bodies(structure, site)?;
-    let circles: Vec<Point> = (structure.members.iter().zip(&parts))
+    let circles: Vec<(PartId, Point)> = (structure.members.iter().zip(&parts))
         .filter(|(_, part)| !part.is_empty())
-        .filter_map(|(member, _)| Some(member.as_circle()?.0))
+        .filter_map(|(member, part)| Some((part.id, member.as_circle()?.0)))
         .collect();
     let mut joints = Vec::new();
     for (i, a) in parts[..structure.members.len()].iter().enumerate() {
@@ -408,14 +417,32 @@ pub(crate) fn is_thicker(region: &Outline, height: f64, share: f64) -> bool {
     region.area() > share * height * region.length()
 }
 
-/// `circles` are the centres of all circles.
-fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSetting]) -> Vec<Joint> {
+/// `circles` are all circles, with their centres.
+fn joints_between(
+    a: &Part,
+    b: &Part,
+    circles: &[(PartId, Point)],
+    settings: &[JointSetting],
+) -> Vec<Joint> {
+    // One that ignores either of them does not hold the two together.
+    let ignores = |circle: PartId, part: &Part| {
+        (settings.iter()).any(|setting| {
+            setting.joint == JointType::Separate
+                && setting.between.contains(&circle)
+                && setting.between.contains(&part.id)
+        })
+    };
+    let holding: Vec<Point> = (circles.iter())
+        .filter(|(circle, _)| !ignores(*circle, a) && !ignores(*circle, b))
+        .map(|&(_, centre)| centre)
+        .collect();
     let choices = JointType::choices(a.material, b.material);
+    let on_ground = matches!(b.id, PartId::Anchor(_));
     // What a circle goes through slides around it, and only the circle holds it together.
     let default = |region: &Outline| {
         if a.is_circle || b.is_circle {
             JointType::Slide { kept: None }
-        } else if (circles.iter()).any(|&centre| region.distance_to(centre) <= ON_THE_EDGE) {
+        } else if (holding.iter()).any(|&centre| region.distance_to(centre) <= ON_THE_EDGE) {
             JointType::Separate
         } else {
             choices[0]
@@ -423,7 +450,11 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
     };
     let choices_for = |region: &Outline| -> Vec<JointType> {
         let first = default(region);
-        let others = choices.iter().copied().filter(|c| !c.is_same_type(first));
+        // Nothing ignores the ground, unless a circle holds it there.
+        let is_possible = |choice: &JointType| !on_ground || *choice != JointType::Separate;
+        let others = (choices.iter().copied())
+            .filter(is_possible)
+            .filter(|c| !c.is_same_type(first));
         std::iter::once(first).chain(others).collect()
     };
     let stiffness = |part: &Part| part.material.properties().youngs_modulus;
@@ -465,7 +496,7 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
         used.push((i, setting));
         let joint = &mut joints[i];
         joint.near = setting.near;
-        let Some(chosen) = setting.joint.among(&choices) else {
+        let Some(chosen) = setting.joint.among(&joint.choices) else {
             continue;
         };
         joint.joint = chosen;
@@ -735,6 +766,59 @@ mod tests {
         let changed = cross(Timber, Some(Merged));
         assert_eq!(changed.joint, Bolted);
         assert!(!changed.choices.contains(&Merged));
+    }
+
+    #[test]
+    fn only_what_hangs_on_a_circle_ignores_the_ground() {
+        for material in [MaterialId::Concrete, MaterialId::Soil] {
+            let mut body = shape(CurveType::Straight, 4.0, &[(-4.0, -2.0), (2.0, -2.0)]);
+            body.material = material;
+            let site = Site {
+                anchors: vec![Anchor {
+                    body,
+                    goes_on: None,
+                }],
+            };
+            let beam = straight(&[(0.0, -0.5), (10.0, -0.5)]);
+            let on_ground = |members: Vec<Member>, joint: JointType| {
+                let setting = JointSetting {
+                    between: [Beam(0), Ground(0)],
+                    near: at(1.0, -0.5),
+                    joint,
+                };
+                let structure = Structure {
+                    members,
+                    joints: vec![setting],
+                    ..Structure::default()
+                };
+                joints(&structure, &site)
+                    .unwrap()
+                    .into_iter()
+                    .find(|joint| joint.between == [Beam(0), Ground(0)])
+                    .unwrap()
+            };
+            // As in a design that was saved while it could still be chosen.
+            let loose = on_ground(vec![beam.clone()], JointType::Separate);
+            assert!(!loose.choices.contains(&JointType::Separate));
+            assert_eq!(loose.joint, loose.choices[0]);
+            let pinned = vec![beam, circle(1.0, -0.5, 0.4)];
+            let slide = JointType::Slide { kept: None };
+            for joint in [JointType::Separate, slide] {
+                let found = on_ground(pinned.clone(), joint);
+                assert_eq!(found.joint, joint);
+                assert_eq!(found.choices[0], JointType::Separate);
+            }
+            // The circle has to hold the beam.
+            let ignored = separate([Beam(1), Beam(0)], at(1.0, -0.5));
+            let structure = Structure {
+                members: pinned,
+                joints: vec![ignored],
+                ..Structure::default()
+            };
+            let found = joints(&structure, &site).unwrap();
+            let of_beam = found.iter().find(|j| j.between == [Beam(0), Ground(0)]);
+            assert_ne!(of_beam.unwrap().joint, JointType::Separate);
+        }
     }
 
     #[test]

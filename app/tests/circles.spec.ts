@@ -49,7 +49,7 @@ test('one press places a circle, which the bridge and the bank then turn on', as
   const rows = await choices(page).getByRole('button').allInnerTexts();
   expect(rows).toHaveLength(3);
   expect(rows.filter((row) => row.startsWith('Sliding joint'))).toHaveLength(2);
-  expect(rows.filter((row) => row.startsWith('No interaction'))).toHaveLength(1);
+  expect(rows.filter((row) => row.startsWith('On the circle'))).toHaveLength(1);
   await choose(page, /^Sliding joint/);
   await expect(type(page)).toHaveValue('slide');
   await press(page, 'Undo');

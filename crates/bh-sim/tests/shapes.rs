@@ -168,11 +168,11 @@ fn a_beam_can_rest_on_ovals_that_slide_in_it() {
             between: joint.between,
             near: joint.near,
             joint: match joint.between {
-                [PartId::Member(0), PartId::Anchor(_)] => JointType::Separate,
+                [a, PartId::Anchor(_)] => JointType::Slide { kept: Some(a) },
                 [PartId::Member(0), PartId::Member(b)] => JointType::Slide {
                     kept: Some(PartId::Member(b)),
                 },
-                [a, _] => JointType::Slide { kept: Some(a) },
+                _ => unreachable!("only the beam overlaps other members"),
             },
         })
         .collect();
