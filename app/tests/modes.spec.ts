@@ -29,6 +29,117 @@ test('starts in Design, and shows which mode is on', async ({ page }) => {
   await expect(mode(page, 'Design')).toHaveAttribute('aria-pressed', 'false');
 });
 
+/** Holds every animation that a script starts at its beginning. */
+async function holdAnimations(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...how) {
+      const animation = animate.apply(this, how);
+      animation.pause();
+      return animation;
+    };
+  });
+}
+
+/** Where the white plate of the switch is across the screen: its left and right edge. */
+const plate = (page: Page) =>
+  page.locator('.modes [aria-pressed="true"]').evaluate((button) => {
+    const { left, right } = button.getBoundingClientRect();
+    const style = getComputedStyle(button, '::before');
+    return [left + Number.parseFloat(style.left), right - Number.parseFloat(style.right)];
+  });
+
+/** Moves the plate to that many milliseconds after it began to slide. */
+const slideTo = (page: Page, time: number) =>
+  page.locator('.modes').evaluate((group, now) => {
+    const slides = group
+      .getAnimations({ subtree: true })
+      .filter(({ effect }) => (effect as KeyframeEffect).pseudoElement === '::before');
+    for (const slide of slides) slide.currentTime = now;
+    return slides.length;
+  }, time);
+
+function expectNear(actual: number[], expected: number[]): void {
+  expect(actual).toHaveLength(expected.length);
+  for (const [i, value] of expected.entries()) expect(actual[i]).toBeCloseTo(value, 0);
+}
+
+test('the switch slides to the new mode, also from halfway', async ({ page }) => {
+  await holdAnimations(page);
+  await page.goto('./');
+  const design = await plate(page);
+  await mode(page, 'Test').click();
+  expectNear(await plate(page), design);
+  expect(await slideTo(page, 100)).toBe(1);
+  const halfway = await plate(page);
+  expect(halfway[0]).toBeGreaterThan((design[0] ?? 0) + 5);
+  await mode(page, 'Design').click();
+  expectNear(await plate(page), halfway);
+  expect(await slideTo(page, 200)).toBe(1);
+  expectNear(await plate(page), design);
+});
+
+test('the switch jumps for players who ask for less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await holdAnimations(page);
+  await page.goto('./');
+  await mode(page, 'Test').click();
+  await expect(mode(page, 'Test')).toHaveAttribute('aria-pressed', 'true');
+  expect(await slideTo(page, 0)).toBe(0);
+});
+
+test('the view fades from one mode to the other, and into the test', async ({ page }) => {
+  await holdAnimations(page);
+  const engine = await holdEngine(page);
+  await page.goto('./');
+  await expect(cost(page)).toHaveText('Cost $0');
+  await drawStrongBridge(page);
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  const cover = page.locator('.dissolve');
+  const expectFade = async () => {
+    await expect(cover).toBeVisible();
+    await cover.evaluate((element) => {
+      for (const animation of element.getAnimations()) animation.finish();
+    });
+    await expect(cover).toBeHidden();
+  };
+  await expect(cover).toBeHidden();
+  await engine.hold();
+  await mode(page, 'Test').click();
+  await expectFade();
+  await engine.release();
+  await expect(page.getByRole('region', { name: 'Playback' })).toBeVisible();
+  await expectFade();
+  await mode(page, 'Design').click();
+  await expectFade();
+  // A press on the view ends it, so that nothing covers what the player drags.
+  // The test itself has to wait, because it would fade in as well.
+  await engine.hold();
+  await mode(page, 'Test').click();
+  await expect(cover).toBeVisible();
+  await click(page, 0.5, 0.3);
+  await expect(cover).toBeHidden();
+});
+
+test('the controls of a mode fade in with it', async ({ page }) => {
+  await page.goto('./');
+  await expect(cost(page)).toHaveText('Cost $0');
+  await drawStrongBridge(page);
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  await page.evaluate(() => {
+    document.addEventListener('animationstart', ({ target }) => {
+      const { className } = target as HTMLElement;
+      document.body.dataset.appeared = `${document.body.dataset.appeared ?? ''} ${className}`;
+    });
+  });
+  const body = page.locator('body');
+  await mode(page, 'Test').click();
+  await expect(body).toHaveAttribute('data-appeared', /playback/);
+  await expect(body).not.toHaveAttribute('data-appeared', /tools/);
+  await mode(page, 'Design').click();
+  await expect(body).toHaveAttribute('data-appeared', /tools/);
+});
+
 test('the layers are always in view, and only the player switches them', async ({ page }) => {
   const stress = layers(page).getByRole('button', { name: 'Stress' });
   const expectStress = async (on: boolean) => {

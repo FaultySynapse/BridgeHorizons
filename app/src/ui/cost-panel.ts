@@ -35,11 +35,13 @@ export function describeCosts(lines: readonly CostLine[]): CostRow[] {
   });
 }
 
-/** What the cost is made up of: how much of each thing, at what price, and what that comes to. */
+/**
+ * What the cost is made up of: how much of each thing, at what price, and what that comes to. The sum
+ * is on the button that opens it.
+ */
 export class CostPanel {
   readonly element = document.createElement('section');
   private readonly rows = document.createElement('tbody');
-  private readonly total = document.createElement('td');
 
   constructor(root: HTMLElement) {
     this.element.className = 'cost-panel';
@@ -48,16 +50,12 @@ export class CostPanel {
     const table = document.createElement('table');
     const head = document.createElement('thead');
     head.append(rowOf(...['Item', 'Amount', 'Rate', 'Total'].map((name) => heading(name, 'col'))));
-    const foot = document.createElement('tfoot');
-    const label = heading('Total', 'row');
-    label.colSpan = 3;
-    foot.append(rowOf(label, this.total));
-    table.append(head, this.rows, foot);
+    table.append(head, this.rows);
     this.element.append(table);
     root.append(this.element);
   }
 
-  show(cost: number, lines: readonly CostLine[]): void {
+  show(lines: readonly CostLine[]): void {
     const rows = describeCosts(lines).map(({ name, amount, rate, total }) =>
       rowOf(heading(name, 'row'), ...[amount, rate, total].map((text) => cell(text))),
     );
@@ -67,7 +65,6 @@ export class CostPanel {
       rows.push(rowOf(nothing));
     }
     this.rows.replaceChildren(...rows);
-    this.total.textContent = formatCost(cost);
   }
 }
 
