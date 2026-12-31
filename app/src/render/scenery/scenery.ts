@@ -8,10 +8,9 @@ import {
   type Vector3 as Vector,
 } from 'three';
 import { type Backdrop, SETTINGS } from '../../backdrop';
-import type { MemberArea } from '../../engine';
 import { hazeUniforms, setFade } from '../haze';
 import type { Room } from '../layout';
-import { landAround } from './land';
+import { type Ground, landAround } from './land';
 import { makeSurfaces, type Surfaces } from './surfaces';
 import { TEMPLATES } from './templates';
 
@@ -38,15 +37,16 @@ export class Scenery {
   }
 
   /** Builds the place around the ground that the player builds on. */
-  set(ground: readonly MemberArea[]): void {
+  set(ground: readonly Ground[]): void {
     this.surroundings.traverse((object) => {
       if (object instanceof InstancedMesh) object.dispose();
       if (object instanceof Mesh) object.geometry.dispose();
     });
     this.surroundings.clear();
     const { room, surfaces, backdrop } = this;
-    const land = landAround(ground, SETTINGS[backdrop].below);
-    if (land) this.surroundings.add(...TEMPLATES[backdrop]({ ...land, room, surfaces }));
+    const { below, stream = 0 } = SETTINGS[backdrop];
+    const land = landAround(ground, below);
+    if (land) this.surroundings.add(...TEMPLATES[backdrop]({ ...land, room, surfaces, stream }));
   }
 
   /** Makes it pale, so that it does not compete with colours that stand for values. */

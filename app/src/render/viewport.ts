@@ -292,7 +292,7 @@ export class Viewport {
     this.soil.setMaterials(anchors.map(({ material }) => material));
     this.bridge.setGround(anchors);
     this.piling.set(this.bridge.groundPieces);
-    this.scenery?.set(anchors.flatMap(({ areas }) => areas));
+    this.scenery?.set(anchors);
     this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.requestFrame();

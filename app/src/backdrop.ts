@@ -1,6 +1,14 @@
 /** The kinds of place that a bridge can stand in. Any scenario can use any of them. */
 export type Backdrop =
-  'forestRiver' | 'cityRiver' | 'cityRoad' | 'shippingChannel' | 'canyon' | 'airport';
+  | 'forestRiver'
+  | 'cityRiver'
+  | 'cityRoad'
+  | 'shippingChannel'
+  | 'canyon'
+  | 'airport'
+  | 'valley'
+  | 'estuary'
+  | 'gorge';
 
 /** What the picture of a place and the view of it have to agree on. */
 export interface Setting {
@@ -8,6 +16,8 @@ export interface Setting {
   readonly floor: 'water' | 'road';
   /** How far that is below the lowest ground that the player builds on, in metres. */
   readonly below: number;
+  /** How deep the water is over the lowest place of ground that goes on from bank to bank, in metres. */
+  readonly stream?: number;
   readonly horizon: 'hills' | 'buildings' | 'rocks';
 }
 
@@ -22,4 +32,8 @@ export const SETTINGS: Readonly<Record<Backdrop, Setting>> = {
   shippingChannel: { floor: 'water', below: 8, horizon: 'buildings' },
   canyon: { floor: 'water', below: 34, horizon: 'rocks' },
   airport: { floor: 'road', below: 2.5, horizon: 'buildings' },
+  // These three follow the ground, which goes on from bank to bank.
+  valley: { floor: 'water', below: 2, stream: 1, horizon: 'hills' },
+  estuary: { floor: 'water', below: 2, stream: 1.5, horizon: 'hills' },
+  gorge: { floor: 'water', below: 2, stream: 2, horizon: 'rocks' },
 };

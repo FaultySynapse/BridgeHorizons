@@ -155,6 +155,16 @@ const MAKE = {
   strata,
   river: () => water([48, 72, 82]),
   sea: () => water([36, 66, 84]),
+  /** Seen from the side and from above, with what stands in it. */
+  stream: () => {
+    const look = water([62, 88, 92]);
+    look.opacity = 0.62;
+    return look;
+  },
+  meadow: () => floor(grain(blades(), [104, 112, 66], 0.75, 0.45), 0.95),
+  /** Ground with the colours that it brings. */
+  relief: () => lit({ map: grain(blades(), [255, 255, 255], 0.62, 0.5), vertexColors: true }),
+  bedrock: () => lit({ map: lookOf('rock').map ?? null, color: FOOTING_TINT }),
   mud: () => water([92, 88, 66]),
   footing: () => lit({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }),
   foliage,

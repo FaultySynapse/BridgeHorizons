@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Backdrop } from '../backdrop';
-import type { Site, Vehicle } from '../engine';
+import type { MaterialId, Site, Vehicle } from '../engine';
 import { sketchSite } from './site-sketch';
 
 const block = (from: number, to: number, top: number): Site['anchors'][number] => ({
@@ -95,4 +95,30 @@ test('shows what is in the gap and behind it, deeper where the place is', () => 
   expect(road).toContain('class="near"');
   expect(road).not.toContain('class="water"');
   expect(depth(road, 'road')).toBeGreaterThan(2);
+});
+
+test('water stands in the lowest place of ground that goes on, not on what lies under it', () => {
+  const layer = (material: MaterialId, tops: [number, number][], depth: number) => ({
+    body: {
+      material,
+      curve: 'layer' as const,
+      stations: tops.map(([x, y]) => ({ position: { x, y: y - depth / 2 }, height: depth })),
+    },
+  });
+  const slope: [number, number][] = [
+    [-10, -1],
+    [0, -6],
+    [10, -1],
+  ];
+  const deeper = slope.map(([x, y]): [number, number] => [x, y - 4]);
+  const anchors = [
+    block(-14, -10, 0),
+    layer('soil', slope, 4),
+    layer('rock', deeper, 3),
+    block(10, 14, 0),
+  ];
+  const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
+  const sketch = sketchSite({ anchors }, route, vehicle, 'truck', 'valley');
+  // 1 m deep, and up is negative in SVG.
+  expect(Number(/class="water"[^>]* y="([^"]+)"/.exec(sketch)?.[1])).toBeCloseTo(5);
 });

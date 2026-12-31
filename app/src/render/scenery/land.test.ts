@@ -2,8 +2,13 @@ import { expect, test } from 'vitest';
 import { landAround } from './land';
 
 const block = (left: number, right: number, top = 0) => ({
-  outline: new Float64Array([left, top - 4, right, top - 4, right, top, left, top]),
-  holes: [],
+  areas: [
+    {
+      outline: new Float64Array([left, top - 4, right, top - 4, right, top, left, top]),
+      holes: [],
+    },
+  ],
+  material: 'concrete' as const,
 });
 
 test('the outermost ground belongs to the banks, and a pier does not', () => {
@@ -33,4 +38,19 @@ test('ground that ends above a deep floor stands on footings, also a pier', () =
   const land = landAround([block(-14, -10), block(-1, 1, -3), block(10, 14)], 8);
   expect(land?.floor).toBe(-15);
   expect(land?.footings.map(({ top }) => top)).toEqual([-4, -7, -4]);
+});
+
+test('the relief follows the highest ground, and what that is made of', () => {
+  const clay = {
+    areas: [{ outline: new Float64Array([0, -9, 10, -9, 10, -2, 0, -6]), holes: [] }],
+    material: 'soil' as const,
+  };
+  const rock = { ...block(0, 10, -9), material: 'rock' as const };
+  const { relief } = landAround([block(-4, 0), rock, clay], 0) ?? {};
+  expect(relief?.at(5)).toEqual({ y: -4, material: 'soil' });
+  expect(relief?.at(-2)).toEqual({ y: 0, material: 'concrete' });
+  expect(relief?.foot(5)).toBe(-13);
+  expect(relief?.at(12)).toBeNull();
+  expect(relief?.foot(12)).toBeNull();
+  expect(relief?.corners).toEqual([-4, 0, 10]);
 });

@@ -1,19 +1,30 @@
 import { Box3, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { type Backdrop, SETTINGS } from '../../backdrop';
-import type { MemberArea } from '../../engine';
+import type { MaterialId } from '../../engine';
 import { Grid } from '../grid';
+import { type Ground, landAround } from './land';
+import { lieOf } from './relief';
 import { Scenery } from './scenery';
+import { makeSurfaces } from './surfaces';
 
 const ROOM = { front: 2.9, inner: 1.9, thickness: 0.42 };
-const block = (left: number, right: number, top = 0): MemberArea => ({
-  outline: new Float64Array([left, top - 4, right, top - 4, right, top, left, top]),
-  holes: [],
+const part = (material: MaterialId, ...outline: number[]): Ground => ({
+  areas: [{ outline: new Float64Array(outline), holes: [] }],
+  material,
 });
+const block = (left: number, right: number, top = 0): Ground =>
+  part('concrete', left, top - 4, right, top - 4, right, top, left, top);
 const SITES = {
   level: [block(-14, -10), block(10, 14)],
   'uneven, wide, with a pier': [block(-29, -25), block(-1, 1, -3), block(25, 29, 2)],
   'one bank, off to the side': [block(36, 40)],
+  'rolling from bank to bank': [
+    block(-24, -20),
+    part('soil', -20, -9, 0, -12, 0, -6, -20, -2),
+    part('silt', 0, -12, 20, -9, 20, -2, 0, -6),
+    block(20, 24),
+  ],
 };
 /** Where nothing may stand, from left to right. */
 const GAPS = {
@@ -23,8 +34,14 @@ const GAPS = {
     [1, 25],
   ],
   'one bank, off to the side': [[40, 70]],
+  'rolling from bank to bank': [],
 };
-const LOWEST = { level: -4, 'uneven, wide, with a pier': -7, 'one bank, off to the side': -4 };
+const LOWEST = {
+  level: -4,
+  'uneven, wide, with a pier': -7,
+  'one bank, off to the side': -4,
+  'rolling from bank to bank': -12,
+};
 const BACKDROPS = Object.keys(SETTINGS) as Backdrop[];
 const CASES = BACKDROPS.flatMap((backdrop) =>
   (Object.keys(SITES) as (keyof typeof SITES)[]).map((site) => [backdrop, site] as const),
@@ -107,5 +124,39 @@ test('the bottom of the gap hides neither the grid nor what is built below it', 
         expect(lines.renderOrder).toBeGreaterThan(renderOrder);
       }
     }
+  }
+});
+
+test('land that rolls goes on behind the bridge at the height it has there, with water in its lowest place', () => {
+  const ground = SITES['rolling from bank to bank'];
+  const land = landAround(ground, 2);
+  if (!land) throw new Error('No land');
+  const place = { ...land, room: ROOM, surfaces: makeSurfaces(ROOM), stream: 1.5 };
+  const { at, water } = lieOf(place, { course: {}, rise: 10 });
+  expect(water).toBeCloseTo(-4.5, 1);
+  for (const x of [-15, -10, 4, 13]) {
+    const here = at(x, -ROOM.front);
+    expect(here.y).toBeCloseTo(land.relief.at(x)?.y ?? 0, 1);
+    expect(here.material).toBe(x < 0 ? 'soil' : 'silt');
+  }
+  // Hills stand beside the water, not in it.
+  expect(at(0, -120).y).toBeLessThan(water);
+  expect(at(-19, -120).y).toBeGreaterThan(at(-19, -ROOM.front).y + 1);
+});
+
+test('the front of the water ends where it meets the ground', () => {
+  const water = meshes('valley', 'rolling from bank to bank')
+    .filter(({ renderOrder, geometry }) => {
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox ?? new Box3();
+      return renderOrder < 0 && max.y > min.y;
+    })
+    .flatMap(triangles)
+    .filter(({ min, max }) => max.y - min.y > 1e-3);
+  expect(water.length).toBeGreaterThan(0);
+  for (const { min, max } of water) {
+    // The ground falls by 0.2 m for each metre, and 1 m of it is under water.
+    expect(Math.max(-min.x, max.x)).toBeLessThan(5.6);
+    expect(min.y).toBeGreaterThan(-6 - 1e-6);
   }
 });

@@ -27,9 +27,10 @@ export function sketchSite(
   look: VehicleLook,
   backdrop: Backdrop,
 ): string {
-  const { floor, below, horizon } = SETTINGS[backdrop];
+  const { floor, below, stream, horizon } = SETTINGS[backdrop];
   const outlines = anchors.map(({ body }) => outline(body.stations));
   const xs = outlines.flat().map(({ x }) => x);
+  const lowest = lowestOf(outlines);
   const tops = outlines.map((points) => Math.max(...points.map(({ y }) => y)));
   // Where the road ends on either side.
   const near = edge(outlines, from, Math.max);
@@ -42,8 +43,10 @@ export function sketchSite(
   const bank = Math.min(from.y, to.y);
   // Low enough to see everything that can be built on.
   const foot =
-    Math.min(bank - 2.6, ...tops.map((y) => y - 0.6)) - Math.min(DEEPER, Math.max(0, below));
-  const bottom = Math.min(bank - 6, foot - 0.9);
+    stream !== undefined
+      ? lowest + stream
+      : Math.min(bank - 2.6, ...tops.map((y) => y - 0.6)) - Math.min(DEEPER, Math.max(0, below));
+  const bottom = stream === undefined ? Math.min(bank - 6, foot - 0.9) : lowest - 4;
 
   const parts = [
     HORIZONS[horizon](bank),
@@ -65,6 +68,20 @@ function outline(stations: readonly { position: Point; height: number }[]): Poin
   const top = stations.map(({ position: { x, y }, height }) => ({ x, y: y + height / 2 }));
   const foot = top.map(({ x }) => ({ x, y: -FAR })).reverse();
   return [...top, ...foot];
+}
+
+/** The lowest place that nothing lies on. */
+function lowestOf(outlines: Point[][]): number {
+  const surface = (x: number) =>
+    Math.max(
+      ...outlines.flatMap((points) =>
+        points.slice(1, points.length / 2).flatMap((b, i) => {
+          const a = points[i] ?? b;
+          return a.x <= x && x <= b.x ? [a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x)] : [];
+        }),
+      ),
+    );
+  return Math.min(...outlines.flat().map(({ x }) => surface(x)));
 }
 
 /** How far the ground under the end of the road reaches, or that end itself if there is none. */

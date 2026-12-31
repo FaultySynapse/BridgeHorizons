@@ -7,6 +7,8 @@ import type { Surfaces } from './surfaces';
 export interface Place extends Land {
   readonly room: Room;
   readonly surfaces: Surfaces;
+  /** How deep the water is over the lowest place between the banks, in metres. */
+  readonly stream: number;
 }
 
 /**
