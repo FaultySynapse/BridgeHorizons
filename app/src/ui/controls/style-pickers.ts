@@ -15,6 +15,8 @@ export const MATERIAL_NAMES: Record<MaterialId, string> = {
   timber: 'Timber',
   cable: 'Cable',
   soil: 'Soil',
+  silt: 'Silt',
+  rock: 'Rock',
 };
 
 const MATERIAL_ICONS: Record<MaterialId, IconName> = {
@@ -23,6 +25,8 @@ const MATERIAL_ICONS: Record<MaterialId, IconName> = {
   timber: 'timber',
   cable: 'cable',
   soil: 'soil',
+  silt: 'silt',
+  rock: 'rock',
 };
 
 /** Curves to pick from. The others are shapes. */
@@ -35,7 +39,11 @@ const PRESET_NAMES: Record<PresetShape, string> = {
   octagon: 'Octagon',
 };
 
-const SHAPE_NAMES: Record<ShapeType, string> = { circle: 'Circle', ...PRESET_NAMES };
+const SHAPE_NAMES: Record<Exclude<CurveType, PathType>, string> = {
+  circle: 'Circle',
+  ...PRESET_NAMES,
+  layer: 'Ground',
+};
 
 /** What to call a member, such as "Steel member" or "Timber circle". */
 export function styleName({ material, curve }: Pick<Style, 'material' | 'curve'>): string {

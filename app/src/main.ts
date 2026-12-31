@@ -80,6 +80,7 @@ import { Viewport } from './render/viewport';
 import { SavedDesigns } from './saved-designs';
 import { challengeOf, clearancesOf, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
+import { prefersStillness } from './stillness';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
 import { type Drawn, Toolbox } from './tools';
@@ -306,8 +307,6 @@ const movement = new Glide(MOVEMENT_SECONDS, () => {
     showToolbar();
   }
 });
-/** Asks each time, because a list that is kept can be behind when the player changes this. */
-const prefersStillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const layers = new LayersPanel(
   ui,
   { stress: stressSwatches(), forces: FORCE_COLOURS },
@@ -354,6 +353,7 @@ const designTest = new DesignTest(
   { site, width: STRUCTURE_WIDTH, challenge },
   ({ part, complete }, first) => {
     if (first) {
+      viewport.soften();
       // The test draws on the same view from now on.
       shownAnalysis = null;
       player.setLayers(shownLayers);
@@ -490,6 +490,7 @@ async function showGround(): Promise<void> {
 /** The one place to start or stop what belongs to a mode, or to the results shown while building. */
 function modeChanged(): void {
   modeSwitch.show(modes.current);
+  viewport.soften();
   viewport.setGrid(modes.rules.edit);
   showClearances();
   if (!modes.rules.edit) profiles.cancel();

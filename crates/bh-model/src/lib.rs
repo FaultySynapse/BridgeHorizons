@@ -12,6 +12,7 @@ mod error;
 mod geometry;
 mod height;
 mod joint;
+mod layer;
 mod load;
 mod material;
 mod member;

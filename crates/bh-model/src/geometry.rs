@@ -60,7 +60,7 @@ impl Point {
         self.x * o.y - self.y * o.x
     }
 
-    pub(crate) fn length(self) -> f64 {
+    pub fn length(self) -> f64 {
         self.x.hypot(self.y)
     }
 

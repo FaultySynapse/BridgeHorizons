@@ -56,8 +56,8 @@ impl JointType {
     /// Every type that can join members of two materials, the one it is until the player chooses
     /// first.
     pub fn choices(a: MaterialId, b: MaterialId) -> Vec<Self> {
-        if [a, b].contains(&MaterialId::Soil) {
-            // Nothing can be bolted to it. It clings to what is in it.
+        if [a, b].iter().any(|m| m.properties().slides_at.is_some()) {
+            // Nothing can be bolted to soil. It clings to what is in it.
             return vec![
                 Self::Glued { kept: None },
                 Self::Slide { kept: None },

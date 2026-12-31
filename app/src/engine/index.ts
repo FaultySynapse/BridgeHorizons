@@ -34,6 +34,7 @@ export type {
   Evaluation,
   FailureReason,
   GoalPart,
+  GroundMaterial,
   HeightProfile,
   JointSetting,
   JointShape,

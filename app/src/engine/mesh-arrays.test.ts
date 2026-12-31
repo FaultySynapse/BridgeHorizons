@@ -5,11 +5,13 @@ test('includes the ground, if there is any', () => {
   const nodes = new Float64Array(6);
   const triangles = new Uint32Array(3);
   const [soilNodes, soilTriangles] = [new Float64Array(8), new Uint32Array(6)];
+  const soilAnchors = new Uint32Array(1);
   expect(meshArrays({ nodes, triangles })).toEqual([nodes, triangles]);
-  const all = meshArrays({ nodes, triangles, soilNodes, soilTriangles });
-  expect(all).toHaveLength(4);
+  const all = meshArrays({ nodes, triangles, soilNodes, soilTriangles, soilAnchors });
+  expect(all).toHaveLength(5);
   expect(all).toContain(soilNodes);
   expect(all).toContain(soilTriangles);
+  expect(all).toContain(soilAnchors);
   const [pilingNodes, pilingTriangles] = [new Float64Array(6), new Uint32Array(3)];
   const pilingAnchors = new Uint32Array(1);
   const pilings = { pilingNodes, pilingTriangles, pilingAnchors };

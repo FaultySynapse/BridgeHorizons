@@ -49,12 +49,14 @@ pub struct PilingState {
     pub stress: Share,
 }
 
-/// Anchors of soil as triangles, with nodes of their own.
+/// Anchors that slide as triangles, with nodes of their own.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SoilMesh {
     pub nodes: Vec<Vec2>,
     /// Anticlockwise.
     pub triangles: Vec<[usize; 3]>,
+    /// The triangles of every anchor of the site, in order. Those that do not slide have none.
+    pub anchors: Vec<Range<usize>>,
 }
 
 /// What a node of a [`SoilMesh`] does.
@@ -298,13 +300,17 @@ pub(crate) fn soil(parts: &Parts) -> impl Iterator<Item = &Part> {
 
 pub(crate) fn read_soil(mesh: &Mesh, parts: &Parts) -> SoilMesh {
     let mut read = SoilMesh::default();
-    for part in soil(parts) {
-        let first = read.nodes.len();
-        let number = |node: usize| node - part.nodes.start + first;
-        let triangles = (mesh.elements[part.elements.clone()].iter())
-            .flat_map(|e| TRIANGLES.map(|t| t.map(|i| number(e.nodes[i]))));
-        read.triangles.extend(triangles);
-        read.nodes.extend(&mesh.nodes[part.nodes.clone()]);
+    for part in &parts.all()[parts.members().len()..] {
+        let first_triangle = read.triangles.len();
+        if part.material.slides_at.is_some() {
+            let first = read.nodes.len();
+            let number = |node: usize| node - part.nodes.start + first;
+            let triangles = (mesh.elements[part.elements.clone()].iter())
+                .flat_map(|e| TRIANGLES.map(|t| t.map(|i| number(e.nodes[i]))));
+            read.triangles.extend(triangles);
+            read.nodes.extend(&mesh.nodes[part.nodes.clone()]);
+        }
+        read.anchors.push(first_triangle..read.triangles.len());
     }
     read
 }
