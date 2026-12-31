@@ -24,7 +24,7 @@ const TOOL_TEXTS: Record<keyof typeof TOOLS, string> = {
     'Makes many members at once, such as a truss or a row of posts. Drag from corner to corner, or press two members to fill the space between them. Copies repeats members along a line.',
   trim: 'Cuts away a part of a member, up to where it crosses others. Press the part again to bring it back. What is cut away weighs and costs nothing.',
   select: 'Selects many members. Paint over them, then delete them all or change their material.',
-  load: 'Puts test loads on the bridge while you build. Press to place one, and drag it along. They cost nothing and are not there in Test.',
+  load: 'Puts test loads on the bridge while you build. Press to place one, and drag it along. Switch on Stress, Strain, Movement or Forces to see what they do. They cost nothing and are not there in Test.',
 };
 
 export const TOOL_ENTRIES: readonly ToolEntry[] = (
