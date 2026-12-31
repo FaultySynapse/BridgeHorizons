@@ -245,10 +245,10 @@ test('the controls for a level bridge leave its points in view on upright phones
       [412, 801],
     ] as const) {
       await page.setViewportSize({ width, height });
-      const hint = await page.locator('.hint').boundingBox();
+      const dock = await page.locator('.dock').boundingBox();
       // The points are halfway up the view, and a fingertip reaches 22 px.
       const at = `${state}, ${width}×${height}`;
-      expect.soft(hint?.y, at).toBeGreaterThan(height / 2 + 22);
+      expect.soft(dock?.y, at).toBeGreaterThan(height / 2 + 22);
     }
   };
   await expectInView('selected');

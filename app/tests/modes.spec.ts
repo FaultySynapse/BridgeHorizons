@@ -153,8 +153,8 @@ for (const [width, height] of [
     await expect(button(page, 'Delete member')).toBeVisible();
     await page.setViewportSize({ width, height });
     const layer = await layers(page).getByRole('button', { name: 'Stress' }).boundingBox();
-    const hint = await page.locator('.hint').boundingBox();
-    if (!layer || !hint) throw new Error('Not on screen');
-    expect(layer.y + layer.height).toBeLessThanOrEqual(hint.y);
+    const dock = await page.locator('.dock').boundingBox();
+    if (!layer || !dock) throw new Error('Not on screen');
+    expect(layer.y + layer.height).toBeLessThanOrEqual(dock.y);
   });
 }

@@ -110,9 +110,9 @@ test('says when a load has nothing under it', async ({ page }) => {
   // From one bank to the middle of the gap.
   await draw(page, 0.07, 0.4, 0.5);
   await toggleTool(page, 'Loads');
-  await expect(hint(page)).toHaveText('Press where a load should stand');
   await addLoad(page, 0.35, 0.4);
-  await expect(hint(page)).toHaveText('Drag the load, or press to add another');
+  await expect(removeLoad(page)).toBeVisible();
+  await expect(hint(page)).toBeHidden();
   await addLoad(page, 0.6, 0.4);
   await expect(hint(page)).toHaveText(/Nothing under a load/);
   await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
@@ -168,7 +168,8 @@ test('a load can be dragged along the bridge', async ({ page, hasTouch }) => {
   await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   await expect.poll(() => sag(page)).toBeLessThan(middle - 0.01);
   await page.mouse.up();
-  await expect(hint(page)).toHaveText('Drag the load, or press to add another');
+  await expect(removeLoad(page)).toBeVisible();
+  await expect(hint(page)).toBeHidden();
 });
 
 test('a load is left with nothing under it when its member is deleted', async ({ page }) => {
@@ -248,7 +249,6 @@ test('without the load tool, presses leave loads alone', async ({ page }) => {
   await toggleTool(page, 'Joint');
   await expect(removeLoad(page)).toBeHidden();
   await page.mouse.click(...place(page, 0.5, 0.47));
-  await expect(hint(page)).toHaveText(/Press a joint/);
   await expect(removeLoad(page)).toBeHidden();
   await toggleTool(page, 'Joint');
   await page.mouse.click(...place(page, 0.5, 0.47));
@@ -259,9 +259,8 @@ test('without the load tool, presses leave loads alone', async ({ page }) => {
   await expect(removeLoad(page)).toBeVisible();
 });
 
-test('asks for something to stand on before anything is built', async ({ page }) => {
+test('a load needs something to stand on', async ({ page }) => {
   await toggleTool(page, 'Loads');
-  await expect(hint(page)).toHaveText('Build something first, to put loads on');
   await addLoad(page, 0.5, 0.45);
   await expect(removeLoad(page)).toBeHidden();
   // Results that are still to come can be put away too.
@@ -280,7 +279,7 @@ test('Delete removes the load, and Escape puts the tool down', async ({ page }) 
   await expect(removeLoad(page)).toBeVisible();
   await page.keyboard.press('Delete');
   await expect(removeLoad(page)).toBeHidden();
-  await expect(hint(page)).toHaveText('Press where a load should stand');
+  await expect(activeTool(page)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(activeTool(page)).toBeHidden();
   await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();

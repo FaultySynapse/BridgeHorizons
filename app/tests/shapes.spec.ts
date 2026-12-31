@@ -23,7 +23,6 @@ test.beforeEach(async ({ page, hasTouch }) => {
   await page.goto('./');
   await toggleTool(page, 'Shape');
   await shape(page).selectOption('octagon');
-  await expect(page.locator('.hint')).toHaveText(/^Drag from end to end/);
   await dragFrom(page, hasTouch, [LEFT, LEVEL], [RIGHT, LEVEL]);
   await expect(width(page)).toHaveText(/^Width [56]/);
   await expect(cost(page)).not.toHaveText('Cost $0');

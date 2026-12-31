@@ -157,6 +157,7 @@ export class PatternTool extends Tool {
   }
 
   override tap(at: ScreenPoint): void {
+    this.refused = false;
     this.waitingTaps.push(at);
     this.membersDrawn();
   }

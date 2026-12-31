@@ -83,7 +83,7 @@ test('draws a member by its two ends, then undoes and redoes it', async ({ page,
   await toggleTool(page, 'Build');
   await expect(done(page)).toBeHidden();
   await tap(page, hasTouch, 0.2, 0.5);
-  await expect(hint(page)).toHaveText('Press where it ends');
+  await expect(hint(page)).toBeHidden();
   await tap(page, hasTouch, 0.8, 0.5);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   await done(page).click();
@@ -281,7 +281,7 @@ test('bends a selected member by the dot in its middle, and drags its end to mak
   await drag.to(across(0), 0.35);
   await drag.lift();
   await expect(cost(page)).not.toHaveText(straight);
-  await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
+  await expect(hint(page)).toBeHidden();
   await expect(page.getByText(/^Point height/)).toBeVisible();
   // The new point is selected, so one press takes it away again.
   await remove.click();

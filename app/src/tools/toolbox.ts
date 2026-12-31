@@ -67,6 +67,9 @@ export interface ToolboxOptions extends ToolOptions {
 /** What the pattern tool can make. */
 export type PatternChoice = PatternKind | 'copies';
 
+/** A way to drag that the player can learn: with a tool, or from a button. */
+type Gesture = ToolId | `from ${Pull}`;
+
 /** Knows which tool is active, and passes presses on the view to it. */
 export class Toolbox implements PointerInputHandlers {
   private readonly options: ToolboxOptions;
@@ -85,6 +88,10 @@ export class Toolbox implements PointerInputHandlers {
   private copies = false;
   /** Whether there was a new pattern or copies before the latest change. */
   private hadPattern = false;
+  /** Whether the press on the view has become a drag. */
+  private dragging = false;
+  /** What the player has dragged with before. */
+  private readonly practised = new Set<Gesture>();
 
   constructor(options: ToolboxOptions) {
     this.options = options;
@@ -235,6 +242,15 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   /**
+   * Whether the player drags with the active tool or the held button, or has finished a drag with it
+   * before, and so knows that this is possible.
+   */
+  get hasDragged(): boolean {
+    const isDragging = this.pulls ? this.pullChanges : this.dragging && this.tool.busy;
+    return isDragging || this.practised.has(this.gesture);
+  }
+
+  /**
    * The player pressed a button that changes the selected member while it is dragged from. Returns
    * false if that cannot be now, such as while another finger draws or holds another button.
    */
@@ -251,6 +267,7 @@ export class Toolbox implements PointerInputHandlers {
 
   release(pull: Pull): void {
     if (this.pulls !== pull) return;
+    if (this.pullChanges) this.practised.add(this.gesture);
     this.tool.shaping?.release();
     // The edit may change nothing, but the preview still has to go.
     this.options.onPreview();
@@ -452,15 +469,21 @@ export class Toolbox implements PointerInputHandlers {
     // A press beside the list means something new.
     this.chooser.close();
     // A second finger can only move the view while another holds a button.
+    this.dragging = false;
     return this.options.canEdit() && !this.pulls && this.tool.grab(at);
   }
 
   move(at: ScreenPoint, moved: boolean): void {
+    const isFirst = moved && !this.dragging;
+    this.dragging = moved;
     this.tool.move(at, moved);
+    // A tool only tells when the drag reaches something new.
+    if (isFirst) this.options.onMarks();
   }
 
   drop(at: ScreenPoint, moved: boolean): void {
     if (!moved && this.current === 'modify') this.options.onTap(at);
+    if (moved && this.tool.busy) this.practised.add(this.gesture);
     this.tool.drop(at, moved);
     // The edit may change nothing, but the preview still has to go.
     this.options.onPreview();
@@ -541,6 +564,15 @@ export class Toolbox implements PointerInputHandlers {
     editor.apply(dropDraft);
     editor.apply(confirmPattern, false);
     editor.apply((design) => select(design, null), false);
+  }
+
+  private get gesture(): Gesture {
+    return this.pulls ? `from ${this.pulls}` : this.current;
+  }
+
+  /** Whether the drag from the held button changes anything so far. */
+  private get pullChanges(): boolean {
+    return this.dragged !== this.options.editor.design;
   }
 
   private get tool(): Tool {
