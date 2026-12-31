@@ -17,39 +17,137 @@ const SHORT_END = 0.1;
 /** Places nearer to each other than this many metres are the same. */
 export const SAME_PLACE = 1e-6;
 
+/** Where something begins and ends, as shares of the whole. */
+export type Stretch = readonly [from: number, to: number];
+/** The stretch of each rail that is used. */
+export type Stretches = readonly [Stretch, Stretch];
+export const WHOLE: Stretches = [
+  [0, 1],
+  [0, 1],
+];
+
+/** How far along each of two rails something is, as shares. */
+interface Division {
+  places(ofA: readonly number[], ofB: readonly number[]): [Station[], Station[]];
+  /** The share of the place on one of the rails that is nearest to a point. */
+  shareAt(side: 0 | 1, point: Point): number;
+}
+
+/** How two rails are divided. If they are `joined`, a share means the same on both. */
+interface Divisions {
+  readonly joined: boolean;
+  readonly sets: Division[];
+}
+
 /**
  * Places at equal steps along both rails, one more than there are steps. Rails that run about the
  * same way are joined straight across, where they lie beside each other. Others, such as a mast and a
  * deck, are divided each on its own, from where they meet or are nearest to each other. A mast that
  * stands in the middle of a deck gives two sets of places, one for each side.
  */
-export function placesAlong(rails: Rails, count: number): [Station[], Station[]][] {
-  const steps = Array.from({ length: count + 1 }, (_, i) => i / count);
-  const across = placesAcross(rails, steps);
-  if (across) return [across];
-  const divide = (rail: Rail) => steps.map((share) => placeAt(rail, share * lengthOf(rail)));
-  const [ofA, ofB] = partsFromMeeting(rails);
-  return ofA.flatMap((a) => ofB.map((b): [Station[], Station[]] => [divide(a), divide(b)]));
+export function placesAlong(
+  rails: Rails,
+  count: number,
+  [ofA, ofB]: Stretches = WHOLE,
+): [Station[], Station[]][] {
+  return divide(rails).sets.map((set) => set.places(sharesOf(count, ofA), sharesOf(count, ofB)));
 }
 
-/** Places straight across from each other, or null for rails that do not lie beside each other. */
-function placesAcross([a, b]: Rails, steps: number[]): [Station[], Station[]] | null {
+/** Places at equal steps along each rail on its own, from its start to its end. */
+export function placesOnEach([a, b]: Rails, count: number): [Station[], Station[]] {
+  return divideEach(a, b).places(sharesOf(count), sharesOf(count));
+}
+
+/** An end of what is used of a rail. */
+export interface RailEnd {
+  readonly at: Point;
+  /** The other end of the same stretch. */
+  readonly other: Point;
+  readonly side: 0 | 1;
+  readonly end: 0 | 1;
+  /** Which of the sets of places it belongs to. */
+  readonly set: number;
+}
+
+export function railEnds(rails: Rails, [ofA, ofB]: Stretches = WHOLE): RailEnd[] {
+  return divide(rails).sets.flatMap((division, set) =>
+    division.places(ofA, ofB).flatMap((places, i) => {
+      const [from, to] = [places[0]?.position, places[1]?.position];
+      const side = i === 0 ? 0 : 1;
+      if (!from || !to) return [];
+      return [
+        { at: from, other: to, side, end: 0, set } as const,
+        { at: to, other: from, side, end: 1, set } as const,
+      ];
+    }),
+  );
+}
+
+/** The stretches with one end as near as can be to a point, or null if nothing would be left. */
+export function withRailEnd(
+  rails: Rails,
+  stretches: Stretches,
+  { side, end, set }: RailEnd,
+  to: Point,
+): Stretches | null {
+  const { joined, sets } = divide(rails);
+  const share = sets[set]?.shareAt(side, to);
+  if (share === undefined) return null;
+  const [from, until] = stretches[side];
+  const stretch: Stretch = end === 0 ? [share, until] : [from, share];
+  if (stretch[1] - stretch[0] < SAME_PLACE) return null;
+  if (joined) return [stretch, stretch];
+  return side === 0 ? [stretch, stretches[1]] : [stretches[0], stretch];
+}
+
+const sharesOf = (count: number, [from, to]: Stretch = [0, 1]) =>
+  Array.from({ length: count + 1 }, (_, i) => from + (i / count) * (to - from));
+
+function divide(rails: Rails): Divisions {
+  const across = divideAcross(rails);
+  if (across) return { joined: true, sets: [across] };
+  const [ofA, ofB] = partsFromMeeting(rails);
+  return { joined: false, sets: ofA.flatMap((a) => ofB.map((b) => divideEach(a, b))) };
+}
+
+function divideEach(a: Rail, b: Rail): Division {
+  const places = (rail: Rail, shares: readonly number[]) =>
+    shares.map((share) => placeAt(rail, share * lengthOf(rail)));
+  return {
+    places: (ofA, ofB) => [places(a, ofA), places(b, ofB)],
+    shareAt: (side, point) => {
+      const rail = side === 0 ? a : b;
+      return nearestAlong(rail, point).along / lengthOf(rail);
+    },
+  };
+}
+
+/** Straight across from each other, or null for rails that do not lie beside each other. */
+function divideAcross([a, b]: Rails): Division | null {
   const [along, other] = [directionOf(a), directionOf(b)];
   const alike = along.x * other.x + along.y * other.y;
   if (Math.abs(alike) < MOSTLY_PARALLEL) return null;
   const sign = Math.sign(alike);
   const way = { x: along.x + sign * other.x, y: along.y + sign * other.y };
   const size = Math.hypot(way.x, way.y);
-  const measure = ({ position: { x, y } }: Station) => (x * way.x + y * way.y) / size;
-  const [ofA, ofB] = [a.map(measure), b.map(measure)];
+  const measure = ({ x, y }: Point) => (x * way.x + y * way.y) / size;
+  const [ofA, ofB] = [a, b].map((rail) => rail.map(({ position }) => measure(position))) as [
+    number[],
+    number[],
+  ];
   const from = Math.max(Math.min(...ofA), Math.min(...ofB));
   const to = Math.min(Math.max(...ofA), Math.max(...ofB));
   if (to - from < SAME_PLACE) return null;
-  const pairs = steps.map((share) => {
-    const wanted = from + share * (to - from);
-    return nearestPair(placesWhere(a, ofA, wanted), placesWhere(b, ofB, wanted));
-  });
-  return [pairs.map(([place]) => place), pairs.map(([, place]) => place)];
+  return {
+    places: (shares) => {
+      const pairs = shares.map((share) => {
+        const wanted = from + share * (to - from);
+        return nearestPair(placesWhere(a, ofA, wanted), placesWhere(b, ofB, wanted));
+      });
+      return [pairs.map(([place]) => place), pairs.map(([, place]) => place)];
+    },
+    shareAt: (_, point) => Math.min(1, Math.max(0, (measure(point) - from) / (to - from))),
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { addMember, circleAt } from '../editor';
+import { addMember, addPattern, circleAt, confirmPattern } from '../editor';
 import type { JointShape, Member } from '../engine';
 import { at, choose, DESIGN, jointAt, nameOf, offered, pixel, setup } from './fixture';
 
@@ -297,4 +297,127 @@ test('a truss that would be too thick in another material keeps its own', () => 
   world.tools.restyle({ material: 'steel' });
   expect(world.editor.design.pattern?.material).toBe('cable');
   expect(world.tools.style.material).toBe('cable');
+});
+
+const corners = ({ tools }: World) => tools.handles.points;
+
+test('a corner of the new truss can be dragged, on the grid, as one step to undo', () => {
+  const world = begin();
+  const { tools, editor, onPreview } = world;
+  drag(world, [0, 10], [12, 13]);
+  const before = members(world);
+  expect(corners(world)).toEqual([at(0, 10), at(12, 10), at(0, 13), at(12, 13)]);
+  // A little beside it, by as much as the pointer goes.
+  tools.grab(pixel(12.2, 13.2));
+  onPreview.mockClear();
+  tools.move(pixel(12.3, 13.3), true);
+  expect(onPreview).not.toHaveBeenCalled();
+  tools.move(pixel(14.3, 14.1), true);
+  expect(corners(world)[3]).toEqual(at(14, 14));
+  expect(tools.handles.current).toEqual(at(14, 14));
+  expect(tools.span).toEqual({ from: at(0, 13), to: at(14, 14) });
+  expect(members(world)).toBe(before);
+  const shown = tools.subject.members;
+  tools.drop(pixel(14.3, 14.1), true);
+  expect(members(world)).toEqual(shown);
+  editor.undo();
+  expect(members(world)).toEqual(before);
+});
+
+test('a drag back to where the corner was changes nothing', () => {
+  const world = begin();
+  drag(world, [0, 10], [12, 13]);
+  const before = world.editor.design;
+  world.tools.grab(pixel(12, 13));
+  world.tools.move(pixel(15, 13), true);
+  world.tools.drop(pixel(12, 13), true);
+  expect(world.editor.design).toBe(before);
+});
+
+test('Escape stops a drag of a corner, and once done, a drag there draws the next', () => {
+  const world = begin();
+  const { tools, editor } = world;
+  drag(world, [0, 10], [12, 13]);
+  const before = editor.design;
+  tools.grab(pixel(12, 13));
+  tools.move(pixel(15, 13), true);
+  tools.back();
+  expect(tools.dragged).toBe(before);
+  tools.drop(pixel(15, 13), true);
+  expect(editor.design).toBe(before);
+  editor.apply(confirmPattern, false);
+  expect(corners(world)).toEqual([]);
+  drag(world, [12, 13], [20, 16]);
+  expect(corners(world)[0]).toEqual(at(12, 13));
+});
+
+test('the button moves the whole truss a quarter as far, on the fine grid', () => {
+  const world = begin();
+  const { tools } = world;
+  expect(tools.hold('pattern')).toBe(false);
+  drag(world, [0, 10], [12, 13]);
+  expect(tools.hold('pattern')).toBe(true);
+  expect(tools.pulls).toBe('pattern');
+  tools.pull('pattern', pixel(0, 0), pixel(2, -1.1));
+  expect(tools.span).toEqual({ from: at(0, 10), to: at(0.5, 9.75) });
+  tools.release('pattern');
+  expect(corners(world)[0]).toEqual(at(0.5, 9.75));
+  tools.step('pattern', 0, 1);
+  expect(corners(world)[0]).toEqual(at(0.5, 10));
+  tools.hold('pattern');
+  tools.pull('pattern', pixel(0, 0), pixel(8, 0));
+  tools.letGo('pattern');
+  expect(corners(world)[0]).toEqual(at(0.5, 10));
+});
+
+test('where a pattern between two members ends can be dragged, but it has no place to move', () => {
+  const world = begin();
+  const { tools, editor } = world;
+  press(world, 3, 0);
+  press(world, 6, 5);
+  expect(corners(world)).toEqual([at(0, 0), at(10, 0), at(0, 5), at(10, 5)]);
+  expect(tools.hold('pattern')).toBe(false);
+  const full = editor.design;
+  drag(world, [10, 5], [6.2, 5]);
+  expect(corners(world)).toEqual([at(0, 0), at(6, 0), at(0, 5), at(6, 5)]);
+  // It changes on as a whole, with the same ends.
+  tools.pickPattern('crossed');
+  expect(corners(world)[3]).toEqual(at(6, 5));
+  editor.undo();
+  editor.undo();
+  expect(editor.design).toBe(full);
+  // There is nothing past the end of the members.
+  drag(world, [10, 5], [14, 5]);
+  expect(editor.design).toBe(full);
+});
+
+test('from where a mast and a deck meet, the end that follows the pointer is shown', () => {
+  const [low] = DESIGN.structure.members as [Member];
+  const mast = {
+    ...low,
+    stations: low.stations.map((s, i) => ({ ...s, position: at(5, 8 * i) })),
+  };
+  for (const [to, other] of [
+    [at(8, 0), at(10, 0)],
+    [at(5, 3), at(5, 8)],
+  ] as const) {
+    const world = begin({ ...DESIGN, structure: { members: [low, mast], joints: [] } });
+    const { tools } = world;
+    // The test world has no shape for a mast, so it is made here.
+    world.editor.apply((design) =>
+      addPattern(design, {
+        kind: 'posts',
+        material: 'steel',
+        count: 4,
+        height: 0.2,
+        rails: [low.stations, mast.stations],
+        ownRails: false,
+      }),
+    );
+    tools.grab(pixel(5, 0));
+    tools.move(pixel(to.x, to.y), true);
+    expect(tools.handles.current).toEqual(to);
+    expect(tools.span).toEqual({ from: other, to });
+    tools.cancel();
+  }
 });

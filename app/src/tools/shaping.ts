@@ -31,7 +31,14 @@ import type { Subject } from '../editor/live-shapes';
 import type { Member, Point, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import { CROWDED_REACH, REACH, type Targets } from './targets';
-import { type Handles, NO_HANDLES, type Pull, type Span, type ToolOptions } from './tool';
+import {
+  type Handles,
+  NO_HANDLES,
+  type Pull,
+  type Pullable,
+  type Span,
+  type ToolOptions,
+} from './tool';
 
 /**
  * What was pressed: a point, a place on the path between points, the dot next to a shape, or a shape
@@ -55,7 +62,7 @@ interface Drag {
 }
 
 /** Shapes the selected member by dragging, whichever tool is active. */
-export class Shaping {
+export class Shaping implements Pullable {
   private readonly options: ToolOptions;
   private readonly targets: Targets;
   private drag: Drag | null = null;

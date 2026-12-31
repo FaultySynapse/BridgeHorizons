@@ -10,6 +10,7 @@ export * from './joints';
 export * from './path';
 export * from './pattern';
 export * from './pattern-edits';
+export * from './pattern-points';
 export * from './shapes';
 export * from './sides';
 export * from './trims';
