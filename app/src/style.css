@@ -495,25 +495,49 @@ body {
 
 .modes {
   display: flex;
+  isolation: isolate;
   pointer-events: auto;
 }
 
 /* Together they are one sign, and the current one stands out in white. */
 .modes button {
+  position: relative;
   border: 0;
   border-radius: 0.25rem;
   background: none;
   font-weight: 700;
+  transition: color 200ms;
 }
 
 .modes button[aria-pressed="true"] {
-  background: #fff;
   color: var(--sign-green);
+}
+
+/* Slides here from the other one, behind both names. */
+.modes button[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 0.25rem;
+  background: #fff;
 }
 
 /* Always one row, also on the narrowest phones. The names go under the icons. */
 .toolbar.tools {
   flex-wrap: nowrap;
+}
+
+/* What a mode brings with it. */
+.playback:not([hidden]),
+.toolbar.tools:not(.view-only) {
+  animation: appear 200ms ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
 .toolbar.tools button {

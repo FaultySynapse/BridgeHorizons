@@ -161,6 +161,8 @@ export class Viewport {
   private readonly dissolve: Dissolve;
   /** How the picture on screen is coloured, or null if there is none to start from. */
   private drawnLook: string | null = null;
+  /** Whether the next picture fades in even if its colours stand for the same. */
+  private softened = false;
   /** What is being read out, and how many triangles its mesh had. */
   private spot: Spot | null = null;
   private triangles = 0;
@@ -267,6 +269,12 @@ export class Viewport {
     if (!this.waiting) this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.showRoad();
+  }
+
+  /** Fades from the picture on screen to the next one, for a change of what the view is for. */
+  soften(): void {
+    this.softened = true;
+    this.requestFrame(false);
   }
 
   /** Whether to show the grid that points snap to. */
@@ -650,10 +658,11 @@ export class Viewport {
   private draw(): void {
     this.frameRequested = false;
     this.showReading();
-    const { colouring } = this;
-    if (this.drawnLook !== null && colouring !== this.drawnLook) {
+    const { colouring, softened } = this;
+    this.softened = false;
+    if (this.drawnLook !== null && (softened || colouring !== this.drawnLook)) {
       // During an edit, colours go at once, because an old picture would cover what the player drags.
-      if (this.faded && !this.analysis.coloured) this.dissolve.stop();
+      if (!softened && this.faded && !this.analysis.coloured) this.dissolve.stop();
       else this.dissolve.begin();
     }
     this.drawnLook = colouring;
