@@ -9,6 +9,7 @@ import {
   snapToGrid,
 } from '../editor';
 import { pointWithin } from '../editor/hit';
+import { distance, SAME_PLACE } from '../editor/rails';
 import type { Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import { REACH, type Targets } from './targets';
@@ -21,6 +22,8 @@ interface Drag {
   readonly from: Point;
   /** Where the point was. */
   readonly start: Point;
+  /** Where it would go. */
+  readonly to: Point;
 }
 
 /** Changes the pattern or copies that were just made, by dragging their points or from a button. */
@@ -55,18 +58,31 @@ export class PatternShaping implements Pullable {
 
   /** The point that is dragged, or null. */
   get current(): Point | null {
-    const { drag } = this;
-    return drag && drag !== 'button' ? (this.points[drag.index] ?? null) : null;
+    return this.points[this.moving ?? -1] ?? null;
   }
 
   /** How far the pattern moved, or else how far the dragged point is from what it belongs to. */
   get span(): Span | null {
     const { drag, result } = this;
     if (!drag || !result) return null;
-    const index = drag === 'button' ? 0 : drag.index;
-    const after = patternPoints(result)[index];
+    const after = patternPoints(result)[this.moving ?? 0];
     const from = drag === 'button' ? patternPoints(this.options.editor.design)[0]?.at : after?.from;
     return from && after ? { from, to: after.at } : null;
+  }
+
+  /**
+   * The index of the point that is dragged, or null. Where two members meet, each has an end there, and
+   * the one that can follow the pointer moves.
+   */
+  private get moving(): number | null {
+    const { drag, points } = this;
+    if (!drag || drag === 'button') return null;
+    const before = patternPoints(this.options.editor.design);
+    const off = points.map((point, i) =>
+      distance(before[i]?.at, drag.start) < SAME_PLACE ? distance(point, drag.to) : Infinity,
+    );
+    const least = Math.min(...off);
+    return (off[drag.index] ?? Infinity) <= least ? drag.index : off.indexOf(least);
   }
 
   /** The point of the new pattern that a press would take hold of. */
@@ -80,7 +96,7 @@ export class PatternShaping implements Pullable {
     const from = this.options.camera.pointAt(at);
     const start = this.points[index ?? -1];
     if (index === null || !from || !start) return false;
-    this.drag = { index, from, start };
+    this.drag = { index, from, start, to: start };
     return true;
   }
 
@@ -99,6 +115,7 @@ export class PatternShaping implements Pullable {
     const snapped = snapToGrid({ x: place.x - x, y: place.y - y }, gridStep);
     // Rounded like the points, so that the same place is the same.
     const to = moved ? { x: rounded(x + snapped.x), y: rounded(y + snapped.y) } : start;
+    this.drag = { ...drag, to };
     this.show(samePoint(to, start) ? null : movePatternPoint(editor.design, index, to));
   }
 

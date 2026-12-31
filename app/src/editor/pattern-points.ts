@@ -4,7 +4,15 @@ import { addCopies } from './copies';
 import { type Design, samePoint } from './design';
 import type { Pattern } from './pattern';
 import { changePattern, withoutLast } from './pattern-edits';
-import { distance, type Rail, railEnds, SAME_PLACE, WHOLE, withRailEnd } from './rails';
+import {
+  distance,
+  type Rail,
+  type RailEnd,
+  railEnds,
+  SAME_PLACE,
+  WHOLE,
+  withRailEnd,
+} from './rails';
 
 // The points that a new pattern is defined by, and how it changes with them: the four corners of a
 // truss, the place of the first copy, or where a pattern begins and ends on each of the two members
@@ -51,7 +59,14 @@ export function movePatternPoint(design: Design, index: number, to: Point): Desi
   });
 }
 
-const endsOf = ({ rails, stretches }: Pattern) => railEnds(rails, stretches);
+/** Kept for each pattern, because they are asked for at every move of the pointer. */
+const knownEnds = new WeakMap<Pattern, RailEnd[]>();
+
+function endsOf(pattern: Pattern): RailEnd[] {
+  const ends = knownEnds.get(pattern) ?? railEnds(pattern.rails, pattern.stretches);
+  knownEnds.set(pattern, ends);
+  return ends;
+}
 
 /** Slides an end along its member. */
 function moveEnd(design: Design, pattern: Pattern, index: number, to: Point): Design {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { addMember, circleAt, confirmPattern } from '../editor';
+import { addMember, addPattern, circleAt, confirmPattern } from '../editor';
 import type { JointShape, Member } from '../engine';
 import { at, choose, DESIGN, jointAt, nameOf, offered, pixel, setup } from './fixture';
 
@@ -389,4 +389,35 @@ test('where a pattern between two members ends can be dragged, but it has no pla
   // There is nothing past the end of the members.
   drag(world, [10, 5], [14, 5]);
   expect(editor.design).toBe(full);
+});
+
+test('from where a mast and a deck meet, the end that follows the pointer is shown', () => {
+  const [low] = DESIGN.structure.members as [Member];
+  const mast = {
+    ...low,
+    stations: low.stations.map((s, i) => ({ ...s, position: at(5, 8 * i) })),
+  };
+  for (const [to, other] of [
+    [at(8, 0), at(10, 0)],
+    [at(5, 3), at(5, 8)],
+  ] as const) {
+    const world = begin({ ...DESIGN, structure: { members: [low, mast], joints: [] } });
+    const { tools } = world;
+    // The test world has no shape for a mast, so it is made here.
+    world.editor.apply((design) =>
+      addPattern(design, {
+        kind: 'posts',
+        material: 'steel',
+        count: 4,
+        height: 0.2,
+        rails: [low.stations, mast.stations],
+        ownRails: false,
+      }),
+    );
+    tools.grab(pixel(5, 0));
+    tools.move(pixel(to.x, to.y), true);
+    expect(tools.handles.current).toEqual(to);
+    expect(tools.span).toEqual({ from: other, to });
+    tools.cancel();
+  }
 });
