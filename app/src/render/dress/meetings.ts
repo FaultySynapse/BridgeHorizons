@@ -21,7 +21,7 @@ export type Craft =
   | 'strapped'
   /** Merged steel: cut to fit and welded, with one flange around it all. */
   | 'welded'
-  /** Bolted steel, or wood that ends at steel: plates over both sides. */
+  /** Bolted steel, wood that ends at steel, or a cable and what it holds: plates over both sides. */
   | 'plated'
   /** Steel that goes into wood, or passes it: an opening with a plate around it. */
   | 'housed'
@@ -148,6 +148,7 @@ function craftOf(
   if (type === 'separate') return 'passing';
   if (type === 'glued' || type === 'slide') return 'fitted';
   if (host === 'concrete' || guest === 'concrete') return 'cast';
+  if (host === 'cable' || guest === 'cable') return 'plated';
   if (host !== guest) return guest === 'timber' && isEnd ? 'plated' : 'housed';
   if (host === 'timber') return type === 'merged' ? 'glued up' : 'strapped';
   return type === 'bolted' ? 'plated' : 'welded';

@@ -1,4 +1,4 @@
-import type { CurveType } from './engine';
+import type { CurveType, MaterialId } from './engine';
 import type { Room } from './render/layout';
 import type { CircleSizes } from './tools';
 
@@ -16,12 +16,21 @@ export const DRAWN_ROOM: Room = { front: 2.9, inner: 1.9, thickness: 0.8 };
 /** PLACEHOLDER: points snap to a grid of this many metres (#25). */
 export const GRID_STEP = 1;
 
-/** PLACEHOLDER: height in metres given to every new point. The player picks a profile afterwards. */
-export const DEFAULT_HEIGHT = 1;
+/** Heights of members, in metres. */
+export interface Heights {
+  /** Of a new member. The player picks a profile afterwards. */
+  readonly usual: number;
+  /** How much one press changes it. */
+  readonly step: number;
+  readonly lowest: number;
+}
 
-/** PLACEHOLDER: how much one press changes a height, and the lowest height, in metres (#32). */
-export const HEIGHT_STEP = 0.25;
-export const LOWEST_HEIGHT = 0.25;
+/** PLACEHOLDER: the heights that suit a material (#32). A cable is a fifth as thick as others (#166). */
+export function heightsOf(material: MaterialId): Heights {
+  return material === 'cable'
+    ? { usual: 0.2, step: 0.05, lowest: 0.05 }
+    : { usual: 1, step: 0.25, lowest: 0.25 };
+}
 
 /**
  * PLACEHOLDER: the diameter of a new circle, its steps and the least (#120). Centres snap to a
@@ -43,6 +52,9 @@ export const SHOWN_MOVEMENT = 0.05;
 
 /** PLACEHOLDER: test loads can make it look this much larger before the whole view is scaled down. */
 export const LARGEST_SHOWN_MOVEMENT = 0.25;
+
+/** PLACEHOLDER: how long the bridge takes to bend when the player switches movement on, in seconds. */
+export const MOVEMENT_SECONDS = 0.5;
 
 /** PLACEHOLDER: how far above and below the road the view reaches before anything is built, in metres. */
 export const SPACE_AROUND_ROAD = 5;

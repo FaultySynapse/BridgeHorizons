@@ -18,9 +18,17 @@ import { geometryOf, type Triangles } from './triangles';
 /** PLACEHOLDER (#17): tuned by eye. */
 const FAULTY_COLOR = 0xa01808;
 const DRAFT_OPACITY = 0.7;
+/** PLACEHOLDER: the look of the bridge as built, while it is also shown bent out of place (#152). */
+const GHOST = { color: 0x35628f, opacity: 0.3 };
 
-/** `faulty` stands out, `draft` is see-through, and `torn` can be looked into. */
-export type Look = 'plain' | 'faulty' | 'draft' | 'moving' | 'torn';
+/**
+ * `faulty` stands out, `draft` is see-through, and `torn` can be looked into. `ghost` and
+ * `draftInFront` lie over everything, because stress brings the bent bridge forward.
+ */
+export type Look = 'plain' | 'faulty' | 'draft' | 'draftInFront' | 'ghost' | 'moving' | 'torn';
+
+/** In front of the bent bridge. Points are drawn later, at 1. */
+const ORDER: Partial<Record<Look, number>> = { ghost: 0.3, draftInFront: 0.6 };
 
 function paramsOf(surface: Surface): MeshStandardMaterialParameters {
   if (surface === 'gap') return { color: 0x24170c, roughness: 1 };
@@ -36,13 +44,18 @@ const made = new Map<string, MeshStandardMaterial>();
 
 function materialOf(surface: Surface, look: Look): MeshStandardMaterial {
   const key = `${surface} ${look}`;
+  const isDraft = look === 'draft' || look === 'draftInFront';
+  const isInFront = look in ORDER;
   const material =
     made.get(key) ??
     new MeshStandardMaterial({
       ...paramsOf(surface),
       emissive: look === 'faulty' ? FAULTY_COLOR : 0x000000,
-      transparent: look === 'draft',
-      opacity: look === 'draft' ? DRAFT_OPACITY : 1,
+      transparent: isDraft || look === 'ghost',
+      opacity: isDraft ? DRAFT_OPACITY : 1,
+      depthTest: !isInFront,
+      depthWrite: look !== 'ghost',
+      ...(look === 'ghost' && GHOST),
       // Flat, so that it needs no normals, which would have to change with every movement.
       flatShading: look === 'moving' || look === 'torn',
       side: look === 'torn' ? DoubleSide : FrontSide,
@@ -57,7 +70,9 @@ export function bothSides(parts: readonly Triangles[], surface: Surface, look: L
   return [1, -1].map((side) => {
     const mesh = new Mesh(geometry, materialOf(surface, look));
     mesh.scale.z = side;
-    castShadows(mesh);
+    mesh.renderOrder = ORDER[look] ?? 0;
+    // The bent bridge has the shadow.
+    if (look !== 'ghost') castShadows(mesh);
     return mesh;
   });
 }

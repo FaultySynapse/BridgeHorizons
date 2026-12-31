@@ -33,6 +33,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
   const mode = {
     canEdit: true,
     preview: false,
+    moved: null as number | null,
     parts: null as MemberPart[] | null,
   };
   const editor: Editor = new Editor(design, () => tools.designChanged());
@@ -41,12 +42,13 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     camera: {
       pointAt: ({ x, y }) => at(x / SCALE, -y / SCALE),
       memberAt: ({ x, y }) => (x === TOP_FACE.x && y === TOP_FACE.y ? 1 : null),
+      movedMemberAt: () => mode.moved,
       pan: vi.fn(),
       zoom: vi.fn(),
       fitView: vi.fn(),
     },
     gridStep: 1,
-    height: 1,
+    heightOf: (material) => (material === 'cable' ? 0.2 : 1),
     style: { material: 'steel', curve: 'straight' },
     circle: { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 },
     sizeHandle: 2,

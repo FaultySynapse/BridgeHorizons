@@ -10,7 +10,7 @@ export interface Station {
   height: number;
 }
 
-export type MaterialId = 'steel' | 'concrete' | 'timber';
+export type MaterialId = 'steel' | 'concrete' | 'timber' | 'cable';
 
 /** Runs through its points. */
 export type PathType = 'straight' | 'smooth';

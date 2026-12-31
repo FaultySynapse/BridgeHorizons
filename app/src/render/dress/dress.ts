@@ -151,7 +151,7 @@ export function dress(
       const middle = centreOf(pointsOf(joint.region.outline));
       // Inside wood or concrete there is nothing to see of it.
       const isHidden = members.some(
-        (shape, i) => shape.material !== 'steel' && i !== guest.member && isOn(middle, shape),
+        (shape, i) => !isMetal(shape) && i !== guest.member && isOn(middle, shape),
       );
       if (!isHidden) plated.push(meeting);
     }
@@ -172,6 +172,8 @@ export function dress(
   );
   return { pieces, studs: seen, cutBack };
 }
+
+const isMetal = ({ material }: MemberShape) => material === 'steel' || material === 'cable';
 
 function levelOf(member: number, over: readonly number[][], seen: readonly number[] = []): number {
   if (seen.includes(member) || seen.length > 6) return 0;
@@ -229,6 +231,8 @@ function line(edge: Stretch, width: number, face: Piece, surface: 'gap' | 'glue'
 function deck({ shape, place, grain, members }: Built): Piece[] {
   if (shape.material === 'concrete') return [];
   const { plates, beams } = deckBetween(shape);
-  const common = { surface: shape.material, back: 0, front: place.back + 0.02, grain, members };
+  // A road on ropes has planks between them.
+  const surface = shape.material === 'cable' ? 'timber' : shape.material;
+  const common = { surface, back: 0, front: place.back + 0.02, grain, members } as const;
   return [...plates, ...beams].map((area) => ({ ...common, area }));
 }

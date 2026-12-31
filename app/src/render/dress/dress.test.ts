@@ -339,6 +339,62 @@ test('a pin without its middle has no nut', () => {
   expect([count(whole), count(cut)]).toEqual([3, 1]);
 });
 
+test('a cable is held by a plate with bolts, but goes into wood', () => {
+  for (const [beam, rope] of [
+    ['steel', 'cable'],
+    ['cable', 'cable'],
+    ['cable', 'steel'],
+    ['cable', 'timber'],
+  ] as const) {
+    for (const type of ['merged', 'bolted'] as const) {
+      const held = made(beam, rope, type);
+      expect(pick(held, 'plate'), `${beam} ${rope}`).toHaveLength(1);
+      expect(held.studs.length).toBeGreaterThan(3);
+    }
+  }
+  const inWood = made('timber', 'cable', 'bolted');
+  expect(inWood.studs).toEqual([]);
+  expect(new Set(inWood.pieces.map(({ surface }) => surface))).toEqual(
+    new Set(['timber', 'cable']),
+  );
+  const [collar] = pick(made('concrete', 'cable', 'bolted'), 'plate');
+  expect(collar).toBeDefined();
+});
+
+test('a plate covers the joint of two that both end there at a sharp angle', () => {
+  const beam = box('steel', [-5, -0.4, 5, 0.4]);
+  // A stay that comes down to the end of the beam.
+  const stay: MemberShape = {
+    material: 'cable',
+    areas: [{ outline: new Float64Array([4.93, 0.07, 0, 5.07, 0, 4.93, 4.93, -0.07]), holes: [] }],
+    middles: [],
+    axis: [
+      { position: { x: 0, y: 5 }, height: 0.2 },
+      { position: { x: 5, y: 0 }, height: 0.2 },
+    ],
+  };
+  const held = dressed([beam, stay], 'bolted', [[0, 1, [4.6, 0.4, 4.9, 0.4, 5, 0, 4.9, 0]]]);
+  const [plate] = pick(held, 'plate');
+  expect(plate && isIn({ x: 4.75, y: 0.25 }, plate.area)).toBe(true);
+  expect(held.studs.length).toBeGreaterThan(1);
+});
+
+test('the edges of a cable that gets thinner are no rounder than its thin end allows', () => {
+  const thin = { ...box('cable', [-5, -0.1, 5, 0.1]) };
+  const [from, to] = thin.axis;
+  if (!from || !to) throw new Error('No axis');
+  const [rope] = pick(
+    dressed([{ ...thin, axis: [from, { ...to, height: 0.06 }] }], 'bolted', []),
+    'cable',
+  );
+  expect(rope?.chamfer).toBeCloseTo(0.02);
+});
+
+test('a road on cables has planks between them', () => {
+  const across = made('cable', 'cable', 'bolted', [0]).pieces.filter(({ back }) => back === 0);
+  expect(new Set(across.map(({ surface }) => surface))).toEqual(new Set(['timber']));
+});
+
 test('a road reaches from side to side', () => {
   for (const material of ['steel', 'timber', 'concrete'] as const) {
     const backs = (road: number[]) =>

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { confirmMember, type Design, EMPTY_DESIGN, setJoint, setRoad } from '../editor';
+import type { Member } from '../engine';
 import { at, DESIGN, jointAt, pixel, setup } from './fixture';
 
 type World = ReturnType<typeof setup>;
@@ -233,6 +234,25 @@ describe('build tool', () => {
     expect(tools.style).toEqual({ material: 'timber', curve: 'smooth' });
     tools.restyle({ material: 'steel' });
     expect(drawn()).toMatchObject({ material: 'steel', curve: 'smooth' });
+  });
+
+  test('draws a cable thinner than others, also when it becomes one later', () => {
+    const world = setup();
+    const { editor, tools } = world;
+    tools.toggle('build');
+    tools.restyle({ material: 'cable' });
+    press(world, 0, 2);
+    tools.hover(pixel(4, 2));
+    const thickness = (member?: Member | null) => member?.stations.map(({ height }) => height);
+    expect(thickness(tools.subject.active)).toEqual([0.2, 0.2]);
+    press(world, 4, 2);
+    const drawn = () => editor.design.structure.members[2];
+    expect(thickness(drawn())).toEqual([0.2, 0.2]);
+    tools.restyle({ material: 'steel' });
+    expect(thickness(drawn())).toEqual([1, 1]);
+    tools.toggle('build');
+    tools.restyle({ material: 'cable' });
+    expect(thickness(drawn())).toEqual([0.2, 0.2]);
   });
 
   test('changing a member that is selected later leaves new ones as they were', () => {
