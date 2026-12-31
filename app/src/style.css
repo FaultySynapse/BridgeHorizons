@@ -663,6 +663,19 @@ body {
   }
 }
 
+/* On phones the budget goes below the cost, so that both fit beside the modes. */
+@media (max-width: 34.99rem), (max-height: 30rem) {
+  .hud {
+    padding-block: 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.25;
+  }
+
+  .hud .cost {
+    display: block;
+  }
+}
+
 /* On a phone held sideways, height is scarce. The verdict keeps clear of the layers. */
 @media (min-width: 35rem) and (max-height: 30rem) {
   #ui {

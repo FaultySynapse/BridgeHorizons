@@ -9,6 +9,7 @@ export class Hud {
   /** `budget` is what a design may cost, if there is a limit. */
   constructor(root: HTMLElement, budget: number | null) {
     this.panel.className = 'hud panel';
+    this.cost.className = 'cost';
     this.panel.append(this.cost);
     if (budget !== null) {
       const most = document.createElement('span');
