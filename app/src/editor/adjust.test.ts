@@ -4,6 +4,7 @@ import {
   addPoint,
   canRemovePoint,
   changeHeight,
+  convertThickness,
   type Design,
   Editor,
   EMPTY_DESIGN,
@@ -17,6 +18,7 @@ import {
   selectedHeights,
   setRoad,
   startMember,
+  type Thickness,
 } from '.';
 
 const at = (x: number, y = 0) => ({ x, y });
@@ -90,31 +92,44 @@ test('heights stop at the lowest, and then leave no undo step', () => {
   expect(changeHeight(lowest, -5, 0.25)).toBe(lowest);
 });
 
-const heightOf = (material: MaterialId) => (material === 'cable' ? 0.2 : 1);
+const thicknessOf = (material: MaterialId): Thickness =>
+  material === 'cable'
+    ? { usual: 0.2, step: 0.05, lowest: 0.05 }
+    : { usual: 1, step: 0.25, lowest: 0.25 };
 
 test('restyles the selected member only', () => {
-  const after = restyle(design(null), { material: 'timber', curve: 'smooth' }, heightOf);
+  const after = restyle(design(null), { material: 'timber', curve: 'smooth' }, thicknessOf);
   expect(after.structure.members.map(({ material }) => material)).toEqual(['steel', 'timber']);
-  expect(restyle(after, { material: 'timber', curve: 'smooth' }, heightOf)).toBe(after);
+  expect(restyle(after, { material: 'timber', curve: 'smooth' }, thicknessOf)).toBe(after);
 });
 
 test('a member gets as much thinner as is usual for a cable, and back', () => {
-  const cable = restyle(design(null), { material: 'cable' }, heightOf);
+  const cable = restyle(design(null), { material: 'cable' }, thicknessOf);
   expect(heights(cable)).toEqual([0.2, 0.4, 0.6]);
-  expect(heights(restyle(cable, { curve: 'smooth' }, heightOf))).toEqual([0.2, 0.4, 0.6]);
-  expect(heights(restyle(cable, { material: 'timber' }, heightOf))).toEqual([1, 2, 3]);
+  expect(heights(restyle(cable, { curve: 'smooth' }, thicknessOf))).toEqual([0.2, 0.4, 0.6]);
+  expect(heights(restyle(cable, { material: 'timber' }, thicknessOf))).toEqual([1, 2, 3]);
+});
+
+test('a converted thickness is on the steps of the new material, and not below its least', () => {
+  const steel = { usual: 0.3, step: 0.05, lowest: 0.1 };
+  const timber = { usual: 0.5, step: 0.1, lowest: 0.2 };
+  expect(convertThickness(0.3, steel, timber)).toBe(0.5);
+  expect(convertThickness(0.1, steel, timber)).toBe(0.2);
+  expect(convertThickness(0.35, steel, timber)).toBe(0.6);
+  expect(convertThickness(0.7, timber, steel)).toBe(0.4);
+  expect(convertThickness(0.05, thicknessOf('cable'), steel)).toBe(0.1);
 });
 
 test.each(['circle', 'oval'] as const)(
   'one that is a shape keeps its size as a cable: %s',
   (curve) => {
     const before = design(null, { ...member([3, 2]), curve });
-    expect(heights(restyle(before, { material: 'cable' }, heightOf))).toEqual([2]);
+    expect(heights(restyle(before, { material: 'cable' }, thicknessOf))).toEqual([2]);
   },
 );
 
 test('small steps in height add up without rounding errors', () => {
-  const cable = restyle(design(null), { material: 'cable' }, heightOf);
+  const cable = restyle(design(null), { material: 'cable' }, thicknessOf);
   const thicker = changeHeight(changeHeight(cable, 0.05, 0.05), 0.05, 0.05);
   expect(heights(thicker)).toEqual([0.3, 0.5, 0.7]);
   expect(heights(changeHeight(thicker, -0.45, 0.05))).toEqual([0.05, 0.05, 0.25]);
@@ -198,9 +213,9 @@ test('marks a member as road and back, and leaves no undo step when nothing chan
 
 test('a circle takes another material but stays a circle', () => {
   const before = design(null, { ...member([3, 0.5]), curve: 'circle' });
-  const after = restyle(before, { material: 'timber', curve: 'straight' }, heightOf);
+  const after = restyle(before, { material: 'timber', curve: 'straight' }, thicknessOf);
   expect(after.structure.members[1]).toMatchObject({ material: 'timber', curve: 'circle' });
-  expect(restyle(before, { material: 'steel', curve: 'smooth' }, heightOf)).toBe(before);
+  expect(restyle(before, { material: 'steel', curve: 'smooth' }, thicknessOf)).toBe(before);
 });
 
 test('the size of a circle goes in clean steps and stops at the least', () => {

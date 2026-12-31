@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { choices, choose, drawStrongBridge, press, startDrag, toggleTool } from './drawing';
+import { choices, choose, drawThickBridge, press, startDrag, toggleTool } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
@@ -18,7 +18,7 @@ async function tap(page: Page, hasTouch: boolean): Promise<void> {
 
 test.beforeEach(async ({ page, hasTouch }) => {
   await page.goto('./');
-  await drawStrongBridge(page);
+  await drawThickBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
   const without = (await cost(page).textContent()) ?? '';
   await toggleTool(page, 'Shape');

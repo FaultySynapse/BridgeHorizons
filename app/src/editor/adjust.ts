@@ -70,10 +70,22 @@ export function selectedHeights(design: Design): [number, number] | null {
   return heights?.length ? [Math.min(...heights), Math.max(...heights)] : null;
 }
 
-/** The finest step of any material in metres, so that a converted thickness is still a round number. */
-const FINEST = 0.05;
+/** How thick members of a material are, in metres. */
+export interface Thickness {
+  /** Of a new member. */
+  usual: number;
+  /** What it goes up and down by. */
+  step: number;
+  lowest: number;
+}
 
-const toStep = (height: number) => Math.max(FINEST, rounded(Math.round(height / FINEST) * FINEST));
+/** As much thicker or thinner as is usual for another material, on its steps and not below its least. */
+export function convertThickness(height: number, from: Thickness, to: Thickness): number {
+  const { usual, step, lowest } = to;
+  // Rounded first, or halfway between two steps would fall to either side.
+  const steps = Math.round(rounded((height * usual) / from.usual / step));
+  return Math.max(lowest, rounded(steps * step));
+}
 
 /**
  * A path stays a path, a circle a circle, and any other shape can only become another such shape.
@@ -84,7 +96,7 @@ const toStep = (height: number) => Math.max(FINEST, rounded(Math.round(height / 
 export function restyle(
   design: Design,
   style: Partial<MemberStyle>,
-  heightOf: (material: MaterialId) => number,
+  thicknessOf: (material: MaterialId) => Thickness,
 ): Design {
   const member = selectedMember(design);
   if (!member) return design;
@@ -96,11 +108,11 @@ export function restyle(
   if (member.material === material && member.curve === curve && !isMoved) return design;
   const changes: Partial<Member> = { material, curve };
   if (isMoved) changes.placement = placementOn(style.side, ...endsOf(member.stations));
-  const scale = isShape(member) ? 1 : heightOf(material) / heightOf(member.material);
-  if (scale === 1) return changeSelected(design, changes);
+  if (isShape(member) || material === member.material) return changeSelected(design, changes);
+  const [from, to] = [thicknessOf(member.material), thicknessOf(material)];
   const stations = member.stations.map((station) => ({
     ...station,
-    height: toStep(station.height * scale),
+    height: convertThickness(station.height, from, to),
   }));
   return changeSelected(design, { ...changes, stations });
 }

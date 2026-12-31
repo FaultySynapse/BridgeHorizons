@@ -8,6 +8,7 @@ import {
   isPurpleAt,
   press as pressButton,
   testing,
+  thicken,
   wholeTest,
 } from './drawing';
 
@@ -80,6 +81,7 @@ test('the timeline does not slip away while it is held', async ({ page }) => {
 test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }) => {
   // It rests on the left bank by less than a metre, and reaches over the gap.
   await draw(page, 0.17, 0.6, 0.5, 'steel');
+  await thicken(page);
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const [x, y] = [0.19 * width, 0.505 * height];

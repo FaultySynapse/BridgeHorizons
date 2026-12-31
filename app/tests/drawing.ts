@@ -80,7 +80,7 @@ export async function dragMouse(
 /** A concrete beam across the gap, which its own weight bends more than concrete can take. */
 export const drawBridge = (page: Page, material?: string) => draw(page, 0.07, 0.93, 0.5, material);
 
-/** A steel beam across the gap, which carries the truck. */
+/** A steel beam across the gap, which carries the car. */
 export const drawStrongBridge = (page: Page) => drawBridge(page, 'steel');
 
 /** A steel beam across the gap that is a metre high, so that there is room to press on its edges. */

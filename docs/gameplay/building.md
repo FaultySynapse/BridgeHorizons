@@ -80,7 +80,7 @@ How we read shaping by dragging, to be tried out:
 - **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
 - **Move** shifts the member at a quarter of the speed of the drag, in steps of a quarter metre.
 - It stops at the least thickness, and keeps its shape there.
-- How thick a member starts out, and the steps of its thickness, suit its material. v found the first ones too thick and too coarse to make a bridge fail. In metres:
+- How thick a member starts out, and the steps of its thickness, suit its material. v suspected that they were too thick and too coarse for a bridge to fail. The numbers are our guess ([#32](https://github.com/FaultySynapse/BridgeHorizons/issues/32)). In metres:
 
   | | Starts at | Steps | Least |
   | --- | --- | --- | --- |
@@ -152,7 +152,7 @@ What works now, as a placeholder:
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.
-- A new member is 1 m high, and at least 0.25 m, except for a cable. Minus and plus below change the height of the whole member, and those in the menu at a point only there.
+-  Minus and plus below change the height of the whole member, and those in the menu at a point only there.
 - Undo steps back one drag at a time, even into a member that is done or was taken back.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. The member then goes back to how it was before the drag.
 - Two fingers, the mouse wheel or the right button move the view. Without the build tool, one finger or the left button does too, except on the selected member. Fit brings everything back into view.

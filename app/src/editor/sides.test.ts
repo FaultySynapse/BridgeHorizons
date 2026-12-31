@@ -26,6 +26,8 @@ const selected = (member: Member): Design => ({
   selection: { member: 0, point: null },
 });
 
+const SAME = { usual: 1, step: 0.05, lowest: 0.05 };
+
 test('above is up on screen, whichever way a member is drawn', () => {
   expect(placementOn('above', at(0), at(5))).toBe('left');
   expect(placementOn('above', at(5), at(0))).toBe('right');
@@ -58,12 +60,12 @@ test('tells steep members from level ones, and which way they lean', () => {
 
 test('changing sides moves the material and leaves the points', () => {
   const before = selected(draw('middle', at(5), at(0)));
-  const after = restyle(before, { side: 'below' }, () => 1);
+  const after = restyle(before, { side: 'below' }, () => SAME);
   const [was, is] = [before, after].map(({ structure }) => structure.members[0]);
   expect(is).toEqual({ ...was, placement: 'left' });
-  expect(restyle(after, { side: 'below' }, () => 1)).toBe(after);
+  expect(restyle(after, { side: 'below' }, () => SAME)).toBe(after);
   const thinner = restyle(after, { material: 'cable', side: 'above' }, (material) =>
-    material === 'cable' ? 0.2 : 1,
+    material === 'cable' ? { ...SAME, usual: 0.2 } : SAME,
   );
   const [cable] = thinner.structure.members;
   expect(cable).toMatchObject({ material: 'cable', placement: 'right' });
@@ -77,8 +79,8 @@ test('a ready-made shape has no sides', () => {
     { curve: 'oval', stations },
   ] as const) {
     const before = selected({ material: 'steel', ...shape, stations: [...shape.stations] });
-    expect(restyle(before, { side: 'above' }, () => 1)).toBe(before);
-    const timber = restyle(before, { material: 'timber', side: 'above' }, () => 1);
+    expect(restyle(before, { side: 'above' }, () => SAME)).toBe(before);
+    const timber = restyle(before, { material: 'timber', side: 'above' }, () => SAME);
     expect(timber.structure.members[0]).not.toHaveProperty('placement');
   }
 });
