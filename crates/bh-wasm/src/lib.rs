@@ -5,8 +5,8 @@
 use std::ops::Range;
 
 use bh_model::{
-    Achievement, Challenge, Design, HeightProfile, JointType, Member, Outcome, Outline, PartId,
-    PassRule, Point, Route, Site, Standing, Structure, TestLoad, Trim,
+    Achievement, Challenge, Design, Handbook, HeightProfile, JointType, Member, Outcome, Outline,
+    PartId, PassRule, Point, Route, Site, Standing, Structure, TestLoad, Trim,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, PilingState,
@@ -136,6 +136,14 @@ pub fn cost_breakdown(structure: JsValue, site: JsValue, width: f64) -> Result<J
     let bill =
         bh_model::cost_breakdown(&read::<Structure>(structure)?, &read::<Site>(site)?, width)?;
     Ok(serde_wasm_bindgen::to_value(&bill)?)
+}
+
+/// The numbers behind materials and joints, as `Handbook` in `app/src/engine/types.ts`.
+#[wasm_bindgen]
+pub fn handbook() -> Result<JsValue, JsError> {
+    // The app writes null for a material that does not slide.
+    let as_null = serde_wasm_bindgen::Serializer::json_compatible();
+    Ok(Handbook::new().serialize(&as_null)?)
 }
 
 /// The indices of the members that vehicles on a route would drive on. If none is marked as road, the
