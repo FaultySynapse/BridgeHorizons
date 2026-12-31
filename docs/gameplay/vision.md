@@ -11,7 +11,7 @@ A next-generation bridge-building game where players sculpt structures and see t
 - Bridges are worth a screenshot. Members and joints look natural for their type, shape and material, with a preference for symmetry. This takes much trying out.
 - Members lie in one layer. This reverses v's earlier idea of separate layers.
 - v's ideas to try for this: Wood joins wood with cut joints and pegs. Metal has plates and bolts, and enters wood as if the wood was shaped around it. Long wooden members are joined from pieces, and long metal ones have a profile such as a box.
-- Menus have a look of their own, not a generic one. ([#162](https://github.com/FaultySynapse/BridgeHorizons/issues/162), not built yet)
+- Menus have a look of their own, not a generic one. ([#162](https://github.com/FaultySynapse/BridgeHorizons/issues/162))
 - Stress is made visible, to help players understand the mechanics at play.
 - Flexibility is balanced against complexity.
 - Unusual shapes and ideas are welcome and are not penalised.

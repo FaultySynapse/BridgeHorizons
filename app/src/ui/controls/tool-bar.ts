@@ -1,5 +1,6 @@
 import type { ToolId } from '../../tools';
 import { button, row } from '../elements';
+import { type IconName, icon } from '../icons';
 
 export interface ToolBarState {
   /** Whether the design can be changed. If not, only the controls for the view are offered. */
@@ -26,6 +27,14 @@ const TOOL_NAMES: Record<Exclude<ToolId, 'modify'>, string> = {
   load: 'Loads',
 };
 
+const TOOL_ICONS: Record<Exclude<ToolId, 'modify'>, IconName> = {
+  build: 'build',
+  joint: 'joint',
+  shape: 'shape',
+  trim: 'trim',
+  load: 'load',
+};
+
 /** The row that is always there: the tools, and what works with any of them. */
 export class ToolBar {
   private readonly tools: [ToolId, HTMLButtonElement][];
@@ -33,19 +42,20 @@ export class ToolBar {
   private readonly redo: HTMLButtonElement;
 
   constructor(root: HTMLElement, actions: ToolBarActions) {
-    this.tools = (Object.entries(TOOL_NAMES) as [ToolId, string][]).map(([id, name]) => [
-      id,
-      button(name, () => actions.toggleTool(id)),
-    ]);
-    this.undo = button('Undo', actions.undo);
-    this.redo = button('Redo', actions.redo);
+    this.tools = (Object.keys(TOOL_NAMES) as (keyof typeof TOOL_NAMES)[]).map((id) => {
+      const element = button(TOOL_NAMES[id], () => actions.toggleTool(id));
+      element.prepend(icon(TOOL_ICONS[id]));
+      return [id, element];
+    });
+    this.undo = iconButton('undo', 'Undo', actions.undo);
+    this.redo = iconButton('redo', 'Redo', actions.redo);
     const bar = row();
     bar.classList.add('tools');
     bar.append(
       ...this.tools.map(([, element]) => element),
       this.undo,
       this.redo,
-      button('Fit', actions.fitView),
+      iconButton('fit', 'Fit', actions.fitView),
     );
     root.append(bar);
   }
@@ -59,4 +69,13 @@ export class ToolBar {
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
   }
+}
+
+/** Its name is only spoken, or shown while a mouse is over it. */
+function iconButton(sign: IconName, name: string, onClick: () => void): HTMLButtonElement {
+  const element = button('', onClick, name);
+  element.className = 'icon-only';
+  element.title = name;
+  element.append(icon(sign));
+  return element;
 }

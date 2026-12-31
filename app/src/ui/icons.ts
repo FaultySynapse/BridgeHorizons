@@ -5,6 +5,22 @@ const ICONS = {
   lock: '<path d="M8 11V8a4 4 0 0 1 8 0v3"/><rect x="5.5" y="11" width="13" height="8.5" rx="1.5" fill="currentColor"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   pin: '<path d="M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11z" fill="currentColor"/><circle cx="12" cy="10" r="1.5" stroke="#fff"/>',
+  play: '<path d="M8 5.5v13l10-6.500z" fill="currentColor"/>',
+  reverse: '<path d="M16 5.5v13L6 12z" fill="currentColor"/>',
+  pause: '<path d="M9 6.5v11M15 6.5v11" stroke-width="3.5"/>',
+  map: '<path d="m4 6.5 5-2 6 2 5-2v13l-5 2-6-2-5 2zM9 4.500v13M15 6.500v13"/>',
+  /** A member with its two ends. */
+  build:
+    '<path d="m7.5 16.5 9-9"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/>',
+  /** Two members, bolted. */
+  joint:
+    '<path d="M3.5 9h17M3.5 15h17M9 3.500v17M15 3.500v17"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  shape: '<circle cx="9" cy="9" r="5.5"/><path d="M12.5 17v3.500h8v-8H17"/>',
+  trim: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="6" cy="17.5" r="2.5"/><path d="M8 8.2 20 17M8 15.8 20 7"/>',
+  load: '<circle cx="12" cy="5.5" r="2.25"/><path d="M7.5 9h9l3 10.500h-15z" fill="currentColor"/>',
+  undo: '<path d="M8.5 5 4 9.5 8.5 14M4.5 9.500H14a5 5 0 0 1 0 10h-3"/>',
+  redo: '<path d="M15.5 5 20 9.5 15.5 14M19.5 9.500H10a5 5 0 0 0 0 10h3"/>',
+  fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   star: '<path d="m12 4 2.4 5.2 5.6.7-4.2 3.9 1.1 5.6-4.9-2.8-4.9 2.8 1.1-5.6L4 9.9l5.6-.7z" fill="currentColor"/>',
   cost: '<path d="M16 8.5C15.5 7 14 6.2 12 6.2c-2.3 0-4 1.1-4 2.9 0 4 8.2 1.8 8.2 5.8 0 1.8-1.8 2.9-4.2 2.9-2.2 0-3.8-.9-4.3-2.5M12 3.5v17"/>',
   /** A gauge that stays out of its last part. */

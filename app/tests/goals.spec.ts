@@ -67,6 +67,8 @@ test('what a test earned is kept for other designs and the next visit', async ({
   await expect(line(/across/)).toContainText('Passed');
   await expect(line(/stress/)).toContainText('Earned');
   await expect(line(/timber/)).not.toContainText('Earned');
+  await expect(line(/stress/).locator('.medal[data-earned]')).toBeVisible();
+  await expect(goals(page).locator('.medal[data-earned]')).toHaveCount(1);
 
   await page.reload();
   // The design is still there. Take it away.
@@ -137,5 +139,19 @@ test('the layers do not cover the verdict on a phone held sideways', async ({ pa
     const layers = await page.getByRole('region', { name: 'Layers' }).boundingBox();
     if (!line || !layers) throw new Error('Not shown');
     expect(line.x + line.width).toBeLessThanOrEqual(layers.x);
+  }
+});
+
+test('shows which button the keys are on', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  for (const name of ['Goals', 'Design', 'Build']) {
+    const button = page.getByRole('button', { name, exact: true });
+    const outline = () => button.evaluate((element) => getComputedStyle(element).outline);
+    const before = await outline();
+    // Only keys show it, not a press.
+    await page.keyboard.press('Shift');
+    await button.focus();
+    expect(await outline(), name).not.toBe(before);
   }
 });
