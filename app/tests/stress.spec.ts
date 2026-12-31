@@ -370,6 +370,9 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
   await expect(results(page)).toBeHidden();
   await expect.poll(() => glows(page, 0.52, 0.35)).toBe(true);
   await expect.poll(() => glows(page, 0.52, 0.5)).toBe(false);
+  // Nothing to explain, so there is more room to see it.
+  await expect(layer(page, 'Stress')).toBeVisible();
+  await expect(layers(page).getByText('Compression')).toBeHidden();
   // Without results, nothing is wrong.
   await layer(page, 'Stress').click();
   await expect(page.locator('.hint')).not.toHaveText(/nothing stops/);

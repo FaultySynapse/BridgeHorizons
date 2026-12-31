@@ -672,7 +672,7 @@ function showOwnWeight(): void {
   // in the way of a drag, and of members that come and go.
   if (checking && lastAnalysis()) return;
   if (starting && shownAnalysis?.possible) return;
-  if (!analysis?.possible && !player.active) layers.show(null);
+  if (!analysis?.possible && !player.active) layers.show(checking || starting ? 'pending' : null);
   if (analysis === shownAnalysis) return;
   const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
   shownAnalysis = analysis;

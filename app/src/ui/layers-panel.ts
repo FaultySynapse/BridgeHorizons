@@ -53,7 +53,8 @@ export class LayersPanel {
     movement: false,
     forces: false,
   };
-  private summary: AnalysisSummary | null = null;
+  /** Whether there is anything for them to explain. */
+  private hasLegends = false;
   private readonly onChange: (choice: LayerChoice) => void;
 
   /** `onChange` is called when the player switches a layer. */
@@ -90,17 +91,22 @@ export class LayersPanel {
     root.append(this.panel);
   }
 
-  /** Puts the numbers of the latest results in the legends, or takes them out when there are none. */
-  show(summary: AnalysisSummary | null): void {
-    this.summary = summary;
-    this.panel.dataset.results = summary ? 'shown' : 'none';
-    const times = Math.round(summary?.exaggeration ?? 1);
-    this.factor.textContent = ` ${times}×`;
-    for (const end of [this.strainEnds.firstElementChild, this.strainEnds.lastElementChild]) {
-      if (end) end.textContent = summary ? formatStrain(summary.fullStrain) : '';
+  /**
+   * Puts the numbers of the latest results in the legends. While results are on their way the legends
+   * stay as they are, and without any they make room for the view.
+   */
+  show(results: AnalysisSummary | 'pending' | null): void {
+    this.panel.dataset.results = results && results !== 'pending' ? 'shown' : 'none';
+    this.hasLegends = results !== null;
+    if (results && results !== 'pending') {
+      const times = Math.round(results.exaggeration);
+      this.factor.textContent = ` ${times}×`;
+      for (const end of [this.strainEnds.firstElementChild, this.strainEnds.lastElementChild]) {
+        if (end) end.textContent = formatStrain(results.fullStrain);
+      }
+      this.movementNote.textContent =
+        times === 1 ? 'Movement at its real size' : `Movement enlarged ${times}×`;
     }
-    this.movementNote.textContent =
-      times === 1 ? 'Movement at its real size' : `Movement enlarged ${times}×`;
     this.update();
   }
 
@@ -134,11 +140,12 @@ export class LayersPanel {
     for (const [layer, button] of this.buttons) {
       button.setAttribute('aria-pressed', String(this.choice[layer]));
     }
-    this.stressLegend.hidden = !this.choice.stress;
-    this.strainLegend.hidden = !this.choice.strain;
-    this.forceKey.hidden = !this.choice.forces;
-    this.movementNote.hidden = !this.choice.movement || !this.summary;
-    this.factor.hidden = !this.summary;
+    const { choice, hasLegends } = this;
+    this.stressLegend.hidden = !(hasLegends && choice.stress);
+    this.strainLegend.hidden = !(hasLegends && choice.strain);
+    this.forceKey.hidden = !(hasLegends && choice.forces);
+    this.movementNote.hidden = !(hasLegends && choice.movement);
+    this.factor.hidden = !hasLegends;
   }
 }
 
