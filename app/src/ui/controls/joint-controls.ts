@@ -13,6 +13,16 @@ export interface JointActions {
   setJoint(type: JointType['type']): void;
   /** Lets the other part of a glued or sliding joint keep the space they share. */
   keepOther(): void;
+  /** Switches whether a drag selects joints. */
+  togglePaint(): void;
+  selectNone(): void;
+}
+
+export interface JointToolState {
+  /** The selected ones. */
+  joints: readonly JointState[];
+  /** Whether a drag selects joints. */
+  paints: boolean;
 }
 
 export const JOINT_NAMES: Record<JointType['type'], string> = {
@@ -31,19 +41,26 @@ const JOINT_HINTS: Record<JointType['type'], string> = {
   separate: 'They pass each other without touching',
 };
 
-/** Sets up the selected joint, whether or not the joint tool picked it. */
+/** What the picker is at while the selected joints differ. No type has this value. */
+const MIXED = '';
+
+/** Selects many joints, and sets up those that are selected. */
 export class JointControls {
   private readonly row = row();
-  private readonly type = picker('Joint type', JOINT_NAMES);
+  private readonly paint: HTMLButtonElement;
+  private readonly type = picker('Joint type', { [MIXED]: 'Several types', ...JOINT_NAMES });
   private readonly keepOther: HTMLButtonElement;
+  private readonly none: HTMLButtonElement;
 
   constructor(root: HTMLElement, actions: JointActions) {
+    this.paint = button('Paint select', actions.togglePaint);
     this.type.addEventListener('change', () => {
       actions.setJoint(this.type.value as JointType['type']);
     });
     this.keepOther = button('Keep the other', actions.keepOther);
-    // The button for the tool is called Joint.
-    this.row.append('Type', this.type, this.keepOther);
+    this.none = button('None', actions.selectNone, 'Select none');
+    this.row.classList.add('one-line');
+    this.row.append(this.paint, this.type, this.keepOther, this.none);
     root.append(this.row);
   }
 
@@ -52,30 +69,68 @@ export class JointControls {
   }
 
   focus(): void {
-    this.type.focus();
+    (this.type.hidden ? this.paint : this.type).focus();
   }
 
-  update(state: JointState | null): void {
+  /** Null while the joint tool is not active. */
+  update(state: JointToolState | null): void {
     this.row.hidden = !state;
     if (!state) return;
-    const { type, choices } = state;
+    const { joints, paints } = state;
+    this.paint.setAttribute('aria-pressed', String(paints));
+    const hasNone = joints.length === 0;
+    for (const element of [this.type, this.none]) element.hidden = hasNone;
+    const types = new Set(joints.map(({ type }) => type));
+    this.keepOther.hidden = !types.has('glued') && !types.has('slide');
+    if (hasNone) return;
     for (const option of this.type.options) {
-      option.hidden = option.disabled = !choices.includes(option.value as JointType['type']);
+      if (option.value === MIXED) {
+        option.hidden = option.disabled = true;
+        continue;
+      }
+      const type = option.value as JointType['type'];
+      const able = joints.filter(({ choices }) => choices.includes(type)).length;
+      option.hidden = option.disabled = able === 0;
+      option.text = typeLabel(type, able, joints.length);
     }
-    this.type.value = type;
-    this.keepOther.hidden = type !== 'glued' && type !== 'slide';
+    const [only] = types;
+    this.type.value = types.size === 1 && only ? only : MIXED;
   }
 }
 
-export function jointHint({ type, used }: JointState): string {
-  return used === null ? JOINT_HINTS[type] : describeBond(used);
+/** Says how many of the selected joints can have a type, if not all can. */
+export function typeLabel(type: JointType['type'], able: number, all: number): string {
+  return able > 0 && able < all ? `${JOINT_NAMES[type]} (${able} of ${all})` : JOINT_NAMES[type];
+}
+
+export function jointHint(joints: readonly JointState[]): string {
+  const [only] = joints;
+  if (only && joints.length === 1) {
+    return only.used === null ? JOINT_HINTS[only.type] : describeBond(only.used);
+  }
+  const counts = (Object.keys(JOINT_NAMES) as JointType['type'][]).flatMap((type) => {
+    const count = joints.filter((joint) => joint.type === type).length;
+    if (count === 0) return [];
+    return `${count} ${type === 'separate' ? 'with no interaction' : JOINT_NAMES[type].toLowerCase()}`;
+  });
+  return `${joints.length} joints selected: ${counts.join(', ')}${describeBonds(joints)}`;
+}
+
+/** How near the worst of several joints is to giving way, or nothing if that is unknown. */
+function describeBonds(joints: readonly JointState[]): string {
+  const used = joints.flatMap(({ used }) => used ?? []);
+  if (used.length === 0) return '';
+  const failing = used.filter(givesWay).length;
+  if (failing > 0) return `. ${failing} of them ${failing === 1 ? 'gives' : 'give'} way`;
+  return `. The one nearest its limit is at ${Math.floor(100 * Math.max(...used))}%`;
 }
 
 /** What the joint tool says when no joint is selected. */
-export function jointToolHint(hasJoints: boolean): string {
-  return hasJoints
-    ? 'Press a joint to choose how it holds'
-    : 'There are no joints yet. They form where members overlap';
+export function jointToolHint(hasJoints: boolean, paints: boolean): string {
+  if (!hasJoints) return 'There are no joints yet. They form where members overlap';
+  return paints
+    ? 'Drag over joints to select them. Press one to add it or take it out'
+    : 'Press a joint to choose how it holds';
 }
 
 /** How near a joint is to giving way. */
