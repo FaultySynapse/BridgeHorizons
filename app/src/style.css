@@ -750,10 +750,10 @@ body {
 }
 
 /*
- * A level bridge sits halfway up the view. On an upright phone these controls would reach that far, so
- * they stay in one row that scrolls sideways.
+ * A level bridge sits halfway up the view. On a phone these controls would reach that far, so they stay
+ * in one row that scrolls sideways.
  */
-@media (max-width: 34.99rem) {
+@media (max-width: 34.99rem), (max-height: 30rem) {
   .toolbar.one-line {
     flex-wrap: nowrap;
     justify-content: flex-start;
@@ -780,7 +780,9 @@ body {
   .toolbar.one-line .heights {
     min-width: 7.5em;
   }
+}
 
+@media (max-width: 34.99rem) {
   /* These have to fit without scrolling, so the names give way. */
   .toolbar.fitted {
     flex-wrap: nowrap;

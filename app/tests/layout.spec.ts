@@ -190,6 +190,17 @@ test('the controls for a level bridge leave its points in view on upright phones
   await expectInView('drawn');
 });
 
+test('the controls for a member take one row on low phones', async ({ page }) => {
+  for (const [width, height] of [
+    [667, 375],
+    [844, 390],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const row = await page.locator('.toolbar.member').boundingBox();
+    expect.soft(row?.height, `${width}×${height}`).toBeLessThan(80);
+  }
+});
+
 test('the controls for a load leave the sagging bridge in view on upright phones', async ({
   page,
 }) => {
