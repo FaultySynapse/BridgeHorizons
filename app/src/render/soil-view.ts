@@ -1,8 +1,8 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial } from 'three';
-import type { AnalysisMesh, AnalysisResult } from '../engine';
+import type { AnalysisMesh, AnalysisResult, MaterialId } from '../engine';
 import { boundaryEdges } from './boundary';
 import { castShadows } from './daylight';
-import { lookOf } from './materials';
+import { isSoft, lookOf } from './materials';
 import { StressMaterial } from './stress-material';
 import { colourSolid, solid } from './stress-solid';
 
@@ -25,9 +25,14 @@ const VALUES = 5;
 export class SoilView {
   /** Visible only when there is some. */
   readonly object = new Group();
-  private readonly surface = new Mesh(new BufferGeometry(), new MeshStandardMaterial());
-  /** Its texture takes long to make, so not before there is any soil. */
-  private hasLook = false;
+  private readonly surface = new Mesh<BufferGeometry, MeshStandardMaterial[]>(
+    new BufferGeometry(),
+    [],
+  );
+  /** That of each part of the ground, hard or not. */
+  private materials: readonly MaterialId[] = [];
+  /** Their textures take long to make, so not before there is any of them. */
+  private readonly looks = new Map<MaterialId, MeshStandardMaterial>();
   /** In the colours of stress. Made when first needed. */
   private readonly coloured = new Mesh(new BufferGeometry(), new StressMaterial());
   private isColouredOld = false;
@@ -47,9 +52,27 @@ export class SoilView {
     this.object.visible = false;
   }
 
+  /** What each part of the ground is made of. Set this before a mesh. */
+  setMaterials(materials: readonly MaterialId[]): void {
+    this.materials = materials;
+  }
+
+  private surfaceOf(material: MaterialId): MeshStandardMaterial {
+    const look =
+      this.looks.get(material) ??
+      new MeshStandardMaterial({
+        ...lookOf(material),
+        vertexColors: true,
+        // Its sides share corners, which would look round.
+        flatShading: true,
+      });
+    this.looks.set(material, look);
+    return look;
+  }
+
   /** Whether this mesh has any soil. It stands as built until it is moved. */
   setMesh(mesh: AnalysisMesh | null): void {
-    const { soilNodes, soilTriangles } = mesh ?? {};
+    const { soilNodes, soilTriangles, soilAnchors } = mesh ?? {};
     this.surface.geometry.dispose();
     this.nodes = soilNodes ?? new Float64Array();
     this.triangles = soilTriangles ?? new Uint32Array();
@@ -57,19 +80,18 @@ export class SoilView {
     // Colours stand for values, which this mesh has yet to get.
     this.show(false);
     this.object.visible = this.nodes.length > 0;
-    if (this.object.visible && !this.hasLook) {
-      this.hasLook = true;
-      this.surface.material = new MeshStandardMaterial({
-        ...lookOf('soil'),
-        vertexColors: true,
-        // Its sides share corners, which would look round.
-        flatShading: true,
-      });
-    }
-    this.surface.geometry =
-      soilNodes && soilTriangles && soilNodes.length > 0
-        ? slab(soilNodes, soilTriangles, this.front)
-        : new BufferGeometry();
+    this.surface.geometry = new BufferGeometry();
+    if (!soilNodes || !soilTriangles || soilNodes.length === 0) return;
+    // One stretch of triangles for each part of the ground, which is empty if that is hard.
+    const ends = soilAnchors ?? [soilTriangles.length / 3];
+    const parts = [...ends].map((end, i) =>
+      soilTriangles.subarray(3 * (ends[i - 1] ?? 0), 3 * end),
+    );
+    this.surface.geometry = slab(soilNodes, parts, this.front);
+    this.surface.material = parts.map((_, i) => {
+      const material = this.materials[i] ?? 'soil';
+      return this.surfaceOf(isSoft(material) ? material : 'soil');
+    });
   }
 
   /**
@@ -139,7 +161,8 @@ export class SoilView {
   }
 }
 
-function slab(nodes: Float64Array, triangles: Uint32Array, front: number): BufferGeometry {
+/** Each of `parts` gets the material with its number. */
+function slab(nodes: Float64Array, parts: readonly Uint32Array[], front: number): BufferGeometry {
   const count = nodes.length / 2;
   const positions = new Float32Array(3 * COPIES * count);
   // Textures are in metres. On the sides they run into the depth.
@@ -153,17 +176,21 @@ function slab(nodes: Float64Array, triangles: Uint32Array, front: number): Buffe
     uvs.set(copy < 2 ? [x, y] : [x + y, z], 2 * vertex);
   }
   const index: number[] = [];
-  for (let i = 0; i < triangles.length; i += 3) {
-    const [a = 0, b = 0, c = 0] = triangles.subarray(i, i + 3);
-    index.push(a, b, c, count + a, count + c, count + b);
-  }
-  const edges = boundaryEdges(triangles);
-  for (let i = 0; i < edges.length; i += 2) {
-    const [a = 0, b = 0] = edges.subarray(i, i + 2);
-    const [near, far] = [2 * count, 3 * count];
-    index.push(near + a, far + a, far + b, near + a, far + b, near + b);
-  }
   const geometry = new BufferGeometry();
+  for (const [material, triangles] of parts.entries()) {
+    const start = index.length;
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a = 0, b = 0, c = 0] = triangles.subarray(i, i + 3);
+      index.push(a, b, c, count + a, count + c, count + b);
+    }
+    const edges = boundaryEdges(triangles);
+    for (let i = 0; i < edges.length; i += 2) {
+      const [a = 0, b = 0] = edges.subarray(i, i + 2);
+      const [near, far] = [2 * count, 3 * count];
+      index.push(near + a, far + a, far + b, near + a, far + b, near + b);
+    }
+    geometry.addGroup(start, index.length - start, material);
+  }
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new BufferAttribute(uvs, 2));
   geometry.setAttribute(

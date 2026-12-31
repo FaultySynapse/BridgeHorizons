@@ -285,6 +285,11 @@ impl LoadableStructure {
         indices(self.mesh.soil.triangles.as_flattened())
     }
 
+    #[wasm_bindgen(getter, js_name = soilAnchors)]
+    pub fn soil_anchors(&self) -> Uint32Array {
+        ends(&self.mesh.soil.anchors)
+    }
+
     #[wasm_bindgen(getter, js_name = pilingNodes)]
     pub fn piling_nodes(&self) -> Float64Array {
         Float64Array::from(self.mesh.pilings.nodes.as_flattened())
@@ -409,6 +414,7 @@ impl RecordedTest {
                     "soilTriangles",
                     indices(mesh.soil.triangles.as_flattened()).into(),
                 ),
+                ("soilAnchors", ends(&mesh.soil.anchors).into()),
                 (
                     "pilingNodes",
                     Float64Array::from(mesh.pilings.nodes.as_flattened()).into(),

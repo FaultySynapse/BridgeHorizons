@@ -14,6 +14,12 @@ const SOIL_ELEMENT: f64 = 0.5;
 /// Metres. The same for hard ground, all the way down. Smaller ones find such high stress where a member
 /// presses on its corners that it would chip under ordinary bridges.
 const PILING_ELEMENT: f64 = 1.0;
+/// Metres. How long the elements of a layer are away from everything that is joined to it. Nothing
+/// presses on it there, and long ground would take far too long with small ones all along.
+const IDLE_ELEMENT: f64 = 2.5;
+/// Metres. How far around what is joined to a layer its elements stay small. About as far as a slide
+/// under a footing reaches.
+const AROUND_JOINT: f64 = 3.0;
 /// Elements that hard ground has at least, both ways. Cracks run between them, so with fewer a narrow
 /// piling could hardly break but level.
 const ACROSS_PILING: f64 = 4.0;
@@ -78,12 +84,12 @@ pub(crate) fn sweep(
     section: usize,
     edges: &[[Point; 2]],
 ) -> Result<Swept, ModelError> {
-    sweep_as(member, section, edges, ACROSS)
+    sweep_as(member, section, Fine::At(edges), ACROSS)
 }
 
 /// The same for a block of hard ground, which is far thicker than most members.
 pub(crate) fn sweep_piling(member: &Member, edges: &[[Point; 2]]) -> Result<Swept, ModelError> {
-    let deepest = (member.stations.iter()).fold(0.0, |most: f64, s| most.max(s.height));
+    let deepest = deepest(member);
     let long: f64 = (member.stations.windows(2))
         .map(|w| w[1].position - w[0].position)
         .map(|way| way.x.hypot(way.y))
@@ -91,27 +97,63 @@ pub(crate) fn sweep_piling(member: &Member, edges: &[[Point; 2]]) -> Result<Swep
     let element = PILING_ELEMENT.min(deepest.min(long) / ACROSS_PILING);
     // Up to rounding.
     let across = (deepest / element - 0.1).ceil() as usize;
-    sweep_as(member, 0, edges, across.clamp(ACROSS, MAX_ACROSS))
+    sweep_as(member, 0, Fine::At(edges), across.clamp(ACROSS, MAX_ACROSS))
+}
+
+/// The same for a [layer](CurveType::Layer) of any ground. `joined` are the stretches in which others
+/// are joined to it, from left to right in the design plane.
+pub(crate) fn sweep_layer(member: &Member, joined: &[[f64; 2]]) -> Result<Swept, ModelError> {
+    if member.material.properties().slides_at.is_some() {
+        sweep_as(member, 0, Fine::Near(joined), ACROSS)
+    } else {
+        let deepest = deepest(member);
+        let across = (deepest / PILING_ELEMENT - 0.1).ceil() as usize;
+        sweep_as(
+            member,
+            0,
+            Fine::Near(joined),
+            across.clamp(ACROSS, MAX_ACROSS),
+        )
+    }
+}
+
+fn deepest(member: &Member) -> f64 {
+    (member.stations.iter()).fold(0.0, |most: f64, s| most.max(s.height))
+}
+
+/// Where elements have to be small.
+#[derive(Clone, Copy)]
+enum Fine<'a> {
+    /// Around the edges that a cable is cut back to. Others are as fine everywhere.
+    At(&'a [[Point; 2]]),
+    /// Around these stretches of a layer.
+    Near(&'a [[f64; 2]]),
 }
 
 /// `across` is how many elements a solid member has through its depth.
 fn sweep_as(
     member: &Member,
     section: usize,
-    edges: &[[Point; 2]],
+    fine: Fine,
     across: usize,
 ) -> Result<Swept, ModelError> {
     let strips = member.strips()?;
     let mut sides: Vec<Sides> = strips.iter().map(Sides::new).collect();
     let is_cable = is_cable(member);
-    if is_cable {
-        sides.iter_mut().for_each(|sides| sides.fit_to(edges));
+    match fine {
+        Fine::At(edges) if is_cable => sides.iter_mut().for_each(|sides| sides.fit_to(edges)),
+        Fine::At(_) => {}
+        Fine::Near(stretches) => {
+            let from = member.stations[0].position.x;
+            let along = stretches.iter().map(|x| x.map(|x| x - from));
+            sides[0].set_fine_near(along);
+        }
     }
     // One that only pulls hardly resists being bent, which more elements through its depth would.
     let (across, along_each_depth, max_along) = if is_cable {
         (1, 1.0 / CABLE_ELEMENT, MAX_ALONG_CABLE)
     } else if member.material.properties().slides_at.is_some() {
-        let deepest = (member.stations.iter()).fold(0.0, |most: f64, s| most.max(s.height));
+        let deepest = deepest(member);
         let layers = (1.0 + deepest / SOIL_ELEMENT * (LAYER_GROWTH - 1.0)).log(LAYER_GROWTH);
         // The last one may be a little deeper than it should.
         let across = ((layers - 0.1).ceil() as usize).max(ACROSS);
@@ -124,14 +166,20 @@ fn sweep_as(
     } else {
         1.0
     };
+    // The elements of a layer are as long however thin it gets.
+    let layer = matches!(fine, Fine::Near(_)).then(|| deepest(member));
+    let along_each_depth = |is_fine: bool| match (layer, is_fine) {
+        (Some(depth), false) => (depth / IDLE_ELEMENT).min(along_each_depth),
+        (None, true) => 1.0,
+        _ => along_each_depth,
+    };
     let sizings: Vec<Vec<Sizing>> = sides
         .iter()
         .map(|s| {
             s.stretches()
                 .map(|(from, to)| {
                     let is_fine = s.is_fine((from + to) / 2.0);
-                    let along_each_depth = if is_fine { 1.0 } else { along_each_depth };
-                    Sizing::new(s, from, to, along_each_depth, is_fine)
+                    Sizing::new(s, [from, to], along_each_depth(is_fine), layer, is_fine)
                 })
                 .collect()
         })
@@ -461,7 +509,24 @@ impl Sides {
             ];
             self.fine.push(range);
         }
-        // Those that overlap are one.
+        self.join_fine();
+    }
+
+    /// Makes elements small around these stretches.
+    fn set_fine_near(&mut self, stretches: impl Iterator<Item = [f64; 2]>) {
+        let end = self.cuts[self.cuts.len() - 1];
+        let room = |[from, to]: [f64; 2]| {
+            [
+                (from - AROUND_JOINT).max(self.start),
+                (to + AROUND_JOINT).min(end),
+            ]
+        };
+        self.fine = stretches.map(room).filter(|[a, b]| a < b).collect();
+        self.join_fine();
+    }
+
+    /// Those that overlap are one, and elements end where they do.
+    fn join_fine(&mut self) {
         self.fine.sort_by(|a, b| a[0].total_cmp(&b[0]));
         self.fine.dedup_by(|next, kept| {
             let is_one = next[0] <= kept[1];
@@ -610,8 +675,15 @@ struct Sizing {
 }
 
 impl Sizing {
-    /// `along_each_depth` is how many there are in a length as long as the member is deep.
-    fn new(sides: &Sides, from: f64, to: f64, along_each_depth: f64, is_fine: bool) -> Self {
+    /// `along_each_depth` is how many there are in a length as long as the member is deep, which is
+    /// `depth` if given.
+    fn new(
+        sides: &Sides,
+        [from, to]: [f64; 2],
+        along_each_depth: f64,
+        depth: Option<f64>,
+        is_fine: bool,
+    ) -> Self {
         let mut counts = vec![[from, 0.0]];
         let mut total = 0.0;
         let mut before = sides.rib(from);
@@ -619,7 +691,8 @@ impl Sizing {
             let along = from + (to - from) * step as f64 / SIZING_STEPS as f64;
             let after = sides.rib(along);
             let length = (distance(before[0], after[0]) + distance(before[1], after[1])) / 2.0;
-            let depth = area([before[0], after[0], after[1], before[1]]) / length;
+            let depth =
+                depth.unwrap_or_else(|| area([before[0], after[0], after[1], before[1]]) / length);
             total += length * along_each_depth / depth;
             counts.push([along, total]);
             before = after;

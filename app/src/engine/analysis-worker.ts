@@ -36,7 +36,7 @@ function analyse({ structure, loads, site, width, route }: AnalysisRequest): Ana
     answer.free();
     let mesh: AnalysisMesh | null = null;
     if (sent !== loadable) {
-      const { nodes, triangles, road, members, soilNodes, soilTriangles } = loadable;
+      const { nodes, triangles, road, members, soilNodes, soilTriangles, soilAnchors } = loadable;
       const { pilingNodes, pilingTriangles, pilingAnchors } = loadable;
       mesh = {
         nodes,
@@ -45,6 +45,7 @@ function analyse({ structure, loads, site, width, route }: AnalysisRequest): Ana
         members,
         soilNodes,
         soilTriangles,
+        soilAnchors,
         pilingNodes,
         pilingTriangles,
         pilingAnchors,

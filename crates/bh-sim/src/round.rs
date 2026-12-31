@@ -7,12 +7,12 @@
 use std::f64::consts::TAU;
 
 use bh_fea::{Element, Mesh, Vec2};
-use bh_model::{Joint, ModelError, PartId, Point, Site, Structure, Trimmed};
+use bh_model::{CurveType, Joint, ModelError, PartId, Point, Site, Structure, Trimmed};
 
 use crate::carve::{Cut, trim};
 use crate::results::can_ground_break;
 use crate::shapes;
-use crate::sweep::{ACROSS, Swept, sweep, sweep_piling};
+use crate::sweep::{ACROSS, Swept, sweep, sweep_layer, sweep_piling};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Circle {
@@ -106,7 +106,18 @@ fn mesh_whole(
     }
     let is_piling =
         matches!(part, PartId::Anchor(_)) && can_ground_break(&shape.material.properties());
-    let mut swept = if is_piling {
+    let mut swept = if shape.curve == CurveType::Layer {
+        let joined = (joints.iter()).filter(|joint| joint.between.contains(&part));
+        let joined: Vec<[f64; 2]> = (joined)
+            .map(|joint| {
+                (joint.region.boundary.iter())
+                    .fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], p| {
+                        [a.min(p.x), b.max(p.x)]
+                    })
+            })
+            .collect();
+        sweep_layer(shape, &joined)?
+    } else if is_piling {
         sweep_piling(shape, &edges)?
     } else {
         sweep(shape, 0, &edges)?
