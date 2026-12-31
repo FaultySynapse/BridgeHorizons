@@ -22,7 +22,9 @@ Asked for on 2026-12-31, and built in a first version:
 - The tool bar is hidden while a tool is selected.
 - Some tools need a cancel button.
 - Everything works on a phone held sideways.
-- The joint to a piling, or any other anchor, has a look and properties of its own, such as its type and strength.
+- The joint to a piling, or any other anchor, has a look and properties of its own, such as its type and strength. (Later the same day v settled that the strength is not a setting. See the next point.)
+- A member cannot ignore the ground, of any material. The joint there can fail, and so can the piling itself (not built yet). How strong it is cannot be set: more overlap makes it stronger.
+- Every joint costs by the total area it covers.
 
 Asked for on 2026-12-30, and built in a first version:
 
@@ -159,15 +161,15 @@ Cables, as a placeholder. They are in the material menu wherever steel is, and [
 Joints so far, as a placeholder:
 
 - Every overlap is joined, between members and with the ground. It starts out **merged** if both are of the same material, and **bolted** if not. Only the same material counts as similar. Merged wood is as strong as solid wood and costs as much as any joint, [which is open](https://github.com/FaultySynapse/BridgeHorizons/issues/226).
-- The player can choose **bolted** (not for wood with wood), **glued**, **sliding** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default, but bolts between wood become merged.
+- The player can choose **bolted** (not for wood with wood), **glued**, **sliding** or, between members, **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default, but bolts between wood become merged.
 - In a **glued** or **sliding** joint a button changes which of the two keeps the space. The edge between them is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - **Glue** is as strong on every material. It outlasts concrete, holds half of what timber takes, and is far weaker than steel. Pressing glued parts together does it no harm. Where it has let go, they are as in a sliding joint.
 - **Bolts** between members hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
 - Both give way first where they are pulled hardest. The rest takes over, or follows. The [load tool](testing.md) shows how near a joint is to that.
-- What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
+- What a **circle** goes through slides around it. What it holds together at one place, unless the player lets it ignore one of them, ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there, which is the one way for a member to pass the ground. These are defaults that the player can change.
 - Two members that ignore each other show side by side. While stress or strain is shown, they are in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
-- At **hard ground**, such as a piling, the same types are offered. A **bolted** member sits in a seat in the ground, which bears any push. Anchor bolts along the seat keep it from lifting off and from sliding. They hold less than glue but give a little, so they share a pull more evenly. A larger seat holds more. When bolts or glue have failed, the member still lies in its place, and can lift off or slide out. The ground itself never breaks. (Our proposal: [#219](https://github.com/FaultySynapse/BridgeHorizons/issues/219).)
+- At **hard ground**, such as a piling, the same types are offered, except no interaction. A **bolted** member sits in a seat in the ground, which bears any push. Anchor bolts along the seat keep it from lifting off and from sliding. They hold less than glue but give a little, so they share a pull more evenly. A larger seat holds more. When bolts or glue have failed, the member still lies in its place, and can lift off or slide out. For now the ground itself never breaks. (Our proposal, apart from what v asked for above: [#219](https://github.com/FaultySynapse/BridgeHorizons/issues/219).)
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
 - Joints are marked on the front of the structure while building. With the joint tool, the player selects one or many and picks their type.

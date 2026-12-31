@@ -698,8 +698,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        Anchor, CurveType, JointType, MaterialId, Member, Placement, Station, joints,
-        structure_cost,
+        Anchor, CurveType, MaterialId, Member, Placement, Station, joints, structure_cost,
     };
 
     fn at(x: f64, y: f64) -> Point {
@@ -820,9 +819,9 @@ mod tests {
         let mut structure = Structure::from(vec![beam(), post(3.0), post(8.0)]);
         let price = MaterialId::Steel.properties().cost_per_volume;
         let volume = |structure: &Structure| {
-            let joints = joints(structure, &site).unwrap().len() as f64;
-            (structure_cost(structure, &site, 1.0).unwrap() - joints * JointType::Merged.cost())
-                / price
+            let joints = joints(structure, &site).unwrap();
+            let joints: f64 = joints.iter().map(|joint| joint.cost(1.0)).sum();
+            (structure_cost(structure, &site, 1.0).unwrap() - joints) / price
         };
         assert!((volume(&structure) - 28.0).abs() < 1e-6);
         press(&mut structure, 0, (9.0, 0.0));

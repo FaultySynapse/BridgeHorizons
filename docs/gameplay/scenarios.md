@@ -13,7 +13,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
   - Earned achievements are kept.
   - Most scenarios start with a tighter cost target, and with nothing getting within about 10% of failure.
   - The others are sillier and fit the scenario, such as "use only wood", "no bolted joins" or a ludicrously low budget. (v wrote "boiled joins". We read this as bolted.)
-- **Cost** is a price per volume for each material and a price for each joint. Cost should be predictable and should not penalise strange shapes. A road surface is free.
+- **Cost** is a price per volume for each material, and a price for the area that each joint covers. Cost should be predictable and should not penalise strange shapes. A road surface is free.
 - **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points, which are used up. The player chooses what to open first.
 - **The scenario screen** fills the view, shows the achievements of each scenario as tokens, and has a styled tree. (v wrote "changeling tokens". We read this as challenge tokens. [#163](https://github.com/FaultySynapse/BridgeHorizons/issues/163))
 - **Dev mode**, with a button that unlocks all scenarios, makes it easier to test the others.
@@ -55,9 +55,9 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 - Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further, and the map says so. Designs and dev mode are not kept there either.
 - **Dev mode**, at the bottom of the scenario screen, brings up **Unlock all**, which opens every scenario until the player presses **Lock again** or leaves dev mode. It gives no passes, medals or points and spends none. What the player then passes or earns in a test counts as usual and is kept for now, so that scenario stays open without its price. Anyone can switch it on for now ([#212](https://github.com/FaultySynapse/BridgeHorizons/issues/212)).
 - The game starts in the first scenario, and later in the one played last. Each scenario keeps the player's latest design on the device, and brings it back. Undo then goes back to an empty site. A member that was still being drawn is not kept.
-- Each scenario has four or five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned, but the lowest cost target and only timber rule each other out in the designs we tried.
+- Each scenario has four or five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned. Whether one design can earn them all depends on prices, which are not tuned.
 
-Each joint has a price for its type, whatever its size. Joints with the ground count too, and members that ignore each other pay nothing for it. Material that merged members share is paid once. That follows from v's wish that merged members are one solid, and bolted members keep both.
+Joints of every type cost the same for the area that the two share, also where only one of them keeps it. Joints with the ground count too, and members that ignore each other pay nothing for it. So a deeper seat holds more and costs more. Where three members overlap, each pair of them pays for the area it shares. That is our reading of v's wish that joints cost by the total area they cover. Material that merged members share is paid once. That follows from v's wish that merged members are one solid, and bolted members keep both.
 
 ## Open
 
