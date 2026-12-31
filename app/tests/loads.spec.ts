@@ -58,6 +58,23 @@ async function sag(page: Page): Promise<number> {
   return (top + lowest * clip.height) / height;
 }
 
+/** Where the bridge comes to rest. It takes a moment to bend. */
+async function restingSag(page: Page): Promise<number> {
+  let last = await sag(page);
+  await expect
+    .poll(
+      async () => {
+        await page.waitForTimeout(300);
+        const previous = last;
+        last = await sag(page);
+        return last - previous;
+      },
+      { message: 'the bridge stops bending' },
+    )
+    .toBe(0);
+  return last;
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
@@ -182,7 +199,7 @@ test('stress and deflection go down as a member gets thicker, with the load stil
   await press(page, 'Loads');
   // The middle of the bridge, where it is drawn now.
   await expect.poll(() => sag(page)).toBeGreaterThan(0.5);
-  const before = await sag(page);
+  const before = await restingSag(page);
   await page.mouse.click(...place(page, 0.44, before));
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   const reading = page.locator('.reading:not(.held)');

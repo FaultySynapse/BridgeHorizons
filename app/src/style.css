@@ -150,6 +150,37 @@ body {
   touch-action: manipulation;
 }
 
+/* A select with a picture in it. */
+.side {
+  position: relative;
+  display: flex;
+}
+
+.toolbar .side select {
+  padding-left: 2.5rem;
+}
+
+.side .icon {
+  position: absolute;
+  top: calc(50% - 0.75rem);
+  left: 0.625rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  pointer-events: none;
+}
+
+.side[data-steep="true"] .icon {
+  transform: rotate(-90deg);
+}
+
+.side:is([data-shown="above"], [data-shown="left"]) .material {
+  transform: translateY(-3px);
+}
+
+.side:is([data-shown="below"], [data-shown="right"]) .material {
+  transform: translateY(3px);
+}
+
 .heights {
   align-self: center;
   min-width: 9em;
@@ -734,9 +765,37 @@ body {
     gap: 0.25rem;
   }
 
-  .toolbar.fitted select {
-    min-width: 0;
+  .toolbar.fitted button {
+    flex: none;
     padding: 0 0.4rem;
+  }
+
+  /* The arrow would take the room of two letters. */
+  .toolbar.fitted select {
+    appearance: none;
+    min-width: 0;
+    padding: 0 0.3rem;
+    text-align: center;
+    text-align-last: center;
+    text-overflow: ellipsis;
+  }
+
+  /* No room for the word, so only the picture shows. */
+  .toolbar.fitted .side {
+    flex: none;
+  }
+
+  .toolbar.fitted .side select {
+    width: 44px;
+    padding: 0;
+    overflow: hidden;
+    color: transparent;
+    text-indent: 44px;
+  }
+
+  .side option {
+    color: CanvasText;
+    text-indent: 0;
   }
 
   .toolbar.fitted .heights {

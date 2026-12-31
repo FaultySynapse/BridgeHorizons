@@ -15,6 +15,7 @@ import {
   rounded,
   select,
   selectedMember,
+  sideOf,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type { JointShape, MemberPart, ShapeType } from '../engine';
@@ -153,7 +154,7 @@ export class Toolbox implements PointerInputHandlers {
       return;
     }
     this.newStyle = { ...this.newStyle, ...style };
-    editor.apply((design) => restyleNew(design, this.newStyle, heightOf));
+    editor.apply((design) => restyleNew(design, style, heightOf));
     this.restylePattern();
     this.options.onPreview();
   }
@@ -344,8 +345,13 @@ const NO_PARTS: MemberPart[] = [];
 
 /** The style of what is being drawn, or null. */
 function styleInHand(design: Design): MemberStyle | null {
-  const drawing = design.isNew ? selectedMember(design) : design.draft;
-  return drawing && { material: drawing.material, curve: drawing.curve };
+  const { draft, isNew, pickedSide } = design;
+  const member = isNew ? selectedMember(design) : null;
+  if (member) {
+    const { material, curve } = member;
+    return { material, curve, side: pickedSide ?? sideOf(member) };
+  }
+  return draft && { material: draft.material, curve: draft.curve, side: draft.side };
 }
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */

@@ -100,7 +100,12 @@ export class Toolbar {
     this.member.update(editing ? selected : null);
     this.style.update(
       editing && (building || selected)
-        ? { style: selected ?? newStyle, canFinish: selected !== null, building }
+        ? {
+            style: selected ?? newStyle,
+            slope: selected?.slope ?? 'level',
+            canFinish: selected !== null,
+            building,
+          }
         : null,
     );
     this.shape.update(

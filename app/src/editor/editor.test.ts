@@ -16,7 +16,8 @@ import {
 } from '.';
 
 const at = (x: number, y = 0) => ({ x, y });
-const STYLE: MemberStyle = { material: 'steel', curve: 'smooth' };
+const STYLE: MemberStyle = { material: 'steel', curve: 'smooth', side: 'middle' };
+const DRAWN = { material: 'steel', curve: 'smooth', placement: 'centred' };
 const start =
   (x: number) =>
   (design: Design): Design =>
@@ -35,14 +36,14 @@ function editorWith(...edits: ((design: Design) => Design)[]) {
   return { editor, onChange };
 }
 
-const isNew = { draft: null, isNew: true, joint: null, pattern: null };
+const isNew = { draft: null, isNew: true, pickedSide: 'middle', joint: null, pattern: null };
 
 test('a new member is selected, and stays new while it is shaped', () => {
   const { editor } = editorWith(start(0), draw(0, 5));
   const stations = [at(0), at(5)].map((position) => ({ position, height: 1 }));
   expect(editor.design).toEqual({
     ...isNew,
-    structure: { members: [{ ...STYLE, stations }], joints: [] },
+    structure: { members: [{ ...DRAWN, stations }], joints: [] },
     selection: { member: 0, point: null },
   });
   editor.apply((design) => select(design, { member: 0, point: 1 }), false);
@@ -104,11 +105,15 @@ test('dropping leaves a member alone that was done', () => {
 });
 
 test('restyles only what is being drawn', () => {
-  const style: MemberStyle = { material: 'timber', curve: 'straight' };
+  const style: MemberStyle = { material: 'timber', curve: 'straight', side: 'above' };
   const { editor } = editorWith(start(0));
   expect(restyleNew(editor.design, style, () => 1).draft).toEqual({ ...style, start: at(0) });
   editor.apply(draw(0, 5));
-  expect(restyleNew(editor.design, style, () => 1).structure.members[0]).toMatchObject(style);
+  expect(restyleNew(editor.design, style, () => 1).structure.members[0]).toMatchObject({
+    material: 'timber',
+    curve: 'straight',
+    placement: 'left',
+  });
   editor.apply(confirmMember);
   expect(restyleNew(editor.design, style, () => 1)).toBe(editor.design);
 });

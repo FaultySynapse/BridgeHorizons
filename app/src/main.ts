@@ -24,6 +24,8 @@ import {
   selectedMember,
   setJoint,
   setRoad,
+  sideOf,
+  slopeOf,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
@@ -47,6 +49,7 @@ import {
   FIRST_LOAD,
   FIRST_PATTERN,
   FIRST_SHAPE,
+  FIRST_SIDE,
   GRID_STEP,
   heightsOf,
   LARGEST_SHOWN_MOVEMENT,
@@ -205,7 +208,7 @@ const tools = new Toolbox({
   gridStep: GRID_STEP,
   heightOf: (material) => heightsOf(material).usual,
   shapes: SHAPES,
-  style: { material: scenario.materials[0], curve: FIRST_CURVE },
+  style: { material: scenario.materials[0], curve: FIRST_CURVE, side: FIRST_SIDE },
   shape: FIRST_SHAPE,
   pattern: FIRST_PATTERN,
   patterns: { limits: PATTERN_LIMITS, heightOf: patternHeightOf },
@@ -756,10 +759,13 @@ function selectedState(): SelectedState | null {
   const member = selectedMember(design);
   // While one is dragged, as it would be if that ended here.
   const heights = selectedHeights(tools.dragged);
-  if (!member || !heights) return null;
+  const dragged = selectedMember(tools.dragged);
+  if (!member || !heights || !dragged) return null;
   return {
     material: member.material,
     curve: member.curve,
+    side: sideOf(dragged),
+    slope: slopeOf(dragged),
     road: member.road ?? false,
     heights,
     profile: profiles.current,

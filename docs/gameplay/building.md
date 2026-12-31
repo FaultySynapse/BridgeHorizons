@@ -25,12 +25,12 @@ Asked for on 2026-12-30, and built in a first version:
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed.
 - **Helpers** take over laborious work, such as making a truss. Repeating a part along a line is still to come. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
+- **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
 
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
-- A member's thickness can lie above its line, below it, or half on each side as now, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading. [#170](https://github.com/FaultySynapse/BridgeHorizons/issues/170))
 
 ## Current direction
 
@@ -63,8 +63,10 @@ How we read v's five joints, to be tried out:
 - Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
 - A circle is a real member with its own material and price. The members it goes through slide around it and ignore each other.
 
-How we read [above, on or below the line](https://github.com/FaultySynapse/BridgeHorizons/issues/170), to be tried out. The core can do this, and the switch for it comes with [shaping by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/155):
+How we read thickness above, on or below the line, to be tried out:
 
+- A switch beside curve type and material sets it, before drawing or at any later moment. The points stay, and the material moves. New members go to the side that was last picked with the tool, whichever way they are drawn.
+- On a member steeper than halfway to upright, the switch says left and right.
 - The edge on the line runs exactly through the points, so a deck that lies below its line can get deeper without moving its road. One that lies above it, drawn level with the bank, starts with a step as high as it is thick, and vehicles stop at more than about a metre. An arch or a taper then shapes only the other edge.
 - A member keeps its side of the line when it is turned or bent. With all of its thickness on the inside of a bend, it runs out of room there twice as soon.
 - A circle and a shape have no such line, so they have no sides.
@@ -97,7 +99,7 @@ What works now, as a placeholder:
 - With **no tool**, pressing selects a member or a joint, and shows what can be changed about it. v may also have meant that a new member can be started this way. For now that takes the build tool.
 - The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
 - After the drag the member can be shaped at once, with the same controls as when it is selected later. The tool stays active. A drag that does not begin on the new member draws the next one, so there is no need to confirm each. To begin on the new member, such as at its end, press Done first.
-- Curve type and material keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between. While a new member is not done, a change is for that one too.
+- Curve type, material and the side for the thickness keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between. While a new member is not done, a change is for that one too.
 - Cancel or Escape takes back the new member, and undo brings it back. Pressed again, it puts the tool down. During a drag it only stops that drag. Putting it down with its own button, or picking another tool, keeps the member.
 - The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
 - The **shape tool** places a circle or a preset shape, of the shape and material picked. It is put down after each, and leaves the new one selected.

@@ -9,6 +9,7 @@ import {
   selectedMember,
 } from './design';
 import { renumberJoints } from './joints';
+import { endsOf, placementOn, sideOf } from './sides';
 import { renumberTrims } from './trims';
 
 // Edits for the selected member.
@@ -66,8 +67,10 @@ export function selectedHeights(design: Design): [number, number] | null {
 }
 
 /**
- * A path stays a path, a circle a circle, and any other shape can only become another such shape. Members that follow a path get as much thicker or thinner
- * as is usual for the new material. Circles and preset shapes keep their size.
+ * A path stays a path, a circle a circle, and any other shape can only become another such shape.
+ * Members that follow a path get as much thicker or thinner as is usual for the new material, and can
+ * change sides, which moves the material and not the points. Circles and preset shapes keep their
+ * size.
  */
 export function restyle(
   design: Design,
@@ -80,14 +83,17 @@ export function restyle(
   const asked = { ...member, curve: style.curve ?? member.curve };
   const fits = isPreset(asked) === isPreset(member) && isShape(asked) === isShape(member);
   const curve = fits ? asked.curve : member.curve;
-  if (member.material === material && member.curve === curve) return design;
+  const isMoved = !isShape(member) && style.side !== undefined && style.side !== sideOf(member);
+  if (member.material === material && member.curve === curve && !isMoved) return design;
+  const changes: Partial<Member> = { material, curve };
+  if (isMoved) changes.placement = placementOn(style.side, ...endsOf(member.stations));
   const scale = isShape(member) ? 1 : heightOf(material) / heightOf(member.material);
-  if (scale === 1) return changeSelected(design, { material, curve });
+  if (scale === 1) return changeSelected(design, changes);
   const stations = member.stations.map((station) => ({
     ...station,
     height: rounded(station.height * scale),
   }));
-  return changeSelected(design, { material, curve, stations });
+  return changeSelected(design, { ...changes, stations });
 }
 
 /** Says whether vehicles drive on the selected member. */

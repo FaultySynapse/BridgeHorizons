@@ -365,7 +365,7 @@ describe('as an edit', () => {
     expect(select(added, null)).toBe(added);
     const joint = { between: [{ member: 0 }, { member: 1 }], near: at(0, 0) } as const;
     expect(selectJoint(added, joint).pattern).toBeNull();
-    const style = { material: 'steel', curve: 'straight' } as const;
+    const style = { material: 'steel', curve: 'straight', side: 'middle' } as const;
     expect(startMember(added, style, at(0, 9)).pattern).toBeNull();
   });
 
