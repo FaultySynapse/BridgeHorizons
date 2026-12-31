@@ -1,4 +1,4 @@
-import { removeMembers } from '../editor';
+import { selectGroup } from '../editor';
 import type { ScreenPoint } from '../ui/gestures';
 import {
   type Choice,
@@ -13,7 +13,7 @@ import type { Targets } from './targets';
 import { Tool, type ToolOptions } from './tool';
 
 /**
- * How far to each side a drag reaches, in CSS pixels. Little, so that it only takes what it crosses,
+ * How far to each side a drag reaches, in CSS pixels. Little, so that it only selects what it crosses,
  * and a drag through a row of posts leaves the deck below them.
  */
 const BRUSH = 4;
@@ -25,11 +25,11 @@ interface Ended {
 }
 
 /**
- * Removes every member that a drag crosses, as one edit, or the one that is pressed.
+ * Selects every member that a drag crosses, to change them together. A press adds one or takes it out.
  *
- * PLACEHOLDER: they go as soon as the drag ends, without asking (#227).
+ * PLACEHOLDER: which changes there are, and that a drag selects what it crosses (#227).
  */
-export class RemoveTool extends Tool {
+export class SelectTool extends Tool {
   private readonly targets: Targets;
   private readonly chooser: Chooser;
   /** Where the pointer is. */
@@ -45,17 +45,24 @@ export class RemoveTool extends Tool {
     this.chooser = chooser;
   }
 
-  /** How many members go if the drag ends here. */
-  get sweptCount(): number {
-    return this.stroke && this.targets.upToDate ? this.stroke.over.size : 0;
+  /** How many members are selected, also by the drag under way. */
+  get count(): number {
+    return this.selected.length;
   }
 
   override get pointed(): Pointed {
-    if (!this.stroke) return pointedAmong(this.choicesAt(this.place));
-    if (!this.targets.upToDate) return NOTHING;
-    // All of them are meant, so there is nothing to choose between.
-    const picked = [...this.stroke.over].map((member): Choice => ({ kind: 'member', member }));
-    return { ...NOTHING, picked };
+    const picked = this.selected.map((member): Choice => ({ kind: 'member', member }));
+    // While dragging all of them are meant, so there is nothing to choose between.
+    const under = this.stroke ? NOTHING : pointedAmong(this.choicesAt(this.place));
+    return { ...under, picked };
+  }
+
+  private get selected(): number[] {
+    const { group, structure } = this.options.editor.design;
+    // After members came or went, what is drawn has other indices until it catches up.
+    if (this.options.drawn().members.length !== structure.members.length) return [];
+    const swept = this.stroke && this.targets.upToDate ? this.stroke.over : [];
+    return [...new Set([...group, ...swept])];
   }
 
   override get busy(): boolean {
@@ -69,7 +76,7 @@ export class RemoveTool extends Tool {
   }
 
   override grab(at: ScreenPoint): boolean {
-    // A press lights up more than a drag from there would take.
+    // A press lights up more than a drag from there would select.
     this.hover(null);
     this.stroke = new Stroke(at);
     this.extend(this.stroke, at);
@@ -96,8 +103,8 @@ export class RemoveTool extends Tool {
     if (this.stroke?.hasMoved && this.follow(this.stroke)) this.options.onMarks();
   }
 
-  override takeBack(): boolean {
-    return this.ended.pop() !== undefined;
+  override dropWaiting(): void {
+    this.ended = [];
   }
 
   /** A drag that ended before the one under way still counts, such as when two fingers move the view. */
@@ -130,7 +137,6 @@ export class RemoveTool extends Tool {
     );
   }
 
-  /** One that changes the design makes the others wait until that is drawn. */
   private finishEnded(): void {
     while (this.targets.upToDate) {
       const next = this.ended.shift();
@@ -138,26 +144,34 @@ export class RemoveTool extends Tool {
       const { stroke, moved } = next;
       if (moved) {
         this.follow(stroke);
-        this.remove(stroke.over);
+        // It only ever adds, so that crossing a member twice does no harm.
+        this.select([...this.group, ...stroke.over]);
       } else {
-        this.removePressed(stroke.start);
+        this.selectPressed(stroke.start);
       }
     }
   }
 
-  /** Removes what was pressed, or lets the player choose between those there. */
-  private removePressed(at: ScreenPoint): void {
+  /** Adds what was pressed or takes it out, or lets the player choose between those there. */
+  private selectPressed(at: ScreenPoint): void {
     const choices = this.choicesAt(at);
     // A list would be in the way of what the player went on to since.
     if (choices.length > 1 && (this.stroke || this.ended.length > 0)) return;
     this.chooser.offer(at, choices, (choice) => {
       this.chooser.close();
-      if (choice.kind === 'member') this.remove([choice.member]);
+      if (choice.kind !== 'member') return;
+      const others = this.group.filter((member) => member !== choice.member);
+      const isTakenOut = others.length < this.group.length;
+      this.select(isTakenOut ? others : [...others, choice.member]);
     });
   }
 
-  private remove(members: Iterable<number>): void {
-    this.options.editor.apply((design) => removeMembers(design, members));
+  private get group(): readonly number[] {
+    return this.options.editor.design.group;
+  }
+
+  private select(members: Iterable<number>): void {
+    this.options.editor.apply((design) => selectGroup(design, members), false);
   }
 
   private choicesAt(at: ScreenPoint | null): Choice[] {

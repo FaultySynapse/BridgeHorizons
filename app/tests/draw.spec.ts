@@ -403,7 +403,7 @@ test('quick changes all count while the engine is slow', async ({ page, hasTouch
 
 test('the row of tools gives way to the active one, and comes back', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  for (const name of ['Build', 'Joint', 'Shape', 'Pattern', 'Trim', 'Remove', 'Loads'] as const) {
+  for (const name of ['Build', 'Joint', 'Shape', 'Pattern', 'Trim', 'Select', 'Loads'] as const) {
     await press(page, name);
     await expect(activeTool(page)).toHaveText(name);
     for (const other of ['Build', 'Joint', 'Loads']) await expect(button(other)).toBeHidden();

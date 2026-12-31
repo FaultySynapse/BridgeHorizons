@@ -7,6 +7,7 @@ import {
   type MemberStyle,
   NOTHING_IN_HAND,
   samePoint,
+  select,
   selectedMember,
 } from './design';
 import { renumberJoints } from './joints';
@@ -72,6 +73,8 @@ export function selectedHeights(design: Design): [number, number] | null {
 }
 
 /**
+ * Changes what the selected member is made of, its curve or its side.
+ *
  * A path stays a path, a circle a circle, and any other shape can only become another such shape.
  * Members that follow a path get as much thicker or thinner as is usual for the new material, and can
  * change sides, which moves the material and not the points. Circles and preset shapes keep their
@@ -82,23 +85,54 @@ export function restyle(
   style: Partial<MemberStyle>,
   heightOf: (material: MaterialId) => number,
 ): Design {
-  const member = selectedMember(design);
-  if (!member) return design;
+  const { selection } = design;
+  return selection ? restyleAll(design, [selection.member], style, heightOf) : design;
+}
+
+/** The same for each member of the group. */
+export function restyleGroup(
+  design: Design,
+  style: Partial<MemberStyle>,
+  heightOf: (material: MaterialId) => number,
+): Design {
+  return restyleAll(design, design.group, style, heightOf);
+}
+
+function restyleAll(
+  design: Design,
+  indices: readonly number[],
+  style: Partial<MemberStyle>,
+  heightOf: (material: MaterialId) => number,
+): Design {
+  const { structure } = design;
+  const members = structure.members.map((member, index) =>
+    indices.includes(index) ? restyled(member, style, heightOf) : member,
+  );
+  if (members.every((member, index) => member === structure.members[index])) return design;
+  return { ...design, structure: { ...structure, members } };
+}
+
+/** Returns the same member if that changes nothing. */
+function restyled(
+  member: Member,
+  style: Partial<MemberStyle>,
+  heightOf: (material: MaterialId) => number,
+): Member {
   const { material = member.material } = style;
   const asked = { ...member, curve: style.curve ?? member.curve };
   const fits = isPreset(asked) === isPreset(member) && isShape(asked) === isShape(member);
   const curve = fits ? asked.curve : member.curve;
   const isMoved = !isShape(member) && style.side !== undefined && style.side !== sideOf(member);
-  if (member.material === material && member.curve === curve && !isMoved) return design;
+  if (member.material === material && member.curve === curve && !isMoved) return member;
   const changes: Partial<Member> = { material, curve };
   if (isMoved) changes.placement = placementOn(style.side, ...endsOf(member.stations));
   const scale = isShape(member) ? 1 : heightOf(material) / heightOf(member.material);
-  if (scale === 1) return changeSelected(design, changes);
+  if (scale === 1) return { ...member, ...changes };
   const stations = member.stations.map((station) => ({
     ...station,
     height: rounded(station.height * scale),
   }));
-  return changeSelected(design, { ...changes, stations });
+  return { ...member, ...changes, stations };
 }
 
 /** Says whether vehicles drive on the selected member. */
@@ -183,6 +217,16 @@ export function removeMembers(design: Design, indices: Iterable<number>): Design
   const joints = renumberJoints(structure.joints, newIndex);
   const trims = renumberTrims(structure.trims ?? [], newIndex);
   return { ...design, ...NOTHING_IN_HAND, structure: { members, joints, trims } };
+}
+
+/** Selects these members to change them together, and nothing else. */
+export function selectGroup(design: Design, indices: Iterable<number>): Design {
+  if (design.draft) return design;
+  const group = [...new Set(indices)].filter((index) => design.structure.members[index]);
+  if (group.length === 0) return select(design, null);
+  const isSame =
+    group.length === design.group.length && group.every((i) => design.group.includes(i));
+  return isSame ? design : { ...design, ...NOTHING_IN_HAND, group };
 }
 
 /** Removes the selected point if it can go, or else the member. */

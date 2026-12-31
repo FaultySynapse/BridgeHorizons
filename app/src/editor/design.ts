@@ -59,6 +59,8 @@ export interface Design {
   readonly pickedSide?: Side;
   /** The joints the player is setting up. */
   readonly joints: readonly JointPlace[];
+  /** The indices of the members that the player selected to change together. */
+  readonly group: readonly number[];
   /** The pattern that can still change as a whole. */
   readonly pattern: NewPattern | null;
   /** The copies that can still change as a whole. */
@@ -73,6 +75,7 @@ export const NOTHING_IN_HAND: Omit<Design, 'structure'> = {
   selection: null,
   isNew: false,
   joints: [],
+  group: [],
   pattern: null,
   copies: null,
 };
@@ -88,13 +91,14 @@ export function select(design: Design, selection: Selection | null): Design {
   if (draft || (selection && !structure.members[selection.member])) return design;
   if (
     design.joints.length === 0 &&
+    design.group.length === 0 &&
     !((design.pattern ?? design.copies) && selection) &&
     current?.member === selection?.member &&
     current?.point === selection?.point
   )
     return design;
   const isNew = design.isNew && selection?.member === current?.member;
-  return { ...design, selection, isNew, joints: [], pattern: null, copies: null };
+  return { ...design, selection, isNew, joints: [], group: [], pattern: null, copies: null };
 }
 
 export function selectedMember({ structure, selection }: Design): Member | null {

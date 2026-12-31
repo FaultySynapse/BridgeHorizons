@@ -24,7 +24,7 @@ import { NOTHING, type Pointed } from './choices';
  * of its own, but is one of the types of pattern.
  */
 export type ToolId =
-  'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'copy' | 'trim' | 'remove' | 'load';
+  'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'copy' | 'trim' | 'select' | 'load';
 
 /** What a button changes about the selected member while the player drags from it. */
 export type Pull =

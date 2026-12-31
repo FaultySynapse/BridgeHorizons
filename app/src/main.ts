@@ -14,9 +14,11 @@ import {
   isShape,
   type Pattern,
   removeMember,
+  removeMembers,
   removePoint,
   removeSelected,
   resizeShape,
+  restyleGroup,
   rounded,
   select,
   selectedHeights,
@@ -88,6 +90,7 @@ import type { JointState } from './ui/controls/joint-controls';
 import { HANGING, type LoadsState } from './ui/controls/load-controls';
 import type { SelectedState } from './ui/controls/member-controls';
 import type { PatternState } from './ui/controls/pattern-controls';
+import type { GroupState } from './ui/controls/select-controls';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
@@ -368,9 +371,11 @@ const commands = {
   },
   remove: () => {
     if (loads.selected !== null) loads.remove();
+    else if (editor.design.group.length > 0) commands.removeGroup();
     else editor.apply(editor.design.pattern || editor.design.copies ? dropPattern : removeSelected);
   },
   removePoint: () => editor.apply(removePoint),
+  removeGroup: () => editor.apply((design) => removeMembers(design, design.group)),
   removeMember: () => editor.apply(removeMember),
   undo: () => {
     if (profiles.cancel()) showToolbar();
@@ -445,6 +450,10 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   keepOther: () => editor.apply((design) => swapKept(design, tools.joints)),
   togglePaint: () => tools.togglePaint(),
   selectNone: () => editor.apply((design) => select(design, null), false),
+  setMaterial: (material) =>
+    editor.apply((design) =>
+      restyleGroup(design, { material }, (material) => heightsOf(material).usual),
+    ),
   changeLoad: (direction) => loads.resize(direction),
   removeLoad: () => loads.remove(),
 });
@@ -838,7 +847,8 @@ function showToolbar(): void {
       overlapping: tools.parts?.pointed.length ?? 0,
       choosing: tools.choosing !== null,
     },
-    remove: { hasMembers: design.structure.members.length > 0, swept: tools.sweptCount },
+    select: { hasMembers: design.structure.members.length > 0, count: tools.selectedCount },
+    group: groupState(design),
     choices: { count: tools.pointed.among.length, listed: tools.choosing !== null },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
@@ -848,6 +858,11 @@ function showToolbar(): void {
     canCancel: tools.hasUnfinished,
     canFinish: tools.canFinish,
   });
+}
+
+function groupState({ group, structure }: Design): GroupState | null {
+  if (group.length === 0) return null;
+  return { materials: group.flatMap((index) => structure.members[index]?.material ?? []) };
 }
 
 function patternState(): PatternState['made'] {

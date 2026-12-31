@@ -189,10 +189,14 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
   await page.getByRole('combobox', { name: 'Joint type' }).selectOption('slide');
   await expect(page.getByRole('button', { name: 'Keep the other' })).toBeVisible();
   await expectRoomWithGoals(page, 'Joint with one selected');
-  for (const tool of ['Shape', 'Build', 'Trim', 'Remove', 'Loads'] as const) {
+  for (const tool of ['Shape', 'Build', 'Trim', 'Select', 'Loads'] as const) {
     await toggleTool(page, tool);
     await expectRoom(page, tool, false);
   }
+  await toggleTool(page, 'Select');
+  await page.mouse.click(0.5 * width, 0.5 * height);
+  await expect(page.getByRole('button', { name: 'Delete selected' })).toBeVisible();
+  await expectRoomWithGoals(page, 'Select with one selected');
 });
 
 test('nothing covers anything else with a new shape or member, at any phone size', async ({
