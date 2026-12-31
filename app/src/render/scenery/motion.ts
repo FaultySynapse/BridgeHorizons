@@ -49,7 +49,8 @@ export function drift(motion: Motion, material: Material, speed: number): void {
   const { map } = material as MeshLambertMaterial;
   if (!map) return;
   motion.each((seconds) => {
-    map.offset.y = loop(-speed * map.repeat.y * seconds, 1);
+    // Never back to the start, because `unrepeated` makes each repeat of the picture look different.
+    map.offset.y = -speed * map.repeat.y * seconds;
   });
 }
 

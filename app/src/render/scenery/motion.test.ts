@@ -1,5 +1,6 @@
+import { MeshLambertMaterial, Texture } from 'three';
 import { expect, test } from 'vitest';
-import { loop, shuttle, sway } from './motion';
+import { drift, loop, Motion, shuttle, sway } from './motion';
 
 test('a loop starts again after its period, in both directions', () => {
   expect(loop(3, 4)).toBeCloseTo(0.75);
@@ -20,5 +21,17 @@ test('a shuttle goes there, turns around and comes back without a jump', () => {
     const turned = Math.abs(next.turn - now.turn);
     // A whole turn is none.
     expect(Math.min(turned, 2 * Math.PI - turned)).toBeLessThan(0.06);
+  }
+});
+
+test('water drifts on without ever jumping back, as its picture never repeats', () => {
+  const motion = new Motion();
+  const map = new Texture();
+  drift(motion, new MeshLambertMaterial({ map }), 0.5);
+  let last = 0;
+  for (let t = 0.1; t < 20; t += 0.1) {
+    motion.at(t);
+    expect(map.offset.y - last).toBeCloseTo(-0.05, 9);
+    last = map.offset.y;
   }
 });

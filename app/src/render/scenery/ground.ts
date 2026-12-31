@@ -219,7 +219,7 @@ export function footings({ footings, floor, room, surfaces }: Place, surface: Su
   return shaded(
     footings.map(({ left, right, top }) => {
       const height = top - floor + 1;
-      const block = new BoxGeometry(right - left, height, 1.99 * room.front);
+      const block = new BoxGeometry(right - left, height, 2 * FACE * room.front);
       block.translate((left + right) / 2, top - height / 2, 0);
       byPlace(block);
       const mesh = new Mesh(block, surfaces(surface));
