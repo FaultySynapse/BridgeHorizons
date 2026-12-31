@@ -333,12 +333,71 @@ const pins = (): Member[] => [
   circle(6, 3, 0.35, 'timber'),
 ];
 
+/** A deck that hangs from a curved cable, which goes over two towers. */
+const suspension = (stiff: MaterialId): Member[] => [
+  m(
+    stiff,
+    0.8,
+    [
+      [-12, 0],
+      [12, 0],
+    ],
+    road,
+  ),
+  ...[-7, 7].map((x) =>
+    m(stiff, 0.6, [
+      [x, -1],
+      [x, 6],
+    ]),
+  ),
+  m(
+    'cable',
+    0.2,
+    [
+      [-7, 5.8],
+      [0, 1.5],
+      [7, 5.8],
+    ],
+    smooth,
+  ),
+  ...[-1, 1].map((side) =>
+    m('cable', 0.2, [
+      [side * 7, 5.8],
+      [side * 12, 0],
+    ]),
+  ),
+  ...[-5, -3, 3, 5].map((x) =>
+    m('cable', 0.1, [
+      [x, 0],
+      [x, 1.5 + (4.3 * x * x) / 49],
+    ]),
+  ),
+];
+
 const bolted: JointType = { type: 'bolted' };
 const SCENES: Record<string, () => Structure> = {
   woodTruss: () => all(truss('timber', 0.7, 0.45), { type: 'merged' }),
   woodTrussBolted: () => all(truss('timber', 0.7, 0.45), bolted),
   steelTruss: () => all(truss('steel', 0.6, 0.35), bolted),
   steelTrussWelded: () => all(truss('steel', 0.6, 0.35), { type: 'merged' }),
+  suspendedSteel: () => ({ members: suspension('steel'), joints: [] }),
+  suspendedWood: () => ({ members: suspension('timber'), joints: [] }),
+  suspendedConcrete: () => ({ members: suspension('concrete'), joints: [] }),
+  ropeBridge: () => ({
+    members: [
+      m(
+        'cable',
+        0.2,
+        [
+          [-12, 0.4],
+          [0, -0.6],
+          [12, 0.4],
+        ],
+        { ...smooth, ...road },
+      ),
+    ],
+    joints: [],
+  }),
   steelArchWood: () => ({ members: arch('steel', 'timber', 'timber'), joints: [] }),
   steelArch: () => all(arch('steel', 'steel', 'steel'), bolted),
   woodArch: () => all(arch('timber', 'timber', 'timber'), { type: 'merged' }),
@@ -382,7 +441,7 @@ const SCENES: Record<string, () => Structure> = {
   glueMixed: () => all(low('concrete', 'steel', 0.8), { type: 'glued', kept: null }),
   pins: () => ({ members: pins(), joints: [] }),
   ...Object.fromEntries(
-    (['timber', 'steel', 'concrete'] as const).flatMap((material) =>
+    (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
       (['merged', 'bolted'] as const).map((type) => [
         `shapes-${material}-${type}`,
         () => all(shapes(material), { type }),
@@ -390,7 +449,7 @@ const SCENES: Record<string, () => Structure> = {
     ),
   ),
   ...Object.fromEntries(
-    (['timber', 'steel', 'concrete'] as const).flatMap((material) =>
+    (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
       (['merged', 'bolted'] as const).map((type) => [
         `trimmed-${material}-${type}`,
         () => all(crossed(material), { type }),
@@ -400,8 +459,8 @@ const SCENES: Record<string, () => Structure> = {
   woodFrame: () => all(frame('timber'), bolted),
   steelFrame: () => ({ members: frame('steel'), joints: [] }),
   ...Object.fromEntries(
-    (['timber', 'steel', 'concrete'] as const).flatMap((host) =>
-      (['timber', 'steel', 'concrete'] as const).flatMap((guest) =>
+    (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((host) =>
+      (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((guest) =>
         (['merged', 'bolted', 'glued', 'slide', 'separate'] as const).map((type) => [
           `${host}-${guest}-${type}`,
           () =>

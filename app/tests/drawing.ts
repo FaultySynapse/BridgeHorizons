@@ -1,4 +1,4 @@
-import type { Page, PageScreenshotOptions } from '@playwright/test';
+import { expect, type Page, type PageScreenshotOptions } from '@playwright/test';
 
 /** Presses the button with exactly this name. */
 export const press = (page: Page, name: string) =>
@@ -65,6 +65,26 @@ export async function showStress(page: Page): Promise<void> {
   await press(page, 'Loads');
   // It stays when the tool is put down.
   await press(page, 'Loads');
+}
+
+/**
+ * The cost of what was built, once it stays the same. Right after a drag it can still be that of a preview, because the
+ * engine works in the background.
+ */
+export async function settledCost(page: Page): Promise<string> {
+  const read = async () => (await page.getByText(/^Cost /).textContent()) ?? '';
+  let last = '';
+  await expect
+    .poll(
+      async () => {
+        const before = last;
+        last = await read();
+        return last === before && last !== 'Cost $0';
+      },
+      { intervals: [400] },
+    )
+    .toBe(true);
+  return last;
 }
 
 /** Whether a pixel has the colour of joints that fail. */

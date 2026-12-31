@@ -1,4 +1,4 @@
-import type { HeightProfile, Member, Point, Station } from '../engine';
+import type { HeightProfile, MaterialId, Member, Point, Station } from '../engine';
 import { type Design, isCircle, type MemberStyle, samePoint, selectedMember } from './design';
 import { renumberJoints } from './joints';
 import { renumberTrims } from './trims';
@@ -42,7 +42,7 @@ export function changeHeight(design: Design, by: number, lowest: number): Design
   if (!stations) return design;
   const next = stations.map((station, index): Station => {
     if (!isSelected(design, index)) return station;
-    const height = Math.max(lowest, station.height + by);
+    const height = Math.max(lowest, rounded(station.height + by));
     return height === station.height ? station : { ...station, height };
   });
   return next.every((station, index) => station === stations[index])
@@ -74,9 +74,7 @@ export function resizeCircle(
   const member = selectedMember(design);
   const [station] = member?.stations ?? [];
   if (!station || !isCircle(member)) return design;
-  // Without the rounding errors of decimal steps, which would count as a change.
-  const rounded = Number((Math.round(about / sizeStep) * sizeStep).toFixed(6));
-  const diameter = Math.max(least, rounded);
+  const diameter = Math.max(least, rounded(Math.round(about / sizeStep) * sizeStep));
   if (station.height === diameter) return design;
   return change(design, { stations: [{ ...station, height: diameter }] });
 }
@@ -88,14 +86,28 @@ export function selectedHeights(design: Design): [number, number] | null {
   return heights?.length ? [Math.min(...heights), Math.max(...heights)] : null;
 }
 
-/** A circle stays one, whatever the curve. */
-export function restyle(design: Design, style: Partial<MemberStyle>): Design {
+/**
+ * A circle stays one, whatever the curve. Members that follow a path get as much thicker or thinner
+ * as is usual for the new material. Circles and preset shapes keep their size.
+ */
+export function restyle(
+  design: Design,
+  style: Partial<MemberStyle>,
+  heightOf: (material: MaterialId) => number,
+): Design {
   const member = selectedMember(design);
   if (!member) return design;
   const { material = member.material } = style;
   const curve = isCircle(member) ? member.curve : (style.curve ?? member.curve);
   if (member.material === material && member.curve === curve) return design;
-  return change(design, { material, curve });
+  const isPath = curve === 'straight' || curve === 'smooth';
+  const scale = isPath ? heightOf(material) / heightOf(member.material) : 1;
+  if (scale === 1) return change(design, { material, curve });
+  const stations = member.stations.map((station) => ({
+    ...station,
+    height: rounded(station.height * scale),
+  }));
+  return change(design, { material, curve, stations });
 }
 
 /** Says whether vehicles drive on the selected member. */
@@ -201,4 +213,9 @@ function change(design: Design, changes: Partial<Member>): Design {
   if (!selection || !member) return design;
   const members = structure.members.with(selection.member, { ...member, ...changes });
   return { ...design, structure: { ...structure, members } };
+}
+
+/** Without the rounding errors of decimal steps, which would count as a change. */
+function rounded(metres: number): number {
+  return Number(metres.toFixed(6));
 }

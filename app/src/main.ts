@@ -36,15 +36,13 @@ import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
   CIRCLE,
-  DEFAULT_HEIGHT,
   DRAWN_ROOM,
   FIRST_CURVE,
   FIRST_LOAD,
   GRID_STEP,
-  HEIGHT_STEP,
+  heightsOf,
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
-  LOWEST_HEIGHT,
   MOVEMENT_SECONDS,
   SHOWN_MOVEMENT,
   SIZE_HANDLE,
@@ -192,7 +190,7 @@ const tools = new Toolbox({
   editor,
   camera: viewport,
   gridStep: GRID_STEP,
-  height: DEFAULT_HEIGHT,
+  heightOf: (material) => heightsOf(material).usual,
   circle: CIRCLE,
   sizeHandle: SIZE_HANDLE,
   style: { material: scenario.materials[0], curve: FIRST_CURVE },
@@ -220,7 +218,7 @@ const tools = new Toolbox({
 const profiles = new ProfileFiller(
   engine,
   editor,
-  { slenderShare: SLENDER_SHARE, lowest: LOWEST_HEIGHT },
+  { slenderShare: SLENDER_SHARE, lowestOf: (material) => heightsOf(material).lowest },
   (reason) => {
     problem = reason;
     showToolbar();
@@ -335,8 +333,12 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   changeHeight: (direction) =>
     editor.apply((design) => {
       const member = selectedMember(design);
-      const size = isCircle(member) ? member?.stations[0]?.height : undefined;
-      if (size === undefined) return changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT);
+      if (!member) return design;
+      const size = isCircle(member) ? member.stations[0]?.height : undefined;
+      if (size === undefined) {
+        const { step, lowest } = heightsOf(member.material);
+        return changeHeight(design, direction * step, lowest);
+      }
       return resizeCircle(design, size + direction * CIRCLE.sizeStep, CIRCLE);
     }),
   toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),

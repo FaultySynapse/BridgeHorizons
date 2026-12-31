@@ -86,7 +86,7 @@ export class BuildTool extends Tool {
   }
 
   override drop(at: ScreenPoint, moved: boolean): void {
-    const { editor, height } = this.options;
+    const { editor } = this.options;
     if (this.shaping.holds) {
       const grip = this.shaping.drop(at, moved);
       if (grip?.on !== 'path') return;
@@ -105,7 +105,7 @@ export class BuildTool extends Tool {
       editor.apply((design) => startMember(design, this.style(), end));
       return;
     }
-    const member = memberBetween(this.style(), press.start, end, height);
+    const member = this.memberBetween(press.start, end);
     if (member) editor.apply((design) => addNewMember(design, member));
   }
 
@@ -131,7 +131,12 @@ export class BuildTool extends Tool {
   /** That member as it would be if it ended at the cursor. */
   private get preview(): Member | null {
     const { start, cursor } = this;
-    return start && cursor && memberBetween(this.style(), start, cursor, this.options.height);
+    return start && cursor && this.memberBetween(start, cursor);
+  }
+
+  private memberBetween(start: Point, end: Point): Member | null {
+    const style = this.style();
+    return memberBetween(style, start, end, this.options.heightOf(style.material));
   }
 
   /** Shows where a point would go. */
