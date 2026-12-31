@@ -39,7 +39,7 @@ What works now, as a placeholder:
 - The bridge stands over a river between two grassy banks, with a road, trees and hills. It is the same for every scenario, and nothing can be built on it or run into it. What is under water still shows a little.
 - While stress or strain is shown, the surroundings turn pale, so that they do not compete with it.
 - The grid shows only where the player can build, so not in Test.
-- The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles.
+- The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. The first scenario has a car instead.
 
 ## Joints and members
 
@@ -85,4 +85,4 @@ What we made of it, for v to react to:
 
 - [How should members look that pass each other in one layer?](https://github.com/FaultySynapse/BridgeHorizons/issues/167)
 
-Code: [`scenery.ts`](../../app/src/render/scenery.ts) for the surroundings, [`materials.ts`](../../app/src/render/materials.ts) and [`daylight.ts`](../../app/src/render/daylight.ts) for the look, [`layout.ts`](../../app/src/render/layout.ts) for what lies where across the bridge, [`dress/`](../../app/src/render/dress/dress.ts) for joints and profiles, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), [`railings.ts`](../../app/src/render/railings.ts), [`truck.ts`](../../app/src/render/truck.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them. [`analysis-view.ts`](../../app/src/render/analysis-view.ts) and [`moving-bracing.ts`](../../app/src/render/moving-bracing.ts) do so while stress shows and in Test.
+Code: [`scenery.ts`](../../app/src/render/scenery.ts) for the surroundings, [`materials.ts`](../../app/src/render/materials.ts) and [`daylight.ts`](../../app/src/render/daylight.ts) for the look, [`layout.ts`](../../app/src/render/layout.ts) for what lies where across the bridge, [`dress/`](../../app/src/render/dress/dress.ts) for joints and profiles, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), [`railings.ts`](../../app/src/render/railings.ts), [`truck.ts`](../../app/src/render/truck.ts) and [`car.ts`](../../app/src/render/car.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them. [`analysis-view.ts`](../../app/src/render/analysis-view.ts) and [`moving-bracing.ts`](../../app/src/render/moving-bracing.ts) do so while stress shows and in Test.

@@ -572,6 +572,7 @@ const viewport = new Viewport(
   1,
   { min: { x: -x, y: -y, z: 0 }, max: { x, y, z: 0 } } as never,
   true,
+  'truck',
   () => {},
 );
 viewport.setGrid(false);

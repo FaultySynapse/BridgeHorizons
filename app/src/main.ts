@@ -140,6 +140,7 @@ const viewport = new Viewport(
   GRID_STEP,
   spaceAround(challenge.route, SPACE_AROUND_ROAD),
   showsSurroundings(() => window.localStorage),
+  scenario.vehicleLook,
   (reading) => label.show(reading && { at: reading.at, text: describeReading(reading) }),
 );
 const header = document.createElement('header');

@@ -1,4 +1,5 @@
 import type { Achievement, Anchor, Challenge, MaterialId, Site } from '../engine';
+import type { VehicleLook } from '../vehicle-look';
 
 /** A place with something to carry, and what it takes to pass. */
 export interface Scenario {
@@ -11,6 +12,8 @@ export interface Scenario {
   readonly materials: readonly [MaterialId, ...MaterialId[]];
   /** What crosses, where, and the main goal. */
   readonly task: Omit<Challenge, 'achievements'>;
+  /** What the vehicle is drawn as. */
+  readonly vehicleLook: VehicleLook;
   /**
    * What is optional, in the order that the player sees. The keys name them in saved progress, so
    * they must be words that never change, though the amounts may.
