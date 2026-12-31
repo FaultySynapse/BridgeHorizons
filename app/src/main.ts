@@ -313,6 +313,12 @@ const movement = new Glide(MOVEMENT_SECONDS, () => {
     showToolbar();
   }
 });
+const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
+/** PLACEHOLDER (#17): the player cannot switch this in the game yet, only for the whole device. */
+const showMoving = () => viewport.setMoving(!document.hidden && !prefersStillness());
+stillness.addEventListener('change', showMoving);
+document.addEventListener('visibilitychange', showMoving);
+showMoving();
 const layers = new LayersPanel(
   ui,
   { stress: stressSwatches(), forces: FORCE_COLOURS },

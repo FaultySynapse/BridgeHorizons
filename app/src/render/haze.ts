@@ -6,6 +6,9 @@ export const AIR = new Color(0xdfe9f1);
 /** Metres to where things are lost in the air. */
 const REACH = 700;
 
+/** Seconds that things around the bridge have moved for. All of the scenery shares this. */
+export const clock = { value: 0 };
+
 /** How much of its colour the scenery loses everywhere, from 0 to 1. All of it shares this. */
 const fade = { value: 0 };
 
@@ -21,7 +24,8 @@ export function hazy<M extends Material>(material: M): M {
       .replace('void main() {', 'uniform float fade;\nuniform vec3 air;\nvoid main() {')
       .replace(
         '#include <dithering_fragment>',
-        `float lost = 1.0 - exp(-length(vViewPosition) / ${REACH.toFixed(1)} * 1.6);
+        `#include <dithering_fragment>
+        float lost = 1.0 - exp(-length(vViewPosition) / ${REACH.toFixed(1)} * 1.6);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, air, max(fade, lost));`,
       );
   };

@@ -1,20 +1,29 @@
+import { Matrix4, type Mesh } from 'three';
 import { random } from '../../textures';
 import { City, row, skyline } from '../buildings';
+import { type Buried, bury, DUCK, METRO, MOLE, PHONE_BOX } from '../buried';
 import {
   type Course,
   cutBank,
+  FORWARD,
   floorOf,
   footings,
   painted,
+  painting,
   plain,
   rimOf,
   shaded,
   sideOfGap,
 } from '../ground';
+import { loop } from '../motion';
 import { type Planted, plant } from '../plants';
+import { section } from '../section';
 import { Batch } from '../shapes';
-import type { Template } from '../template';
+import { TRAFFIC_ENDS } from '../surfaces';
+import type { Place, Template } from '../template';
 import { car, lamp, lorry } from '../traffic';
+
+const BURIED: Buried = { left: [PHONE_BOX, MOLE], right: [DUCK, METRO] };
 
 const FAR = 700;
 const COURSE: Course = {};
@@ -22,8 +31,30 @@ const COURSE: Course = {};
 const LANE = 3.6;
 const MEDIAN = 1.6;
 const PAINT = 0xe6e5df;
-/** How far the road is drawn in front of the bridge. Zoomed in, it goes past the view. */
-const FRONT = 190;
+
+/** After this many metres of road, the same cars come again, and how often they do. */
+const [ROUND, ROUNDS] = [330, 3];
+
+/** What drives through under the bridge and past the camera. */
+export const TRAFFIC = 'traffic';
+
+/** Cars that drive along the road at the same speed, in metres a second. Towards the player it is more than 0. */
+function stream({ floor, motion, surfaces }: Place, flow: Batch, speed: number): Mesh[] {
+  const cars = new Batch();
+  for (let round = 0; round < ROUNDS; round++) {
+    cars.addAll(flow, new Matrix4().makeTranslation(0, 0, -round * ROUND));
+  }
+  const meshes = cars.meshes(surfaces('traffic'));
+  const shadows = cars.shadows(floor, surfaces('trafficShade'));
+  // After the floor and what is painted on it, and before the grid.
+  for (const mesh of meshes) mesh.renderOrder = -0.3;
+  for (const mesh of shadows) mesh.renderOrder = -0.4;
+  const traffic = [...meshes, ...shadows];
+  for (const mesh of traffic) mesh.name = TRAFFIC;
+  return motion.add(traffic, (object, seconds) => {
+    object.position.z = TRAFFIC_ENDS.near + ROUND * loop(speed * seconds, ROUND);
+  });
+}
 
 /** A main road in a cutting, between the offices of a city. */
 export const cityRoad: Template = (place) => {
@@ -33,7 +64,7 @@ export const cityRoad: Template = (place) => {
   const cities = banks.map(() => new City());
   const street = new Batch();
   const marks = new Batch();
-  const traffic = new Batch();
+  const moving: Mesh[] = [];
   const trees: Planted[] = [];
   banks.forEach((bank, i) => {
     const city = cities[i] as City;
@@ -57,27 +88,32 @@ export const cityRoad: Template = (place) => {
 
   const { left, right, middle } = place.gap;
   const lanes = Math.max(1, Math.min(4, Math.floor(((right - left) / 2 - 2.5) / LANE)));
-  const length = FRONT + 500;
-  const along = (FRONT - 500) / 2;
+  const length = FORWARD + 500;
+  const along = (FORWARD - 500) / 2;
   street.box([0.7, 0.9, length], [middle, floor, along], 0xb4b2aa);
   for (const side of [-1, 1] as const) {
     const edge = middle + side * (MEDIAN / 2 + lanes * LANE);
     for (const x of [middle + (side * MEDIAN) / 2, edge]) {
-      marks.box([0.16, 0.03, length], [x, floor, along], PAINT);
+      painting(marks, x, floor, 500, PAINT);
     }
     for (let lane = 1; lane < lanes; lane++) {
       const x = middle + side * (MEDIAN / 2 + lane * LANE);
-      for (let z = 60; z > -300; z -= 9) marks.box([0.14, 0.03, 3], [x, floor, z], PAINT);
+      for (let z = 240; z > -300; z -= 9) marks.box([0.14, 0.03, 3], [x, floor, z], PAINT);
     }
-    for (let lane = 0; lane < lanes; lane++) {
-      const x = middle + side * (MEDIAN / 2 + (lane + 0.5) * LANE);
-      for (let z = -13 - 22 * next(); z > -290; z -= 13 + 34 * next()) {
-        // Drives on the right.
-        const at = { x, y: floor, z, turn: side > 0 ? 0 : Math.PI };
-        if (lane === lanes - 1 && next() < 0.35) lorry(traffic, at, next);
-        else car(traffic, at, next);
-        z -= 7;
+    // The slower ones, and all lorries, are on the outside.
+    for (const isSlow of [true, false]) {
+      const flow = new Batch();
+      for (let lane = 0; lane < lanes; lane++) {
+        if ((lane === lanes - 1) !== isSlow) continue;
+        const x = middle + side * (MEDIAN / 2 + (lane + 0.5) * LANE);
+        for (let z = -22 * next(); z > 8 - ROUND; z -= 20 + 34 * next()) {
+          // Drives on the right.
+          const at = { x, y: floor, z, turn: side > 0 ? 0 : Math.PI };
+          if (isSlow && next() < 0.35) lorry(flow, at, next);
+          else car(flow, at, next);
+        }
       }
+      moving.push(...stream(place, flow, -side * (isSlow ? 13 : 17)));
     }
     for (let z = -20; z > -260; z -= 30) lamp(street, middle, floor + 0.9, z, side);
   }
@@ -90,18 +126,19 @@ export const cityRoad: Template = (place) => {
   skyline(far, next, { x: middle - 20, y: floor, z: -560, count: 32, tallest: 32 });
   return [
     ...banks.flatMap((bank, i) => [
-      ...cutBank(bank, place, { land: 'paving', cut: 'footing' }),
+      ...cutBank(bank, place, { land: 'paving', cut: 'city' }),
       ...plain(bank, COURSE, place, { land: 'paving', far: FAR }),
       ...sideOfGap(bank, COURSE, place, { face: 'footing', far: FAR, steps: () => [[0.6, 1]] }),
       ...(cities[i]?.shadows(bank, rimOf(bank, COURSE, place), surfaces) ?? []),
     ]),
-    ...footings(place, 'footing'),
+    ...footings(place, 'city'),
+    ...section(place, 'city'),
+    ...bury(place, BURIED),
     ...floorOf(place, 'tarmac'),
     ...[far, ...cities].flatMap((city) => city.meshes(surfaces)),
     ...painted(marks, place),
     ...shaded(street.meshes(surfaces('plain'))),
-    ...traffic.meshes(surfaces('plain')),
-    ...traffic.shadows(floor, surfaces('shadeOnStone')),
+    ...moving,
     ...plant('oak', trees, surfaces, 'shadeOnStone'),
   ];
 };

@@ -104,7 +104,7 @@ export function varied(shader: string, { shift = [0, 0], shade = 0 }: Variation)
 
 /**
  * Hides that the pictures of a material repeat. It needs a `map`, and its other pictures have to be as
- * large as that. Call this after anything else that changes its shader.
+ * large as that. Call this after anything else that changes how the shader looks up its pictures.
  */
 export function unrepeated<M extends Material>(material: M, variation: Variation): M {
   const { onBeforeCompile } = material;

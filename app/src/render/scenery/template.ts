@@ -1,12 +1,15 @@
 import type { Object3D } from 'three';
 import type { Room } from '../layout';
 import type { Land } from './land';
+import type { Motion } from './motion';
 import type { Surfaces } from './surfaces';
 
 /** Where a template has to fit in. */
 export interface Place extends Land {
   readonly room: Room;
   readonly surfaces: Surfaces;
+  /** Takes what moves. It must not move into where the bridge goes, but may on the floor below it. */
+  readonly motion: Motion;
 }
 
 /**
