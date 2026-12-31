@@ -1,3 +1,4 @@
+import type { Backdrop } from '../backdrop';
 import type { Achievement, Anchor, Challenge, MaterialId, Member, Site } from '../engine';
 import type { VehicleLook } from '../vehicle-look';
 
@@ -8,6 +9,8 @@ export interface Scenario {
   /** What the player calls it. */
   readonly name: string;
   readonly site: Site;
+  /** What the place around it looks like. */
+  readonly backdrop: Backdrop;
   /** What the player can build with. The first is selected at the start. */
   readonly materials: readonly [MaterialId, ...MaterialId[]];
   /** What crosses, where, and the main goal. */

@@ -8,12 +8,8 @@ export interface Score {
 }
 
 /** Before a test, only the design can tell. */
-export function scoreOfDesign(goalParts: number, achievements: AchievementStanding[]): Score {
-  return {
-    verdict: 'undecided',
-    goal: Array.from({ length: goalParts }, () => ({ type: 'undecided' })),
-    achievements,
-  };
+export function scoreOfDesign(goal: Outcome[], achievements: AchievementStanding[]): Score {
+  return { verdict: 'undecided', goal, achievements };
 }
 
 /**

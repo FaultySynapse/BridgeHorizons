@@ -9,16 +9,20 @@ export const MIDDLE_PIER: Scenario = {
   id: 'middle-pier',
   name: 'Middle pier',
   site: { anchors: [block(-29, -25), block(-1, 1, -3), block(25, 29)] },
+  backdrop: 'cityRiver',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {
     vehicle: HEAVY_TRUCK,
     route: { from: { x: -29, y: 0 }, to: { x: 29, y: 0 } },
-    goal: [{ type: 'vehiclesCross', within: 60 }],
+    goal: [
+      { type: 'vehiclesCross', within: 60 },
+      { type: 'costsAtMost', cost: 10_500 },
+    ],
   },
   vehicleLook: 'truck',
   achievements: {
     thrifty: { type: 'costsAtMost', cost: 9000 },
-    sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
+    // None for a margin: no design that we tried has one within the budget.
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     boltless: { type: 'withoutJoints', joint: { type: 'bolted' } },
     shoestring: { type: 'costsAtMost', cost: 7000 },

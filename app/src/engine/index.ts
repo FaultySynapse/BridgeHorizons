@@ -1,11 +1,11 @@
 import { LatestClient } from './latest-client';
 import { runTest } from './run-test';
 import type {
-  Achievement,
   Analysis,
   AnalysisMesh,
   AnalysisReply,
   AnalysisRequest,
+  Challenge,
   Evaluation,
   EvaluationRequest,
   Handbook,
@@ -68,11 +68,16 @@ export type {
   VehicleState,
 } from './types';
 
+/** What a design is judged by. */
+export type Asked = Pick<Challenge, 'goal' | 'achievements'>;
+
+const NOTHING: Asked = { goal: [], achievements: [] };
+
 /** The Rust core as the app sees it. Only this folder touches WebAssembly. */
 export interface Engine {
   /**
-   * Shape and cost of a structure on its site, which achievements it could still earn, and the road
-   * that vehicles on a route would take. With `parts`, also the parts of members that others split them
+   * Shape and cost of a structure on its site, how it does on what is asked of it before
+   * any test, and the road that vehicles on a route would take. With `parts`, also the parts of members that others split them
    * into. Safe to call on every edit: resolves to `null` if a newer
    * call replaced this one before it started.
    */
@@ -80,7 +85,7 @@ export interface Engine {
     structure: Structure,
     site: Site,
     width: number,
-    achievements?: Achievement[],
+    asked?: Asked,
     route?: Route,
     parts?: boolean,
   ): Promise<Evaluation | null>;
@@ -133,8 +138,8 @@ export function startEngine(): Engine {
   let analyses: LatestClient<AnalysisRequest, AnalysisReply> | undefined;
   let lastMesh: AnalysisMesh | null = null;
   return {
-    evaluate: (structure, site, width, achievements = [], route, parts) =>
-      evaluations.request({ structure, site, width, achievements, route, parts }),
+    evaluate: (structure, site, width, { goal, achievements } = NOTHING, route, parts) =>
+      evaluations.request({ structure, site, width, goal, achievements, route, parts }),
     withHeightProfile: (member, profile) => profiles.request({ member, profile }),
     async analyse(structure, loads, site, width, route) {
       analyses ??= new LatestClient(

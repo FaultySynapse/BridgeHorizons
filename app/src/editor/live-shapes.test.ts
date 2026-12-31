@@ -1,5 +1,14 @@
 import { expect, test } from 'vitest';
-import type { Achievement, Evaluation, Point, Route, Site, Structure } from '../engine';
+import type {
+  Achievement,
+  Asked,
+  Evaluation,
+  GoalPart,
+  Point,
+  Route,
+  Site,
+  Structure,
+} from '../engine';
 import {
   addMember,
   changeHeight,
@@ -14,6 +23,7 @@ import { LiveShapes, type Shapes } from './live-shapes';
 
 const at = (x: number) => ({ x, y: 0 });
 const ROUTE: Route = { from: at(0), to: at(9) };
+const BUDGET: GoalPart = { type: 'costsAtMost', cost: 500 };
 const WOOD: Achievement = { type: 'madeOnlyOf', materials: ['timber'] };
 const STEEL = { material: 'steel', curve: 'straight', side: 'middle' } as const;
 /** The fake engine finds any member that reaches this point impossible. */
@@ -30,7 +40,7 @@ class SlowEngine {
     structure: Structure,
     _site: Site,
     _width: number,
-    achievements: Achievement[] = [],
+    { goal, achievements }: Asked = { goal: [], achievements: [] },
     route?: Route,
     parts?: boolean,
   ): Promise<Evaluation | null> {
@@ -51,6 +61,7 @@ class SlowEngine {
           })),
           joints: [],
           cost: stations.length,
+          goal: goal.map(() => ({ type: 'met' as const, time: 0 })),
           achievements: achievements.map(() => 'possible' as const),
           road: route
             ? {
@@ -97,7 +108,7 @@ async function setup() {
     editor,
     { anchors: [] },
     4,
-    { achievements: [WOOD], route: ROUTE },
+    { goal: [BUDGET], achievements: [WOOD], route: ROUTE },
     (latest) => shown.push(latest),
   );
   /** Shows another member, from 1 to the cursor. */

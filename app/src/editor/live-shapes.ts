@@ -1,12 +1,13 @@
 import type {
-  Achievement,
   AchievementStanding,
+  Asked,
   Engine,
   JointSetting,
   JointShape,
   Member,
   MemberPart,
   MemberShape,
+  Outcome,
   Road,
   Route,
   Site,
@@ -39,6 +40,8 @@ export interface Shapes {
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   cost: number;
+  /** One for each part of the goal: what the cost of what is shown decides already. */
+  goal: Outcome[];
   /** One for each achievement: whether what is shown could still earn it. */
   achievements: AchievementStanding[];
   /** The parts of members that can be trimmed, or null if the subject did not ask. */
@@ -48,8 +51,7 @@ export interface Shapes {
 }
 
 /** What a design is for. */
-export interface LiveSetting {
-  achievements: Achievement[];
+export interface LiveSetting extends Asked {
   route: Route;
 }
 
@@ -158,6 +160,7 @@ export class LiveShapes {
       joints: evaluation.joints,
       problem,
       cost: evaluation.cost,
+      goal: evaluation.goal,
       achievements: evaluation.achievements,
       parts: evaluation.parts,
       road: evaluation.road ?? { members: [], picked: false, ramps: new Float64Array() },
@@ -165,8 +168,8 @@ export class LiveShapes {
   }
 
   private evaluate(structure: Structure, parts: boolean) {
-    const { achievements, route } = this.setting;
-    return this.engine.evaluate(structure, this.site, this.width, achievements, route, parts);
+    const { route } = this.setting;
+    return this.engine.evaluate(structure, this.site, this.width, this.setting, route, parts);
   }
 }
 

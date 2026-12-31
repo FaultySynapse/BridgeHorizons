@@ -9,11 +9,15 @@ export const STEP_UP: Scenario = {
   id: 'step-up',
   name: 'Step up',
   site: { anchors: [block(-16, -12), block(12, 16, 2)] },
+  backdrop: 'canyon',
   materials: ['concrete', 'timber'],
   task: {
     vehicle: TRUCK,
     route: { from: { x: -16, y: 0 }, to: { x: 16, y: 2 } },
-    goal: [{ type: 'vehiclesCross', within: 60 }],
+    goal: [
+      { type: 'vehiclesCross', within: 60 },
+      { type: 'costsAtMost', cost: 4000 },
+    ],
   },
   vehicleLook: 'truck',
   achievements: {

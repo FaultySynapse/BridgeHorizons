@@ -9,11 +9,15 @@ export const HEAVY_LOAD: Scenario = {
   id: 'heavy-load',
   name: 'Heavy load',
   site: { anchors: [block(-19, -15), block(15, 19)] },
+  backdrop: 'cityRoad',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {
     vehicle: HEAVY_TRUCK,
     route: { from: { x: -19, y: 0 }, to: { x: 19, y: 0 } },
-    goal: [{ type: 'vehiclesCross', within: 60 }],
+    goal: [
+      { type: 'vehiclesCross', within: 60 },
+      { type: 'costsAtMost', cost: 6500 },
+    ],
   },
   vehicleLook: 'truck',
   achievements: {

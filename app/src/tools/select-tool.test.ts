@@ -139,6 +139,10 @@ test('all go as one edit, and undo brings them back selected', () => {
   expect(lit()).toEqual([]);
   draw();
   expect(lit()).toEqual(['member 1', 'member 2']);
+  expect(tools.active).toBe('select');
+  tools.redo();
+  expect(left()).toEqual([0, 9]);
+  expect(tools.active).toBe('modify');
 });
 
 test('a new material is one edit, and keeps them selected and lit', () => {

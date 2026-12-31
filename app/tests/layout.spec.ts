@@ -96,8 +96,12 @@ const squeezed = (page: Page) =>
       .filter((b) => b.getClientRects().length > 0)
       .filter((b) => {
         const { left, right } = b.getBoundingClientRect();
-        // A picker may shorten what is picked, but the picture stays whole.
-        const isCut = b.scrollWidth > b.clientWidth && getComputedStyle(b).display !== 'inline';
+        // A picker may shorten what is picked, but the picture stays whole. The list that lies over it
+        // cannot be seen, and is wider than it in Safari.
+        const picture = b.matches('.pick') && b.querySelector('.icon')?.getBoundingClientRect();
+        const isCut = picture
+          ? picture.left < left || picture.right > right
+          : b.scrollWidth > b.clientWidth && getComputedStyle(b).display !== 'inline';
         return left < 0 || right > window.innerWidth || isCut;
       })
       .map((b) => b.textContent),
@@ -377,6 +381,24 @@ test('the controls for a member take one row on low phones, and stay with a poin
       await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
     const row = await page.locator('.tools').boundingBox();
     expect.soft(row?.height, `${width}×${height}`).toBeLessThan(width < height ? 125 : 70);
+  }
+});
+
+test('the controls for a member are wide enough to press on phones', async ({ page }) => {
+  // Fewer in a row upright, where they take two.
+  for (const [width, height, least] of [
+    [667, 331, 30],
+    [812, 325, 30],
+    [390, 664, 30],
+    [360, 640, 30],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+    for (const button of await page.locator('.tools button:visible').all()) {
+      const box = await button.boundingBox();
+      expect.soft(box?.width, `${width}`).toBeGreaterThanOrEqual(least);
+      expect.soft(box?.height, `${width}`).toBeGreaterThanOrEqual(44);
+    }
   }
 });
 
