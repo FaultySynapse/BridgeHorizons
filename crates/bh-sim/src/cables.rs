@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use bh_fea::{Cable, Loads, MaterialPoint, Mesh, Model, Vec2};
+use bh_fea::{Cable, Contact, Loads, MaterialPoint, Mesh, Model, Vec2};
 
 use crate::build::{GRAVITY, pieces};
 use crate::carve::area;
@@ -24,9 +24,9 @@ pub(crate) fn cable(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Cable
 pub(crate) fn split_at_joints(model: &mut Model) -> usize {
     let ties = model.all_ties().flat_map(|tie| [tie.a, tie.b]);
     let points = model.contacts.iter().flat_map(|contact| &contact.points);
-    let lines = model.contacts.iter().flat_map(|contact| &contact.line);
+    let beside_points = (model.contacts.iter()).flat_map(|contact| touched(&model.mesh, contact));
     let joined: BTreeSet<usize> = (ties.chain(points.copied()).map(|at| at.element))
-        .chain(lines.map(|&(element, _)| element))
+        .chain(beside_points)
         .collect();
     let (mut free, mut held) = (Vec::new(), Vec::new());
     for cable in &model.cables {
@@ -49,6 +49,20 @@ pub(crate) fn split_at_joints(model: &mut Model) -> usize {
     free.append(&mut held);
     model.cables = free;
     count
+}
+
+/// The elements along the line of a contact that its points are at. The line is the whole outside of a
+/// part, so most of it can be far from the joint.
+fn touched<'a>(mesh: &'a Mesh, contact: &'a Contact) -> impl Iterator<Item = usize> + 'a {
+    /// In local coordinates, so a tenth of an element. The points can be a hair outside.
+    const NEAR: f64 = 0.2;
+    let points: Vec<Vec2> = (contact.points.iter())
+        .map(|at| mesh.position(at.element, at.local))
+        .collect();
+    let line = contact.line.iter().map(|&(element, _)| element);
+    line.filter(move |&element| {
+        (points.iter()).any(|&at| mesh.locate_within(element, at, NEAR).is_some())
+    })
 }
 
 /// Adds the weight of the first `free` cables of a model where each is held, shared as by a beam that
