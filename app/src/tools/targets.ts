@@ -1,5 +1,5 @@
-import { choiceFor, isCircle, isShape, selectedJoint } from '../editor';
-import { membersWithin } from '../editor/hit';
+import { choiceFor, isCircle, isShape, selectedJoints } from '../editor';
+import { isNear, membersWithin } from '../editor/hit';
 import type { JointShape, Member, MemberShape, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { Choice } from './choices';
@@ -7,7 +7,7 @@ import type { ToolOptions } from './tool';
 
 /** How close a press must be to a point or member, in CSS pixels. Sized for a fingertip. */
 export const REACH = 22;
-/** The same for a joint or circle among members. Shorter, because they crowd what they are on. */
+/** The same for a circle among members. Shorter, because it crowds what it is on. */
 export const CROWDED_REACH = 11;
 /**
  * What is this much further away than the nearest could be meant as well, in CSS pixels. Nobody is
@@ -40,30 +40,33 @@ export class Targets {
     return !preview && members === structure.members && trims === structure.trims;
   }
 
-  /** The selected joint as last drawn, or null until it is. */
-  get drawnJoint(): JointShape | null {
-    if (!this.upToDate) return null;
-    return selectedJoint(this.options.editor.design, this.options.drawn().joints);
+  /** The selected joints as last drawn, or none until they are. */
+  get drawnJoints(): JointShape[] {
+    if (!this.upToDate) return [];
+    return selectedJoints(this.options.editor.design, this.options.drawn().joints);
   }
 
-  /** The selected joint with the player's latest choice, which may not be drawn yet. */
-  get joint(): JointShape | null {
-    const drawn = this.drawnJoint;
-    const choice = drawn && choiceFor(this.options.editor.design, drawn);
-    // One that no longer suits the materials has no effect.
-    if (!choice || !drawn.choices.some(({ type }) => type === choice.type)) return drawn;
-    const kept = ('kept' in choice && choice.kept) || drawn.kept;
-    return { ...drawn, joint: choice, kept };
+  /** The same with the player's latest choices, which may not be drawn yet. */
+  get joints(): JointShape[] {
+    return this.drawnJoints.map((drawn) => {
+      const choice = choiceFor(this.options.editor.design, drawn);
+      // One that no longer suits the materials has no effect.
+      if (!choice || !drawn.choices.some(({ type }) => type === choice.type)) return drawn;
+      const kept = ('kept' in choice && choice.kept) || drawn.kept;
+      return { ...drawn, joint: choice, kept };
+    });
   }
 
-  /** Everything that a press could mean, except points: circles, then joints, then members. */
+  /**
+   * The members that a press could mean, circles first. Joints are only for the joint tool, which
+   * asks for them itself.
+   */
   choicesAt(at: ScreenPoint): Choice[] {
     const circles = this.circlesAt(at);
     const nearby = circles.length === 0 ? this.options.drawn().shapes : [];
     const members = this.membersAt(at, this.outlinesBut(isCircle), nearby);
     return [
       ...circles.map((member): Choice => ({ kind: 'member', member })),
-      ...this.jointsAt(at, CROWDED_REACH).map((joint): Choice => ({ kind: 'joint', joint })),
       ...members
         .filter((member) => !circles.includes(member))
         .map((member): Choice => ({ kind: 'member', member })),
@@ -81,6 +84,23 @@ export class Targets {
     const { joints } = this.options.drawn();
     const regions = joints.map(({ region }) => ({ areas: [region] }));
     return this.nearest(regions, at, reach).flatMap((index) => joints[index] ?? []);
+  }
+
+  /** The drawn joints that come within reach of a straight line between two pixels. */
+  jointsAlong(from: ScreenPoint, to: ScreenPoint, reach: number): JointShape[] {
+    const { camera, drawn } = this.options;
+    const [a, b] = [camera.pointAt(from), camera.pointAt(to)];
+    if (!a || !b) return [];
+    const metres = this.reachAt(to, reach);
+    // Close enough together that nothing worth mentioning fits between.
+    const steps = Math.ceil((2 * Math.hypot(to.x - from.x, to.y - from.y)) / reach);
+    const places = Array.from({ length: steps + 1 }, (_, i) => {
+      const share = steps > 0 ? i / steps : 0;
+      return { x: a.x + share * (b.x - a.x), y: a.y + share * (b.y - a.y) };
+    });
+    return drawn().joints.filter(({ region }) =>
+      places.some((place) => isNear(region, place, metres)),
+    );
   }
 
   /** The indices of the circles under a pixel, or of the nearest within reach if there are none. */

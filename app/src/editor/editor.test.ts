@@ -40,7 +40,7 @@ const isNew = {
   draft: null,
   isNew: true,
   pickedSide: 'middle',
-  joint: null,
+  joints: [],
   pattern: null,
   copies: null,
 };

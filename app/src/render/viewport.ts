@@ -348,10 +348,10 @@ export class Viewport {
     this.showAnalysis();
   }
 
-  /** The joints to mark, the one of them that is selected, and those that fail. */
+  /** The joints to mark, those of them that are selected, and those that fail. */
   setJoints(
     joints: readonly JointShape[],
-    selected: JointShape | null,
+    selected: readonly JointShape[],
     failing: ReadonlySet<JointShape>,
   ): void {
     this.joints.set(joints, selected, failing);
