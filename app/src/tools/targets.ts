@@ -80,14 +80,17 @@ export class Targets {
   }
 
   /**
-   * Prefers the front face, then the other visible faces, then what is nearly under the pixel. A
-   * circle comes after what it goes through, because `circlesAt` finds those.
+   * Prefers what is seen there while the bridge is bent out of place, then the front face, then the
+   * other visible faces, then what is nearly under the pixel. A circle comes after what it goes
+   * through, because `circlesAt` finds those.
    */
   memberAt(at: ScreenPoint): number | null {
     const { camera, drawn } = this.options;
     const { shapes, members } = drawn();
     const point = camera.pointAt(at);
     const around = shapes.map((shape, index) => (isCircle(members[index]) ? NOWHERE : shape));
+    const moved = camera.movedMemberAt(at);
+    if (moved !== null && !isCircle(members[moved])) return moved;
     return (
       (point && memberWithin(around, point, 0)) ??
       (point && memberWithin(shapes, point, 0)) ??

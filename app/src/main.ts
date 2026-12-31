@@ -28,6 +28,7 @@ import {
   startEngine,
   type TestLoad,
 } from './engine';
+import { Glide } from './glide';
 import { showsSurroundings } from './graphics';
 import { finishedJoints, givesWay, usedByJoint } from './joint-use';
 import { type Footing, LoadFootings } from './load-footings';
@@ -42,6 +43,7 @@ import {
   heightsOf,
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
+  MOVEMENT_SECONDS,
   SHOWN_MOVEMENT,
   SIZE_HANDLE,
   SLENDER_SHARE,
@@ -51,7 +53,7 @@ import {
   TEST_SPEEDS,
 } from './placeholders';
 import { type Progress, ProgressStore, pointsLeft } from './progress';
-import { exaggerationUnderLoads } from './render/deformation';
+import { MovementScale } from './render/deformation';
 import { FORCE_COLOURS } from './render/force-view';
 import { fullForce, weightOf } from './render/forces';
 import { fullStrain, largestStrain } from './render/strain-scale';
@@ -69,7 +71,7 @@ import { HANGING, type LoadsState } from './ui/controls/load-controls';
 import type { SelectedState } from './ui/controls/member-controls';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
-import { LayersPanel } from './ui/layers-panel';
+import { type LayerChoice, LayersPanel } from './ui/layers-panel';
 import { ModeSwitch } from './ui/mode-switch';
 import { describeReading, describeSpan, PlaceLabel } from './ui/place-label';
 import { PlaybackPanel } from './ui/playback-panel';
@@ -223,20 +225,28 @@ const profiles = new ProfileFiller(
   },
 );
 
+/** What the player has switched on. */
+let shownLayers: LayerChoice = { stress: false, strain: false, movement: false, forces: false };
+/** How many times movement is enlarged on screen while building. */
+const movement = new Glide(MOVEMENT_SECONDS, () => {
+  if (!player.active) showLayers();
+});
+/** Asks each time, because a list that is kept can be behind when the player changes this. */
+const prefersStillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const layers = new LayersPanel(
   ui,
   { stress: stressSwatches(), forces: FORCE_COLOURS },
   (choice) => {
-    if (player.active) player.setLayers(choice);
-    else {
-      const { stress, strain, movement, forces } = choice;
-      viewport.setLayers({
-        stress,
-        strain,
-        exaggeration: movement ? exaggeration : 0,
-        outline: movement,
-        forces,
-      });
+    const switched = choice.movement !== shownLayers.movement;
+    shownLayers = choice;
+    const target = choice.movement ? exaggeration : 0;
+    if (!player.active && switched && !prefersStillness()) movement.moveTo(target);
+    else movement.set(target);
+    showLayers();
+    // So that it is enlarged as suits the bridge when it is switched on again.
+    if (switched && !choice.movement) {
+      movementScale.reset();
+      showScales();
     }
   },
   () => {
@@ -265,7 +275,15 @@ let failedJoints: JointShape[] = [];
 /** Progress before the test on screen added to it, or null if it has not. */
 let progressBefore: Progress | null = null;
 let exaggeration = 0;
+const movementScale = new MovementScale({
+  usual: SHOWN_MOVEMENT,
+  most: LARGEST_SHOWN_MOVEMENT,
+});
 let shownAnalysis: Analysis | null = null;
+/** How many members the design had at the last analysis that was shown. */
+let analysedMembers = 0;
+/** What its joints were between, in the same order as its bonds. */
+let analysedJoints = '';
 const ownWeight = new OwnWeight(engine, site, STRUCTURE_WIDTH, challenge.route, () => {
   // Not `show`, because no shapes have changed, and asking again would clear a message about them.
   showAnalysis();
@@ -369,6 +387,18 @@ function modeChanged(): void {
   loads.select(null);
 }
 
+/** Puts the layers that the player chose on the view. */
+function showLayers(): void {
+  if (player.active) {
+    player.setLayers(shownLayers);
+    return;
+  }
+  const { stress, strain, forces } = shownLayers;
+  const exaggeration = movement.value;
+  const outline = shownLayers.movement || exaggeration > 0;
+  viewport.setLayers({ stress, strain, exaggeration, outline, forces });
+}
+
 /** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
   const testing = modes.rules.results === 'test' && settled();
@@ -381,6 +411,8 @@ function showAnalysis(): void {
       layers.show(null);
     }
   }
+  // To build on. Those that only look at the bridge or pick from it do without.
+  viewport.setGhost(modes.rules.edit && tools.active !== 'modify' && tools.active !== 'load');
   showOwnWeight();
   showLoads();
   if (testing) designTest.show(editor.design.structure);
@@ -456,7 +488,12 @@ function showOwnWeight(): void {
   if (status.state === 'refused') viewport.setFaulty(status.member);
   else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
   const checking = modes.rules.results === 'own-weight';
-  viewport.setWaiting(checking && !analysis && editor.design.structure.members.length > 0);
+  const { members } = editor.design.structure;
+  const waiting = checking && !analysis && members.length > 0;
+  viewport.setWaiting(waiting);
+  // Results of a moment ago stay, so that the player sees stress change with an edit. They would be
+  // in the way of a drag, and of members that come and go.
+  if (waiting && lastAnalysis()) return;
   // The player can still close them, to go on building without results.
   if (checking && !analysis?.possible) layers.showNothing();
   else if (!checking && !player.active) layers.show(null);
@@ -467,12 +504,30 @@ function showOwnWeight(): void {
     viewport.setAnalysisMesh(null);
     return;
   }
-  const { mesh, result, sag, standing } = analysis;
+  const { mesh, result, standing } = analysis;
   footings.update(standing);
   if (mesh !== shownMesh) viewport.setAnalysisMesh(mesh);
   viewport.setAnalysisResult(result);
-  const shares = { usual: SHOWN_MOVEMENT, most: LARGEST_SHOWN_MOVEMENT };
-  exaggeration = exaggerationUnderLoads(mesh, sag, result, shares);
+  if (members.length !== analysedMembers) movementScale.reset();
+  analysedMembers = members.length;
+  analysedJoints = pairsOf(drawn.joints);
+  showScales();
+}
+
+/** Results of a moment ago that can still stand in for those of the design. */
+function lastAnalysis(): Analysis | null {
+  const { members } = editor.design.structure;
+  const isEdited = tools.subject.members === members && members.length === analysedMembers;
+  const checking = modes.rules.results === 'own-weight';
+  return checking && isEdited && shownAnalysis?.possible ? shownAnalysis : null;
+}
+
+/** Chooses how to draw the results of own weight and loads. */
+function showScales(): void {
+  if (!shownAnalysis?.possible) return;
+  const { mesh, result, sag } = shownAnalysis;
+  if (!shownLayers.movement) movementScale.reset();
+  exaggeration = movementScale.for(mesh, sag, result);
   const strain = fullStrain(largestStrain(result));
   viewport.setFullStrain(strain);
   layers.show({ exaggeration, fullStrain: strain, closable: true });
@@ -564,9 +619,15 @@ function showJoints(): void {
 
 /** How much of what it can take each joint on screen takes, as far as that is known and shown. */
 function usedJoints(): Map<JointShape, number> {
-  const analysis = currentAnalysis();
+  // So that marks do not blink during an edit. One that adds or removes a joint has to wait.
+  const isSame = pairsOf(drawn.joints) === analysedJoints;
+  const analysis = currentAnalysis() ?? (isSame ? lastAnalysis() : null);
   if (!analysis?.possible) return new Map();
   return usedByJoint(drawn.joints, drawn.members.length, analysis.bonds);
+}
+
+function pairsOf(joints: readonly JointShape[]): string {
+  return JSON.stringify(joints.map(({ between }) => between));
 }
 
 /** The joints that are pulled harder than they can take. */

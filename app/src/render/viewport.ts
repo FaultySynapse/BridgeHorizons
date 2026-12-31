@@ -1,6 +1,5 @@
 import {
   ACESFilmicToneMapping,
-  Box3,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -125,6 +124,7 @@ export class Viewport {
   private readonly scenery: Scenery | null;
   private faded = false;
   private waiting = false;
+  private ghost = false;
   private readonly grid: Grid;
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
@@ -221,7 +221,8 @@ export class Viewport {
   setBridge(bridge: Bridge): void {
     this.shown = bridge;
     this.bridge.set(bridge);
-    this.analysis.setForm(this.bridge.form);
+    // While results wait, those on screen are of the members before.
+    if (!this.waiting) this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.showRoad();
   }
@@ -270,7 +271,7 @@ export class Viewport {
    * Call `setAnalysisResult` as often as needed after this, for example as a load moves.
    */
   setAnalysisMesh(mesh: AnalysisMesh | null): void {
-    this.analysis.setMesh(mesh);
+    this.analysis.setMesh(mesh, this.bridge.form);
     this.failedJoints.setMesh(mesh);
     // A break leaves the triangles as they are.
     const triangles = mesh?.triangles.length ?? 0;
@@ -284,7 +285,10 @@ export class Viewport {
     this.showAnalysis();
   }
 
-  /** While results are on their way, the surroundings stay as they are rather than flash. */
+  /**
+   * While results are on their way, the surroundings stay as they are rather than flash. The last
+   * results may stay on screen too, though the bridge has changed.
+   */
   setWaiting(waiting: boolean): void {
     if (waiting === this.waiting) return;
     this.waiting = waiting;
@@ -317,6 +321,13 @@ export class Viewport {
     this.driving = vehicle;
     this.showForces();
     this.requestFrame();
+  }
+
+  /** Whether to show the bridge as built as well, while it is bent out of place. */
+  setGhost(shown: boolean): void {
+    if (shown === this.ghost) return;
+    this.ghost = shown;
+    this.showAnalysis();
   }
 
   setLayers(layers: Layers): void {
@@ -394,6 +405,13 @@ export class Viewport {
     return hit && { x: hit.x, y: hit.y };
   }
 
+  /** The index of the member drawn at a pixel while the bridge is bent out of place, or null. */
+  movedMemberAt(at: Pixel): number | null {
+    if (this.layers.exaggeration === 0) return null;
+    this.aimRay(at);
+    return this.analysis.memberUnder(this.raycaster);
+  }
+
   /** The index of the member under a pixel, on any of its faces, or null. */
   memberAt(at: Pixel): number | null {
     this.aimRay(at);
@@ -413,8 +431,8 @@ export class Viewport {
 
   /** Shows everything, including the member being drawn, or a default area when there is nothing. */
   fitView(): void {
-    const bounds = new Box3();
-    for (const object of [this.bridge.object, this.points.object, this.additions.object]) {
+    const { bounds } = this.bridge;
+    for (const object of [this.points.object, this.additions.object]) {
       bounds.expandByObject(object);
     }
     const { min, max } = bounds.isEmpty() ? this.site : bounds;
@@ -450,9 +468,13 @@ export class Viewport {
     this.requestFrame(false);
   }
 
-  /** The analysed structure takes the place of the members while any layer is on. */
+  /**
+   * The analysed structure takes the place of the members while any layer is on. It never has the
+   * one that is being drawn.
+   */
   private showAnalysis(): void {
-    this.bridge.object.visible = !this.analysis.object.visible;
+    const isMoved = this.ghost && this.layers.exaggeration > 0;
+    this.bridge.setExtent(!this.analysis.object.visible ? 'whole' : isMoved ? 'ghost' : 'draft');
     this.joints.setFilled(!this.analysis.coloured);
     this.fade();
     this.showRoad();
@@ -484,7 +506,7 @@ export class Viewport {
   }
 
   private placeShadows(): void {
-    const bounds = new Box3().expandByObject(this.ground).expandByObject(this.bridge.object);
+    const bounds = this.bridge.bounds.expandByObject(this.ground);
     // Room for what drives on top, and for what falls.
     this.daylight.cover(bounds.isEmpty() ? bounds : bounds.expandByScalar(SHADOW_ROOM));
   }

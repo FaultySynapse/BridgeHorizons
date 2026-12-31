@@ -9,6 +9,7 @@ app/src/main.ts          wires the parts together
   own-weight.ts          asks for the results under own weight and test loads
   design-test.ts         runs the test of the design
   test-loads.ts          the test loads that stand on the structure
+  glide.ts               moves a number over a moment, for movement that is switched on
   load-footings.ts       where to draw them, also while results are missing
   test-player.ts         plays a recorded test in the view
   campaign.ts            which scenario is open, and the tree as the player sees it
@@ -53,7 +54,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - [`LiveShapes`](../../app/src/editor/live-shapes.ts) is the only one that asks for the shapes of the design being edited. Edits take effect at once, and one that the engine finds impossible is rolled back. It asks one question at a time.
 - [`Modes`](../../app/src/modes.ts) is the only place that knows the current mode, and whether results show while building. Ask its rules what is allowed instead of comparing modes, and end what a mode must not leave behind in `modeChanged` in `main.ts`. `showAnalysis` there starts and stops results.
 - Each tool is a [`Tool`](../../app/src/tools/tool.ts) in a file of its own, with its controls in [`ui/controls/`](../../app/src/ui/toolbar.ts). `Toolbox` passes presses to the active one, and follows the design: a member that is being drawn needs the build tool, and one that is selected later needs none. So undo also brings back the right tool. [`Shaping`](../../app/src/tools/shaping.ts) is how the selected member is dragged into shape, with the build tool or without one. A new member is part of the structure from the end of its first drag, and `Design.isNew` tells that the player is not done with it. Add a tool there, and its button in `tool-bar.ts`.
-- Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them.
+- Analysis reaches the view as an `AnalysisMesh` once, then an `AnalysisResult` for each position of the loads. The view does not know which [mode](../gameplay/testing.md) asked for them. While new ones are on their way, `showOwnWeight` in `main.ts` decides whether the last ones stay, and `MovementScale` keeps them comparable.
 - A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
 - Each test gets [a worker of its own](../../app/src/engine/run-test.ts), which sends it in parts and ends with it. Ending the worker is also how a test is cut short, and it frees all its memory.
 - One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
