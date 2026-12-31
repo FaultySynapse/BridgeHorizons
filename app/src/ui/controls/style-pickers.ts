@@ -1,7 +1,7 @@
 import type { Side, Slope } from '../../editor';
 import type { CurveType, MaterialId, PathType, PresetShape, ShapeType } from '../../engine';
-import { picker } from '../elements';
-import { icon } from '../icons';
+import type { IconName } from '../icons';
+import { PickButton } from '../pick-button';
 
 export interface Style {
   material: MaterialId;
@@ -17,6 +17,14 @@ export const MATERIAL_NAMES: Record<MaterialId, string> = {
   soil: 'Soil',
   silt: 'Silt',
   rock: 'Rock',
+};
+
+const MATERIAL_ICONS: Record<MaterialId, IconName> = {
+  steel: 'steel',
+  concrete: 'concrete',
+  timber: 'timber',
+  cable: 'cable',
+  soil: 'soil',
 };
 
 /** Curves to pick from. The others are shapes. */
@@ -44,20 +52,27 @@ export function styleName({ material, curve }: Pick<Style, 'material' | 'curve'>
 
 export const isPath = (curve: CurveType): curve is PathType => curve in CURVE_NAMES;
 
-/** Lets the player pick from these materials. */
+/** What a picker is at while the things that it is for differ. It cannot be picked. */
+export const MIXED = '';
+
+/** Lets the player pick from these materials. `mixed` is what to say while several differ. */
 export function materialPicker(
   materials: readonly MaterialId[],
   onPick: (material: MaterialId) => void,
-): HTMLSelectElement {
-  const element = picker('Material', offeredMaterials(materials));
-  element.addEventListener('change', () => onPick(element.value as MaterialId));
-  return element;
+  mixed?: string,
+): PickButton {
+  const names = offeredMaterials(materials);
+  return new PickButton(
+    'Material',
+    mixed ? { [MIXED]: mixed, ...names } : names,
+    { [MIXED]: 'select', ...MATERIAL_ICONS },
+    (material) => onPick(material as MaterialId),
+  );
 }
 
-export function curvePicker(onPick: (curve: CurveType) => void): HTMLSelectElement {
-  const element = picker('Curve', CURVE_NAMES);
-  element.addEventListener('change', () => onPick(element.value as CurveType));
-  return element;
+export function curvePicker(onPick: (curve: CurveType) => void): PickButton {
+  const icons: Record<PathType, IconName> = { straight: 'straight', smooth: 'smooth' };
+  return new PickButton('Curve', CURVE_NAMES, icons, (curve) => onPick(curve as CurveType));
 }
 
 /** What the sides are called. On a steep member, above is also to one side, which says more. */
@@ -67,25 +82,20 @@ const SIDE_NAMES: Record<Slope, Record<Side, string>> = {
   falling: { above: 'Right', middle: 'Middle', below: 'Left' },
 };
 
-/** Lets the player pick where the thickness lies. A picture tells it where there is no room for words. */
-export class SidePicker {
-  readonly element = document.createElement('span');
-  private readonly select: HTMLSelectElement;
-
+/** Lets the player pick where the thickness lies. The picture shows it too. */
+export class SidePicker extends PickButton {
   constructor(onPick: (side: Side) => void) {
-    this.select = picker('Thickness', SIDE_NAMES.level);
-    this.select.addEventListener('change', () => onPick(this.select.value as Side));
-    this.element.className = 'side';
-    this.element.append(icon('thickness'), this.select);
+    super('Thickness', SIDE_NAMES.level, 'thickness', (side) => onPick(side as Side));
+    this.element.classList.add('side');
   }
 
-  show(side: Side, slope: Slope): void {
+  showSide(side: Side, slope: Slope): void {
     for (const option of this.select.options) {
       const name = SIDE_NAMES[slope][option.value as Side];
       // Browsers may close an open list when it changes.
       if (option.text !== name) option.text = name;
     }
-    this.select.value = side;
+    this.show(side);
     this.element.dataset.shown = SIDE_NAMES[slope][side].toLowerCase();
     this.element.dataset.steep = String(slope !== 'level');
   }
@@ -95,10 +105,9 @@ export class SidePicker {
 export function shapePicker(
   offer: 'all' | 'two-ended',
   onPick: (shape: ShapeType) => void,
-): HTMLSelectElement {
-  const element = picker('Shape', offer === 'all' ? SHAPE_NAMES : PRESET_NAMES);
-  element.addEventListener('change', () => onPick(element.value as ShapeType));
-  return element;
+): PickButton {
+  const names = offer === 'all' ? SHAPE_NAMES : PRESET_NAMES;
+  return new PickButton('Shape', names, 'shape', (shape) => onPick(shape as ShapeType));
 }
 
 /** The names of these materials by id, always in the same order. */

@@ -1,8 +1,9 @@
 import type { Slope } from '../../editor';
 import type { HeightProfile } from '../../engine';
-import { button, picker, row } from '../elements';
+import { group, signButton, stepButton } from '../elements';
 import { formatHeights } from '../format';
 import { icon } from '../icons';
+import { PickButton } from '../pick-button';
 import { type PullActions, pullButtonFor } from '../pull-button';
 import { isPath, type Style } from './style-pickers';
 
@@ -14,8 +15,6 @@ export interface SelectedState extends Style {
   road: boolean;
   /** The profile that the heights came from, or null once the member has changed. */
   profile: HeightProfile['type'] | null;
-  /** Whether it was only just drawn, with the build tool. */
-  isNew: boolean;
 }
 
 export interface MemberActions extends PullActions {
@@ -34,42 +33,45 @@ const PROFILE_NAMES: Record<HeightProfile['type'], string> = {
 
 /** Changes the selected member. Its style has controls of its own. */
 export class MemberControls {
-  private readonly row = row();
+  private readonly group = group('member', 'long');
   private readonly heights = document.createElement('output');
+  private readonly what = document.createElement('span');
+  private readonly size = document.createTextNode('');
   private readonly height: HTMLButtonElement;
   private readonly arch: HTMLButtonElement;
   private readonly road: HTMLButtonElement;
-  private readonly profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
+  private readonly profile: PickButton;
 
   constructor(root: HTMLElement, actions: MemberActions) {
+    this.what.className = 'what';
     this.heights.className = 'heights';
+    this.heights.append(this.what, this.size);
     this.height = pullButtonFor('thickness', '', actions);
-    this.height.append(this.heights, icon('up-down'));
+    this.height.append(icon('up-down'), this.heights);
     this.arch = pullButtonFor('arch', 'Arch', actions);
-    this.arch.append(icon('up-down'));
+    this.arch.prepend(icon('arch'));
     const move = pullButtonFor('move', 'Move', actions);
-    move.append(icon('move'));
-    this.row.classList.add('one-line', 'member');
-    // Where this row scrolls, browsers leave a focused control half out of sight.
-    this.row.addEventListener('focusin', ({ target }) => {
-      if (target instanceof Element) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
-    this.profile.addEventListener('change', () => {
-      const { value } = this.profile;
-      if (value) actions.fillHeights(value as HeightProfile['type']);
-    });
-    this.road = button('Road', actions.toggleRoad);
-    this.row.append(
-      button('−', () => actions.changeHeight(-1), 'Lower'),
+    move.prepend(icon('move'));
+    this.profile = new PickButton(
+      'Height profile',
+      { '': 'Profile', ...PROFILE_NAMES },
+      'profile',
+      (type) => {
+        if (type) actions.fillHeights(type as HeightProfile['type']);
+      },
+    );
+    this.road = signButton('road', 'Road', actions.toggleRoad);
+    this.group.append(
+      stepButton('−', () => actions.changeHeight(-1), 'Lower'),
       this.height,
-      button('+', () => actions.changeHeight(1), 'Higher'),
+      stepButton('+', () => actions.changeHeight(1), 'Higher'),
       this.arch,
+      this.profile.element,
       move,
       this.road,
-      this.profile,
-      button('Delete member', actions.removeMember),
+      signButton('bin', 'Delete', actions.removeMember, 'Delete member'),
     );
-    root.append(this.row);
+    root.append(this.group);
   }
 
   focus(): void {
@@ -77,32 +79,28 @@ export class MemberControls {
   }
 
   get shown(): boolean {
-    return !this.row.hidden;
+    return !this.group.hidden;
   }
 
   update(state: SelectedState | null): void {
-    const wasHidden = this.row.hidden;
-    this.row.hidden = !state;
-    // On a phone this row scrolls. It starts at the front again for the next member.
-    if (wasHidden) this.row.scrollLeft = 0;
+    this.group.hidden = !state;
     if (!state) return;
     const isShape = !isPath(state.curve);
-    const what = isShape ? sizeName(state.curve) : 'Height';
-    const heights = `${what} ${formatHeights(state.heights)}`;
-    this.heights.textContent = heights;
+    this.what.textContent = `${isShape ? sizeName(state.curve) : 'Height'} `;
+    this.size.data = formatHeights(state.heights);
     // Not every browser takes the name from an output.
-    this.height.setAttribute('aria-label', heights);
+    this.height.setAttribute('aria-label', `${this.what.textContent}${this.size.data}`);
     this.road.hidden = state.curve === 'circle';
-    for (const element of [this.arch, this.profile]) element.hidden = isShape;
-    this.profile.value = state.profile ?? '';
+    this.arch.hidden = this.profile.hidden = isShape;
+    this.profile.show(state.profile ?? '');
     this.road.setAttribute('aria-pressed', String(state.road));
   }
 }
 
 const sizeName = (curve: Style['curve']) => (curve === 'circle' ? 'Size' : 'Width');
 
-export function memberHint({ curve, isNew }: SelectedState): string {
+export function memberHint({ curve }: SelectedState): string {
   if (curve === 'circle') return 'Drag its centre to move it, or the dot to resize it';
   if (!isPath(curve)) return 'Drag to move it, or its ends or dot to resize it';
-  return isNew ? 'Bend it, or draw the next one' : 'Drag it anywhere to bend it';
+  return 'Drag it anywhere to bend it';
 }

@@ -50,13 +50,6 @@ export interface Design {
   /** The start of a member that has no end yet. */
   readonly draft: Draft | null;
   readonly selection: Selection | null;
-  /** Whether the selected member was only just drawn, and the player has not said that it is done. */
-  readonly isNew: boolean;
-  /**
-   * The side that was picked for the new member. It can come to lie on another when it is turned over,
-   * because it keeps its material on the same side of its line.
-   */
-  readonly pickedSide?: Side;
   /** The joints the player is setting up. */
   readonly joints: readonly JointPlace[];
   /** The indices of the members that the player selected to change together. */
@@ -73,7 +66,6 @@ export type Edit = (design: Design) => Design;
 export const NOTHING_IN_HAND: Omit<Design, 'structure'> = {
   draft: null,
   selection: null,
-  isNew: false,
   joints: [],
   group: [],
   pattern: null,
@@ -85,7 +77,7 @@ export const EMPTY_DESIGN: Design = {
   structure: { members: [], joints: [] },
 };
 
-/** Selects a member, or nothing at all. A new member is done once it is no longer selected. */
+/** Selects a member, or nothing at all. */
 export function select(design: Design, selection: Selection | null): Design {
   const { draft, structure, selection: current } = design;
   if (draft || (selection && !structure.members[selection.member])) return design;
@@ -97,8 +89,7 @@ export function select(design: Design, selection: Selection | null): Design {
     current?.point === selection?.point
   )
     return design;
-  const isNew = design.isNew && selection?.member === current?.member;
-  return { ...design, selection, isNew, joints: [], group: [], pattern: null, copies: null };
+  return { ...design, selection, joints: [], group: [], pattern: null, copies: null };
 }
 
 export function selectedMember({ structure, selection }: Design): Member | null {

@@ -46,6 +46,7 @@ test('draws a truss with one drag, changes it as a whole, and undoes it', async 
 
   await press(page, 'Done');
   await expect(steps).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
   await press(page, 'Undo');
   await press(page, 'Undo');
   await expect(page.getByText('Cost $0')).toBeVisible();
@@ -120,6 +121,9 @@ test('copies a post along the bridge', async ({ page, hasTouch }) => {
   await expect(page.getByText('3 copies')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Thicker' })).toBeHidden();
   await expect.poll(async () => dollars(await settledCost(page))).toBeGreaterThan(before);
+  // Once they are done, the next can be picked.
+  await press(page, 'Done');
+  await toggleTool(page, 'Pattern');
   // The post stands on the bridge, so a press there could mean either.
   await pressAt(page, hasTouch, 0.2, 0.5);
   await expect(hint(page)).toHaveText(/Pick one$/);

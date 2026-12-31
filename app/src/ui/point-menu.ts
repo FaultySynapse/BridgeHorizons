@@ -8,6 +8,8 @@ import { type PullActions, pullButtonFor } from './pull-button';
 export interface PointMenuState {
   /** Where the point is on screen, in CSS pixels. */
   at: ScreenPoint;
+  /** Where the member runs on screen, which the menu keeps off. */
+  line: readonly ScreenPoint[];
   /** Its height in metres. */
   height: number;
   canRemove: boolean;
@@ -41,20 +43,74 @@ const SIDE = 8;
 const EDGE = 4;
 
 /**
- * The top left of a menu of this size: above the point, or below it where that has no room. With room
- * for neither it gets nearer to the point, but stays off the other controls.
+ * The top left of a menu of this size next to the point: above, below or beside it, wherever it covers
+ * least of the member, which runs along `line`. With room for none of these it gets nearer to the point,
+ * but stays off the other controls. A `current` place that is still good is kept, so that the menu stays
+ * under the finger.
  */
-export function placeMenu(at: ScreenPoint, size: { width: number; height: number }, room: Room) {
-  const farthest = Math.max(room.left + SIDE, room.right - SIDE - size.width);
-  const x = Math.min(Math.max(at.x - size.width / 2, room.left + SIDE), farthest);
-  const inTheWay = room.panels.filter(({ left, right }) => left < x + size.width && right > x);
-  const highest = Math.max(0, ...inTheWay.map(({ bottom }) => bottom)) + EDGE;
-  const lowest = Math.max(highest, room.bottom - EDGE - size.height);
-  const [above, below] = [at.y - GAP - size.height, at.y + GAP];
-  if (above >= highest) return { x, y: Math.min(above, lowest) };
-  if (below <= lowest) return { x, y: Math.max(below, highest) };
-  const isRoomier = lowest - at.y > at.y - size.height - highest;
+export function placeMenu(
+  at: ScreenPoint,
+  { width, height }: { width: number; height: number },
+  room: Room,
+  line: readonly ScreenPoint[] = [],
+  current: ScreenPoint | null = null,
+): ScreenPoint {
+  const [first, last] = [room.left + SIDE, room.right - SIDE - width];
+  const x = Math.max(first, Math.min(at.x - width / 2, last));
+  const highestAt = (x: number) => {
+    const inTheWay = room.panels.filter(({ left, right }) => left < x + width && right > x);
+    return Math.max(0, ...inTheWay.map(({ bottom }) => bottom)) + EDGE;
+  };
+  const highest = highestAt(x);
+  const lowest = Math.max(highest, room.bottom - EDGE - height);
+  const beside = (x: number) => ({
+    x,
+    y: Math.max(highestAt(x), Math.min(at.y - height / 2, room.bottom - EDGE - height)),
+  });
+  const covered = ({ x, y }: ScreenPoint) =>
+    lengthWithin(line, { left: x, right: x + width, top: y, bottom: y + height });
+  const isFree = (place: ScreenPoint) => {
+    const isInside = place.x >= first && place.x <= last;
+    return isInside && place.y >= highestAt(place.x) && place.y <= lowest;
+  };
+  if (current && isFree(current)) return current;
+  const places = [
+    { x, y: Math.min(at.y - GAP - height, lowest) },
+    { x, y: Math.max(at.y + GAP, highest) },
+    beside(at.x + GAP),
+    beside(at.x - GAP - width),
+  ].filter(isFree);
+  if (places.length > 0) {
+    // The first of those that are equally good.
+    return places.reduce((best, place) => (covered(place) < covered(best) - 1 ? place : best));
+  }
+  const isRoomier = lowest - at.y > at.y - height - highest;
   return { x, y: isRoomier ? lowest : highest };
+}
+
+/** How much of a line of straight pieces lies in a box. */
+function lengthWithin(line: readonly ScreenPoint[], box: Box): number {
+  let total = 0;
+  for (const [i, a] of line.entries()) {
+    const b = line[i + 1];
+    if (!b) break;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    let [from, to] = [0, 1];
+    for (const [start, step, low, high] of [
+      [a.x, dx, box.left, box.right],
+      [a.y, dy, box.top, box.bottom],
+    ] as const) {
+      if (step === 0) {
+        if (start < low || start > high) to = -1;
+        continue;
+      }
+      const [p, q] = [(low - start) / step, (high - start) / step];
+      from = Math.max(from, Math.min(p, q));
+      to = Math.min(to, Math.max(p, q));
+    }
+    total += Math.max(0, to - from) * Math.hypot(dx, dy);
+  }
+  return total;
 }
 
 /** Changes only the selected point. It floats next to that. */
@@ -67,8 +123,8 @@ export class PointMenu {
   private readonly remove: HTMLButtonElement;
   private readonly room: () => Room;
   private readonly passFocus: () => void;
-  /** Where the point was when the menu was put next to it. */
-  private placed: ScreenPoint | null = null;
+  /** Where the point was when the menu was put next to it, and where the menu went. */
+  private placed: { at: ScreenPoint; menu: ScreenPoint } | null = null;
 
   /**
    * `room` tells what is free of other controls. `passFocus` is called when the menu goes while one of
@@ -139,10 +195,14 @@ export class PointMenu {
     // Not every browser takes the name from an output.
     this.height.setAttribute('aria-label', `Point height ${this.value.data}`);
     this.remove.disabled = !state.canRemove;
-    if (state.held && this.placed?.x === at.x && this.placed.y === at.y) return;
-    this.placed = at;
+    const { placed } = this;
+    const isStill = placed?.at.x === at.x && placed.at.y === at.y;
+    if (state.held && isStill) return;
     const { offsetWidth: width, offsetHeight: height } = this.menu;
-    const { x, y } = placeMenu(at, { width, height }, this.room());
+    const current = isStill ? placed.menu : null;
+    const menu = placeMenu(at, { width, height }, this.room(), state.line, current);
+    this.placed = { at, menu };
+    const { x, y } = menu;
     this.menu.style.setProperty('--x', `${x}px`);
     this.menu.style.setProperty('--y', `${y}px`);
   }

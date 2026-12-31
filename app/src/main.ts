@@ -6,15 +6,12 @@ import {
   canRemovePoint,
   changeHeight,
   changePattern,
-  confirmPattern,
   type Design,
-  dropPattern,
   Editor,
   EMPTY_DESIGN,
   isShape,
   type Pattern,
   removeMember,
-  removeMembers,
   removePoint,
   removeSelected,
   resizeShape,
@@ -93,6 +90,7 @@ import type { SelectedState } from './ui/controls/member-controls';
 import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
 import { Drawers } from './ui/drawers';
+import type { ScreenPoint } from './ui/gestures';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
@@ -367,28 +365,24 @@ const designTest = new DesignTest(
 
 const commands = {
   finish: () => {
-    // It counts as done once it is not selected.
-    if (editor.design.selection) editor.apply((design) => select(design, null), false);
-    editor.apply(confirmPattern, false);
+    if (tools.hasInHand) tools.leave();
   },
-  cancel: () => {
-    if (tools.stopChoosing()) return;
-    if (tools.active !== 'modify' || tools.pulls) tools.back();
-    else editor.apply((design) => select(design, null), false);
-  },
+  cancel: () => tools.back(),
   remove: () => {
     if (loads.selected !== null) loads.remove();
-    else if (editor.design.group.length > 0) commands.removeGroup();
-    else editor.apply(editor.design.pattern || editor.design.copies ? dropPattern : removeSelected);
+    else if (editor.design.group.length > 0) tools.removeGroup();
+    else if (editor.design.pattern || editor.design.copies) tools.removePattern();
+    else editor.apply(removeSelected);
   },
   removePoint: () => editor.apply(removePoint),
-  removeGroup: () => editor.apply((design) => removeMembers(design, design.group)),
+  removeGroup: () => tools.removeGroup(),
+  removePattern: () => tools.removePattern(),
   removeMember: () => editor.apply(removeMember),
   undo: () => {
     if (profiles.cancel()) showToolbar();
     else tools.undo();
   },
-  redo: () => editor.redo(),
+  redo: () => tools.redo(),
   playPause: () => {
     if (player.active) player.playPause();
   },
@@ -401,7 +395,7 @@ const pulls: PullActions = {
   step: (pull, across, up) => tools.step(pull, across, up),
 };
 /** What comes, goes and changes size along the top of the view. */
-const panelsOnTop = [header, ...ui.querySelectorAll('.goals-button, .drawer, .layers')];
+const panelsOnTop = [...header.children, ...ui.querySelectorAll('.goals-button, .drawer, .layers')];
 const pointMenu = new PointMenu(
   ui,
   {
@@ -426,8 +420,8 @@ const pointMenu = new PointMenu(
 );
 const toolbar = new Toolbar(dock, scenario.materials, {
   ...commands,
-  cancel: () => tools.dropNew(),
-  toggleTool: (tool) => tools.toggle(tool),
+  pickTool: (tool) => tools.pick(tool),
+  leave: () => tools.leave(),
   restyle: (style) => tools.restyle(style),
   pickShape: (shape) => tools.pickShape(shape),
   pickPattern: (kind) => tools.pickPattern(kind),
@@ -473,7 +467,7 @@ const sizes = new ResizeObserver(() => {
   showPointMenu();
   choiceList.refit();
 });
-for (const part of [canvas, dock, ...panelsOnTop]) sizes.observe(part);
+for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
@@ -834,7 +828,18 @@ function showPointMenu(): void {
   const shows = at && now && (inView || pointMenu.hasFocus);
   const held = tools.pulls !== null;
   const canRemove = canRemovePoint(editor.design);
-  pointMenu.update(shows ? { at, height: now.height, canRemove, held } : null);
+  pointMenu.update(
+    shows ? { at, line: selectedLine(), height: now.height, canRemove, held } : null,
+  );
+}
+
+/** Where the selected member runs on screen. Straight from point to point until it is drawn. */
+function selectedLine(): ScreenPoint[] {
+  const { structure, selection } = editor.design;
+  const shape =
+    drawn.members === structure.members ? drawn.shapes[selection?.member ?? -1] : undefined;
+  const line = shape?.axis ?? selectedMember(editor.design)?.stations ?? [];
+  return line.flatMap(({ position }) => viewport.pixelAt(position) ?? []);
 }
 
 function showParts(): void {
@@ -923,10 +928,9 @@ function showToolbar(): void {
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),
+    hasInHand: tools.hasInHand,
     canUndo,
     canRedo,
-    canCancel: tools.hasUnfinished,
-    canFinish: tools.canFinish,
   });
 }
 
@@ -993,6 +997,5 @@ function selectedState(): SelectedState | null {
     road: member.road ?? false,
     heights,
     profile: profiles.current,
-    isNew: design.isNew,
   };
 }
