@@ -5,6 +5,7 @@ import {
   drawn,
   drawStrongBridge,
   press,
+  results,
   showStress,
   toggleTool,
   wholeTest,
@@ -212,7 +213,7 @@ test('the menu at a point covers nothing else, and not the point, at any phone s
   await page.mouse.click(0.5 * width, 0.5 * height);
   await expect(menu).toBeVisible();
   await expectRoom(page, 'A selected point with stress', false);
-  await press(page, 'Close layers');
+  await press(page, 'Stress');
   await expectRoomWithGoals(page, 'A selected point');
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
@@ -431,11 +432,10 @@ test('nothing covers anything else when there is no stress to show, at any phone
   page,
 }) => {
   await draw(page, 0.3, 0.7, 0.35);
-  await toggleTool(page, 'Loads');
-  await expect(page.locator('.layers')).toHaveText(/No stress to show yet/);
+  await showStress(page);
+  await expect(page.locator('.hint')).toHaveText(/Cannot show/);
   await expectRoomWithGoals(page, 'No stress');
-  await press(page, 'Close layers');
-  await expect(page.locator('.layers')).toBeHidden();
+  await press(page, 'Stress');
   await expect(page.locator('.hint')).not.toHaveText(/Cannot show/);
 });
 
@@ -481,7 +481,7 @@ test('nothing covers anything else with stress and a member selected, at any pho
   // It tries every phone seven times.
   test.slow();
   await showStress(page);
-  await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
+  await expect(results(page)).toBeVisible();
   await pressBridge(page, 0.3);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Stress');
@@ -515,8 +515,7 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   await timeline.fill(end);
   await expect(page.locator('.verdict')).toBeVisible();
   await expectRoomWithGoals(page, 'Test');
-  await press(page, 'Movement');
-  await press(page, 'Forces');
+  for (const layer of ['Stress', 'Movement', 'Forces']) await press(page, layer);
   await expectRoomWithGoals(page, 'Test with every layer');
   await expectRoomWithCosts(page, 'Test with every layer');
 });

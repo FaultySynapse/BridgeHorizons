@@ -29,19 +29,15 @@ export interface AnalysisSummary {
   exaggeration: number;
   /** The strain at the ends of the scale. */
   fullStrain: number;
-  /** A remark about where the results come from, if they need one. */
-  note?: string;
-  /** Whether the player can put the layers away. */
-  closable?: boolean;
 }
 
 /**
- * Switches for the layers, and their legends. PLACEHOLDER: stress is a percentage
- * of what the material can take until v decides how technical it should be (#18).
+ * Switches for the layers, and the legends of those that are on. Always in view, whether or not there
+ * are results. All are off until the player switches one on. PLACEHOLDER: stress is a percentage of
+ * what the material can take until v decides how technical it should be (#18).
  */
 export class LayersPanel {
   private readonly panel = document.createElement('section');
-  private readonly note = document.createElement('p');
   private readonly stressLegend: HTMLElement;
   private readonly strainLegend: HTMLElement;
   /** What the ends of the strain scale stand for. */
@@ -52,21 +48,17 @@ export class LayersPanel {
   /** The same number, in the button, for screens too low for the sentence. */
   private readonly factor = document.createElement('span');
   private readonly choice: LayerChoice = {
-    stress: true,
+    stress: false,
     strain: false,
     movement: false,
     forces: false,
   };
-  private readonly close: HTMLButtonElement;
+  /** Whether there is anything for them to explain. */
+  private hasLegends = false;
   private readonly onChange: (choice: LayerChoice) => void;
 
-  /** `onClose` is called when the player puts the layers away. */
-  constructor(
-    root: HTMLElement,
-    colours: LegendColours,
-    onChange: (choice: LayerChoice) => void,
-    onClose: () => void,
-  ) {
+  /** `onChange` is called when the player switches a layer. */
+  constructor(root: HTMLElement, colours: LegendColours, onChange: (choice: LayerChoice) => void) {
     this.onChange = onChange;
     const { stress, forces } = colours;
     this.stressLegend = stressLegend(stress);
@@ -77,60 +69,59 @@ export class LayersPanel {
     this.panel.setAttribute('aria-label', 'Layers');
     const switches = document.createElement('div');
     switches.className = 'switches';
-    const movement = this.layerSwitch('Movement', 'movement');
+    // Joined, because at most one of them is on.
+    const pair = document.createElement('div');
+    pair.className = 'one-of';
+    pair.setAttribute('role', 'group');
+    pair.setAttribute('aria-label', 'Colours');
+    pair.append(this.colourSwitch('Stress', 'stress'), this.colourSwitch('Strain', 'strain'));
+    const movement = this.ownSwitch('Movement', 'movement');
     this.factor.className = 'factor';
     this.movementNote.className = 'movement-note';
-    movement.append(this.factor);
-    this.close = button('✕', onClose, 'Close layers');
-    this.close.classList.add('close');
-    switches.append(
-      this.layerSwitch('Stress', 'stress'),
-      this.layerSwitch('Strain', 'strain'),
-      movement,
-      this.layerSwitch('Forces', 'forces'),
-      this.close,
-    );
+    movement.lastElementChild?.append(this.factor);
+    switches.append(pair, movement, this.ownSwitch('Forces', 'forces'));
     this.panel.append(
-      this.note,
       switches,
       this.stressLegend,
       this.strainLegend,
       this.forceKey,
       this.movementNote,
     );
-    this.panel.hidden = true;
+    this.update();
     root.append(this.panel);
   }
 
-  /** Offers the layers for the latest analysis, or hides them when there is none. */
-  show(summary: AnalysisSummary | null): void {
-    this.panel.hidden = summary === null;
-    if (!summary) return;
-    this.setEmpty(false);
-    this.close.hidden = !summary.closable;
-    this.note.textContent = summary.note ?? '';
-    this.note.hidden = !summary.note;
-    const times = Math.round(summary.exaggeration);
-    this.factor.textContent = ` ${times}×`;
-    for (const end of [this.strainEnds.firstElementChild, this.strainEnds.lastElementChild]) {
-      if (end) end.textContent = formatStrain(summary.fullStrain);
+  /**
+   * Puts the numbers of the latest results in the legends. While results are on their way the legends
+   * stay as they are, and without any they make room for the view.
+   */
+  show(results: AnalysisSummary | 'pending' | null): void {
+    this.panel.dataset.results = results && results !== 'pending' ? 'shown' : 'none';
+    this.hasLegends = results !== null;
+    if (results && results !== 'pending') {
+      const times = Math.round(results.exaggeration);
+      this.factor.textContent = ` ${times}×`;
+      for (const end of [this.strainEnds.firstElementChild, this.strainEnds.lastElementChild]) {
+        if (end) end.textContent = formatStrain(results.fullStrain);
+      }
+      this.movementNote.textContent =
+        times === 1 ? 'Movement at its real size' : `Movement enlarged ${times}×`;
     }
-    this.movementNote.textContent =
-      times === 1 ? 'Movement at its real size' : `Movement enlarged ${times}×`;
     this.update();
   }
 
-  /** Offers only to put the layers away, because there is nothing to show in them. */
-  showNothing(): void {
-    this.panel.hidden = false;
-    this.setEmpty(true);
-    this.note.textContent = 'No stress to show yet';
-    this.note.hidden = false;
-    this.close.hidden = false;
+  /** Has a strip of colours. While it is on, a cross says that another press switches it off. */
+  private colourSwitch(name: string, layer: 'stress' | 'strain'): HTMLButtonElement {
+    const element = this.layerSwitch(name, layer);
+    element.append(layerSign('hue'));
+    return element;
   }
 
-  private setEmpty(empty: boolean): void {
-    this.panel.classList.toggle('empty', empty);
+  /** Has a box to tick, because it goes with any other. */
+  private ownSwitch(name: string, layer: 'movement' | 'forces'): HTMLButtonElement {
+    const element = this.layerSwitch(name, layer);
+    element.append(layerSign('tick'));
+    return element;
   }
 
   private layerSwitch(name: string, layer: keyof LayerChoice): HTMLButtonElement {
@@ -139,6 +130,7 @@ export class LayersPanel {
       if (layer === 'stress') this.choice.strain = false;
       if (layer === 'strain') this.choice.stress = false;
       this.update();
+      this.onChange({ ...this.choice });
     });
     this.buttons.set(layer, element);
     return element;
@@ -148,12 +140,24 @@ export class LayersPanel {
     for (const [layer, button] of this.buttons) {
       button.setAttribute('aria-pressed', String(this.choice[layer]));
     }
-    this.stressLegend.hidden = !this.choice.stress;
-    this.strainLegend.hidden = !this.choice.strain;
-    this.forceKey.hidden = !this.choice.forces;
-    this.movementNote.hidden = !this.choice.movement;
-    this.onChange({ ...this.choice });
+    const { choice, hasLegends } = this;
+    this.stressLegend.hidden = !(hasLegends && choice.stress);
+    this.strainLegend.hidden = !(hasLegends && choice.strain);
+    this.forceKey.hidden = !(hasLegends && choice.forces);
+    this.movementNote.hidden = !(hasLegends && choice.movement);
+    this.factor.hidden = !hasLegends;
   }
+}
+
+/** What is above the name in a button. The picture is only to look at: `aria-pressed` tells the same. */
+function layerSign(picture: 'hue' | 'tick'): HTMLElement {
+  const element = document.createElement('span');
+  element.className = 'layer-sign';
+  const sign = document.createElement('i');
+  sign.className = picture;
+  sign.setAttribute('aria-hidden', 'true');
+  element.append(sign);
+  return element;
 }
 
 function stressLegend({ steps, overload }: StressColours): HTMLElement {
