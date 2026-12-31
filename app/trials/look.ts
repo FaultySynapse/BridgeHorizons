@@ -687,7 +687,7 @@ async function show(
   if (!structure) throw new Error(`No scene ${name}`);
   const on = ground ? site : { anchors: [] };
   for (const [member, x, y] of name.startsWith('trimmed') ? CUTS : []) {
-    const all = await engine.evaluate(structure, on, STRUCTURE_WIDTH, [], undefined, true);
+    const all = await engine.evaluate(structure, on, STRUCTURE_WIDTH, undefined, undefined, true);
     const part = all?.parts?.find((p) => p.member === member && isIn({ x, y }, p.area));
     if (part) {
       const others = (structure.trims ?? []).filter((trim) => trim.member !== member);
@@ -698,7 +698,7 @@ async function show(
     structure,
     on,
     STRUCTURE_WIDTH,
-    [],
+    undefined,
     ground ? task.route : undefined,
   );
   if (!found) throw new Error('Overtaken');
