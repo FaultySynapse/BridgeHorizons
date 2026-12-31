@@ -9,7 +9,7 @@ const KINDS: Record<string, readonly string[]> = {
 };
 const shelf: Shelf = {
   file: (name, kind) => (KINDS[name]?.includes(kind) ? `${name}/${kind}` : undefined),
-  about: (name) => (KINDS[name] ? { metres: 4, moves: [1, 0] } : undefined),
+  about: (name) => (KINDS[name] ? { span: [4, 2], moves: [1, 0] } : undefined),
 };
 const shelved = (load = async (url: string) => Object.assign(new Texture(), { name: url })) =>
   new Pictures(shelf, load);
@@ -20,7 +20,7 @@ test('files take the place of everything that is made up', async () => {
   const before = material.version;
   await shelved().put(material, 'clay');
   expect(material.map?.name).toBe('clay/colour');
-  expect(material.map?.repeat.toArray()).toEqual([0.25, 0.25]);
+  expect(material.map?.repeat.toArray()).toEqual([0.25, 0.5]);
   expect(material.map?.colorSpace).toBe(SRGBColorSpace);
   expect(material.normalMap?.name).toBe('clay/normal');
   expect(material.normalMap?.colorSpace).toBe('');
@@ -68,6 +68,18 @@ test('each file loads once, and every change is told', async () => {
   await pictures.put(new MeshLambertMaterial(), 'sand');
   expect(load).toHaveBeenCalledOnce();
   expect(listener).toHaveBeenCalledTimes(2);
+});
+
+test('tries again after a picture did not load', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const load = vi.fn(async () => new Texture()).mockRejectedValueOnce(new Error('offline'));
+  const pictures = shelved(load);
+  const material = new MeshLambertMaterial();
+  await pictures.put(material, 'sand');
+  expect(material.map).toBeNull();
+  await pictures.put(material, 'sand');
+  expect(material.map).not.toBeNull();
+  warn.mockRestore();
 });
 
 test('only a texture with a file decides how its repeats are hidden', () => {

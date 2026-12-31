@@ -2,7 +2,7 @@
 
 # Textures
 
-Every texture of the game, the most valuable first. Each folder has `about.json` with its use and status, the pictures the game uses now, the prompt that is pending, and the prompts of all earlier rounds in `rounds/`.
+Textures that pictures can replace, the most valuable first. The game makes up the others in code, and these too until they have a picture. Each folder has `about.json` with its use and status, its current pictures, the prompt that is pending, and the prompts of each earlier round in `rounds/`.
 
 | Texture | Now | Status | Rounds | Use | Covers | Pictures |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -14,10 +14,10 @@ Every texture of the game, the most valuable first. Each folder has `about.json`
 | [steel](steel) | none yet | needs generation run | 0 | Steel members and plates | 3 m | colour, roughness |
 | [timber](timber) | none yet | needs generation run | 0 | Large wooden beams glued from boards | 1.2 m | colour, height |
 | [water](water) | none yet | needs generation run | 0 | Rivers and the sea | 8 m | colour, height |
-| [topsoil](topsoil) | none yet | needs generation run | 0 | Top layer of the cut face | 3 m | colour, height |
-| [gravel](gravel) | none yet | needs generation run | 0 | A layer of the cut face | 3 m | colour, height |
+| [topsoil](topsoil) | none yet | needs generation run | 0 | Top layer of the cut face. Not in the game before the layers of the cut face | 3 m | colour, height |
+| [gravel](gravel) | none yet | needs generation run | 0 | A layer of the cut face. Not in the game before the layers of the cut face | 3 m | colour, height |
 | [silt](silt) | none yet | needs generation run | 0 | Soft wet ground to build on | 4 m | colour, height, roughness |
-| [sandstone](sandstone) | none yet | needs generation run | 0 | Canyon walls and cut face | 8 m | colour, height |
+| [sandstone](sandstone) | none yet | needs generation run | 0 | Canyon walls and cut face. Not in the game before layers in the canyon walls and cut face | 8 m | colour, height |
 | [sand](sand) | none yet | needs generation run | 0 | Desert ground in the canyon | 5 m | colour, height |
 | [asphalt](asphalt) | none yet | needs generation run | 0 | Highway in the city | 3 m | colour |
 | [masonry](masonry) | none yet | needs generation run | 0 | River walls in the city | 4 m | colour, height |
@@ -97,7 +97,7 @@ Seamless tileable texture, square, 2048 x 2048. Photorealistic painted structura
 
 ### timber
 
-Round 1. Hand back `timber.png`, `timber-height.png`.
+Round 1. Hand back `timber.png`, `timber-height.png`. Its rows have to meet at the top and bottom edge, because the import only hides seams at the sides.
 
 ```text
 Seamless tileable texture, square, 2048 x 2048. Photorealistic side of a glued laminated timber beam, seen straight on, covering 1.2 metres across. Exactly eight horizontal boards of equal height stacked from top to bottom with thin, tight glue lines between them, each board with its own slightly different honey-brown tone and horizontal grain. The first glue line lies exactly on the top edge. Very small knots only, no nails, no feature that stands out. Flat, even light with no shadows or glare. No perspective, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
@@ -161,7 +161,7 @@ Seamless tileable texture, square, 2048 x 2048. Photorealistic worn road asphalt
 
 ### masonry
 
-Round 1. Hand back `masonry.png`, `masonry-height.png`.
+Round 1. Hand back `masonry.png`, `masonry-height.png`. Its rows have to meet at the top and bottom edge, because the import only hides seams at the sides.
 
 ```text
 Seamless tileable texture, square, 2048 x 2048. Photorealistic old river quay wall of cut stone blocks, seen straight on, covering 4 metres across. Exactly ten horizontal rows of equal height with blocks of varied length, staggered joints and thin mortar lines, in warm grey-beige stone. The first mortar line lies exactly on the top edge. Light weathering, no moss, no iron rings, no feature that stands out. Flat, even, overcast light with no shadows. No perspective, no water, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
@@ -185,6 +185,6 @@ Seamless tileable texture, square, 2048 x 2048. Dense cover of small tree leaves
 
 ## Adding a round
 
-Put the files in a folder, and run `npm run textures -- add <folder>` in `app/`. It evens out the light, hides the seams, shrinks the pictures, calculates normal maps from heights, moves the pending prompt to `rounds/`, and updates this list. Originals stay out of the repository. They go to `textures/<name>/round-<n>/` in the project files.
+Put the files in a folder, and run `npm run textures -- add <folder>` in `app/`. It evens out the light, hides the seams, shrinks the pictures, calculates normal maps from heights, files the prompts in `rounds/`, and updates this list. It refuses a round without all pictures the list asks for, unless you add `--partial`. Originals stay out of the repository. They go to `textures/<name>/round-<n>/` in the project files.
 
 To ask for another round, write `pending-prompt.txt`, set the status to `needs generation run`, say in `verdict` of the last round what was wrong with it, and run `npm run textures`.

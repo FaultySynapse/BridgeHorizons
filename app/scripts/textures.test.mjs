@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { evened, joinAcross, normalsOf, turned } from './picture-maths.mjs';
-import { listOf, problemsOf, ROOT, textures } from './texture-tree.mjs';
+import { listOf, problemsOf, ROOT, sorted, textures } from './texture-tree.mjs';
 
 /** A grey picture. */
 function picture(width, height, value) {
@@ -18,12 +18,49 @@ test('every texture has what its status says', () => {
 });
 
 test('finds a texture whose folder contradicts its status', () => {
-  const texture = { name: 'clay', status: 'in use', rounds: [], pending: 'Clay.', files: [] };
-  expect(problemsOf(texture)).toHaveLength(2);
+  const clay = { name: 'clay', maps: ['colour'], rounds: [], pending: 'Clay.', files: [] };
+  expect(problemsOf({ ...clay, status: 'needs generation run' })).toEqual([]);
+  expect(problemsOf({ ...clay, status: 'in use' })).toHaveLength(2);
+  const files = ['original.webp'];
+  expect(problemsOf({ ...clay, status: 'needs generation run', files })).toHaveLength(1);
 });
 
 test('the list is up to date. If not, run `npm run textures`', () => {
   expect(readFileSync(join(ROOT, 'README.md'), 'utf8')).toBe(listOf(textures()));
+});
+
+test('a texture says that it waits if nothing in the game shows it', () => {
+  const code = ['materials.ts', 'scenery/surfaces.ts']
+    .map((file) => readFileSync(join(import.meta.dirname, '../src/render', file), 'utf8'))
+    .join();
+  for (const { name, waitsFor } of textures())
+    expect([name, code.includes(`'${name}'`)]).toEqual([name, waitsFor === undefined]);
+});
+
+test('sorts the files of a round, and takes nothing that does not fit', () => {
+  const known = [
+    { name: 'clay', maps: ['colour', 'height'], pending: 'Clay.' },
+    { name: 'asphalt', maps: ['colour'], pending: 'Asphalt.' },
+    { name: 'sand', maps: ['colour'], pending: null },
+  ];
+  const kinds = (files, partial) =>
+    [...sorted(files, known, partial)].map(([name, some]) => [name, some.map(({ kind }) => kind)]);
+  expect(kinds(['Clay.PNG', 'clay-height.jpg', 'asphalt.jpeg', 'notes.txt'])).toEqual([
+    ['clay', ['colour', 'height']],
+    ['asphalt', ['colour']],
+  ]);
+  expect(kinds(['clay.png'], true)).toEqual([['clay', ['colour']]]);
+  for (const files of [
+    [],
+    ['clya.png'],
+    ['clay.png'],
+    ['clay-height.png'],
+    ['clay.png', 'clay.jpg', 'clay-height.png'],
+    ['clay.png', 'clay-height-2.png'],
+    ['asphalt.png', 'asphalt-height.png'],
+    ['sand.png'],
+  ])
+    expect(() => sorted(files, known), files.join()).toThrow();
 });
 
 test('a slope repeats without a seam, across and up', () => {

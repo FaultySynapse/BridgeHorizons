@@ -15,16 +15,20 @@ import type { Variation } from './unrepeated';
  * `textures/`, in a folder for each. Without a file, the made-up one stays.
  */
 type Kind = 'colour' | 'normal' | 'roughness';
-type About = { readonly metres: number; readonly moves: readonly [0 | 1, 0 | 1] };
+interface About {
+  /** Metres that one picture covers, across and up. Only known once there is one. */
+  readonly span?: readonly [number, number];
+  readonly moves: readonly [0 | 1, 0 | 1];
+}
 
 const FILES: Record<string, string> = import.meta.glob('../../textures/*/*.webp', {
   eager: true,
   query: '?url',
   import: 'default',
 });
-const METRES: Record<string, About['metres']> = import.meta.glob('../../textures/*/about.json', {
+const SPANS: Record<string, About['span']> = import.meta.glob('../../textures/*/about.json', {
   eager: true,
-  import: 'metres',
+  import: 'span',
 });
 const MOVES: Record<string, About['moves']> = import.meta.glob('../../textures/*/about.json', {
   eager: true,
@@ -41,8 +45,8 @@ const SHELF: Shelf = {
   file: (name, kind) => FILES[`../../textures/${name}/${kind}.webp`],
   about(name) {
     const path = `../../textures/${name}/about.json`;
-    const [metres, moves] = [METRES[path], MOVES[path]];
-    return metres && moves ? { metres, moves } : undefined;
+    const [span, moves] = [SPANS[path], MOVES[path]];
+    return moves && { span, moves };
   },
 };
 
@@ -109,16 +113,20 @@ export class Pictures {
     }
   }
 
-  private async get(name: string, kind: Kind, { metres }: About): Promise<Texture | null> {
+  private async get(name: string, kind: Kind, { span = [1, 1] }: About): Promise<Texture | null> {
     const url = this.shelf.file(name, kind);
     if (!url) return null;
     const known = this.loaded.get(url) ?? this.load(url);
     this.loaded.set(url, known);
-    const texture = await known;
+    const texture = await known.catch((error) => {
+      // Another material may have more luck later.
+      this.loaded.delete(url);
+      throw error;
+    });
     texture.colorSpace = kind === 'colour' ? SRGBColorSpace : NoColorSpace;
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
-    texture.repeat.set(1 / metres, 1 / metres);
+    texture.repeat.set(1 / span[0], 1 / span[1]);
     texture.anisotropy = 4;
     return texture;
   }
