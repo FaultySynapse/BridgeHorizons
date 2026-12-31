@@ -1,12 +1,17 @@
 import { ExtrudeGeometry, Shape } from 'three';
 import { random } from '../../textures';
 import { City, row, skyline } from '../buildings';
+import { AMPHORA, BICYCLE, type Buried, bury, CHEST, METRO } from '../buried';
 import { type Course, cutBank, floorOf, footings, plain, rimOf, sideOfGap } from '../ground';
 import { riverBoat } from '../harbour';
+import { afloat, birds } from '../motion';
 import { type Planted, plant } from '../plants';
+import { section } from '../section';
 import { Batch } from '../shapes';
 import type { Template } from '../template';
 import { lamp } from '../traffic';
+
+const BURIED: Buried = { left: [AMPHORA, METRO], right: [BICYCLE, CHEST] };
 
 const FAR = 700;
 const COURSE: Course = {
@@ -25,6 +30,7 @@ export const cityRiver: Template = (place) => {
   const cities = banks.map(() => new City());
   const trees: Planted[] = [];
   const street = new Batch();
+  const boats = [new Batch(), new Batch()] as const;
   banks.forEach((bank, i) => {
     const city = cities[i] as City;
     const { side, top: y } = bank;
@@ -57,18 +63,26 @@ export const cityRiver: Template = (place) => {
     const ends = [rimOf(left, COURSE, place)(z), rimOf(right, COURSE, place)(z)] as const;
     street.add(archBridge(ends, floor, Math.min(left.top, right.top)).translate(0, 0, z), STONE);
     const x = ends[1] - 7;
-    riverBoat(street, { x: x - 6, y: floor, z: -64 });
-    riverBoat(street, { x: ends[0] + 4, y: floor, z: -84 });
+    riverBoat(boats[0], { x: x - 6, y: floor, z: -64 });
+    riverBoat(boats[1], { x: ends[0] + 4, y: floor, z: -84 });
   }
+  const { gap, motion } = place;
+  const flock = { x: gap.middle, y: floor + 27, z: -90, radius: 34, count: 5, span: 1.6 };
   return [
+    ...boats.flatMap((boat, i) =>
+      motion.add(boat.meshes(surfaces('plain')), afloat(0.09, 4.4 + i)),
+    ),
+    ...birds(motion, surfaces, { ...flock, colour: 0xe8e8e2, round: 30, beat: 0.5 }),
     ...banks.flatMap((bank, i) => [
-      ...cutBank(bank, place, { land: 'paving', cut: 'masonry' }),
+      ...cutBank(bank, place, { land: 'paving', cut: 'city' }),
       ...plain(bank, COURSE, place, { land: 'paving', far: FAR }),
       ...sideOfGap(bank, COURSE, place, { face: 'masonry', far: FAR, steps: () => [[0.5, 1]] }),
       ...(cities[i]?.shadows(bank, rimOf(bank, COURSE, place), surfaces) ?? []),
     ]),
     ...footings(place, 'masonry'),
-    ...floorOf(place, 'river'),
+    ...section(place, 'city'),
+    ...bury(place, BURIED),
+    ...floorOf(place, 'river', { speed: 0.5 }),
     ...[far, ...cities].flatMap((city) => city.meshes(surfaces)),
     ...street.meshes(surfaces('plain')),
     ...plant('oak', trees, surfaces, 'shadeOnStone'),

@@ -45,6 +45,7 @@ import { Markers } from './markers';
 import { look } from './marks';
 import { isSoft, solidMaterial } from './materials';
 import { slabGeometry } from './member-geometry';
+import { Pace } from './pace';
 import { PartView } from './part-view';
 import { Railings } from './railings';
 import {
@@ -140,6 +141,9 @@ export class Viewport {
   private waiting = false;
   private ghost = false;
   private readonly grid: Grid;
+  private readonly pace = new Pace();
+  /** The next frame of what moves, or null while nothing does. */
+  private moving: number | null = null;
   private readonly clearances = new ClearanceView();
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
@@ -277,6 +281,33 @@ export class Viewport {
     if (!this.waiting) this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.showRoad();
+  }
+
+  /** Whether things move around the bridge. It ends by itself on a device that is too slow for it. */
+  setMoving(moves: boolean): void {
+    if (this.moving !== null) cancelAnimationFrame(this.moving);
+    this.moving = null;
+    this.pace.rest();
+    if (moves && this.scenery) this.moveOn();
+  }
+
+  private moveOn(): void {
+    if (this.pace.tooSlow) {
+      this.moving = null;
+      return;
+    }
+    this.moving = requestAnimationFrame((now) => {
+      // While colours stand for values, nothing else asks for attention.
+      if (this.faded) this.pace.rest();
+      else {
+        const seconds = this.pace.next(now);
+        if (seconds > 0) {
+          this.scenery?.pass(seconds);
+          this.requestFrame(false);
+        }
+      }
+      this.moveOn();
+    });
   }
 
   /** Where nothing may be built, and whether something is. */

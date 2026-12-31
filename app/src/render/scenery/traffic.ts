@@ -39,7 +39,7 @@ export function lorry(batch: Batch, at: Parked, next: () => number): void {
 function wheels(batch: Batch, at: Parked, axles: number[], out: number, radius: number): void {
   for (const axle of axles) {
     for (const side of [-1, 1]) {
-      const wheel = new CylinderGeometry(radius, radius, 0.25, 10).rotateZ(Math.PI / 2);
+      const wheel = new CylinderGeometry(radius, radius, 0.25, 7).rotateZ(Math.PI / 2);
       wheel.rotateY(at.turn).translate(...offset(at, side * out, axle, radius));
       batch.add(wheel, DARK);
     }
