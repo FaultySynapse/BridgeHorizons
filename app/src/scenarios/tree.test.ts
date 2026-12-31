@@ -138,11 +138,13 @@ async function tryBeam(
   return (await testInPlace({ members, joints: [] }, setting)).report;
 }
 
-test.each(['timber', 'steel'] as const)('a plain beam of %s carries the car', {
-  timeout: 60_000,
-}, async (material) => {
-  expect((await tryBeam(TREE[0], material)).verdict).toBe('passed');
-});
+test.each(['timber', 'steel'] as const)(
+  'a plain beam of %s carries the car',
+  { timeout: 60_000 },
+  async (material) => {
+    expect((await tryBeam(TREE[0], material)).verdict).toBe('passed');
+  },
+);
 
 // On soft banks it is the ground that fails.
 const HARDER = TRIED_HERE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
