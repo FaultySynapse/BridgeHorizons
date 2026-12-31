@@ -138,10 +138,11 @@ fn the_stress_at_nodes_stays_near_the_strength_in_a_slide() {
         weight(model, part * 1.12 * 3.78 * STRENGTH / 4.0)
     });
     assert!(slid > 0.1, "{slid}");
-    // Carried from inside the elements to their nodes, it overshoots at the foot of the slide.
+    // Carried from inside the elements to their nodes, it would overshoot at the foot of the slide. Only
+    // what sliding adds may be on top.
     let worst = (motion.average_stresses().iter()).fold(0.0, |a: f64, s| a.max(s.most_shear()));
     assert!(
-        (1.0..1.7).contains(&(worst / STRENGTH)),
+        (1.0..1.1).contains(&(worst / STRENGTH)),
         "{}",
         worst / STRENGTH
     );

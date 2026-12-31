@@ -144,7 +144,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 ## Limits
 
-- Ground is stronger with coarser elements: a bank of four elements high slides at about 120% of the known height, one of eight at about 110%. Its stress at nodes can read up to 1.7 times its strength in a slide, and more once the brake is on. It never cracks if `crack` is given an infinite strength for it, and holds a pull as well as a push.
+- Ground is stronger with coarser elements: a bank of four elements high slides at about 120% of the known height, one of eight at about 110%. Its shear stress at nodes is never more than it can take. That goes past its strength only by what sliding adds, which is little until the brake is on. It never cracks if `crack` is given an infinite strength for it, and holds a pull as well as a push.
 - A cable that snaps under a high pull whips back, and a heavy load that comes on at once makes cables shake. Either can take several times longer to compute than it plays ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)).
 - Merged joints never break. Members break beside them.
 - Glue and bolts snap, and do not stretch first ([#122](https://github.com/FaultySynapse/BridgeHorizons/issues/122)). Members fall through each other where bolts have failed. The ground still holds them.

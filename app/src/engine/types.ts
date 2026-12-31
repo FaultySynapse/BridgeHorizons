@@ -336,8 +336,8 @@ export interface AnalysisResult {
   /** What the ground does to each member joined to it, laid out like the weights. */
   ground: Float32Array<ArrayBuffer>;
   /**
-   * Three for each node of the soil: how far it has moved in x and in y, in metres, and how much the
-   * soil there has sheared for good. There are always as many in one test.
+   * Five for each node of the soil: how far it has moved in x and in y, in metres, how much the soil
+   * there has sheared for good, and how much of its strength is used in tension, then in compression. There are always as many in one test.
    */
   soil?: Float32Array<ArrayBuffer>;
 }

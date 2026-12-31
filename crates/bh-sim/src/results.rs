@@ -42,6 +42,9 @@ pub struct SoilState {
     pub displacement: Vec2,
     /// How much the soil there has sheared for good. 0 in a still picture.
     pub slid: f64,
+    /// Its shear as a share of what it can take, before it has slid. At 1 it slides. In a still picture
+    /// it goes on past that instead. While it slides it takes a little more than at first.
+    pub stress: Share,
 }
 
 /// Stress, strain and movement have one value per node of the [`AnalysisMesh`].
@@ -202,12 +205,22 @@ pub(crate) fn read_result(
             &solver.pushes(solution),
         ),
         bonds: parts.bonds(model, &solver.bonds_used(solution)),
-        soil: soil_states(parts, &solution.displacements, |_| 0.0),
+        soil: soil(parts)
+            .flat_map(|part| {
+                let nodes = |element: usize| model.mesh.elements[element].nodes;
+                let stresses = averages(part, nodes, |e| solver.nodal_stresses(solution, e));
+                (part.nodes.clone().zip(stresses)).map(|(node, stress)| SoilState {
+                    displacement: solution.displacements[node],
+                    slid: 0.0,
+                    stress: share_of_limit(&stress, &part.material),
+                })
+            })
+            .collect(),
     }
 }
 
 /// The anchors of soil. A break leaves their nodes and elements as they are.
-fn soil(parts: &Parts) -> impl Iterator<Item = &Part> {
+pub(crate) fn soil(parts: &Parts) -> impl Iterator<Item = &Part> {
     let anchors = &parts.all()[parts.members().len()..];
     (anchors.iter()).filter(|part| part.material.slides_at.is_some())
 }
@@ -223,19 +236,6 @@ pub(crate) fn read_soil(mesh: &Mesh, parts: &Parts) -> SoilMesh {
         read.nodes.extend(&mesh.nodes[part.nodes.clone()]);
     }
     read
-}
-
-pub(crate) fn soil_states(
-    parts: &Parts,
-    displacements: &[Vec2],
-    slid: impl Fn(usize) -> f64,
-) -> Vec<SoilState> {
-    (soil(parts).flat_map(|part| part.nodes.clone()))
-        .map(|node| SoilState {
-            displacement: displacements[node],
-            slid: slid(node),
-        })
-        .collect()
 }
 
 pub(crate) fn node_count(members: &[Part]) -> usize {
@@ -271,17 +271,24 @@ where
 /// A material that snaps is judged by its strongest pull and push in any direction, each against
 /// its own limit. One that gives way first is judged by the von Mises stress, which decides when
 /// it does, against its strength in tension. The stronger of pull and push gets that share, and
-/// the other is in proportion.
+/// the other is in proportion. Ground is judged by its shear in the same way, against the shear at
+/// which it slides.
 pub(crate) fn share_of_limit(stress: &Stress, material: &Material) -> Share {
     let middle = (stress.xx + stress.yy) / 2.0;
     let radius = ((stress.xx - stress.yy) / 2.0).hypot(stress.xy);
     let (pull, push) = ((middle + radius).max(0.0), (radius - middle).max(0.0));
-    if material.ductility > 0.0 {
+    let as_one = if let Some(strength) = material.slides_at {
+        Some(radius / strength)
+    } else if material.ductility > 0.0 {
+        Some(stress.von_mises() / material.tensile_strength)
+    } else {
+        None
+    };
+    if let Some(share) = as_one {
         let strongest = pull.max(push);
         if strongest == 0.0 {
             return Share::default();
         }
-        let share = stress.von_mises() / material.tensile_strength;
         return Share {
             tension: share * (pull / strongest),
             compression: share * (push / strongest),
@@ -324,6 +331,18 @@ mod tests {
         assert_eq!(share(-250e6, -250e6, 0.0), -1.0);
         // Steel takes only 1/√3 as much in shear.
         assert!((share(0.0, 0.0, 250e6 / 3f64.sqrt()) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn share_of_limit_says_when_soil_slides() {
+        let soil = MaterialId::Soil.properties();
+        let strength = soil.slides_at.unwrap();
+        let share = |xx, yy, xy| share_of_limit(&Stress { xx, yy, xy }, &soil).signed();
+        assert_eq!(share(0.0, 0.0, 0.0), 0.0);
+        // Squeezed evenly, it never slides.
+        assert_eq!(share(-1e6, -1e6, 0.0), 0.0);
+        assert!((share(-1e6, -1e6 - strength, 0.0) + 0.5).abs() < 1e-9);
+        assert!((share(0.0, 0.0, strength) - 1.0).abs() < 1e-12);
     }
 
     #[test]
