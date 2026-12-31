@@ -9,6 +9,7 @@ import {
   type Rail,
   type Rails,
   SAME_PLACE,
+  type Stretches,
 } from './rails';
 
 // Members that repeat between two rails.
@@ -29,6 +30,8 @@ export interface Pattern {
   readonly rails: Rails;
   /** Whether the rails are members that belong to the pattern. If not, others were there before. */
   readonly ownRails: boolean;
+  /** What is used of rails that are not its own. All of it if there is none. */
+  readonly stretches?: Stretches;
 }
 
 /** The limits of a pattern, in metres except for the count. */
@@ -115,8 +118,11 @@ export function usualCount(kind: PatternKind, rails: Rails, mostSteps: number): 
 }
 
 /** The sides of a truss are divided evenly, whatever its shape, so that it reaches all its corners. */
-function placesOn({ rails, ownRails }: Pick<Pattern, 'rails' | 'ownRails'>, count: number) {
-  return ownRails ? [placesOnEach(rails, count)] : placesAlong(rails, count);
+function placesOn(
+  { rails, ownRails, stretches }: Pick<Pattern, 'rails' | 'ownRails' | 'stretches'>,
+  count: number,
+) {
+  return ownRails ? [placesOnEach(rails, count)] : placesAlong(rails, count, stretches);
 }
 
 /** The members of a pattern: first its rails, if they belong to it. None if there is no room. */

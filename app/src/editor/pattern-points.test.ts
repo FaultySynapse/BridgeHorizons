@@ -4,7 +4,7 @@ import { addCopies, changeCopies } from './copies';
 import { type Design, EMPTY_DESIGN } from './design';
 import { type PatternKind, railsInBox } from './pattern';
 import { addPattern, confirmPattern } from './pattern-edits';
-import { movePattern, movePatternPoint, patternPoints } from './pattern-points';
+import { canMovePattern, movePattern, movePatternPoint, patternPoints } from './pattern-points';
 import type { Rails } from './rails';
 
 const at = (x: number, y: number): Point => ({ x, y });
@@ -97,19 +97,56 @@ test('a truss moves as a whole, and nothing else does', () => {
   );
 });
 
-test('a pattern between other members has no points, and stays with them', () => {
-  const rails: Rails = [DECK.stations, line(at(0, 5), at(20, 5)).stations];
-  const filled = addPattern(WITH_DECK, {
-    kind: 'posts',
+function fill(a: Member, b: Member, kind: PatternKind = 'posts'): Design {
+  const rails: Rails = [a.stations, b.stations];
+  const before = { ...EMPTY_DESIGN, structure: { members: [a, b], joints: [] } };
+  const pattern = {
+    kind,
     material: 'steel',
     count: 4,
     height: 0.2,
     rails,
     ownRails: false,
-  });
-  expect(filled.pattern).not.toBeNull();
-  expect(patternPoints(filled)).toEqual([]);
+  } as const;
+  return addPattern(before, pattern);
+}
+
+test('a pattern between other members stays with them, and both its sides end together', () => {
+  const filled = fill(DECK, line(at(2, 5), at(20, 5)));
+  expect(places(filled)).toEqual([at(2, 0), at(20, 0), at(2, 5), at(20, 5)]);
+  expect(canMovePattern(filled)).toBe(false);
   expect(movePattern(filled, at(1, 0))).toBe(filled);
+  // Beside the member, so what counts is how far along it is.
+  const less = movePatternPoint(filled, 3, at(10, 7));
+  expect(places(less)).toEqual([at(2, 0), at(10, 0), at(2, 5), at(10, 5)]);
+  const posts = positions(less).slice(2);
+  expect(posts.map(([from]) => from?.x)).toEqual([2, 4, 6, 8, 10]);
+  expect(less.structure.members.slice(0, 2)).toEqual(filled.structure.members.slice(0, 2));
+  // Not past the end of either, nor past its other end.
+  expect(places(movePatternPoint(less, 1, at(40, 0)))).toEqual(places(filled));
+  expect(movePatternPoint(less, 1, at(1, 0))).toBe(less);
+});
+
+test('on a mast and a deck, each end moves on its own, also where they meet', () => {
+  const filled = fill(DECK, line(at(0, 0), at(0, 10)), 'posts');
+  expect(places(filled)).toEqual([at(0, 0), at(20, 0), at(0, 0), at(0, 10)]);
+  const higher = movePatternPoint(filled, 0, at(0, 4));
+  expect(places(higher)).toEqual([at(0, 0), at(20, 0), at(0, 4), at(0, 10)]);
+  const further = movePatternPoint(higher, 0, at(8, 0));
+  expect(places(further)).toEqual([at(8, 0), at(20, 0), at(0, 4), at(0, 10)]);
+  expect(positions(further).slice(2)).toContainEqual([at(8, 0), at(0, 4)]);
+});
+
+test('both sides of a mast in the middle of a deck change alike', () => {
+  const filled = fill(DECK, line(at(10, 0), at(10, 8)));
+  const ends = places(filled);
+  const less = movePatternPoint(
+    filled,
+    ends.findIndex(({ x }) => x === 20),
+    at(15, 0),
+  );
+  const xs = places(less).map(({ x }) => x);
+  expect([Math.min(...xs), Math.max(...xs)]).toEqual([5, 15]);
 });
 
 test('copies have the place of the first one, and keep their number', () => {

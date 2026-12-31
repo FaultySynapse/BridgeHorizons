@@ -370,10 +370,23 @@ test('the button moves the whole truss a quarter as far, on the fine grid', () =
   expect(corners(world)[0]).toEqual(at(0.5, 10));
 });
 
-test('a pattern between two members has no corners and cannot be moved', () => {
+test('where a pattern between two members ends can be dragged, but it has no place to move', () => {
   const world = begin();
+  const { tools, editor } = world;
   press(world, 3, 0);
   press(world, 6, 5);
-  expect(corners(world)).toEqual([]);
-  expect(world.tools.hold('pattern')).toBe(false);
+  expect(corners(world)).toEqual([at(0, 0), at(10, 0), at(0, 5), at(10, 5)]);
+  expect(tools.hold('pattern')).toBe(false);
+  const full = editor.design;
+  drag(world, [10, 5], [6.2, 5]);
+  expect(corners(world)).toEqual([at(0, 0), at(6, 0), at(0, 5), at(6, 5)]);
+  // It changes on as a whole, with the same ends.
+  tools.pickPattern('crossed');
+  expect(corners(world)[3]).toEqual(at(6, 5));
+  editor.undo();
+  editor.undo();
+  expect(editor.design).toBe(full);
+  // There is nothing past the end of the members.
+  drag(world, [10, 5], [14, 5]);
+  expect(editor.design).toBe(full);
 });

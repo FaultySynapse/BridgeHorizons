@@ -1,4 +1,5 @@
 import {
+  canMovePattern,
   type Design,
   movePattern,
   movePatternPoint,
@@ -108,7 +109,8 @@ export class PatternShaping implements Pullable {
   }
 
   hold(pull: Pull): boolean {
-    if (this.holds || pull !== 'pattern' || this.points.length === 0) return false;
+    if (this.holds || pull !== 'pattern') return false;
+    if (!canMovePattern(this.options.editor.design)) return false;
     this.drag = 'button';
     return true;
   }
@@ -124,9 +126,10 @@ export class PatternShaping implements Pullable {
   }
 
   release(): void {
-    const { result } = this;
+    const { result, points } = this;
     this.cancel();
-    if (result) this.options.editor.apply(() => result);
+    // An end can be dragged past the end of its member, and so stay where it was.
+    if (result && this.isElsewhere(points)) this.options.editor.apply(() => result);
   }
 
   step(pull: Pull, across: number, up: number): void {
@@ -147,8 +150,11 @@ export class PatternShaping implements Pullable {
     if (next === this.options.editor.design) return;
     const before = this.points;
     this.result = next;
-    const after = this.points;
-    if (after.some((point, i) => !samePoint(point, before[i]))) this.options.onPreview();
+    if (this.isElsewhere(before)) this.options.onPreview();
+  }
+
+  private isElsewhere(before: Point[]): boolean {
+    return this.points.some((point, i) => !samePoint(point, before[i]));
   }
 
   private indexAt(at: ScreenPoint): number | null {

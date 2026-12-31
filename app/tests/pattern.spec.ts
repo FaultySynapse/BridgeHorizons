@@ -63,6 +63,13 @@ test('fills the space between two members, and keeps that', async ({ page, hasTo
   await pressAt(page, hasTouch, 0.6, 0.35);
   await expect(page.getByRole('button', { name: 'More' })).toBeVisible();
   await expect.poll(async () => dollars(await settledCost(page))).toBeGreaterThan(before);
+  // It can end before the members do.
+  const full = dollars(await settledCost(page));
+  const end = await startDrag(page, hasTouch, 0.9, 0.5);
+  await end.to(0.6, 0.5);
+  await end.lift();
+  await press(page, 'Fewer');
+  await expect.poll(async () => dollars(await settledCost(page))).toBeLessThan(full);
   const filled = await settledCost(page);
   await page.reload();
   await expect(page.getByText(/^Cost /)).toHaveText(filled);

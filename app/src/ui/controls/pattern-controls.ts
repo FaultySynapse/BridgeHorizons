@@ -14,7 +14,7 @@ export interface MadePattern {
   canHaveFewer: boolean;
   canBeThicker: boolean;
   canBeThinner: boolean;
-  /** Whether it has a place of its own, and points to drag. Not if it lies between other members. */
+  /** Whether it has a place of its own. Not if it lies between other members. */
   canMove: boolean;
 }
 
@@ -121,6 +121,6 @@ export function patternHint({ kind, made, filling, picked }: PatternState): stri
   if (filling === 'second') return 'Now press the member on the other side';
   if (filling === 'no room') return 'There is no room between those two';
   if (made?.canMove) return 'Drag its corners, or draw the next one';
-  if (made) return 'Change it as a whole until it is done, or make the next one';
+  if (made) return 'Drag its ends to fill less, or make the next one';
   return 'Drag from corner to corner, or press two members to fill between them';
 }

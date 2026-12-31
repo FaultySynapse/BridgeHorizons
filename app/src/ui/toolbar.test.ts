@@ -103,7 +103,7 @@ test('the pattern tool says which member to press, and what can change', () => {
     canMove: false,
   };
   const made = { count: 4, height: 0.5, ...can };
-  expect(hint({ made })).toMatch(/^Change it as a whole/);
+  expect(hint({ made })).toMatch(/^Drag its ends/);
   expect(hint({ made: { ...made, canMove: true } })).toMatch(/^Drag its corners/);
   expect(hint({ made, filling: 'second' })).toMatch(/on the other side/);
   expect(hint({ kind: 'copies' })).toMatch(/^Drag a member to copy it/);
