@@ -95,8 +95,12 @@ const squeezed = (page: Page) =>
       .filter((b) => b.getClientRects().length > 0)
       .filter((b) => {
         const { left, right } = b.getBoundingClientRect();
-        // A picker may shorten what is picked, but the picture stays whole.
-        const isCut = b.scrollWidth > b.clientWidth && getComputedStyle(b).display !== 'inline';
+        // A picker may shorten what is picked, but the picture stays whole. The list that lies over it
+        // cannot be seen, and is wider than it in Safari.
+        const picture = b.matches('.pick') && b.querySelector('.icon')?.getBoundingClientRect();
+        const isCut = picture
+          ? picture.left < left || picture.right > right
+          : b.scrollWidth > b.clientWidth && getComputedStyle(b).display !== 'inline';
         return left < 0 || right > window.innerWidth || isCut;
       })
       .map((b) => b.textContent),

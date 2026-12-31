@@ -528,6 +528,10 @@ body {
   inset: 0;
   width: 100%;
   min-width: 0;
+  padding: 0;
+  /* In Safari, its longest choice would run out of it. */
+  contain: paint;
+  appearance: none;
   opacity: 0;
   cursor: pointer;
 }
