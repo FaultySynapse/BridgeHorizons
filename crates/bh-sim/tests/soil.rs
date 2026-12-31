@@ -2,7 +2,8 @@
 
 use bh_fea::{MaterialPoint, Motion};
 use bh_model::{
-    Anchor, CurveType, End, MaterialId, Member, Placement, Point, Site, Station, Structure,
+    Anchor, CurveType, End, JointType, MaterialId, Member, Placement, Point, Site, Station,
+    Structure,
 };
 use bh_sim::{Analysis, Force, LoadCase, OwnWeightOnly, TestRun};
 
@@ -152,11 +153,12 @@ fn soil_carries_all_of_the_weight_and_moves_little_under_it() {
 }
 
 #[test]
-fn soil_that_goes_on_is_held_at_that_end_only() {
+fn soil_that_goes_on_is_held_where_it_does_only() {
     for (goes_on, held) in [
         (None, None),
         (Some(End::Start), Some(-6.0)),
         (Some(End::End), Some(6.0)),
+        (Some(End::Both), Some(6.0)),
     ] {
         let site = Site {
             anchors: vec![soil(-6.0, 6.0, goes_on)],
@@ -183,9 +185,20 @@ fn soil_that_goes_on_is_held_at_that_end_only() {
                 .map(|node| node[0])
                 .collect();
             assert_eq!(at_sides.is_empty(), held.is_none(), "{goes_on:?}");
-            for x in at_sides {
+            for &x in &at_sides {
+                let x = if goes_on == Some(End::Both) {
+                    x.abs()
+                } else {
+                    x
+                };
                 assert!((x - held.unwrap()).abs() < 1e-9, "{goes_on:?} {x}");
             }
+            let is_held = |side: f64| at_sides.iter().any(|x| x * side > 0.0);
+            assert_eq!(
+                goes_on == Some(End::Both),
+                is_held(-1.0) && is_held(1.0),
+                "{goes_on:?}"
+            );
         }
     }
 }
@@ -236,4 +249,96 @@ fn a_recording_shows_where_soil_moves_and_slides() {
     };
     assert!(most_used(false) > 2.0 * most_used(true));
     assert!(at_rest.iter().all(|state| state.slid == 0.0));
+}
+
+/// Ground between two levels, with upright ends.
+fn layer(material: MaterialId, [from, to]: [f64; 2], [top, bottom]: [f64; 2]) -> Anchor {
+    let soft = material.properties().slides_at.is_some();
+    let middle = f64::midpoint(top, bottom);
+    let points = [(from, middle), (to, middle)];
+    Anchor {
+        body: Member {
+            curve: CurveType::Layer,
+            ..straight(material, points, top - bottom)
+        },
+        goes_on: soft.then_some(End::Both),
+    }
+}
+
+/// Mud 5 m deep, on rock.
+fn mud_on_rock() -> Site {
+    Site {
+        anchors: vec![
+            layer(MaterialId::Silt, [-20.0, 20.0], [0.0, -5.0]),
+            layer(MaterialId::Rock, [-20.0, 20.0], [-5.0, -8.0]),
+        ],
+        ..Site::default()
+    }
+}
+
+#[test]
+fn soft_mud_can_be_reinforced_with_a_wide_foot_or_piles_to_the_rock_below() {
+    let post = |foot: f64| straight(MaterialId::Timber, [(0.0, foot), (0.0, 4.0)], 0.8);
+    let slab = straight(MaterialId::Concrete, [(-5.0, 0.0), (5.0, 0.0)], 1.0);
+    let sinks = |members| sinks(members, &mud_on_rock(), 6e5, [0.01, 3.9], [0.01, 3.9]);
+    let [alone, on_slab, on_rock] =
+        [vec![post(-1.0)], vec![post(-0.4), slab], vec![post(-6.0)]].map(sinks);
+    assert!(alone > 0.5, "{alone}");
+    assert!(on_slab < 0.2 * alone, "{on_slab}");
+    assert!(on_rock < 0.01, "{on_rock}");
+}
+
+#[test]
+fn rock_takes_bolts_and_mud_does_not() {
+    let pile = straight(MaterialId::Timber, [(0.0, -6.0), (0.0, 4.0)], 0.8);
+    let joints = bh_model::joints(&Structure::from(vec![pile]), &mud_on_rock()).unwrap();
+    let types: Vec<JointType> = joints.iter().map(|joint| joint.joint).collect();
+    assert_eq!(types, [JointType::Glued { kept: None }, JointType::Bolted]);
+}
+
+/// Pushes to and fro, twice a second.
+struct Shake {
+    at: MaterialPoint,
+    newtons: f64,
+}
+
+impl LoadCase for Shake {
+    fn forces(&mut self, _: &Motion, time: f64) -> Vec<Force> {
+        let push = self.newtons * (4.0 * std::f64::consts::PI * time).sin();
+        vec![Force {
+            at: self.at,
+            newtons: [push, -self.newtons],
+        }]
+    }
+}
+
+#[test]
+fn a_shaking_pile_that_is_bolted_to_rock_needs_no_new_factorisation_for_most_steps() {
+    // Points of its seat press and come off all the time, but the bolts keep it from hitting the rock.
+    let pile = straight(MaterialId::Timber, [(0.0, -7.0), (0.0, 6.0)], 0.6);
+    let mut run = TestRun::new(&Structure::from(vec![pile]), &mud_on_rock(), WIDTH).unwrap();
+    let mut load = Shake {
+        at: point(&run, [0.01, 5.9]),
+        newtons: 1e5,
+    };
+    let before = run.structure().work().factorisations;
+    run.record(60, &mut load);
+    let made = run.structure().work().factorisations - before;
+    let steps = run.structure().work().steps;
+    assert!(3 * made < 2 * steps, "{made} in {steps}");
+}
+
+#[test]
+fn long_ground_is_only_fine_where_something_stands() {
+    let elements = |to: f64| {
+        let site = Site {
+            anchors: vec![layer(MaterialId::Silt, [-10.0, to], [0.0, -5.0])],
+            ..Site::default()
+        };
+        let post = straight(MaterialId::Timber, [(0.0, -1.0), (0.0, 4.0)], 0.8);
+        let run = TestRun::new(&Structure::from(vec![post]), &site, WIDTH).unwrap();
+        run.structure().model().mesh.elements.len()
+    };
+    let (short, long) = (elements(10.0), elements(110.0));
+    assert!(long < 2 * short + 100, "{short} {long}");
 }

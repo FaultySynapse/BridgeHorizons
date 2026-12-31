@@ -40,17 +40,12 @@
 }
 
 .cost-panel tbody th,
-.cost-panel tbody td:last-child,
-.cost-panel tfoot :is(th, td) {
+.cost-panel tbody td:last-child {
   font-weight: 700;
 }
 
 .cost-panel tbody tr {
   border-top: 1px solid var(--edge);
-}
-
-.cost-panel tfoot tr {
-  border-top: 2px solid var(--ink);
 }
 
 /* Beside the layers on the smallest phones held sideways there is even less room. */

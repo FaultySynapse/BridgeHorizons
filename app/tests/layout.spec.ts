@@ -214,7 +214,7 @@ test('nothing covers anything else in Build with a member selected, at any phone
 
 test('the thickness can change while the cost is open on an upright phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
-  const cost = page.locator('.cost-panel tfoot td');
+  const cost = page.locator('.cost-panel tbody tr').first().locator('td').last();
   await page.getByRole('button', { name: /^Cost / }).click();
   const before = (await cost.textContent()) ?? '';
   await press(page, 'Higher');

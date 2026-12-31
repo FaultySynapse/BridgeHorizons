@@ -10,6 +10,8 @@ export const MATERIALS: Record<MaterialId, string> = {
   timber: 'timber',
   cable: 'cable',
   soil: 'soil',
+  silt: 'silt',
+  rock: 'rock',
 };
 
 const WITHOUT_JOINTS: Record<JointType['type'], string> = {

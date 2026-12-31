@@ -1,4 +1,4 @@
-import type { JointType, MaterialId, Supply } from '../engine';
+import type { GroundMaterial, JointType, MaterialId, Supply } from '../engine';
 import { formatPercent, formatTimes } from './format';
 import { MATERIALS } from './goal-text';
 
@@ -12,13 +12,20 @@ export const JOINTS: Record<JointType['type'], string> = {
   separate: 'separate members',
 };
 
+/** What a level can offer, so that a new material cannot be forgotten. The rest is ground. */
+const BUILT_WITH: Record<Exclude<MaterialId, GroundMaterial>, true> = {
+  steel: true,
+  concrete: true,
+  timber: true,
+  cable: true,
+};
+
 /** A line for everything that differs from what is usual, so none if nothing does. */
 export function describeSupply(
   offered: readonly MaterialId[],
   { materials = {}, joints = {}, withoutJoints = [] }: Supply = {},
 ): string[] {
-  // Nobody expects to build with soil.
-  const missing = keysOf(MATERIALS).filter((id) => id !== 'soil' && !offered.includes(id));
+  const missing = keysOf(BUILT_WITH).filter((id) => !offered.includes(id));
   const without = [
     ...missing.map((id) => MATERIALS[id]),
     ...withoutJoints.map((type) => JOINTS[type]),

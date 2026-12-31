@@ -1,6 +1,7 @@
 import type { JointShape, MemberArea, MemberShape, Point } from '../../engine';
 import { grainOf } from '../grain';
 import type { Place } from '../layout';
+import { isSoft } from '../materials';
 import { boxOf, grown, shared, sizeOf, without } from './areas';
 import type { Piece, Surface } from './pieces';
 import { add, along, areaOf, isIn, left, length, mix, unit } from './plane';
@@ -57,7 +58,7 @@ export function groundwork(
   const front = roomFront - BEHIND;
   return anchors.flatMap((anchor, index) => {
     // Soil moves, so it is drawn elsewhere.
-    if (anchor.material === 'soil') return [];
+    if (isSoft(anchor.material)) return [];
     const ground: Workpiece = {
       shape: anchor,
       place: { back: 0, front },
@@ -86,7 +87,8 @@ export function groundwork(
         ).map((area) => ({ ...piece, area })),
       );
     });
-    return [...carve(ground, { surface: 'ground', chamfer: CHAMFER }), ...fixed];
+    const surface = anchor.material === 'rock' ? 'rock' : 'ground';
+    return [...carve(ground, { surface, chamfer: CHAMFER }), ...fixed];
   });
 }
 

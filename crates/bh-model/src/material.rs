@@ -8,8 +8,11 @@ pub enum MaterialId {
     Timber,
     /// Steel rope.
     Cable,
-    /// Wet clay. Only the ground is made of it.
+    /// Firm, wet clay. Only the ground is made of this and the ones below.
     Soil,
+    /// Soft mud, as rivers leave it.
+    Silt,
+    Rock,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -38,6 +41,8 @@ pub struct Material {
 
 /// Pa
 const SOIL_STRENGTH: f64 = 40e3;
+/// Pa
+const SILT_STRENGTH: f64 = 15e3;
 
 impl MaterialId {
     /// PLACEHOLDER: typical textbook stiffness, strength and density, with untuned costs. Steel
@@ -101,6 +106,31 @@ impl MaterialId {
                 only_pulls: false,
                 ductility: 0.0,
                 slides_at: Some(SOIL_STRENGTH),
+                cost_per_volume: 0.0,
+            },
+            // PLACEHOLDER: soft silt. Weak enough that a heavy pier needs a wide foot on it, or piles
+            // through it.
+            Self::Silt => Material {
+                density: 1700.0,
+                youngs_modulus: 8e6,
+                poisson_ratio: 0.45,
+                tensile_strength: 2.0 * SILT_STRENGTH,
+                compressive_strength: 2.0 * SILT_STRENGTH,
+                only_pulls: false,
+                ductility: 0.0,
+                slides_at: Some(SILT_STRENGTH),
+                cost_per_volume: 0.0,
+            },
+            // PLACEHOLDER: sound granite with few cracks, which takes more than concrete in every way.
+            Self::Rock => Material {
+                density: 2600.0,
+                youngs_modulus: 40e9,
+                poisson_ratio: 0.25,
+                tensile_strength: 6e6,
+                compressive_strength: 80e6,
+                only_pulls: false,
+                ductility: 0.0,
+                slides_at: None,
                 cost_per_volume: 0.0,
             },
         }

@@ -19,15 +19,16 @@ pub struct Site {
 #[serde(rename_all = "camelCase")]
 pub struct Anchor {
     pub body: Member,
-    /// The end where more of the same ground follows, which keeps it from moving that way.
+    /// The end where more ground follows, which keeps it from moving that way.
     #[serde(default)]
     pub goes_on: Option<End>,
 }
 
-/// An end of a body, in the order of its stations.
+/// Ends of a body, in the order of its stations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum End {
     Start,
     End,
+    Both,
 }
