@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { choices, choose, draw, drawStrongBridge, startDrag } from './drawing';
+import { choices, choose, draw, drawStrongBridge, settledCost, startDrag } from './drawing';
 
 // The list that opens where a press could mean several things.
 
@@ -20,7 +20,8 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await drawStrongBridge(page);
   await draw(page, 0.07, 0.6, 0.5, 'timber');
-  await expect(cost(page)).not.toHaveText('Cost $0');
+  // Until both are drawn, a press means the first.
+  await settledCost(page);
   await page.keyboard.press('Escape');
   await expect(remove(page)).toBeHidden();
 });

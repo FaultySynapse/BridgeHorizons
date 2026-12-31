@@ -79,15 +79,15 @@ test('cuts off what sticks out below the bridge, and brings it back', async ({
   await toggleTool(page, 'Trim');
   await drawStrongBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
-  const bridge = await cost(page).textContent();
+  const bridge = await settledCost(page);
   await drawPost(page, hasTouch);
-  await expect(cost(page)).not.toHaveText(bridge ?? '');
-  const whole = await cost(page).textContent();
+  await expect(cost(page)).not.toHaveText(bridge);
+  const whole = await settledCost(page);
 
   await toggleTool(page, 'Trim');
   await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.6);
-  await expect(cost(page)).not.toHaveText(whole ?? '');
+  await expect(cost(page)).not.toHaveText(whole);
   const trimmed = await cost(page).textContent();
 
   // It stays cut away without the tool, and is still there to bring back later.
@@ -98,7 +98,7 @@ test('cuts off what sticks out below the bridge, and brings it back', async ({
   await toggleTool(page, 'Trim');
   await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.6);
-  await expect(cost(page)).toHaveText(whole ?? '');
+  await expect(cost(page)).toHaveText(whole);
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(trimmed ?? '');
 });
