@@ -1,3 +1,4 @@
+import { iconButton } from './elements';
 import { formatSpeed, formatTime } from './format';
 import { icon } from './icons';
 
@@ -10,6 +11,7 @@ export interface PlaybackActions {
   /** Whether the player has hold of the timeline. */
   hold: (held: boolean) => void;
   setSpeed: (speed: number) => void;
+  fitView: () => void;
 }
 
 export interface PlaybackState {
@@ -82,7 +84,8 @@ export class PlaybackPanel {
     controls.className = 'controls';
     controls.append(this.backward, this.forward, speed, this.time);
 
-    this.panel.append(track, controls);
+    // Beside them, because a row of its own would leave less of the view.
+    this.panel.append(track, controls, iconButton('fit', 'Fit', actions.fitView));
     root.append(this.panel);
   }
 

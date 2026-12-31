@@ -20,7 +20,7 @@ test('says why a test was not passed', () => {
   const reason = { type: 'vehicleFell', vehicle: 0 } as const;
   const goal = [{ type: 'met', time: 1 } as const, { type: 'notMet', time: 3, reason } as const];
   expect(describeVerdict({ verdict: 'failed', goal, achievements: ['missed'] })).toBe(
-    'Not passed: A vehicle fell',
+    'Not passed: The vehicle fell',
   );
 });
 

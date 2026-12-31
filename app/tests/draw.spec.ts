@@ -320,18 +320,23 @@ test('pinching while drawing zooms without placing a point', async ({
 });
 
 test('fit keeps the member being drawn in view', async ({ page, hasTouch }) => {
-  const nothing = await centreColour(page);
   await toggleTool(page, 'Build');
   // Zoom out, so that the points land outside the area shown when there is nothing to fit.
   await zoomOut(page, 4);
-  await tap(page, hasTouch, 0.75, 0.2);
-  await tap(page, hasTouch, 0.95, 0.2);
+  await tap(page, hasTouch, 0.75, 0.4);
+  await tap(page, hasTouch, 0.95, 0.4);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   await press(page, 'Fit');
   // Let the fitted view reach the screen, so that the old view cannot pass the check.
   await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
-  // The member is alone in the view, so fitting puts it in the middle.
-  expect(await centreColour(page)).not.toBe(nothing);
+  // Without the member there is less to see, and the view stays where it is.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const clip = { x: 0, y: 0.25 * height, width, height: 0.4 * height };
+  const fitted = await screenshot(page, { clip });
+  await press(page, 'Undo');
+  await expect(cost(page)).toHaveText('Cost $0');
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+  expect((await screenshot(page, { clip })).equals(fitted)).toBe(false);
 });
 
 test('enter is done with the member after a button was clicked', async ({ page, hasTouch }) => {

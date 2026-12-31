@@ -332,6 +332,7 @@ const player: TestPlayer = new TestPlayer({
     seek: (time) => player.seek(time),
     hold: (held) => player.holdTimeline(held),
     setSpeed: (speed) => player.setSpeed(speed),
+    fitView: () => tools.fitView(),
   }),
   memory: TEST_MEMORY,
   shownMovement: SHOWN_MOVEMENT,

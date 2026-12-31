@@ -502,10 +502,10 @@ test('nothing covers anything else when there is no stress to show, at any phone
 }) => {
   await draw(page, 0.3, 0.7, 0.35);
   await showStress(page);
-  await expect(page.locator('.hint')).toHaveText(/Cannot show/);
+  await expect(page.locator('.hint')).toHaveText(/Cannot check/);
   await expectRoomWithGoals(page, 'No stress');
   await press(page, 'Stress');
-  await expect(page.locator('.hint')).not.toHaveText(/Cannot show/);
+  await expect(page.locator('.hint')).not.toHaveText(/Cannot check/);
 });
 
 test('nothing covers anything else with stress and a member selected, at any phone size', async ({

@@ -211,7 +211,7 @@ test('nothing is kept before playback shows it', async ({ page }) => {
 test('a bridge that drops the vehicle does not pass', async ({ page }) => {
   await drawBridge(page);
   await runTest(page);
-  await expect(verdict(page)).toHaveText('Not passed: A vehicle fell');
+  await expect(verdict(page)).toHaveText('Not passed: The vehicle fell');
   await press(page, 'Scenario');
   await expect(mark(page, /across/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('missed');
@@ -268,6 +268,27 @@ test('the layers do not cover the verdict on a phone held sideways', async ({ pa
     const layers = await page.getByRole('region', { name: 'Layers' }).boundingBox();
     if (!line || !layers) throw new Error('Not shown');
     expect(line.x + line.width).toBeLessThanOrEqual(layers.x);
+  }
+});
+
+test('the verdict does not move the controls for playback on phones', async ({ page }) => {
+  await drawStrongBridge(page);
+  await runTest(page);
+  const controls = page.getByRole('region', { name: 'Playback' });
+  for (const [width, height] of [
+    [360, 640],
+    [390, 844],
+    [844, 390],
+    [932, 430],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await timeline(page).fill('1');
+    await expect(verdict(page)).toBeHidden();
+    const before = await controls.boundingBox();
+    await timeline(page).press('End');
+    await expect(verdict(page)).toBeVisible();
+    expect.soft(await controls.boundingBox(), `${width}×${height}`).toEqual(before);
+    await expect(controls.getByRole('button', { name: 'Fit' })).toBeInViewport({ ratio: 1 });
   }
 });
 

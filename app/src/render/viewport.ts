@@ -63,7 +63,7 @@ import { SoilView } from './soil-view';
 import type { Spot } from './spot';
 import { hideRepeats } from './unrepeated';
 import { VehicleView } from './vehicle-view';
-import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
+import { around, type Bounds, fitBounds, panView, type View, zoomView } from './view';
 
 /** A position in CSS pixels from the top left of the canvas. */
 interface Pixel {
@@ -178,7 +178,7 @@ export class Viewport {
 
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
-   * `site` is what to show when there is nothing to frame, and `surroundings` what kind of place to
+   * `site` is what to always show when everything has to fit, and `surroundings` what kind of place to
    * draw around the bridge, with shadows and reflections, or null for none of them. `look` is that of
    * the vehicle in a test. `onReading` is told what is read out whenever a frame is drawn.
    */
@@ -551,14 +551,14 @@ export class Viewport {
     if (fixed) this.setView(zoomView(this.view, fixed, scale));
   }
 
-  /** Shows everything, including the member being drawn, or a default area when there is nothing. */
+  /** Shows the site and everything on it, including the member being drawn. */
   fitView(): void {
     const { bounds } = this.bridge;
     for (const object of [this.points.object, this.additions.object]) {
       bounds.expandByObject(object);
     }
-    const { min, max } = bounds.isEmpty() ? this.site : bounds;
-    this.setView(fitBounds({ min, max }, this.camera.fov, this.camera.aspect));
+    const all = bounds.isEmpty() ? this.site : around(this.site, bounds);
+    this.setView(fitBounds(all, this.camera.fov, this.camera.aspect));
   }
 
   /** Where a point is on screen. It is on the drawing plane unless `z` says otherwise. */
