@@ -45,9 +45,10 @@ test('an arch thickens the ends, and a move leaves them', async ({ page, hasTouc
   await (await pull(page, hasTouch, /^Arch$/, 0, 50)).lift();
   await expect(heights(page)).toHaveText('Height 1 to 2 m');
   const { width } = page.viewportSize() ?? { width: 0 };
-  // Four times as slow as the drag: this is 12 m of the 33 m across the view.
+  // Four times as slow as the drag: this is 12 m of the 33 m across the view, or slightly more near
+  // the bottom, which is closer.
   const drag = await pull(page, hasTouch, /^Move$/, 0, (12 * width) / 33);
-  await expect(page.locator('.reading.held')).toHaveText('3 m up');
+  await expect(page.locator('.reading.held')).toHaveText(/^3(\.\d+)? m up$/);
   await drag.lift();
   await expect(page.locator('.reading.held')).toBeHidden();
   await expect(heights(page)).toHaveText('Height 1 to 2 m');

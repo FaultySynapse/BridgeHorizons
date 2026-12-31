@@ -70,6 +70,24 @@ describe('a button that is held', () => {
     );
   });
 
+  test('keeps a member off the grid if it was, and moves a preset shape alike', () => {
+    const [other, member] = DESIGN.structure.members;
+    if (!other || !member) throw new Error('No members');
+    const stations = member.stations.map(({ position: { x, y }, height }) => ({
+      position: at(x + 0.1, y),
+      height,
+    }));
+    for (const curve of [member.curve, 'oval'] as const) {
+      const members = [other, { ...member, curve, stations }];
+      const { editor, tools } = setup({ ...SELECTED, structure: { ...DESIGN.structure, members } });
+      tools.hold('move');
+      tools.pull('move', pixel(0, 0), pixel(2.1, 0));
+      tools.release('move');
+      const moved = editor.design.structure.members[1]?.stations[0]?.position;
+      expect(moved?.x).toBeCloseTo((stations[0]?.position.x ?? 0) + 0.5);
+    }
+  });
+
   test('leaves the view and the other buttons alone to a second finger', () => {
     const { editor, tools, onTap } = setup(SELECTED);
     expect(tools.hold('thickness')).toBe(true);
