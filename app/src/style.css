@@ -756,6 +756,15 @@ body {
   .toolbar.tools button {
     min-height: 44px;
   }
+
+  /* The bridge starts close under it. */
+  .layers {
+    padding-block: 0.25rem;
+  }
+
+  .legend {
+    margin-top: 0.25rem;
+  }
 }
 
 @media (max-width: 24rem) {
@@ -815,8 +824,9 @@ body {
   }
 
   .toolbar.tools:not(:has([hidden])) button {
+    /* Equal, but a long name takes the room that it needs. */
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
   }
 
   /* No room for a line inside. */
@@ -863,7 +873,7 @@ body {
   }
 
   .toolbar.tools button {
-    padding: 0;
+    padding: 0 1px;
   }
 
   .toolbar .primary {
