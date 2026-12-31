@@ -3,6 +3,9 @@ import type { Achievement, CurveType, GoalPart, MaterialId, Member } from '../en
 import { testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
 import { HEAVY_LOAD } from './heavy-load';
+import { MUD_FLATS } from './mud-flats';
+import { ROCKY_GORGE } from './rocky-gorge';
+import { ROLLING_VALLEY } from './rolling-valley';
 import { challengeOf } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { type Stage, TREE } from './tree';
@@ -58,8 +61,9 @@ const DESIGNS: Record<string, Member[][]> = {
   ],
 };
 
-/** Those over varied ground take long, so they are tried in files of their own. */
-const TRIED_HERE = TREE.filter(({ scenario }) => scenario.id in DESIGNS);
+/** These take long, so they have test files of their own. */
+const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE];
+const TRIED_HERE = TREE.filter(({ scenario }) => !TRIED_ELSEWHERE.includes(scenario));
 
 describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) => {
   test('can be passed, and every achievement earned, but not all by one of these', {

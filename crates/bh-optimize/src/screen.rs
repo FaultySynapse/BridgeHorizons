@@ -16,6 +16,8 @@ pub struct Use {
     pub solid: f64,
     /// Of glue and bolts. A bridge can stand without them where it lies on the ground.
     pub bonds: f64,
+    /// The same of how soil clings to what is in it. It may let go without harm.
+    pub clings: f64,
 }
 
 /// What the design takes while the vehicle stands still at places along the way,
@@ -47,7 +49,14 @@ pub fn quick_look(brief: &Brief, structure: &Structure) -> Option<Use> {
         most.solid = (result.stress.iter())
             .chain(result.pilings.iter().map(|state| &state.stress))
             .fold(most.solid, |most, share| most.max(share.worst()));
-        most.bonds = (result.bonds.iter()).fold(most.bonds, |most, bond| most.max(bond.used));
+        for bond in &result.bonds {
+            let most = if bond.clings {
+                &mut most.clings
+            } else {
+                &mut most.bonds
+            };
+            *most = most.max(bond.used);
+        }
     }
     Some(most)
 }

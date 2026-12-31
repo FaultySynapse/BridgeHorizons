@@ -122,3 +122,22 @@ test('water stands in the lowest place of ground that goes on, not on what lies 
   // 1 m deep, and up is negative in SVG.
   expect(Number(/class="water"[^>]* y="([^"]+)"/.exec(sketch)?.[1])).toBeCloseTo(5);
 });
+
+test('the road ends where the ground begins to slope down', () => {
+  const tops = [
+    [-20, 0],
+    [-12, 0],
+    [-10, -1],
+    [-6, -4],
+  ] as const;
+  const rock: Site['anchors'][number] = {
+    body: {
+      material: 'rock',
+      curve: 'layer',
+      stations: tops.map(([x, y]) => ({ position: { x, y: y - 3 }, height: 6 })),
+    },
+  };
+  const route = { from: { x: -20, y: 0 }, to: { x: 14, y: 0 } };
+  const site = { anchors: [rock, block(10, 14, 0)] };
+  expect(sketchSite(site, route, vehicle, 'truck', 'valley')).toContain('d="M-12 0L10 0"');
+});

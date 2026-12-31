@@ -8,6 +8,8 @@ const FAR = 300;
 const DEEPER = 3;
 /** Room for the vehicle and some sky, in metres. */
 const ABOVE = 5;
+/** How far below the road ground may be to count as level with it, in metres. */
+const LEVEL = 0.3;
 const WHEEL = 0.55;
 const CAR_WHEEL = 0.36;
 
@@ -90,7 +92,10 @@ function edge(outlines: Point[][], end: Point, pick: (...xs: number[]) => number
     const xs = points.map(({ x }) => x);
     return Math.min(...xs) <= end.x && end.x <= Math.max(...xs);
   });
-  return under ? pick(...under.map(({ x }) => x)) : end.x;
+  if (!under) return end.x;
+  // Its far part may slope down already. The outline has its top first.
+  const level = under.slice(0, under.length / 2).filter(({ y }) => y > end.y - LEVEL);
+  return pick(end.x, ...level.map(({ x }) => x));
 }
 
 function box(kind: string, left: number, right: number, top: number, bottom: number): string {

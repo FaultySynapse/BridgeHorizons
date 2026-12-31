@@ -138,7 +138,7 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await press(page, 'Dev mode');
   await expect(links).toHaveCount(1);
   await press(page, 'Unlock all');
-  await expect(links).toHaveCount(5);
+  await expect(links).toHaveCount(8);
   await expect(map(page)).toContainText('1 achievement point to spend');
 
   await map(page).getByRole('link', { name: 'Middle pier' }).click();
@@ -146,7 +146,7 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await expect(page.getByText('Cost $0')).toBeVisible();
   await openMap(page);
   await expect(map(page).locator('[aria-current]')).toContainText('Middle pier');
-  await expect(links).toHaveCount(5);
+  await expect(links).toHaveCount(8);
   await press(page, 'Lock again');
   await expect(links).toHaveCount(2);
   await expect(map(page).locator('[aria-current]')).toContainText('Locked');
