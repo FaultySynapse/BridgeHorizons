@@ -454,12 +454,12 @@ test('every tool is left the same way, also once it has made or removed somethin
 }) => {
   const tools = page.getByRole('button', { name: 'Build', exact: true });
   await toggleTool(page, 'Pattern');
-  await dragMouse(page, [0.2, 0.2], [0.8, 0.3]);
+  await dragMouse(page, [0.2, 0.3], [0.8, 0.4]);
   await expect(wayBack(page)).toHaveText('Done');
   await wayBack(page).click();
   await expect(tools).toBeVisible();
   await toggleTool(page, 'Select');
-  await dragMouse(page, [0.4, 0.15], [0.4, 0.35]);
+  await dragMouse(page, [0.4, 0.27], [0.4, 0.45]);
   await press(page, 'Delete selected');
   await expect(tools).toBeVisible();
   await toggleTool(page, 'Build');
