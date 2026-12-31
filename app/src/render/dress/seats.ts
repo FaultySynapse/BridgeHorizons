@@ -77,9 +77,12 @@ export function groundwork(
       const others = members
         .filter((other) => other !== seated.shape)
         .flatMap(({ areas }) => areas)
-        .filter((area) => isClose(area, joint.region));
+        .filter((area) => isClose(area, joint.region, SOCKET.reach + SOCKET.room));
       return seatFor(joint, seated, ground, others).flatMap((piece) =>
-        without([piece.area], others).map((area) => ({ ...piece, area })),
+        without(
+          [piece.area],
+          others.filter((area) => isClose(area, piece.area)),
+        ).map((area) => ({ ...piece, area })),
       );
     });
     return [...carve(ground, { surface: 'ground', chamfer: CHAMFER }), ...fixed];
@@ -115,8 +118,7 @@ function seatedIn(
 }
 
 /** Whether what surrounds one comes near to what surrounds the other. */
-function isClose(one: MemberArea, other: MemberArea): boolean {
-  const near = SOCKET.reach + SOCKET.room;
+function isClose(one: MemberArea, other: MemberArea, near = 0): boolean {
   const [a, b] = [boxOf(one), boxOf(other)];
   return a[0] < b[2] + near && b[0] < a[2] + near && a[1] < b[3] + near && b[1] < a[3] + near;
 }
@@ -167,7 +169,11 @@ function seatFor(
     // The member ends at the face of the ground.
     const seam = without(shared(grown([region], END), shape.areas), ground.areas);
     return seam.map(
-      pieceOf(type === 'slide' ? 'pad' : 'grout', place.back + 0.01, place.front - 0.01),
+      pieceOf(
+        type === 'slide' ? 'pad' : 'grout',
+        place.back && place.back + 0.01,
+        place.front - 0.01,
+      ),
     );
   }
   if (shape.material === 'cable' && type !== 'glued') {
@@ -232,7 +238,13 @@ function anchorBolts(
       const [at, next] = [along(points, share), along(points, share + 1e-3)];
       const way = unit({ x: next.x - at.x, y: next.y - at.y });
       const up = inwardsAt(at, way, joint.region);
-      if (others.some((area) => isIn(at, area) || isIn(add(at, up, 0.1), area))) return [];
+      // Only whole ones, so none where another member is in the way.
+      const reach = BOLT.parts[0]?.half ?? 0;
+      const corners = [-reach, reach].flatMap((t) => {
+        const foot = add(at, way, t);
+        return [foot, add(foot, up, 0.12)];
+      });
+      if (others.some((area) => corners.some((corner) => isIn(corner, area)))) return [];
       return BOLT.parts.map(({ half, from, to }) => {
         const corner = (t: number, by: number) => add(add(at, way, t * half), up, by);
         const area = areaOf([corner(-1, from), corner(1, from), corner(1, to), corner(-1, to)]);

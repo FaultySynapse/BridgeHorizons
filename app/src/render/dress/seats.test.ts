@@ -96,9 +96,14 @@ test('nothing lies on a member whose top is level with the ground', () => {
 });
 
 test('the shoe leaves room for another member that goes through the seat', () => {
-  const mast = box('timber', [-11.3, -2, -10.7, 4]);
+  // Its side is where a bolt would be.
+  const mast = box('timber', [-10.97, -2, -10.4, 4]);
   const pieces = seat({ type: 'bolted' }, 'steel', [mast]);
   const fixed = [...of(pieces, 'iron'), ...of(pieces, 'bolt')].map(({ area }) => area);
+  // None is cut off by the other member.
+  const sizes = (some: readonly Piece[]) =>
+    new Set(of(some, 'bolt').map(({ area }) => sizeOf([area]).toFixed(4)));
+  expect(sizes(pieces)).toEqual(sizes(seat({ type: 'bolted' })));
   expect(fixed.length).toBeGreaterThan(0);
   expect(sizeOf(shared(fixed, mast.areas))).toBeCloseTo(0);
 });
