@@ -1,7 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { choices, drawStrongBridge, press, settledCost, startDrag, toggleTool } from './drawing';
 
-const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
 
 /** Where a place in metres is, as fractions of the view. About 35 m fit across it. */
@@ -29,7 +28,6 @@ test('a corner of an arch below the bridge stays cut off when the other end move
   const dollars = async () => Number((await settledCost(page)).replace(/\D/g, ''));
   const whole = await dollars();
   await toggleTool(page, 'Trim');
-  await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, ...fromMetres(page, -7.9, -2.7));
   await expect.poll(dollars).toBeLessThan(whole);
   const one = await dollars();
@@ -49,7 +47,6 @@ test('a corner of an arch below the bridge stays cut off when the other end move
   await press(page, 'Done');
   const moved = await dollars();
   await toggleTool(page, 'Trim');
-  await expect(hint(page)).toHaveText(/Press a part/);
   // It was still cut off, so a press brings it back.
   await pressAt(page, hasTouch, ...fromMetres(page, 7.9, -2.7));
   await expect.poll(dollars).toBeGreaterThan(moved);
@@ -74,9 +71,6 @@ test('cuts off what sticks out below the bridge, and brings it back', async ({
   hasTouch,
 }) => {
   await page.goto('./');
-  await toggleTool(page, 'Trim');
-  await expect(hint(page)).toHaveText(/nothing to trim yet/);
-  await toggleTool(page, 'Trim');
   await drawStrongBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
   const bridge = await settledCost(page);
@@ -85,18 +79,15 @@ test('cuts off what sticks out below the bridge, and brings it back', async ({
   const whole = await settledCost(page);
 
   await toggleTool(page, 'Trim');
-  await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.6);
   await expect(cost(page)).not.toHaveText(whole);
   const trimmed = await cost(page).textContent();
 
   // It stays cut away without the tool, and is still there to bring back later.
   await toggleTool(page, 'Trim');
-  await expect(hint(page)).not.toHaveText(/Press a part/);
   await page.reload();
   await expect(cost(page)).toHaveText(trimmed ?? '');
   await toggleTool(page, 'Trim');
-  await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.6);
   await expect(cost(page)).toHaveText(whole);
   await press(page, 'Undo');
@@ -108,9 +99,7 @@ test('where members overlap, a list trims each of them', async ({ page, hasTouch
   await drawStrongBridge(page);
   await drawPost(page, hasTouch);
   await toggleTool(page, 'Trim');
-  await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.5);
-  await expect(hint(page)).toHaveText(/^Pick each part/);
   const rows = choices(page).getByRole('button');
   await expect(rows).toHaveText([/^Steel member 2.*Whole/, /^Steel member 1.*Whole/]);
   for (const index of [0, 1]) {

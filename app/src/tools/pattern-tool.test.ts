@@ -191,6 +191,10 @@ test('says when there is no room, and leaves no step to undo', () => {
   press(world, 3, -0.4);
   press(world, 3, 1);
   expect(world.tools.filling).toBe('no room');
+  // The next press means something new.
+  world.tools.grab(pixel(0, -5));
+  expect(world.tools.filling).toBe('first');
+  world.tools.cancel();
   expect(world.editor.canUndo).toBe(false);
 });
 

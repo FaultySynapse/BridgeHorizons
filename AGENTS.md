@@ -13,6 +13,7 @@ Run app commands from `app/`. Rust and Node 22.12 or later are required.
 | Build core and app | `npm run build` |
 | App lint, unit tests | `npm run lint`, `npm test` |
 | Browser tests, after a build | `npm run test:e2e -- --project '*-chromium'` |
+| Find the [cheapest bridges](docs/tech/optimizer.md) for a level | `npm run optimize -- heavy-load` |
 | Fix formatting | `npm run format`, `cargo fmt` |
 | Core lint, tests | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
 

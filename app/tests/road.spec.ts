@@ -9,7 +9,6 @@ import {
   thicken,
 } from './drawing';
 
-const hint = (page: Page) => page.locator('.hint');
 const road = (page: Page) => page.getByRole('button', { name: 'Road', exact: true });
 const cost = (page: Page) => page.getByText(/^Cost /);
 
@@ -25,16 +24,14 @@ async function deselect(page: Page) {
   await expect(road(page)).toBeHidden();
 }
 
-test('says that the game picked the road until the player marks one', async ({ page }) => {
+test('the player can mark a road, and take that back', async ({ page }) => {
   await expect(road(page)).toHaveAttribute('aria-pressed', 'false');
   await deselect(page);
-  await expect(hint(page)).toHaveText(/the game picked one/);
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await page.mouse.click(0.5 * width, 0.505 * height);
   await road(page).click();
   await expect(road(page)).toHaveAttribute('aria-pressed', 'true');
   await deselect(page);
-  await expect(hint(page)).toBeHidden();
   await press(page, 'Undo');
   await expect(road(page)).toHaveAttribute('aria-pressed', 'false');
 });

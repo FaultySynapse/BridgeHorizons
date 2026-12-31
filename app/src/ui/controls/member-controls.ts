@@ -98,9 +98,3 @@ export class MemberControls {
 }
 
 const sizeName = (curve: Style['curve']) => (curve === 'circle' ? 'Size' : 'Width');
-
-export function memberHint({ curve }: SelectedState): string {
-  if (curve === 'circle') return 'Drag its centre to move it, or the dot to resize it';
-  if (!isPath(curve)) return 'Drag to move it, or its ends or dot to resize it';
-  return 'Drag it anywhere to bend it';
-}
