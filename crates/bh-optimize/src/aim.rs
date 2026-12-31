@@ -1,6 +1,6 @@
 use bh_model::{
-    Achievement, Design, JointSetting, JointType, MaterialId, PartId, Point, Standing, Structure,
-    joints,
+    Achievement, Design, JointSetting, JointType, MaterialId, Outcome, PartId, PassRule, Point,
+    Standing, Structure, joints,
 };
 
 use crate::screen::Use;
@@ -68,13 +68,10 @@ impl Aim {
         factor.max(used.clings * BONDS_MATTER)
     }
 
-    /// The design with every joint that it rules out made of another type. `None` if it still rules
-    /// the design out.
+    /// The design with every joint that it rules out made of another type. `None` if it or the main goal
+    /// still rules the design out.
     pub fn comply(&self, brief: &Brief, mut design: Structure) -> Option<Structure> {
-        let Some(achievement) = &self.achievement else {
-            return Some(design);
-        };
-        if let Achievement::WithoutJoints { joint: ruled_out } = achievement {
+        if let Some(Achievement::WithoutJoints { joint: ruled_out }) = &self.achievement {
             for joint in joints(&design, &brief.site).ok()? {
                 if !joint.joint.is_same_type(*ruled_out) {
                     continue;
@@ -88,7 +85,13 @@ impl Aim {
         }
         // The cost has no part in this.
         let looks = Design::new(&design, &brief.site, 0.0).ok()?;
-        (achievement.standing(&looks, None) != Standing::Missed).then_some(design)
+        // Such as one that reaches into where ships pass. A test would run to its end before it fails.
+        let is_ruled_out =
+            |rule: &PassRule| matches!(rule.before_test(&looks), Outcome::NotMet { .. });
+        let is_missed = (self.achievement.as_ref())
+            .is_some_and(|achievement| achievement.standing(&looks, None) == Standing::Missed);
+        let is_possible = !is_missed && !brief.without_prices().goal.iter().any(is_ruled_out);
+        is_possible.then_some(design)
     }
 }
 
@@ -109,6 +112,8 @@ pub(crate) fn set_joint(
 
 #[cfg(test)]
 mod tests {
+    use bh_model::{Area, Passing};
+
     use super::*;
 
     #[test]
@@ -132,5 +137,23 @@ mod tests {
             clings: 3.0,
         };
         assert!((margin.load_factor(on_soil) - 0.6 / 0.9).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_design_in_the_way_of_others_is_ruled_out_without_a_test() {
+        let mut brief = Brief::example();
+        let beam = crate::starts::beams(&brief, &brief.stocks[0])[4].clone();
+        let pass = &aims(&brief)[0];
+        assert_eq!(pass.comply(&brief, beam.clone()), Some(beam.clone()));
+        brief.challenge.goal.push(PassRule::KeepsClear {
+            of: Passing::Boats,
+            area: Area {
+                left: -1.0,
+                right: 1.0,
+                bottom: -5.0,
+                top: 0.0,
+            },
+        });
+        assert_eq!(pass.comply(&brief, beam), None);
     }
 }

@@ -5,8 +5,10 @@ import type {
   CurveType,
   GoalPart,
   JointSetting,
+  JointType,
   MaterialId,
   Member,
+  Placement,
   Structure,
   Supply,
 } from '../engine';
@@ -36,56 +38,124 @@ function member(
   return { material, curve, stations };
 }
 
-/** These members, glued to the ground at both ends of the route instead of bolted. */
-function glued(...members: Member[]): Structure {
-  const joints = [0, 1].map(
-    (anchor): JointSetting => ({
-      between: [{ member: 0 }, { anchor }],
-      near: { x: 0, y: 0 },
-      joint: { type: 'glued', kept: null },
+/** A member that lies to one side of its points. */
+const beside = (placement: Placement, member: Member): Member => ({ ...member, placement });
+
+/** These members, with these settings for joints between a member and an anchor. */
+function joined(
+  members: Member[],
+  ...joints: [
+    member: number,
+    anchor: number,
+    near: [x: number, y: number],
+    type: JointType['type'],
+  ][]
+): Structure {
+  return {
+    members,
+    joints: joints.map(([index, anchor, [x, y], type]): JointSetting => {
+      const between: JointSetting['between'] = [{ member: index }, { anchor }];
+      const joint = type === 'glued' || type === 'slide' ? { type, kept: null } : { type };
+      return { between, near: { x, y }, joint };
     }),
-  );
-  return { members, joints };
+  };
 }
 
-/** For each scenario, designs that pass it and between them earn every achievement. */
+/**
+ * For each scenario, designs that pass it and between them earn every achievement. The cheapest are
+ * from the optimizer, see docs/tech/optimizer.md.
+ */
 const DESIGNS: Record<string, (Member[] | Structure)[]> = {
   'first-crossing': [
-    [member('concrete', 'smooth', [-11, -1, 0.2], [0, 1, 0.2], [11, -1, 0.2])],
+    joined(
+      [beside('left', member('concrete', 'smooth', [-10, -1, 0.2], [0, 2, 0.2], [10, -1, 0.2]))],
+      [0, 0, [-10.5, -0.7], 'merged'],
+      [0, 1, [10.9, 0], 'merged'],
+    ),
     [member('timber', 'straight', [-11, 0, 0.3], [11, 0, 0.3])],
   ],
   'heavy-load': [
-    [member('concrete', 'smooth', [-16, -2, 1.2], [0, 1, 1.2], [16, -2, 1.2])],
-    [member('timber', 'smooth', [-16, -2, 0.9], [0, 1, 0.9], [16, -2, 0.9])],
+    joined(
+      [beside('right', member('concrete', 'smooth', [-16, -2, 1.1], [0, 4, 1.1], [16, -2, 1.1]))],
+      [0, 0, [-15.2, -2.5], 'glued'],
+      [0, 1, [15.5, -1.7], 'bolted'],
+    ),
+    [member('timber', 'smooth', [-16, -2, 0.7], [0, 1, 0.7], [16, -2, 0.7])],
   ],
   'middle-pier': [
-    [
-      member('concrete', 'smooth', [-26, -2, 1.2], [-13, 0, 1.2], [0, -3, 1.2]),
-      member('concrete', 'smooth', [0, -3, 1.2], [13, 0, 1.2], [26, -2, 1.2]),
-    ],
-    [
-      member('timber', 'straight', [-27, 0, 0.7], [27, 0, 0.7]),
-      member('timber', 'straight', [-0.5, -4, 0.6], [-6, 0, 0.6]),
-      member('timber', 'straight', [0.5, -4, 0.6], [6, 0, 0.6]),
-    ],
+    joined(
+      [
+        beside('right', member('concrete', 'smooth', [-26, 0, 0.9], [-11, 1, 1.1], [0, -3, 1.5])),
+        member('concrete', 'smooth', [0, -4, 0.9], [11, 1, 1.1], [26, 0, 1]),
+      ],
+      [1, 1, [0.5, -3.6], 'slide'],
+    ),
+    joined(
+      [
+        member('concrete', 'smooth', [-26, -2, 1.3], [-12, 1, 1.6], [0, -3, 2]),
+        member('concrete', 'smooth', [0, -3, 1.4], [12, 1, 1.6], [26, -2, 1.4]),
+      ],
+      [0, 1, [-0.6, -3.4], 'glued'],
+      [1, 1, [0.5, -3.3], 'glued'],
+    ),
+    [member('timber', 'smooth', [-26, -2, 0.9], [-2, 5, 0.7], [26, -2, 0.8])],
   ],
   'long-gap': [
-    [member('concrete', 'smooth', [-26, -2, 1.6], [0, 3, 1.6], [26, -2, 1.6])],
-    [member('timber', 'smooth', [-26, -2, 1.8], [0, 3, 1], [26, -2, 1.8])],
+    joined(
+      [member('concrete', 'smooth', [-26, -2, 1.8], [0, 3, 1.1], [26, -2, 1.9])],
+      [0, 0, [-25.5, -1.7], 'slide'],
+      [0, 1, [25.5, -1.7], 'slide'],
+    ),
+    joined(
+      [member('concrete', 'smooth', [-26, -3, 1.5], [1, 5, 1.8], [26, -3, 1.4])],
+      [0, 0, [-25.6, -2.4], 'merged'],
+      [0, 1, [25.6, -2.4], 'merged'],
+    ),
+    [member('timber', 'smooth', [-26, -2, 1.1], [0, 3, 0.7], [26, -2, 1.1])],
   ],
   'step-up': [
-    [member('concrete', 'smooth', [-13, -1, 1.2], [0, 2, 1.2], [13, 1, 1.2])],
+    joined(
+      [member('concrete', 'smooth', [-13, -1, 0.7], [-1, 5, 0.7], [13, 2, 0.8])],
+      [0, 0, [-12.5, -1.6], 'merged'],
+    ),
     // Bolts are dear here.
-    glued(member('timber', 'smooth', [-13, -1, 0.4], [0, 2, 0.4], [13, 1, 0.4])),
+    joined(
+      [member('timber', 'smooth', [-13, -1, 0.4], [0, 2, 0.4], [13, 1, 0.4])],
+      [0, 0, [-12.5, -0.8], 'glued'],
+      [0, 1, [12.5, 1.1], 'glued'],
+    ),
   ],
   'soft-banks': [
-    [member('timber', 'straight', [-12, 0, 0.5], [12, 0, 0.5])],
+    joined(
+      [
+        member(
+          'timber',
+          'straight',
+          [-11, -1, 0.2],
+          [-7, 1, 0.2],
+          [0, 1, 0.2],
+          [7, 1, 0.2],
+          [11, -1, 0.2],
+        ),
+      ],
+      [0, 0, [-10.5, -0.8], 'glued'],
+      [0, 1, [10.5, -0.8], 'glued'],
+    ),
+    [member('timber', 'straight', [-12, 0, 0.3], [12, 0, 0.3])],
     [
-      member('timber', 'straight', [-12, 0, 0.5], [12, 0, 0.5]),
-      member('timber', 'straight', [-11, 0, 0.5], [-11, -3, 0.5]),
-      member('timber', 'straight', [11, 0, 0.5], [11, -3, 0.5]),
+      beside(
+        'right',
+        member(
+          'steel',
+          'straight',
+          [-11, -1, 0.15],
+          [-6, 0, 0.15],
+          [0, 1, 0.15],
+          [6, 0, 0.15],
+          [11, -1, 0.15],
+        ),
+      ),
     ],
-    [member('steel', 'straight', [-12, 0, 0.2], [12, 0, 0.2])],
   ],
 };
 
@@ -100,7 +170,7 @@ const TRIED_HERE = TREE.filter(
 
 describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) => {
   test('can be passed, and every achievement earned, but not all by one of these', {
-    timeout: 60_000,
+    timeout: 120_000,
   }, async () => {
     const keys = Object.keys(scenario.achievements);
     const setting = {
@@ -232,6 +302,28 @@ test.each([
   expect(goal[1]).toMatchObject({ type: 'notMet', reason: { type: 'overBudget' } });
   expect(verdict).toBe('failed');
 });
+
+test.each([
+  // The thinnest that hold, and as short as the banks allow.
+  ['first-crossing', 11, 0.2],
+  ['soft-banks', 11, 0.3],
+])(
+  'a plain beam is not cheap enough for a cost target in %s',
+  { timeout: 60_000 },
+  async (id, end, height) => {
+    const { scenario } = TREE.find((stage) => stage.scenario.id === id) ?? TREE[0];
+    const members = [member('timber', 'straight', [-end, 0, height], [end, 0, height])];
+    const setting = {
+      site: scenario.site,
+      width: STRUCTURE_WIDTH,
+      challenge: challengeOf(scenario),
+    };
+    const { report } = await testInPlace({ members, joints: [] }, setting);
+    expect(report.verdict).toBe('passed');
+    const thrifty = Object.keys(scenario.achievements).indexOf('thrifty');
+    expect(report.achievements[thrifty]?.standing).toBe('missed');
+  },
+);
 
 test('cheap steel does not make a plain beam enough over the middle pier', {
   timeout: 60_000,

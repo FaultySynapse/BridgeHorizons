@@ -3,7 +3,7 @@ import { CAR } from './vehicles';
 
 /**
  * PLACEHOLDER: the first crossing again, but between banks of clay that slide under too much weight,
- * and without concrete. Only for trying out soil. None of its numbers are tuned (#132).
+ * and without concrete. Only for trying out soil. Only its budget and cost targets are tuned (#267).
  */
 export const SOFT_BANKS: Scenario = {
   id: 'soft-banks',
@@ -16,15 +16,16 @@ export const SOFT_BANKS: Scenario = {
     route: { from: { x: -20, y: 0 }, to: { x: 20, y: 0 } },
     goal: [
       { type: 'vehiclesCross', within: 40 },
-      { type: 'costsAtMost', cost: 5000 },
+      { type: 'costsAtMost', cost: 3500 },
       keepClear('planes', { left: -30, right: 30, bottom: 6, top: 40 }),
     ],
   },
   vehicleLook: 'car',
   achievements: {
-    thrifty: { type: 'costsAtMost', cost: 3000 },
+    thrifty: { type: 'costsAtMost', cost: 1300 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     steel: { type: 'madeOnlyOf', materials: ['steel'] },
+    shoestring: { type: 'costsAtMost', cost: 1100 },
   },
 };
