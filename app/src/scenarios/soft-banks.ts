@@ -14,7 +14,10 @@ export const SOFT_BANKS: Scenario = {
   task: {
     vehicle: CAR,
     route: { from: { x: -20, y: 0 }, to: { x: 20, y: 0 } },
-    goal: [{ type: 'vehiclesCross', within: 40 }],
+    goal: [
+      { type: 'vehiclesCross', within: 40 },
+      { type: 'costsAtMost', cost: 5000 },
+    ],
   },
   vehicleLook: 'car',
   // Concrete arches push outwards, which soil hardly holds, so none of these ask for one.

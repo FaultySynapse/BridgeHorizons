@@ -35,6 +35,8 @@ export function describeGoal(part: GoalPart): string {
       return 'Get every vehicle across';
     case 'loadStays':
       return `Keep load ${part.load + 1} within ${metres(part.limit)} of its place after ${formatTime(part.at)}`;
+    case 'costsAtMost':
+      return `Stay within the budget of ${formatCost(part.cost)}`;
   }
 }
 
@@ -75,6 +77,8 @@ export function describeFailure(reason: FailureReason): string {
       return 'A vehicle ran out of time';
     case 'loadMoved':
       return `Load ${reason.load + 1} moved ${metres(reason.distance)}`;
+    case 'overBudget':
+      return `${formatCost(reason.by)} over budget`;
   }
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { TestReport } from './engine';
+import type { AchievementStanding, Outcome, TestReport } from './engine';
 import { scoreAt, scoreOfDesign } from './score';
 
 const report: TestReport = {
@@ -35,10 +35,9 @@ test('a test without a verdict stays undecided', () => {
   expect(score.verdict).toBe('undecided');
 });
 
-test('before a test the goal is open', () => {
-  expect(scoreOfDesign(2, ['missed'])).toEqual({
-    verdict: 'undecided',
-    goal: [{ type: 'undecided' }, { type: 'undecided' }],
-    achievements: ['missed'],
-  });
+test('before a test there is no verdict, also when over budget', () => {
+  const over = { type: 'notMet', time: 0, reason: { type: 'overBudget', by: 5 } } as const;
+  const goal: Outcome[] = [{ type: 'undecided' }, over];
+  const achievements: AchievementStanding[] = ['missed'];
+  expect(scoreOfDesign(goal, achievements)).toEqual({ verdict: 'undecided', goal, achievements });
 });

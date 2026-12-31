@@ -14,7 +14,10 @@ export const STEP_UP: Scenario = {
   task: {
     vehicle: TRUCK,
     route: { from: { x: -16, y: 0 }, to: { x: 16, y: 2 } },
-    goal: [{ type: 'vehiclesCross', within: 60 }],
+    goal: [
+      { type: 'vehiclesCross', within: 60 },
+      { type: 'costsAtMost', cost: 4000 },
+    ],
   },
   vehicleLook: 'truck',
   achievements: {

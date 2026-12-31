@@ -14,7 +14,10 @@ export const LONG_GAP: Scenario = {
   task: {
     vehicle: HEAVY_TRUCK,
     route: { from: { x: -29, y: 0 }, to: { x: 29, y: 0 } },
-    goal: [{ type: 'vehiclesCross', within: 60 }],
+    goal: [
+      { type: 'vehiclesCross', within: 60 },
+      { type: 'costsAtMost', cost: 15_000 },
+    ],
   },
   vehicleLook: 'truck',
   achievements: {

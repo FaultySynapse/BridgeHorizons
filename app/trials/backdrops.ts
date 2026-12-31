@@ -41,7 +41,7 @@ const found = await engine.evaluate(
   design,
   scenario.site,
   STRUCTURE_WIDTH,
-  [],
+  undefined,
   scenario.task.route,
 );
 if (found) {

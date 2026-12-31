@@ -5,8 +5,8 @@
 use std::ops::Range;
 
 use bh_model::{
-    Achievement, Challenge, Design, HeightProfile, JointType, Member, Outline, PartId, Point,
-    Route, Site, Structure, TestLoad, Trim,
+    Achievement, Challenge, Design, HeightProfile, JointType, Member, Outline, PartId, PassRule,
+    Point, Route, Site, Structure, TestLoad, Trim,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, PilingState,
@@ -167,6 +167,16 @@ pub fn structure_ramps(
         .flat_map(|piece| [piece.foot[0], piece.foot[1], piece.rise])
         .flatten()
         .collect())
+}
+
+/// What the cost alone decides about each part of the main goal, as `Outcome` in
+/// `app/src/engine/types.ts`.
+#[wasm_bindgen(js_name = goalBeforeTest)]
+pub fn goal_before_test(goal: JsValue, cost: f64) -> Result<JsValue, JsError> {
+    let outcomes: Vec<_> = (read::<Vec<PassRule>>(goal)?.iter())
+        .map(|rule| rule.before_test(cost))
+        .collect();
+    Ok(serde_wasm_bindgen::to_value(&outcomes)?)
 }
 
 /// How each achievement stands before any test, as `Standing` in `app/src/engine/types.ts`.
