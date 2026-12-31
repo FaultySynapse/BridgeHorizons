@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
+  activeTool,
   choices,
   drawBridge,
   drawStrongBridge,
@@ -7,6 +8,7 @@ import {
   press,
   showStress,
   startDrag,
+  toggleTool,
 } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
@@ -15,8 +17,8 @@ const cost = (page: Page) => page.getByText(/^Cost /);
 
 /** Picks the joint where the bridge rests on the left bank, with the joint tool. */
 async function pickLeftJoint(page: Page, hasTouch: boolean): Promise<void> {
-  const tool = page.getByRole('button', { name: 'Joint', exact: true });
-  if ((await tool.getAttribute('aria-pressed')) !== 'true') await tool.click();
+  const paint = page.getByRole('button', { name: 'Paint select' });
+  if (!(await paint.isVisible())) await toggleTool(page, 'Joint');
   await pressLeftJoint(page, hasTouch);
   await expect(type(page)).toBeVisible();
 }
@@ -65,7 +67,7 @@ test('chooses no interaction, which changes the cost, and undoes it', async ({
 });
 
 test('with the joint tool, presses only pick joints', async ({ page, hasTouch }) => {
-  await press(page, 'Joint');
+  await toggleTool(page, 'Joint');
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
   await expect(hint(page)).toHaveText(/Press a joint/);
   for (let i = 0; i < 2; i++) {
@@ -74,10 +76,7 @@ test('with the joint tool, presses only pick joints', async ({ page, hasTouch })
   }
   await page.keyboard.press('Escape');
   await expect(type(page)).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Joint' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  await expect(activeTool(page)).toBeHidden();
   // Without the tool, only the member is there to pick.
   await pressLeftJoint(page, hasTouch);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
@@ -89,7 +88,7 @@ test('paints over joints to change them all at once', async ({ page, hasTouch })
   const paint = page.getByRole('button', { name: 'Paint select' });
   const bolted = await cost(page).textContent();
   await expect(paint).toBeHidden();
-  await press(page, 'Joint');
+  await toggleTool(page, 'Joint');
   await paint.click();
   await expect(paint).toHaveAttribute('aria-pressed', 'true');
   await expect(hint(page)).toHaveText(/^Drag over joints/);
@@ -177,23 +176,23 @@ test('says how near a joint is to giving way, and when it does', async ({ page, 
 test('a joint that is pulled too hard is marked while stress shows', async ({ page, hasTouch }) => {
   await pickLeftJoint(page, hasTouch);
   await type(page).selectOption('glued');
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const heavier = page.getByRole('button', { name: 'Heavier' });
   for (const x of [0.3, 0.4, 0.5, 0.6]) {
     await page.mouse.click(x * width, 0.4 * height);
     while (await heavier.isEnabled()) await heavier.click();
   }
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   await pickLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/It gives way here: \d{3,}%/);
   await expect.poll(() => isPurple(page)).toBe(true);
   // Puts the tool down, and lets go of the joint.
-  await press(page, 'Joint');
+  await toggleTool(page, 'Joint');
   await expect(hint(page)).toHaveText('A joint marked purple is pulled harder than it can take');
   expect(await isPurple(page)).toBe(true);
   // A member that is being drawn has joints too, and does not take the mark away.
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   for (const y of [0.4, 0.6]) await page.mouse.click(0.45 * width, y * height);
   await expect(hint(page)).toHaveText(/draw the next one/);
   await expect.poll(() => isPurple(page)).toBe(true);

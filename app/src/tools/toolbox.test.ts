@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   confirmMember,
+  confirmPattern,
   type Design,
   EMPTY_DESIGN,
   setJoint,
@@ -58,6 +59,45 @@ test('picking the active tool again puts it down', () => {
     tools.toggle(id);
     expect(tools.active).toBe('modify');
   }
+});
+
+test('tells whether there is something new to drop, or to be done with', () => {
+  const world = setup();
+  const { editor, tools } = world;
+  const state = () => [tools.hasUnfinished, tools.canFinish];
+  expect(state()).toEqual([false, false]);
+  beginStart(world);
+  expect(state()).toEqual([true, false]);
+  press(world, 4, 2);
+  expect(state()).toEqual([true, true]);
+  tools.dropNew();
+  expect(state()).toEqual([false, false]);
+  expect(tools.active).toBe('build');
+  world.draw();
+  tools.toggle('pattern');
+  press(world, 3, 0);
+  expect(state()).toEqual([true, false]);
+  press(world, 6, 5);
+  expect(state()).toEqual([true, true]);
+  editor.apply(confirmPattern, false);
+  expect(state()).toEqual([false, false]);
+});
+
+test('members that are picked to be copied are unfinished, and copies can be done with', () => {
+  const world = setup();
+  const { tools } = world;
+  tools.toggle('pattern');
+  tools.pickPattern('copies');
+  press(world, 3, 0);
+  press(world, 3, 5);
+  expect(tools.picked).toBe(2);
+  tools.dropNew();
+  expect(tools.picked).toBe(0);
+  expect(tools.active).toBe('copy');
+  press(world, 3, 0);
+  expect([tools.hasUnfinished, tools.canFinish]).toEqual([true, false]);
+  drag(world, [3, 0], [3, 2]);
+  expect([tools.hasUnfinished, tools.canFinish]).toEqual([true, true]);
 });
 
 test('a tool lets go of a selection that it cannot change', () => {

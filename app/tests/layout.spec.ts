@@ -1,5 +1,14 @@
 import { expect, type Page, test } from '@playwright/test';
-import { dragMouse, draw, drawn, drawStrongBridge, press, showStress, wholeTest } from './drawing';
+import {
+  dragMouse,
+  draw,
+  drawn,
+  drawStrongBridge,
+  press,
+  showStress,
+  toggleTool,
+  wholeTest,
+} from './drawing';
 
 const PHONES = [
   [320, 460],
@@ -9,6 +18,7 @@ const PHONES = [
   [375, 553],
   [375, 667],
   [412, 839],
+  [430, 740],
   [568, 320],
   [600, 440],
   [640, 360],
@@ -39,7 +49,9 @@ const clashes = (page: Page) =>
         .filter((element) => getComputedStyle(element).visibility === 'visible')
         .map((element) => {
           const { left, right, ...box } = element.getBoundingClientRect().toJSON() as DOMRect;
-          const dock = element.closest('.dock')?.getBoundingClientRect();
+          // What is placed elsewhere on the view is not cut off by it.
+          const isInDock = getComputedStyle(element).position !== 'absolute';
+          const dock = isInDock ? element.closest('.dock')?.getBoundingClientRect() : undefined;
           const top = Math.max(box.top, dock?.top ?? Number.NEGATIVE_INFINITY);
           const bottom = Math.min(box.bottom, dock?.bottom ?? Number.POSITIVE_INFINITY);
           return { name, box: { left, right, top, bottom } };
@@ -102,7 +114,8 @@ async function expectRoom(page: Page, state: string, goals: boolean): Promise<vo
     // The menu at a point follows with the view. Waiting takes long without a graphics card.
     if (await page.locator('.point-menu').isVisible()) await drawn(page);
     const at = `${state}, ${width}×${height}`;
-    expect.soft(await clashes(page), at).toEqual([]);
+    // What goes below the header follows it a moment later.
+    await expect.soft.poll(() => clashes(page), at).toEqual([]);
     expect.soft(await unreachable(page), at).toEqual([]);
     expect.soft(await cutOff(page), at).toEqual([]);
     expect.soft(await squeezed(page), at).toEqual([]);
@@ -171,13 +184,13 @@ test('the menu at a point covers nothing else, and not the point, at any phone s
 
 test('nothing covers anything else with a tool, at any phone size', async ({ page }) => {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await press(page, 'Joint');
+  await toggleTool(page, 'Joint');
   await page.mouse.click(0.15 * width, 0.505 * height);
   await page.getByRole('combobox', { name: 'Joint type' }).selectOption('slide');
   await expect(page.getByRole('button', { name: 'Keep the other' })).toBeVisible();
   await expectRoomWithGoals(page, 'Joint with one selected');
-  for (const tool of ['Shape', 'Build', 'Trim', 'Loads']) {
-    await press(page, tool);
+  for (const tool of ['Shape', 'Build', 'Trim', 'Loads'] as const) {
+    await toggleTool(page, tool);
     await expectRoom(page, tool, false);
   }
 });
@@ -187,21 +200,21 @@ test('nothing covers anything else with a new shape or member, at any phone size
 }) => {
   // Results stay on with every tool.
   await showStress(page);
-  await press(page, 'Shape');
+  await toggleTool(page, 'Shape');
   await page.getByRole('combobox', { name: 'Shape' }).selectOption('hexagon');
   await expectRoom(page, 'Shape with a hexagon', false);
   await dragMouse(page, [0.4, 0.3], [0.6, 0.3]);
   await expect(page.getByText(/^Width /)).toBeVisible();
   await expectRoomWithGoals(page, 'A selected hexagon');
   await press(page, 'Delete member');
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Build with a new member');
 });
 
 test('nothing covers anything else with a new pattern, at any phone size', async ({ page }) => {
-  await press(page, 'Pattern');
+  await toggleTool(page, 'Pattern');
   await expectRoom(page, 'Pattern', false);
   await dragMouse(page, [0.2, 0.2], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Thicker' })).toBeVisible();
@@ -229,11 +242,99 @@ test('the controls for a level bridge leave its points in view on upright phones
     }
   };
   await expectInView('selected');
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await expectInView('building');
   await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectInView('drawn');
+});
+
+test('the controls leave a level bridge in view on phones held sideways', async ({ page }) => {
+  // With the bars of the browser, an iPhone leaves about 330 px. A new page starts with a level bridge.
+  const expectInView = async (state: string) => {
+    for (const [width, height] of [
+      [667, 331],
+      [667, 375],
+      [740, 360],
+      [844, 390],
+      [852, 331],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const at = `${state}, ${width}×${height}`;
+      const dock = await page.locator('.dock').boundingBox();
+      // A fingertip reaches 22 px.
+      expect.soft(dock?.y, at).toBeGreaterThan(height / 2 + 22);
+      const hint = page.locator('.hint');
+      if (await hint.isVisible()) {
+        const box = await hint.boundingBox();
+        expect.soft((box?.y ?? 0) + (box?.height ?? 0), at).toBeLessThan(height / 2 - 22);
+      }
+      // All of the rows show without scrolling.
+      const cut = await page.locator('.dock').evaluate((d) => d.scrollHeight - d.clientHeight);
+      expect.soft(cut, at).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+  };
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  await expectInView('selected');
+  await toggleTool(page, 'Build');
+  await expectInView('building');
+  await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  await expectInView('drawn');
+  await toggleTool(page, 'Pattern');
+  await dragMouse(page, [0.2, 0.2], [0.8, 0.3]);
+  await expect(page.getByRole('button', { name: 'Thicker' })).toBeVisible();
+  await expectInView('pattern');
+});
+
+test('controls keep clear of the notch and the home bar', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Setting the safe area needs the Chromium protocol.');
+  const browser = await page.context().newCDPSession(page);
+  const insets = { top: 0, bottom: 21, left: 59, right: 59 };
+  await browser.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  await page.setViewportSize({ width: 852, height: 331 });
+  for (const tool of ['none', 'Build', 'Pattern'] as const) {
+    if (tool !== 'none') await toggleTool(page, tool);
+    const boxes = await page
+      .locator('#ui > header > *, .dock > :not([hidden])')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+    for (const { left, right, bottom } of boxes.filter(({ width }) => width > 0)) {
+      expect.soft(left, tool).toBeGreaterThanOrEqual(insets.left);
+      expect.soft(right, tool).toBeLessThanOrEqual(852 - insets.right);
+      expect.soft(bottom, tool).toBeLessThanOrEqual(331 - insets.bottom);
+    }
+    const dock = await page.locator('.dock').evaluate((d) => d.scrollHeight - d.clientHeight);
+    expect.soft(dock, tool).toBeLessThanOrEqual(0);
+  }
+});
+
+test('Undo stays under the finger when it brings back a tool', async ({ page }) => {
+  for (const [width, height] of [
+    [320, 568],
+    [390, 664],
+    [430, 740],
+    [500, 740],
+    [568, 320],
+    [667, 331],
+    [852, 331],
+    [1280, 720],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const undo = page.getByRole('button', { name: 'Undo' });
+    const before = await undo.boundingBox();
+    if (!before) throw new Error('Not on screen');
+    for (const tool of ['Build', 'Joint'] as const) {
+      await press(page, tool);
+      const [x, y] = [before.x + before.width / 2, before.y + before.height / 2];
+      const under = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'),
+        [x, y] as const,
+      );
+      expect.soft(under, `${tool}, ${width}×${height}`).toBe('Undo');
+      await press(page, 'Tools');
+    }
+  }
 });
 
 test('the controls for a member take one row on low phones', async ({ page }) => {
@@ -250,7 +351,7 @@ test('the controls for a member take one row on low phones', async ({ page }) =>
 test('the controls for a load leave the sagging bridge in view on upright phones', async ({
   page,
 }) => {
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   await pressBridge(page, 0.5);
   await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
   // This has a longer hint.
@@ -282,7 +383,7 @@ test('nothing covers anything else when there is no stress to show, at any phone
   page,
 }) => {
   await draw(page, 0.3, 0.7, 0.35);
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   await expect(page.locator('.layers')).toHaveText(/No stress to show yet/);
   await expectRoomWithGoals(page, 'No stress');
   await press(page, 'Close layers');
@@ -342,7 +443,7 @@ test('nothing covers anything else with stress and a member selected, at any pho
   await expectRoomWithGoals(page, 'Stress with every layer');
   await press(page, 'Strain');
   await expectRoom(page, 'Strain', false);
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   await page.mouse.click(640, 360);
   await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
   await expectRoomWithGoals(page, 'Loads');
@@ -379,7 +480,7 @@ test('the tools are large enough to press on phones', async ({ page }) => {
     [412, 39],
   ] as const) {
     await page.setViewportSize({ width, height: 800 });
-    const buttons = await page.locator('.tools button').all();
+    const buttons = await page.locator('.tools button:visible').all();
     expect(buttons).toHaveLength(9);
     for (const button of buttons) {
       const box = await button.boundingBox();
@@ -389,9 +490,8 @@ test('the tools are large enough to press on phones', async ({ page }) => {
   }
 });
 
-test('high contrast shows which tool is active', async ({ page }) => {
+test('high contrast shows which mode is active', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
-  await press(page, 'Build');
   const colour = (name: string) =>
     page
       .getByRole('button', { name, exact: true })
@@ -402,7 +502,6 @@ test('high contrast shows which tool is active', async ({ page }) => {
     document.body.append(sample);
     return getComputedStyle(sample).backgroundColor;
   });
-  await expect.poll(() => colour('Build')).toBe(highlight);
   await expect.poll(() => colour('Design')).toBe(highlight);
   expect(await colour('Joint')).not.toBe(highlight);
 });

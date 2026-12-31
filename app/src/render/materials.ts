@@ -85,6 +85,38 @@ function timber(): Look {
   return { map, bumpMap, bumpScale: 1, roughness: 0.78, metalness: 0 };
 }
 
+/** One board from near the middle of a tree, with the lines of its rings. */
+function plank(): Look {
+  const size = 512;
+  const fibre = noise(17, [3, 96], 3, size);
+  const sway = noise(29, [3, 5], 2, size);
+  const blotch = noise(37, [4, 6], 4, size);
+  const metres = [3.6, 0.9] as const;
+  const ringAt = (pixel: number, y: number) => {
+    const at = (16 * y) / size + 5 * (sway[pixel] ?? 0);
+    // Slow to darken, and then light again at once.
+    return (at % 1) ** 3;
+  };
+  const map = texture(
+    metres,
+    'colours',
+    (pixel, _, y) => {
+      const ring = ringAt(pixel, y);
+      const tone =
+        0.86 + 0.3 * (fibre[pixel] ?? 0) + 0.24 * ((blotch[pixel] ?? 0) - 0.5) - 0.3 * ring;
+      return [186 * tone, (146 - 12 * ring) * tone, (102 - 20 * ring) * tone];
+    },
+    size,
+  );
+  const bumpMap = texture(
+    metres,
+    'values',
+    (pixel, _, y) => grey(110 + 90 * (fibre[pixel] ?? 0) + 40 * ringAt(pixel, y)),
+    size,
+  );
+  return { map, bumpMap, bumpScale: 1, roughness: 0.85, metalness: 0 };
+}
+
 function steel(): Look {
   const cloud = noise(23, [5, 5], 6);
   const metres = [5, 5] as const;
@@ -112,11 +144,11 @@ function cable(): Look {
   return { map, bumpMap, bumpScale: 1, roughness: 0.55, metalness: 0.5 };
 }
 
-const MAKERS: Record<MaterialId, () => Look> = { concrete, timber, steel, cable };
-const made = new Map<MaterialId, Look>();
+const MAKERS: Record<MaterialId | 'plank', () => Look> = { concrete, timber, plank, steel, cable };
+const made = new Map<MaterialId | 'plank', Look>();
 
 /** What a material looks like, for one of the renderer's own materials. Made when first needed. */
-export function lookOf(material: MaterialId): Look {
+export function lookOf(material: MaterialId | 'plank'): Look {
   const look = made.get(material) ?? MAKERS[material]();
   made.set(material, look);
   return look;

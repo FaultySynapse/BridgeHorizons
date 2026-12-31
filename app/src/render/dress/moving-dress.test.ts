@@ -142,6 +142,40 @@ test('both faces of a member are there, whole and broken', () => {
   }
 });
 
+test('each plank of a pair breaks by itself, and what is past the end stays on it', () => {
+  const planks = [
+    { ...piece, back: 1.75, front: 2 },
+    { ...piece, back: 1.25, front: 1.5 },
+  ];
+  const outline = new Float64Array([10, 0, 10.4, 0, 10.4, 1, 10, 1]);
+  const past = { ...piece, isBody: false, area: { outline, holes: [] } };
+  const mesh = beam(true);
+  const end = Math.max(...mesh.nodes.filter((_, i) => i % 2 === 0));
+  const own = new Float64Array(outline.map((v, i) => (i % 2 ? v : v - 10 + end)));
+  const view = new MovingDress();
+  view.set(
+    mesh,
+    dressOf({
+      pieces: [
+        ...planks,
+        { ...past, area: { outline: own, holes: [] }, heldAt: { x: end - 0.05, y: 0.5 } },
+      ],
+    }),
+  );
+  const torn = view.object.children.filter(({ name }) => name === 'torn');
+  const depths = torn.flatMap((part) => {
+    const at = (part as Mesh).geometry.getAttribute('position');
+    return Array.from({ length: at.count }, (_, i) => at.getZ(i));
+  });
+  expect([...new Set(depths)].sort()).toEqual([1.25, 1.5, 1.75, 2]);
+  view.move(
+    moved(mesh, (_x, _y, isRight) => [isRight ? 3 : 0, 0]),
+    1,
+  );
+  const reach = Math.max(...drawn(view).flatMap((corners) => corners.map(({ x }) => x)));
+  expect(reach).toBeCloseTo(end + 0.4 + 3, 3);
+});
+
 test('a break shows on both sides of a pocket, and not in it', () => {
   const twin = { ...piece, back: 1.7, front: 2, twinAbout: 1.5 };
   const depthsOf = (torn: Piece) => {

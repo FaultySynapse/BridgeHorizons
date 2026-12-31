@@ -261,7 +261,9 @@ interface Cover {
 
 /** Fills an outline with holes. */
 function cover(rings: readonly Point[][]): Cover {
-  const [outline = [], ...holes] = rings.map((ring) => ring.map(({ x, y }) => new Vector2(x, y)));
+  const [outline = [], ...all] = rings.map((ring) => ring.map(({ x, y }) => new Vector2(x, y)));
+  // Rounding can leave less than a triangle of a hole.
+  const holes = all.filter(({ length }) => length > 2);
   if (outline.length < 3) return { points: [], corners: [] };
   return {
     points: [outline, ...holes].flat(),

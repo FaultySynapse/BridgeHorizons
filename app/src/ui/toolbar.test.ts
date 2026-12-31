@@ -51,6 +51,8 @@ const STATE: ToolbarState = {
   loads: { canAdd: true, hanging: false, selected: null },
   canUndo: false,
   canRedo: false,
+  canCancel: false,
+  canFinish: false,
 };
 
 test('says how a joint holds, with a member or with the ground', () => {

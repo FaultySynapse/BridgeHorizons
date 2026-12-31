@@ -71,9 +71,9 @@ function dressed(
   return dress(members, meetings, places, new Set(road), cutBackIn(joints));
 }
 
-/** A beam with a post that ends in the middle of it. */
+/** A beam with a post that ends in the middle of it. Both are too long to be planks. */
 const made = (beam: MaterialId, post: MaterialId, type: JointType['type'], road?: number[]) =>
-  dressed([box(beam, [-5, -0.5, 5, 0.5]), box(post, [-0.3, 0, 0.3, 4])], type, [POST], road);
+  dressed([box(beam, [-5, -0.5, 5, 0.5]), box(post, [-0.3, 0, 0.3, 9])], type, [POST], road);
 const count = <T>(all: readonly T[], isWanted: (one: T) => boolean) => all.filter(isWanted).length;
 
 const span = (values: readonly number[]) => Math.max(...values) - Math.min(...values);
@@ -194,7 +194,7 @@ test('steel has no flange where it is joined to other steel', () => {
           members[0] === 1 && front > MIDDLE + 0.05 && isIn({ x, y }, area),
       );
     // The post has one along each side, and at its free end, but not where it stands on the beam.
-    expect([flangeAt(-0.29, 1), flangeAt(0.29, 1), flangeAt(0.01, 3.99)], type).toEqual([1, 1, 1]);
+    expect([flangeAt(-0.29, 1), flangeAt(0.29, 1), flangeAt(0.01, 8.99)], type).toEqual([1, 1, 1]);
     expect(flangeAt(0.01, 0.51), type).toBe(0);
   }
 });
@@ -564,10 +564,12 @@ test('a pocket has room for steel that passes other steel in it', () => {
 
 test('members that are the same, or inside of another, still have pieces of their own', () => {
   const beam = box('timber', [-5, -0.5, 5, 0.5]);
-  const inside = box('timber', [-1, -0.2, 1, 0.2]);
+  const inside = box('timber', [-4.5, -0.2, 4.5, 0.2]);
   const all = [-5, -0.5, 5, -0.5, 5, 0.5, -5, 0.5];
   const same = dressed([beam, beam], 'merged', [[0, 1, all]]);
-  const within = dressed([beam, inside], 'merged', [[0, 1, [-1, -0.2, 1, -0.2, 1, 0.2, -1, 0.2]]]);
+  const within = dressed([beam, inside], 'merged', [
+    [0, 1, [-4.5, -0.2, 4.5, -0.2, 4.5, 0.2, -4.5, 0.2]],
+  ]);
   for (const { pieces } of [same, within]) {
     expect(new Set(pieces.map(({ members }) => members[0]))).toEqual(new Set([0, 1]));
   }
@@ -577,13 +579,13 @@ test('members that are the same, or inside of another, still have pieces of thei
 test('fingers stay out of what belongs to a third member', () => {
   const members = [
     box('timber', [-6, -0.35, 6, 0.35]),
-    box('timber', [-0.3, 0, 0.3, 4]),
-    box('timber', [0.1, 0, 0.7, 4]),
+    box('timber', [-0.3, 0, 0.3, 9]),
+    box('timber', [0.1, 0, 0.7, 9]),
   ];
   const found = dressed(members, 'merged', [
     [0, 1, [-0.3, 0, 0.3, 0, 0.3, 0.35, -0.3, 0.35]],
     [0, 2, [0.1, 0, 0.7, 0, 0.7, 0.35, 0.1, 0.35]],
-    [1, 2, [0.1, 0, 0.3, 0, 0.3, 4, 0.1, 4]],
+    [1, 2, [0.1, 0, 0.3, 0, 0.3, 9, 0.1, 9]],
   ]);
   for (let x = -0.35; x < 0.75; x += 0.0173) {
     for (let y = 0.05; y < 0.6; y += 0.0191) {

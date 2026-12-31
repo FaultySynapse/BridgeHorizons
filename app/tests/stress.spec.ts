@@ -1,5 +1,14 @@
 import { expect, type Page, test } from '@playwright/test';
-import { dragMouse, draw, drawBridge, press, screenshot, showStress, startDrag } from './drawing';
+import {
+  dragMouse,
+  draw,
+  drawBridge,
+  press,
+  screenshot,
+  showStress,
+  startDrag,
+  toggleTool,
+} from './drawing';
 
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
 const layer = (page: Page, name: string) => layers(page).getByRole('button', { name });
@@ -206,16 +215,16 @@ test('a ghost shows where to build while the bridge is bent, but not without a t
     ['Joint', true],
     ['Joint', false],
   ] as const) {
-    await press(page, tool);
+    await toggleTool(page, tool);
     if (ghost) await expect.poll(change).toBeGreaterThan(15);
     else await expect.poll(change).toBeLessThan(5);
   }
   await layer(page, 'Movement').click();
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   // As built, there is nothing to tell apart.
   await page.waitForTimeout(800);
   const flat = await front();
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await page.waitForTimeout(300);
   expect(await front()).toEqual(flat);
 });
@@ -241,13 +250,13 @@ test('follows edits, and says when a member is loose', async ({ page }) => {
 
 test('analyses a member that crosses itself', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'The path needs a wide view.');
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await dragMouse(page, [0.07, 0.5], [0.5, 0.65]);
   // Each bend goes between the last one and the end.
   await dragMouse(page, [0.2, 0.545], [0.93, 0.5]);
   await dragMouse(page, [0.8, 0.545], [0.93, 0.3]);
   await dragMouse(page, [0.8, 0.406], [0.5, 0.3]);
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
 });
@@ -258,11 +267,11 @@ test('keeps saying why an edit was undone while results arrive', async ({
   hasTouch,
 }) => {
   test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   await dragMouse(page, [0.07, 0.5], [0.5, 0.3]);
   await dragMouse(page, [0.285, 0.4], [0.93, 0.5]);
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
   // The free end goes onto the line it came along, so the curve would turn straight back.
@@ -383,7 +392,7 @@ test('strain takes the place of stress, with a scale of its own, also in Test', 
 test('Fit shows the same with stress as without', async ({ page }) => {
   await drawBridge(page);
   // Much taller than the ground, and with bracing in between.
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   for (const x of [0.4, 0.6]) {
     await dragMouse(page, [x, 0.5], [x, 0.25]);
     await press(page, 'Done');

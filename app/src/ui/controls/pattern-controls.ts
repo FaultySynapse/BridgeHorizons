@@ -36,8 +36,6 @@ export interface PatternActions extends PullActions {
   changeCount(direction: 1 | -1): void;
   /** `direction` is 1 for thicker and -1 for thinner. */
   changeThickness(direction: 1 | -1): void;
-  finish(): void;
-  cancel(): void;
 }
 
 const PATTERN_NAMES: Record<PatternChoice, string> = {
@@ -61,7 +59,6 @@ export class PatternControls {
   private readonly kind = picker('Pattern type', PATTERN_NAMES);
   private readonly material: HTMLSelectElement;
   private readonly move: HTMLButtonElement;
-  private readonly finish: HTMLButtonElement;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: PatternActions) {
     this.numbers.classList.add('one-line');
@@ -77,18 +74,15 @@ export class PatternControls {
     this.move = pullButtonFor('pattern', '', actions);
     this.move.setAttribute('aria-label', 'Move pattern');
     this.move.append(icon('move'));
-    this.finish = button('Done', actions.finish);
-    this.finish.classList.add('primary');
     this.row.classList.add('fitted');
-    const cancel = button('✕', actions.cancel, 'Cancel');
-    this.row.append(this.kind, this.material, this.move, this.finish, cancel);
+    this.row.append(this.kind, this.material, this.move);
     root.append(this.numbers, this.row);
   }
 
   /** Null while the tool is not active. */
   update(state: PatternState | null): void {
     const made = state?.made ?? null;
-    this.numbers.hidden = this.finish.hidden = !made;
+    this.numbers.hidden = !made;
     this.row.hidden = !state;
     this.move.hidden = !made?.canMove;
     if (made) {

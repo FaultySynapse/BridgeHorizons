@@ -414,6 +414,7 @@ const pointMenu = new PointMenu(
 );
 const toolbar = new Toolbar(dock, scenario.materials, {
   ...commands,
+  cancel: () => tools.dropNew(),
   toggleTool: (tool) => tools.toggle(tool),
   restyle: (style) => tools.restyle(style),
   pickShape: (shape) => tools.pickShape(shape),
@@ -453,6 +454,8 @@ listenToShortcuts((command) => {
 listenToPointer(canvas, tools);
 // The view has followed by then, because it began to listen first.
 const sizes = new ResizeObserver(() => {
+  // What goes right below it. It takes two rows where the cost is long or the screen narrow.
+  ui.style.setProperty('--header', `${header.offsetHeight}px`);
   showPointMenu();
   choiceList.refit();
 });
@@ -841,6 +844,8 @@ function showToolbar(): void {
     loads: loadsState(),
     canUndo,
     canRedo,
+    canCancel: tools.hasUnfinished,
+    canFinish: tools.canFinish,
   });
 }
 

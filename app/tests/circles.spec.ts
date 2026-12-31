@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { choices, choose, drawStrongBridge, press, startDrag } from './drawing';
+import { choices, choose, drawStrongBridge, press, startDrag, toggleTool } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
@@ -21,7 +21,7 @@ test.beforeEach(async ({ page, hasTouch }) => {
   await drawStrongBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
   const without = (await cost(page).textContent()) ?? '';
-  await press(page, 'Shape');
+  await toggleTool(page, 'Shape');
   await expect(hint(page)).toHaveText(/where parts should turn/);
   await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
   await tap(page, hasTouch);
@@ -44,7 +44,7 @@ test('one press places a circle, which the bridge and the bank then turn on', as
   }).toPass();
   await expect(choices(page).getByRole('button')).toHaveText([/^Steel circle/, /^Steel member/]);
   // Its joints with both, and that between them.
-  await press(page, 'Joint');
+  await toggleTool(page, 'Joint');
   await tap(page, hasTouch);
   const rows = await choices(page).getByRole('button').allInnerTexts();
   expect(rows).toHaveLength(3);
@@ -78,7 +78,7 @@ test('dragging its centre moves it off the bank', async ({ page, hasTouch }) => 
   await drag.lift();
   await page.keyboard.press('Escape');
   // Only the bank and the bridge are left there, and they are bolted again.
-  await press(page, 'Joint');
+  await toggleTool(page, 'Joint');
   await tap(page, hasTouch);
   await expect(type(page)).toHaveValue('bolted');
 });

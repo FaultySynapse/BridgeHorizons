@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { press, settledCost, startDrag } from './drawing';
+import { press, settledCost, startDrag, toggleTool } from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
 const width = (page: Page) => page.getByText(/^Width /);
@@ -21,7 +21,7 @@ async function dragFrom(
 
 test.beforeEach(async ({ page, hasTouch }) => {
   await page.goto('./');
-  await press(page, 'Shape');
+  await toggleTool(page, 'Shape');
   await shape(page).selectOption('octagon');
   await expect(page.locator('.hint')).toHaveText(/^Drag from end to end/);
   await dragFrom(page, hasTouch, [LEFT, LEVEL], [RIGHT, LEVEL]);
@@ -58,7 +58,7 @@ test('one of the size that a press gives can be moved from beside its middle', a
   page,
   hasTouch,
 }) => {
-  await press(page, 'Shape');
+  await toggleTool(page, 'Shape');
   await shape(page).selectOption('oval');
   await dragFrom(page, hasTouch, [0.8, 0.3], [0.8, 0.3]);
   await expect(width(page)).toHaveText('Width 2 m');

@@ -15,16 +15,13 @@ export interface StyleState {
   style: Style;
   /** How that member runs, or level while there is none. */
   slope: Slope;
-  /** Whether there is a member to be done with. */
+  /** Whether to offer to be done with the member here. With a tool, the row of the tool does. */
   canFinish: boolean;
-  /** Whether the build tool is active, which can be cancelled. */
-  building: boolean;
 }
 
 export interface StyleActions {
   restyle(style: Partial<Style>): void;
   finish(): void;
-  cancel(): void;
 }
 
 /**
@@ -39,7 +36,6 @@ export class StyleControls {
   private readonly material: HTMLSelectElement;
   private readonly side: SidePicker;
   private readonly finish: HTMLButtonElement;
-  private readonly cancel: HTMLButtonElement;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: StyleActions) {
     this.curve = curvePicker((curve) => actions.restyle({ curve }));
@@ -48,23 +44,15 @@ export class StyleControls {
     this.side = new SidePicker((side) => actions.restyle({ side }));
     this.finish = button('Done', actions.finish);
     this.finish.classList.add('primary');
-    this.cancel = button('✕', actions.cancel, 'Cancel');
     this.row.classList.add('fitted');
-    this.row.append(
-      this.curve,
-      this.shape,
-      this.material,
-      this.side.element,
-      this.finish,
-      this.cancel,
-    );
+    this.row.append(this.curve, this.shape, this.material, this.side.element, this.finish);
     root.append(this.row);
   }
 
   update(state: StyleState | null): void {
     this.row.hidden = !state;
     if (!state) return;
-    const { style, slope, canFinish, building } = state;
+    const { style, slope, canFinish } = state;
     const picker = isPath(style.curve) ? this.curve : style.curve === 'circle' ? null : this.shape;
     for (const element of [this.curve, this.shape]) element.hidden = element !== picker;
     if (picker) picker.value = style.curve;
@@ -72,6 +60,5 @@ export class StyleControls {
     this.side.element.hidden = !isPath(style.curve);
     this.side.show(style.side, slope);
     this.finish.hidden = !canFinish;
-    this.cancel.hidden = !building;
   }
 }

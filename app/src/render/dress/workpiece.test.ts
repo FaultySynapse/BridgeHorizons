@@ -12,6 +12,9 @@ const wood = (cuts: Cut[], areas: MemberArea[] = [block]): Workpiece => ({
   members: [0],
   areas,
   cuts,
+  holes: [],
+  overhangs: [],
+  planks: null,
   smooth: [],
 });
 
