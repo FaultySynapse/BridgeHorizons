@@ -63,7 +63,8 @@ test('shows the land, which turns pale while stress is shown', async ({ page }) 
 
 test('things move around the bridge, unless the player asked for stillness', async ({ page }) => {
   test.slow();
-  await page.goto('./');
+  await startWith(page, {});
+  await page.goto('./?scenario=first-crossing');
   await slowly.poll(() => grass(page)).toBeGreaterThan(30);
   // The river, which is not seen in full from the first moment.
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
