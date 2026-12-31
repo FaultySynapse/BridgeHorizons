@@ -1,5 +1,14 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, settledCost, showStress, startDrag, toggleTool } from './drawing';
+import {
+  dragMouse,
+  drawn,
+  drawStrongBridge,
+  press,
+  settledCost,
+  showStress,
+  startDrag,
+  toggleTool,
+} from './drawing';
 
 const heights = (page: Page) => page.locator('.member output.heights');
 const hint = (page: Page) => page.locator('.hint');
@@ -215,4 +224,32 @@ test('the menu at a point makes way for panels that open or grow', async ({ page
     await press(page, layer);
     await keepsClearOf('.layers');
   }
+});
+
+test('the menu at a point stays under the finger while it is pressed', async ({ page }) => {
+  await press(page, 'Undo');
+  await toggleTool(page, 'Build');
+  await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
+  await dragMouse(page, [0.2, 0.35], [0.8, 0.35]);
+  await drawn(page);
+  await dragMouse(page, [0.5, 0.35], [0.5, 0.55]);
+  await drawn(page);
+  const menu = page.getByRole('group', { name: 'Point' });
+  await expect(menu).toBeVisible();
+  // Every place that it goes to, also the ones that it leaves at once.
+  const places = await menu.evaluate(async (element) => {
+    const seen = new Set<string>();
+    const look = () => seen.add((element as HTMLElement).style.getPropertyValue('--y'));
+    look();
+    const observer = new MutationObserver(look);
+    observer.observe(element, { attributes: true });
+    const thicker = element.querySelector<HTMLElement>('[aria-label="Thicker here"]');
+    for (let i = 0; i < 3; i++) {
+      thicker?.click();
+      await new Promise((done) => setTimeout(done, 300));
+    }
+    observer.disconnect();
+    return [...seen];
+  });
+  expect(places).toHaveLength(1);
 });

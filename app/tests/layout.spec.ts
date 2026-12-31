@@ -379,6 +379,24 @@ test('the controls for a member take one row on low phones, and stay with a poin
   }
 });
 
+test('the controls for a member are wide enough to press on phones', async ({ page }) => {
+  // Fewer in a row upright, where they take two.
+  for (const [width, height, least] of [
+    [667, 331, 30],
+    [812, 325, 30],
+    [390, 664, 30],
+    [360, 640, 30],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+    for (const button of await page.locator('.tools button:visible').all()) {
+      const box = await button.boundingBox();
+      expect.soft(box?.width, `${width}`).toBeGreaterThanOrEqual(least);
+      expect.soft(box?.height, `${width}`).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
 test('the controls for a load leave the sagging bridge in view on upright phones', async ({
   page,
 }) => {

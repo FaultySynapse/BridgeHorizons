@@ -58,3 +58,12 @@ test('goes where it covers least of the member', () => {
   const upright = [0, 600].map((y) => ({ x: 500, y }));
   expect(placeMenu(at, small, narrow, upright)).toEqual({ x: 364, y: 270 });
 });
+
+test('stays where it is while that is free, wherever the member goes', () => {
+  const upright = [0, 600].map((y) => ({ x: 180, y }));
+  const at = { x: 180, y: 300 };
+  const below = { x: 40, y: 336 };
+  expect(placeMenu(at, SIZE, PHONE, upright, below)).toEqual(below);
+  // The controls below have grown.
+  expect(placeMenu(at, SIZE, { ...PHONE, bottom: 380 }, [], below)).toEqual({ x: 40, y: 204 });
+});

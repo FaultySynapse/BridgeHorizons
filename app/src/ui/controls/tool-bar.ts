@@ -98,7 +98,6 @@ export class ToolBar {
     const showsTools = editing && !shown && !hasInHand;
     this.shown = shown;
     this.last = shown ?? this.last;
-    this.row.classList.toggle('all', showsTools);
     this.row.classList.toggle('view-only', !editing);
     for (const [, element] of this.tools) element.hidden = !showsTools;
     this.done.hidden = !editing || !hasInHand;

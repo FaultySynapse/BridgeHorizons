@@ -830,7 +830,7 @@ body {
 }
 
 /* The list has little room beside two rows of controls, so the upper one waits until it closes. */
-@media (max-width: 35rem) and (max-height: 45rem), (min-width: 35rem) and (max-height: 30rem) {
+@media (max-width: 35rem) and (max-height: 45rem), (max-width: 40.99rem) and (max-height: 30rem) {
   #ui:has(> .goals:not([hidden])) > .dock .long {
     display: none;
   }
@@ -898,7 +898,6 @@ body {
   }
 
   .toolbar.tools:not(.view-only) .step {
-    flex-grow: 0.8;
     font-size: 1.125rem;
   }
 

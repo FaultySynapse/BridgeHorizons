@@ -376,7 +376,7 @@ const commands = {
     if (profiles.cancel()) showToolbar();
     else tools.undo();
   },
-  redo: () => editor.redo(),
+  redo: () => tools.redo(),
   playPause: () => {
     if (player.active) player.playPause();
   },

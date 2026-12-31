@@ -102,7 +102,7 @@ How we read shaping by dragging, to be tried out:
 
 How we read thickness above, on or below the line, to be tried out:
 
-- A switch beside curve type and material sets it, before drawing or at any later moment. The points stay, and the material moves. New members go to the side that was last picked with the tool, whichever way they are drawn.
+- A switch beside curve type and material sets it, before drawing or at any later moment. The points stay, and the material moves. New members go to the side that was last picked, whichever way they are drawn.
 - On a member steeper than halfway to upright, the switch says left and right.
 - The edge on the line runs exactly through the points, so a deck that lies below its line can get deeper without moving its road. One that lies above it, drawn level with the bank, starts with a step as high as it is thick, and vehicles stop at more than about a metre. An arch or a taper then shapes only the other edge.
 - A member keeps its side of the line when it is turned or bent. With all of its thickness on the inside of a bend, it runs out of room there twice as soon.
@@ -135,9 +135,9 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 What works now, as a placeholder:
 
 - There is one bar of controls, at the bottom. It has all of the tools, until the player picks one or selects a member. Then what that offers takes their place, with the way back first. Undo, redo and Fit are always at its end. On an upright phone it grows by a second row, above the first, for a selected member and for a new pattern. Every control is a picture with a name or value under it. A line of text says what a press does. Test hides all but Fit.
-- **Back**, or **Done** while a member or new pattern is in hand, is always the first button, and always does the same: it goes back to all of the tools, and keeps what was made. Only the start of a member that has no end is dropped. Escape does the same, after it has closed a list or stopped a drag. Enter does what Done does.
+- **Back**, or **Done** while a member or new pattern is in hand, is always the first button, and always does the same: it goes back to all of the tools, and keeps what was made. Only the start of a member that has no end is dropped. Escape goes one step at a time: it closes a list, stops a drag or takes back a first press or pick, and with none of these it does the same. Enter does what Done does.
 - What is done ends its tool. Drawing a member, placing a shape, finishing a pattern, and deleting a pattern or what is selected with the select tool all do. The joint, trim and load tools stay, because the player often does several in a row.
-- To drop what was just made, delete it or undo. Undo goes back to all of the tools when it takes back a new member or pattern.
+- To drop what was just made, delete it or undo. Undo goes back to all of the tools when it takes back a new pattern or a member drawn with a drag. For a member drawn with two presses, it first takes back the second.
 - With **no tool**, pressing selects a member, never a joint, and shows what can be changed about it.
 - The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
 - That is all it does. The new member is then selected, and changed like any other. The next one takes the build tool again.

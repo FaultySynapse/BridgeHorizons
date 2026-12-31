@@ -180,6 +180,15 @@ export class Toolbox implements PointerInputHandlers {
     this.options.editor.undo();
   }
 
+  redo(): void {
+    const { editor } = this.options;
+    const { group, structure } = editor.design;
+    editor.redo();
+    // The members that were selected together are removed again, which ends the selecting again.
+    const isRemoval = editor.design.structure.members.length < structure.members.length;
+    if (group.length > 0 && isRemoval) this.leave();
+  }
+
   /** What new members are made of, and their curve. */
   get style(): MemberStyle {
     return this.newStyle;

@@ -45,13 +45,15 @@ const EDGE = 4;
 /**
  * The top left of a menu of this size next to the point: above, below or beside it, wherever it covers
  * least of the member, which runs along `line`. With room for none of these it gets nearer to the point,
- * but stays off the other controls.
+ * but stays off the other controls. A `current` place that is still good is kept, so that the menu stays
+ * under the finger.
  */
 export function placeMenu(
   at: ScreenPoint,
   { width, height }: { width: number; height: number },
   room: Room,
   line: readonly ScreenPoint[] = [],
+  current: ScreenPoint | null = null,
 ): ScreenPoint {
   const [first, last] = [room.left + SIDE, room.right - SIDE - width];
   const x = Math.max(first, Math.min(at.x - width / 2, last));
@@ -67,15 +69,17 @@ export function placeMenu(
   });
   const covered = ({ x, y }: ScreenPoint) =>
     lengthWithin(line, { left: x, right: x + width, top: y, bottom: y + height });
+  const isFree = (place: ScreenPoint) => {
+    const isInside = place.x >= first && place.x <= last;
+    return isInside && place.y >= highestAt(place.x) && place.y <= lowest;
+  };
+  if (current && isFree(current)) return current;
   const places = [
     { x, y: Math.min(at.y - GAP - height, lowest) },
     { x, y: Math.max(at.y + GAP, highest) },
     beside(at.x + GAP),
     beside(at.x - GAP - width),
-  ].filter((place) => {
-    const isInside = place.x >= first && place.x <= last;
-    return isInside && place.y >= highestAt(place.x) && place.y <= lowest;
-  });
+  ].filter(isFree);
   if (places.length > 0) {
     // The first of those that are equally good.
     return places.reduce((best, place) => (covered(place) < covered(best) - 1 ? place : best));
@@ -119,8 +123,8 @@ export class PointMenu {
   private readonly remove: HTMLButtonElement;
   private readonly room: () => Room;
   private readonly passFocus: () => void;
-  /** Where the point was when the menu was put next to it. */
-  private placed: ScreenPoint | null = null;
+  /** Where the point was when the menu was put next to it, and where the menu went. */
+  private placed: { at: ScreenPoint; menu: ScreenPoint } | null = null;
 
   /**
    * `room` tells what is free of other controls. `passFocus` is called when the menu goes while one of
@@ -191,10 +195,14 @@ export class PointMenu {
     // Not every browser takes the name from an output.
     this.height.setAttribute('aria-label', `Point height ${this.value.data}`);
     this.remove.disabled = !state.canRemove;
-    if (state.held && this.placed?.x === at.x && this.placed.y === at.y) return;
-    this.placed = at;
+    const { placed } = this;
+    const isStill = placed?.at.x === at.x && placed.at.y === at.y;
+    if (state.held && isStill) return;
     const { offsetWidth: width, offsetHeight: height } = this.menu;
-    const { x, y } = placeMenu(at, { width, height }, this.room(), state.line);
+    const current = isStill ? placed.menu : null;
+    const menu = placeMenu(at, { width, height }, this.room(), state.line, current);
+    this.placed = { at, menu };
+    const { x, y } = menu;
     this.menu.style.setProperty('--x', `${x}px`);
     this.menu.style.setProperty('--y', `${y}px`);
   }
