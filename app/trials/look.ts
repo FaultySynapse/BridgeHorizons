@@ -779,6 +779,7 @@ async function run(name: string, at: number | null, layers = { stress: false, ex
       { site, width: STRUCTURE_WIDTH, challenge: { ...task, achievements: [] } },
       (message) => {
         if (message.type === 'refused') return reject(new Error(message.reason));
+        if (message.type === 'begun') return;
         recording.add(message.part);
         if (message.complete) resolve();
       },

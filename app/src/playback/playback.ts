@@ -7,6 +7,8 @@ export type Direction = 'forward' | 'backward';
 const ENOUGH_AHEAD = 1;
 /** Seconds over which the speed follows, so that it does not flicker as each part arrives. */
 const EASE = 0.25;
+/** Below this share of its speed, playback is clearly held up. */
+const HELD_UP = 0.6;
 
 /**
  * Where the player is in a test, and which way it is running. Times are in seconds.
@@ -29,6 +31,11 @@ export class Playback {
   /** Null while paused. */
   get direction(): Direction | null {
     return this.running;
+  }
+
+  /** Whether it runs much slower than it should, because the test is still being worked out. */
+  get isHeldUp(): boolean {
+    return this.running === 'forward' && !this.complete && this.pace < HELD_UP;
   }
 
   /** `complete` is false while more of the test is on its way. */

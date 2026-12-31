@@ -8,6 +8,8 @@ import type { TestMessage, TestRecording, TestReport, TestRequest } from './type
  * enlarge movement from it, and weight can take that long to come on.
  */
 const FIRST_FRAMES = 30;
+/** Of the first message, after how many the app hears how far it is. */
+const FRAMES_AT_ONCE = 3;
 
 const ready = init();
 // The request reports a failed load. This stops it from also being reported as unhandled.
@@ -19,14 +21,27 @@ self.addEventListener('message', async ({ data }: MessageEvent<TestRequest>) => 
     await ready;
     const { structure, site, width, challenge } = data;
     const test = new RecordedTest(structure, site, width, challenge);
-    let frames = FIRST_FRAMES;
-    let complete = false;
-    while (!complete) {
-      const began = performance.now();
-      const part: TestRecording = test.record(frames);
-      complete = test.isOver();
+    const pass = (part: TestRecording) => {
       const report: TestReport = test.report();
-      send({ type: 'part', part, report, complete, gaveUp: test.isStuck() }, buffers(part));
+      const [complete, gaveUp] = [test.isOver(), test.isStuck()];
+      send({ type: 'part', part, report, complete, gaveUp }, buffers(part));
+    };
+    const first: TestRecording = { meshes: [], frames: [] };
+    let took = 0;
+    for (let count = 0; count < FIRST_FRAMES && !test.isOver(); count += FRAMES_AT_ONCE) {
+      const began = performance.now();
+      const { meshes, frames }: TestRecording = test.record(FRAMES_AT_ONCE);
+      took = performance.now() - began;
+      first.meshes.push(...meshes);
+      first.frames.push(...frames);
+      const { time = 0, vehicle } = first.frames.at(-1) ?? {};
+      send({ type: 'begun', time, vehicle });
+    }
+    pass(first);
+    let frames = nextPartSize(FRAMES_AT_ONCE, took);
+    while (!test.isOver()) {
+      const began = performance.now();
+      pass(test.record(frames));
       frames = nextPartSize(frames, performance.now() - began);
     }
   } catch (error) {
