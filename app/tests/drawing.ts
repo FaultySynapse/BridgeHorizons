@@ -97,11 +97,15 @@ export async function thicken(page: Page): Promise<number> {
   return steps;
 }
 
+/** The panel of layers, once there are results on screen for them. It is always there without. */
+export const results = (page: Page) => page.locator('.layers[data-results="shown"]');
+
 /** Shows stress under own weight, and any test loads. Nothing is selected afterwards. */
 export async function showStress(page: Page): Promise<void> {
   await toggleTool(page, 'Loads');
-  // It stays when the tool is put down.
   await toggleTool(page, 'Loads');
+  const stress = page.getByRole('button', { name: 'Stress', exact: true });
+  if ((await stress.getAttribute('aria-pressed')) === 'false') await stress.click();
 }
 
 /**
