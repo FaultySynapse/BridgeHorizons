@@ -16,6 +16,9 @@ import { costInPlace, testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
 import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
+import { MUD_FLATS } from './mud-flats';
+import { ROCKY_GORGE } from './rocky-gorge';
+import { ROLLING_VALLEY } from './rolling-valley';
 import { challengeOf, clearancesOf } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { type Stage, TREE } from './tree';
@@ -155,7 +158,11 @@ const DESIGNS: Record<string, (Member[] | Structure)[]> = {
 const structureOf = (design: Member[] | Structure): Structure =>
   Array.isArray(design) ? { members: design, joints: [] } : design;
 
-describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {
+/** These take long, so they have test files of their own. */
+const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE];
+const TRIED_HERE = TREE.filter(({ scenario }) => !TRIED_ELSEWHERE.includes(scenario));
+
+describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) => {
   test('can be passed, and every achievement earned, but not all by one of these', {
     timeout: 60_000,
   }, async () => {
@@ -201,12 +208,16 @@ async function tryBeam(
   return (await testInPlace({ members, joints: [] }, setting)).report;
 }
 
-test.each(['timber', 'steel'] as const)('a plain beam of %s carries the car', async (material) => {
-  expect((await tryBeam(TREE[0], material)).verdict).toBe('passed');
-});
+test.each(['timber', 'steel'] as const)(
+  'a plain beam of %s carries the car',
+  { timeout: 60_000 },
+  async (material) => {
+    expect((await tryBeam(TREE[0], material)).verdict).toBe('passed');
+  },
+);
 
 // On soft banks it is the ground that fails.
-const HARDER = TREE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
+const HARDER = TRIED_HERE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
 
 test.each(HARDER)('a plain beam fails in $scenario.name', { timeout: 60_000 }, async (stage) => {
   for (const material of ['timber', 'concrete'] as const) {

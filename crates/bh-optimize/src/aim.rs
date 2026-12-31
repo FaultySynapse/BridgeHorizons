@@ -59,12 +59,13 @@ impl Aim {
 
     /// How many times more a design uses than this allows. A vehicle that moves adds to that.
     pub fn load_factor(&self, used: Use) -> f64 {
-        match self.achievement {
+        let factor = match self.achievement {
             Some(Achievement::KeepsClearOfFailure { margin }) => {
                 used.solid.max(used.bonds) / (1.0 - margin)
             }
             _ => used.solid.max(used.bonds * BONDS_MATTER),
-        }
+        };
+        factor.max(used.clings * BONDS_MATTER)
     }
 
     /// The design with every joint that it rules out made of another type. `None` if it or the main goal
@@ -125,9 +126,17 @@ mod tests {
         let used = Use {
             solid: 0.6,
             bonds: 3.0,
+            clings: 0.0,
         };
         assert!((pass.load_factor(used) - 0.6).abs() < 1e-9);
         assert!((margin.load_factor(used) - 3.0 / 0.9).abs() < 1e-9);
+        // Soil that lets go of a pile harms neither.
+        let on_soil = Use {
+            solid: 0.6,
+            bonds: 0.0,
+            clings: 3.0,
+        };
+        assert!((margin.load_factor(on_soil) - 0.6 / 0.9).abs() < 1e-9);
     }
 
     #[test]

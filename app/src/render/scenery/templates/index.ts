@@ -5,6 +5,7 @@ import { canyon } from './canyon';
 import { cityRiver } from './city-river';
 import { cityRoad } from './city-road';
 import { forestRiver } from './forest-river';
+import { estuary, gorge, valley } from './rolling';
 import { shippingChannel } from './shipping-channel';
 
 export const TEMPLATES: Readonly<Record<Backdrop, Template>> = {
@@ -14,4 +15,7 @@ export const TEMPLATES: Readonly<Record<Backdrop, Template>> = {
   shippingChannel,
   canyon,
   airport,
+  valley,
+  estuary,
+  gorge,
 };

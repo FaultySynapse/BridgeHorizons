@@ -8,6 +8,8 @@ const FAR = 300;
 const DEEPER = 3;
 /** Room for the vehicle and some sky, in metres. */
 const ABOVE = 5;
+/** How far below the road ground may be to count as level with it, in metres. */
+const LEVEL = 0.3;
 const WHEEL = 0.55;
 const CAR_WHEEL = 0.36;
 
@@ -28,9 +30,10 @@ export function sketchSite(
   backdrop: Backdrop,
   clear: readonly Rectangle[] = [],
 ): string {
-  const { floor, below, horizon } = SETTINGS[backdrop];
+  const { floor, below, stream, horizon } = SETTINGS[backdrop];
   const outlines = anchors.map(({ body }) => outline(body.stations));
   const xs = outlines.flat().map(({ x }) => x);
+  const lowest = lowestOf(outlines);
   const tops = outlines.map((points) => Math.max(...points.map(({ y }) => y)));
   // Where the road ends on either side.
   const near = edge(outlines, from, Math.max);
@@ -43,8 +46,10 @@ export function sketchSite(
   const bank = Math.min(from.y, to.y);
   // Low enough to see everything that can be built on.
   const foot =
-    Math.min(bank - 2.6, ...tops.map((y) => y - 0.6)) - Math.min(DEEPER, Math.max(0, below));
-  const bottom = Math.min(bank - 6, foot - 0.9);
+    stream !== undefined
+      ? lowest + stream
+      : Math.min(bank - 2.6, ...tops.map((y) => y - 0.6)) - Math.min(DEEPER, Math.max(0, below));
+  const bottom = stream === undefined ? Math.min(bank - 6, foot - 0.9) : lowest - 4;
 
   const parts = [
     HORIZONS[horizon](bank),
@@ -69,13 +74,30 @@ function outline(stations: readonly { position: Point; height: number }[]): Poin
   return [...top, ...foot];
 }
 
+/** The lowest place that nothing lies on. */
+function lowestOf(outlines: Point[][]): number {
+  const surface = (x: number) =>
+    Math.max(
+      ...outlines.flatMap((points) =>
+        points.slice(1, points.length / 2).flatMap((b, i) => {
+          const a = points[i] ?? b;
+          return a.x <= x && x <= b.x ? [a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x)] : [];
+        }),
+      ),
+    );
+  return Math.min(...outlines.flat().map(({ x }) => surface(x)));
+}
+
 /** How far the ground under the end of the road reaches, or that end itself if there is none. */
 function edge(outlines: Point[][], end: Point, pick: (...xs: number[]) => number): number {
   const under = outlines.find((points) => {
     const xs = points.map(({ x }) => x);
     return Math.min(...xs) <= end.x && end.x <= Math.max(...xs);
   });
-  return under ? pick(...under.map(({ x }) => x)) : end.x;
+  if (!under) return end.x;
+  // Its far part may slope down already. The outline has its top first.
+  const level = under.slice(0, under.length / 2).filter(({ y }) => y > end.y - LEVEL);
+  return pick(end.x, ...level.map(({ x }) => x));
 }
 
 function box(kind: string, left: number, right: number, top: number, bottom: number): string {
