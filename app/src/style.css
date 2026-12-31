@@ -468,7 +468,7 @@ body {
 /* As wide with one tool as with all, so that Undo stays in place. */
 .toolbar.tools.one {
   box-sizing: border-box;
-  width: min(33.5rem, 100% - 1rem);
+  width: min(37.25rem, 100% - 1rem);
   justify-content: flex-start;
 }
 
@@ -943,6 +943,21 @@ body {
   }
 }
 
+/* The smallest phones held sideways. Some devices have wide letters, so this leaves room to spare. */
+@media (min-width: 35rem) and (max-width: 40rem) {
+  .toolbar.tools button {
+    min-width: 2.75rem;
+    padding: 0 0.125rem;
+  }
+}
+
+@media (min-width: 35rem) and (max-width: 40rem) and (min-height: 30.01rem) {
+  /* As wide as with all of these smaller buttons, so that Undo stays in place. */
+  .toolbar.tools.one {
+    width: 33.25rem;
+  }
+}
+
 /* On an upright phone, this keeps the tools in one line. */
 @media (max-width: 34.99rem) {
   .toolbar.tools {
@@ -952,7 +967,7 @@ body {
 
   .toolbar.tools button {
     padding: 0;
-    /* Nine in a row, one of them with a long name. */
+    /* Ten in a row, one of them with a long name. */
     font-size: 0.6875rem;
   }
 
@@ -965,7 +980,7 @@ body {
   /* About as wide as with all tools, so that Undo is under the finger that pressed it before. */
   .toolbar.tools.one .icon-only {
     flex: 0 0 auto;
-    width: max(34px, (100% - 1rem) / 9);
+    width: calc((100% - 1rem) / 10);
     min-width: 0;
   }
 
@@ -1052,8 +1067,10 @@ body {
     width: calc(100% - 8px);
   }
 
-  .toolbar.tools button {
-    padding: 0 1px;
+  /* Small, but with the names of all tools. */
+  .toolbar.tools.all button {
+    padding: 0;
+    font-size: 0.5625rem;
   }
 
   .toolbar .primary {
