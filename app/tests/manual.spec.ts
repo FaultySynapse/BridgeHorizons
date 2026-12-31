@@ -27,7 +27,20 @@ test('the manual explains every tool, material and joint, and fits any screen', 
   await expect(manual(page).getByRole('row', { name: /^Price/ })).toHaveText(
     /1,000.*100.*200.*600/,
   );
+  // A question mark tells what a number means, and hides it again.
+  const stiffness = manual(page).getByRole('button', { name: 'Stiffness' });
+  const meaning = manual(page).getByText('How little it gives under a load.');
+  await expect(meaning).toBeHidden();
+  await stiffness.click();
+  await expect(meaning).toBeVisible();
+  await stiffness.click();
+  await expect(meaning).toBeHidden();
+  // All of them stay open, to see below that they fit.
+  const questions = manual(page).getByRole('tabpanel').getByRole('button');
+  await expect(questions).toHaveCount(6);
+  for (const question of await questions.all()) await question.click();
   await openPage(page, 'Joints');
+  for (const question of await questions.all()) await question.click();
   for (const joint of ['Merged', 'Bolted', 'Glued', 'Sliding', 'No interaction'])
     await expect(manual(page).getByText(joint, { exact: true })).toBeVisible();
 

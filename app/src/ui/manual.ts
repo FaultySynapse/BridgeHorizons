@@ -25,7 +25,7 @@ type PageId = keyof typeof PAGES;
 
 /**
  * Explains the tools, materials and joints, over everything else. It opens where it was left.
- * PLACEHOLDER: v has not said how technical the numbers should be (#18).
+ * Numbers are in SI units, and a question mark beside each says what it means.
  */
 export class Manual {
   private readonly dialog = document.createElement('dialog');
@@ -146,7 +146,7 @@ export class Manual {
   }
 
   private materials(book: Handbook): HTMLElement[] {
-    const { materials, properties, ground } = describeMaterials(book);
+    const { materials, properties, ground } = describeMaterials(book, this.subject.width);
     const table = document.createElement('table');
     const top = table.createTHead().insertRow();
     top.append(document.createElement('td'));
@@ -156,21 +156,24 @@ export class Manual {
       top.append(cell);
     }
     const body = table.createTBody();
-    for (const { name, unit, values } of properties) {
+    for (const { name, unit, meaning, values } of properties) {
       const row = body.insertRow();
-      const head = columnHead(name, 'row');
+      const more = body.insertRow();
+      const cell = more.insertCell();
+      cell.colSpan = 1 + values.length;
+      cell.append(paragraph(meaning));
       const small = document.createElement('small');
       small.textContent = unit;
-      head.append(' ', small);
+      const head = columnHead('', 'row');
+      const button = question(name, more);
+      button.append(small);
+      head.append(button);
       row.append(head);
       for (const value of values) row.insertCell().textContent = value;
     }
     return [
       paragraph(`You can build with these here: ${listMaterials(this.subject.materials)}.`),
       table,
-      paragraph(
-        '1 MPa is about 100 tonnes on each square metre. Something stiffer bends and stretches less under the same load.',
-      ),
       list(materials.map(({ id, ...rest }) => ({ icon: MATERIAL_ICONS[id], ...rest }))),
       heading('h3', 'Soil'),
       paragraph(ground),
@@ -181,26 +184,53 @@ export class Manual {
     const entries = describeJoints(book, this.subject.width).map(({ name, text, facts }) => {
       const element = entry(null, name, text);
       const details = document.createElement('dl');
-      for (const [term, value] of facts) {
+      for (const { name, value, meaning } of facts) {
         const row = document.createElement('div');
         const [dt, dd] = [document.createElement('dt'), document.createElement('dd')];
-        dt.textContent = term;
         dd.textContent = value;
         row.append(dt, dd);
         details.append(row);
+        if (meaning) {
+          const more = document.createElement('dd');
+          more.textContent = meaning;
+          row.append(more);
+          dt.append(question(name, more));
+        } else dt.textContent = name;
       }
       element.lastElementChild?.append(details);
       return element;
     });
     return [
-      paragraph(
-        'A joint forms wherever two members overlap, or a member and the ground. Its price goes by the area that they share, seen from the side.',
-      ),
+      paragraph('A joint forms wherever two members overlap, or a member and the ground.'),
       listOf(entries),
       heading('h3', 'With the ground'),
       ...describeGroundJoints(book).map(paragraph),
     ];
   }
+}
+
+let answers = 0;
+
+/** A name with a question mark, which shows or hides what it means. */
+function question(name: string, answer: HTMLElement): HTMLButtonElement {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = 'question';
+  const mark = document.createElement('i');
+  mark.textContent = '?';
+  mark.setAttribute('aria-hidden', 'true');
+  element.append(`${name} `, mark);
+  answers += 1;
+  answer.id = `manual-answer-${answers}`;
+  answer.classList.add('meaning');
+  answer.hidden = true;
+  element.setAttribute('aria-controls', answer.id);
+  element.setAttribute('aria-expanded', 'false');
+  element.addEventListener('click', () => {
+    answer.hidden = !answer.hidden;
+    element.setAttribute('aria-expanded', String(!answer.hidden));
+  });
+  return element;
 }
 
 function columnHead(text: string, scope: 'col' | 'row'): HTMLTableCellElement {

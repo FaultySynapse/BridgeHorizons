@@ -35,24 +35,28 @@ const book: Handbook = {
 };
 
 test('compares what can be built with, and keeps soil apart', () => {
-  const { materials, properties, ground } = describeMaterials(book);
+  const { materials, properties, ground } = describeMaterials(book, 2);
   expect(materials.map(({ name }) => name)).toEqual(['Steel', 'Cable']);
   const values = Object.fromEntries(properties.map(({ name, values }) => [name, values]));
   expect(values).toEqual({
     Price: ['1,500', '1,500'],
-    Weight: ['2', '2'],
+    'Weight for its size': ['2,000', '2,000'],
     'Strength when pulled': ['4', '4'],
     // A cable has a number for this in the core, but goes slack.
     'Strength when pushed': ['1,200', 'Slack'],
     Stiffness: ['50', '50'],
     'Lasting stretch before it breaks': ['7', 'None'],
   });
-  expect(ground).toContain('slides along itself at 0.05 MPa, and weighs 2 t per m³');
+  expect(properties[0]?.meaning).toContain('0.5 m high is 10 of those');
+  expect(ground).toContain('slides along itself at 0.05 MPa, and weighs 2,000 kg/m³');
 });
 
 test('gives the strength and the price of each joint, by the area seen from the side', () => {
   const joints = describeJoints(book, 2);
-  const facts = joints.map(({ name, facts }) => [name, Object.fromEntries(facts)]);
+  const facts = joints.map(({ name, facts }) => [
+    name,
+    Object.fromEntries(facts.map(({ name, value }) => [name, value])),
+  ]);
   expect(facts).toMatchObject([
     [
       'Bolted',

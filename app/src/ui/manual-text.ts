@@ -2,7 +2,7 @@ import type { Handbook, JointType, MaterialEntry, MaterialId } from '../engine';
 import { JOINT_NAMES } from './controls/joint-controls';
 import { MATERIAL_NAMES } from './controls/style-pickers';
 import { TOOLS } from './controls/tool-bar';
-import { formatLength, formatMass, formatNumber, formatRate } from './format';
+import { formatLength, formatNumber, formatRate } from './format';
 import type { IconName } from './icons';
 
 /** What the manual says. Numbers come from the core, so only the words here can be out of date. */
@@ -104,6 +104,8 @@ const describeMaterial = ({ id }: MaterialEntry): MaterialText => ({
 export interface Property {
   name: string;
   unit: string;
+  /** What the number means, in everyday terms. */
+  meaning: string;
   /** For each material, in the same order. */
   values: string[];
 }
@@ -115,33 +117,62 @@ export interface MaterialsText {
   ground: string;
 }
 
-export function describeMaterials({ materials }: Handbook): MaterialsText {
+/** `width` is that of the structure in metres. */
+export function describeMaterials({ materials }: Handbook, width: number): MaterialsText {
   const isGround = ({ slidesAt }: MaterialEntry) => slidesAt !== null;
   const built = materials.filter((material) => !isGround(material));
-  const row = (name: string, unit: string, value: (material: MaterialEntry) => string) => ({
-    name,
-    unit,
-    values: built.map(value),
-  });
+  const row = (
+    name: string,
+    unit: string,
+    meaning: string,
+    value: (material: MaterialEntry) => string,
+  ) => ({ name, unit, meaning, values: built.map(value) });
+  const beam = formatNumber(10 * 0.5 * width);
   return {
     materials: built.map(describeMaterial),
     properties: [
-      row('Price', '$ per m³', ({ costPerVolume }) => formatNumber(costPerVolume)),
-      row('Weight', 'tonnes per m³', ({ density }) => formatNumber(density / 1000)),
-      row('Strength when pulled', 'MPa', ({ tensileStrength }) => mega(tensileStrength)),
-      row('Strength when pushed', 'MPa', ({ onlyPulls, compressiveStrength }) =>
-        onlyPulls ? 'Slack' : mega(compressiveStrength),
+      row(
+        'Price',
+        '$/m³',
+        `What a block of 1 m by 1 m by 1 m costs. A beam 10 m long and 0.5 m high is ${beam} of those.`,
+        ({ costPerVolume }) => formatNumber(costPerVolume),
       ),
-      row('Stiffness', 'GPa', ({ youngsModulus }) => formatNumber(youngsModulus / 1e9)),
-      row('Lasting stretch before it breaks', '% of its length', ({ ductility }) =>
-        ductility > 0 ? formatNumber(100 * ductility) : 'None',
+      row(
+        'Weight for its size',
+        'kg/m³',
+        'How heavy such a block is. Water is 1,000, so what has less would float. A heavy bridge uses up strength just to carry itself.',
+        ({ density }) => formatNumber(density),
+      ),
+      row(
+        'Strength when pulled',
+        'MPa',
+        'How hard it can be pulled before it gives way. For each MPa, a bar 10 cm by 10 cm thick can hold up about 1 tonne, as much as a small car. The underside of a beam that sags is pulled.',
+        ({ tensileStrength }) => mega(tensileStrength),
+      ),
+      row(
+        'Strength when pushed',
+        'MPa',
+        'How hard it can be squeezed before it gives way. For each MPa, a post 10 cm by 10 cm thick can carry about 1 tonne. Arches and posts are pushed. Slack means that it only holds when pulled.',
+        ({ onlyPulls, compressiveStrength }) => (onlyPulls ? 'Slack' : mega(compressiveStrength)),
+      ),
+      row(
+        'Stiffness',
+        'GPa',
+        'How little it gives under a load. With twice the number, the same beam sags half as far under the same load. It says nothing about when it breaks.',
+        ({ youngsModulus }) => formatNumber(youngsModulus / 1e9),
+      ),
+      row(
+        'Lasting stretch before it breaks',
+        '% of its length',
+        'How far it stretches for good, like a paper clip that is bent, before it tears. That gives other parts time to take over. None means that it snaps at once, like chalk.',
+        ({ ductility }) => (ductility > 0 ? formatNumber(100 * ductility) : 'None'),
       ),
     ],
     ground: materials
       .filter(isGround)
       .map(
         ({ id, slidesAt, density }) =>
-          `${MATERIAL_TEXTS[id]} It slides along itself at ${mega(slidesAt ?? 0)} MPa, and weighs ${formatMass(density)} per m³.`,
+          `${MATERIAL_TEXTS[id]} It slides along itself at ${mega(slidesAt ?? 0)} MPa, and weighs ${formatNumber(density)} kg/m³.`,
       )
       .join(' '),
   };
@@ -154,11 +185,17 @@ export function listMaterials(ids: readonly MaterialId[]): string {
   return names.length > 0 ? `${names.join(', ')} and ${last}` : last;
 }
 
+export interface Fact {
+  name: string;
+  value: string;
+  /** What the value means, in everyday terms, if it needs that. */
+  meaning?: string;
+}
+
 export interface JointText {
   name: string;
   text: string;
-  /** Short facts, each with a name. */
-  facts: [name: string, value: string][];
+  facts: Fact[];
 }
 
 type JointId = JointType['type'];
@@ -196,13 +233,25 @@ export function describeJoints(book: Handbook, width: number): JointText[] {
     slide: 'Only pushes',
     separate: 'Nothing',
   };
+  const meanings: Partial<Record<JointId, string>> = {
+    bolted:
+      'There is a bolt for every bit of the overlap. So twice the overlap holds twice as much, and half of it half as much.',
+    glued:
+      'For each MPa, a glued patch of 10 cm by 10 cm can hold about 1 tonne, as much as a small car. A longer edge holds more.',
+  };
   return book.joints.map(({ joint: { type }, costPerVolume }) => ({
     name: JOINT_NAMES[type],
     text: JOINT_TEXTS[type],
     facts: [
-      ['Holds', strengths[type]],
-      ['Between', JOINT_PAIRS[type]],
-      ['Price', costPerVolume > 0 ? formatRate(costPerVolume * width, 'm²') : 'Free'],
+      { name: 'Holds', value: strengths[type], meaning: meanings[type] },
+      { name: 'Between', value: JOINT_PAIRS[type] },
+      costPerVolume > 0
+        ? {
+            name: 'Price',
+            value: formatRate(costPerVolume * width, 'm²'),
+            meaning: 'It goes by the area that the two share, as you see it from the side.',
+          }
+        : { name: 'Price', value: 'Free' },
     ],
   }));
 }
