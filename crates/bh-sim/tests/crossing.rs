@@ -2,8 +2,8 @@
 
 use bh_model::{
     Achievement, Anchor, Axle, Challenge, CurveType, Design, JointSetting, JointType, Judge,
-    MaterialId, Member, Outcome, PartId, PassRule, Point, Reason, Route, Site, Standing, Station,
-    Structure, Vehicle, Verdict, structure_cost,
+    MaterialId, Member, Outcome, PartId, PassRule, Placement, Point, Reason, Route, Site, Standing,
+    Station, Structure, Vehicle, Verdict, structure_cost,
 };
 use bh_sim::{
     AnalysisMesh, Crossing, CrossingRecording, Driving, FRAMES_PER_SECOND, SimError, Support,
@@ -18,6 +18,7 @@ const SPAN: f64 = 20.0;
 fn member(material: MaterialId, curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
     Member {
         road: false,
+        placement: Placement::default(),
         material,
         curve,
         stations: points

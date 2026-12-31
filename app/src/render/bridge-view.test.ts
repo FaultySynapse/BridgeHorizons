@@ -12,6 +12,7 @@ function beam(y: number, height: number, material: MemberShape['material']): Mem
     material,
     areas: [{ outline: new Float64Array([-10, low, 10, low, 10, high, -10, high]), holes: [] }],
     middles: [],
+    path: [],
     axis: [-10, 10].map((x) => ({ position: { x, y }, height })),
   };
 }
@@ -187,4 +188,59 @@ test('a member with a part cut away has a gap, without anything floating in it',
     expect(view.memberUnder(lookAt(6, 0))).toBeNull();
     expect(view.form.ties).toEqual([]);
   }
+});
+
+test('leaves a ghost of the finished members, or only the draft, and presses still find them', () => {
+  const view = new BridgeView(ROOM);
+  const members = [beam(0, 1, 'steel'), beam(0, 1, 'timber')];
+  const bridge = { members, draft: beam(5, 1, 'steel'), joints: [bolted(0, 1)], road: none };
+  view.set(bridge);
+  /** What shows near a height, on both sides, without the bolts. */
+  const looksNear = (y: number) => {
+    const found: { opacity: number; shadow: boolean; inFront: boolean }[] = [];
+    view.object.traverseVisible((object) => {
+      if (!(object instanceof Mesh) || object instanceof InstancedMesh) return;
+      const box = new Box3().setFromObject(object);
+      if (box.min.y > y || box.max.y < y) return;
+      const { opacity, depthTest } = object.material as MeshStandardMaterial;
+      found.push({ opacity, shadow: object.castShadow, inFront: !depthTest });
+    });
+    return found;
+  };
+  const bolts = () => {
+    let count = 0;
+    view.object.traverseVisible((object) => {
+      if (object instanceof InstancedMesh) count += 1;
+    });
+    return count;
+  };
+  const [whole, draft] = [looksNear(0), looksNear(5)];
+  const { bounds } = view;
+  expect([bounds.min.x, bounds.max.x, bounds.min.y, bounds.max.y]).toEqual([-10, 10, -0.5, 5.5]);
+  expect(whole.every(({ opacity, shadow }) => opacity === 1 && shadow)).toBe(true);
+  expect(bolts()).toBeGreaterThan(0);
+
+  view.setExtent('ghost');
+  const expectGhost = () => {
+    const ghost = looksNear(0);
+    // Only the bodies of both, on both sides.
+    expect(ghost).toHaveLength(4);
+    expect(ghost.every(({ opacity }) => opacity < 0.5)).toBe(true);
+    expect(ghost.every(({ shadow, inFront }) => !shadow && inFront)).toBe(true);
+    expect(bolts()).toBe(0);
+  };
+  expectGhost();
+  expect(looksNear(5)).toEqual(draft.map((look) => ({ ...look, inFront: true })));
+  // It stays that way when the design changes.
+  view.set({ ...bridge });
+  expectGhost();
+
+  view.setExtent('draft');
+  expect(looksNear(0)).toEqual([]);
+  expect(view.bounds).toEqual(bounds);
+  expect(looksNear(5)).toHaveLength(draft.length);
+  expect(view.memberUnder(lookAt(0, 0))).not.toBeNull();
+  view.setExtent('whole');
+  expect([looksNear(0), looksNear(5)]).toEqual([whole, draft]);
+  expect(bolts()).toBeGreaterThan(0);
 });

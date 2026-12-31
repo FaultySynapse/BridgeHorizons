@@ -9,8 +9,9 @@ use bh_model::Route;
 use crate::overlaps::Overlaps;
 use crate::ramps::{On, Place, Ramps};
 
-/// The highest step a vehicle can drive up, in metres. Members are drawn about their middle on a
-/// 1 m grid, so a deck starts half its height above the ground when it is drawn level with it.
+/// The highest step a vehicle can drive up, in metres. A deck that is centred on its line
+/// starts half its height above the ground when it is drawn level with it, and its whole height if
+/// all of it lies above the line.
 /// PLACEHOLDER: plausible for a truck, not tuned.
 pub(crate) const CLIMB: f64 = 1.1;
 /// Metres above the road that must be free where it ends, or the vehicle stops there.

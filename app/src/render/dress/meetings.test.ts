@@ -7,7 +7,7 @@ type At = readonly [x: number, y: number];
 /** A straight member. */
 function bar(material: MaterialId, height: number, from: At, to: At): MemberShape {
   const axis = [from, to].map(([x, y]) => ({ position: { x, y }, height }));
-  return { material, areas: [], middles: [], axis };
+  return { material, areas: [], middles: [], path: [], axis };
 }
 
 function joint(a: number, b: number, [x, y]: At, type: JointType['type'] = 'bolted'): JointShape {

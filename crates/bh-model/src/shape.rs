@@ -224,7 +224,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        HeightProfile, JointType, MaterialId, Member, Site, Station, Structure, joints,
+        HeightProfile, JointType, MaterialId, Member, Placement, Site, Station, Structure, joints,
         member_parts,
     };
 
@@ -246,6 +246,7 @@ mod tests {
         };
         Member {
             road: false,
+            placement: Placement::default(),
             material: MaterialId::Steel,
             curve,
             stations: points.iter().map(station).collect(),

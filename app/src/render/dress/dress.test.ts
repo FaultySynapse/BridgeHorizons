@@ -30,6 +30,7 @@ function box(
       { outline: new Float64Array([left, low, right, low, right, high, left, high]), holes: [] },
     ],
     middles: [],
+    path: [],
     axis: ends.map((position) => ({ position, height })),
   };
 }
@@ -367,6 +368,7 @@ test('a plate covers the joint of two that both end there at a sharp angle', () 
     material: 'cable',
     areas: [{ outline: new Float64Array([4.93, 0.07, 0, 5.07, 0, 4.93, 4.93, -0.07]), holes: [] }],
     middles: [],
+    path: [],
     axis: [
       { position: { x: 0, y: 5 }, height: 0.2 },
       { position: { x: 5, y: 0 }, height: 0.2 },

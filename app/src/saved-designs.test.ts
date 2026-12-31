@@ -85,12 +85,19 @@ test('a damaged design is left out', () => {
     JSON.stringify({ members: [member] }),
     JSON.stringify({ members: [{ ...member, material: 'cheese' }], joints: [] }),
     JSON.stringify({ members: [{ ...member, curve: undefined }], joints: [] }),
+    JSON.stringify({ members: [{ ...member, placement: 'aside' }], joints: [] }),
     JSON.stringify({ members: [{ ...member, stations: [] }], joints: [] }),
     JSON.stringify({ members: [{ ...member, stations: [{ height: 1 }] }], joints: [] }),
     JSON.stringify({ members: [member], joints: [{ near: { x: 0, y: 0 } }] }),
   ];
   for (const text of [null, ...damaged]) expect(parseStructure(text), String(text)).toBeNull();
   expect(parseStructure(JSON.stringify(beam(5)))).toEqual(beam(5));
+});
+
+test('a member keeps the side of its line that it lies on', () => {
+  const design = beam(5);
+  const members = design.members.map((member) => ({ ...member, placement: 'left' as const }));
+  expect(parseStructure(JSON.stringify({ ...design, members }))?.members).toEqual(members);
 });
 
 test('keeps what is trimmed, and refuses it when it is damaged', () => {

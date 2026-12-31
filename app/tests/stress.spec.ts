@@ -155,6 +155,71 @@ test('shows movement and says how much it is enlarged', async ({ page }) => {
   await expect.poll(async () => (await look(page)).lowestRed).toBeGreaterThan(before + 0.05);
 });
 
+test('bends gently when movement is switched on, and at once for those who prefer that', async ({
+  page,
+}) => {
+  await drawBridge(page);
+  await showStress(page);
+  await expect.poll(async () => (await seen(page)).red).toBe(true);
+  // How many frames are asked for during the switch. A single one means that it jumped.
+  const frames = () =>
+    page.evaluate(async () => {
+      const ask = window.requestAnimationFrame;
+      let count = 0;
+      window.requestAnimationFrame = (callback) => {
+        count++;
+        return ask.call(window, callback);
+      };
+      const buttons = [...document.querySelectorAll<HTMLElement>('.switches button')];
+      buttons.find((button) => button.textContent?.startsWith('Movement'))?.click();
+      await new Promise((done) => setTimeout(done, 1000));
+      window.requestAnimationFrame = ask;
+      return count;
+    });
+  expect(await frames()).toBeGreaterThan(3);
+  expect(await frames()).toBeGreaterThan(3);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const isStill = () =>
+    page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  await expect.poll(isStill).toBe(true);
+  expect(await frames()).toBeLessThanOrEqual(2);
+});
+
+test('a ghost shows where to build while the bridge is bent, but not without a tool or with loads', async ({
+  page,
+}) => {
+  const { height } = page.viewportSize() ?? { height: 0 };
+  await drawBridge(page);
+  await showStress(page);
+  await layer(page, 'Movement').click();
+  await page.waitForTimeout(800);
+  // The front of the beam as built, near its top, which it has left there.
+  const front = () => colourAt(page, 0.45, 0.5 - 4 / height);
+  const bent = await front();
+  const change = async () => {
+    const now = await front();
+    return Math.max(...now.map((value, i) => Math.abs(value - (bent[i] ?? 0))));
+  };
+  for (const [tool, ghost] of [
+    ['Build', true],
+    ['Loads', false],
+    ['Joint', true],
+    ['Joint', false],
+  ] as const) {
+    await press(page, tool);
+    if (ghost) await expect.poll(change).toBeGreaterThan(15);
+    else await expect.poll(change).toBeLessThan(5);
+  }
+  await layer(page, 'Movement').click();
+  await press(page, 'Build');
+  // As built, there is nothing to tell apart.
+  await page.waitForTimeout(800);
+  const flat = await front();
+  await press(page, 'Build');
+  await page.waitForTimeout(300);
+  expect(await front()).toEqual(flat);
+});
+
 test('follows edits, and says when a member is loose', async ({ page }) => {
   await drawBridge(page);
   await showStress(page);
@@ -266,12 +331,13 @@ test('analyses an edit only once its shapes are known to be possible', async ({ 
     (window as unknown as { state: { hold: boolean } }).state.hold = true;
   });
   await press(page, 'Higher');
-  await expect(layer(page, 'Stress')).toBeHidden();
   await page.waitForTimeout(300);
+  // Until there are new results, the last ones stay.
+  await expect(layer(page, 'Stress')).toBeVisible();
   expect(await analyses()).toBe(1);
   await page.evaluate(() => window.dispatchEvent(new Event('release')));
+  await expect.poll(analyses).toBe(2);
   await expect(layer(page, 'Stress')).toBeVisible();
-  expect(await analyses()).toBe(2);
 });
 
 test('strain takes the place of stress, with a scale of its own, also in Test', async ({
@@ -312,4 +378,23 @@ test('strain takes the place of stress, with a scale of its own, also in Test', 
   await layer(page, 'Stress').click();
   await expect(layer(page, 'Strain')).toHaveAttribute('aria-pressed', 'false');
   await expect(layers(page).getByText('Tension')).toBeVisible();
+});
+
+test('Fit shows the same with stress as without', async ({ page }) => {
+  await drawBridge(page);
+  // Much taller than the ground, and with bracing in between.
+  await press(page, 'Build');
+  for (const x of [0.4, 0.6]) {
+    await dragMouse(page, [x, 0.5], [x, 0.25]);
+    await press(page, 'Done');
+  }
+  await page.keyboard.press('Escape');
+  await showStress(page);
+  await expect(layer(page, 'Stress')).toBeVisible();
+  await press(page, 'Fit');
+  await press(page, 'Close layers');
+  await expect(layers(page)).toBeHidden();
+  const fitted = await screenshot(page);
+  await press(page, 'Fit');
+  expect((await screenshot(page)).equals(fitted)).toBe(true);
 });

@@ -68,6 +68,8 @@ test('a load bends the bridge, more so when heavier, until it is removed', async
   await press(page, 'Loads');
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   await expect.poll(() => sag(page)).toBeGreaterThan(0.45);
+  // Until it has finished bending.
+  await page.waitForTimeout(800);
   const scale = await enlargement(page);
   const alone = await sag(page);
   await addLoad(page, 0.5, 0.45);
@@ -167,21 +169,60 @@ test('a load is left with nothing under it when its member is deleted', async ({
   await expect(hint(page)).not.toHaveText(/Nothing under a load/);
 });
 
-test('the scale of the movement does not depend on loads placed before an edit', async ({
+test('stress and deflection go down as a member gets thicker, with the load still on it', async ({
   page,
 }) => {
+  // The flow that v described.
   await drawBridge(page);
   await press(page, 'Loads');
+  await addLoad(page, 0.5, 0.45);
+  for (let i = 0; i < 2; i++) await press(page, 'Heavier');
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   const scale = await enlargement(page);
-  await addLoad(page, 0.5, 0.45);
-  for (let i = 0; i < 4; i++) await press(page, 'Heavier');
+  await press(page, 'Loads');
+  // The middle of the bridge, where it is drawn now.
+  await expect.poll(() => sag(page)).toBeGreaterThan(0.5);
+  const before = await sag(page);
+  await page.mouse.click(...place(page, 0.44, before));
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  const reading = page.locator('.reading:not(.held)');
+  await expect(reading).toHaveText(/% tension/);
+  const share = Number.parseInt(await reading.innerText(), 10);
+  // Results stay on screen all the way.
+  await page.evaluate(() => {
+    const panel = document.querySelector('.layers');
+    const watch = () => {
+      if (panel?.matches('.empty, [hidden]')) document.body.dataset.gap = 'yes';
+    };
+    if (panel) new MutationObserver(watch).observe(panel, { attributes: true });
+  });
+  for (let i = 0; i < 4; i++) await press(page, 'Higher');
+  await expect(page.getByText('Height 2 m')).toBeVisible();
+  await expect.poll(() => sag(page)).toBeLessThan(before - 0.005);
+  expect(await enlargement(page)).toBe(scale);
+  expect(await page.locator('body').getAttribute('data-gap')).toBeNull();
+  await expect(reading).toBeHidden();
+  // The same place takes less now.
+  await page.mouse.click(...place(page, 0.44, await sag(page)));
+  await expect(reading).toBeVisible();
+  await expect(reading).toHaveText(/% tension/);
+  expect(Number.parseInt(await reading.innerText(), 10)).toBeLessThan(share);
+});
+
+test('movement is enlarged as suits the bridge when it is switched on again', async ({ page }) => {
+  const movement = layers(page).getByRole('button', { name: 'Movement' });
+  await drawBridge(page);
+  await press(page, 'Loads');
+  await movement.click();
+  const scale = await enlargement(page);
   await press(page, 'Loads');
   await page.mouse.click(...place(page, 0.25, 0.5));
   for (let i = 0; i < 3; i++) await press(page, 'Lower');
-  await expect.poll(() => enlargement(page)).not.toBe(scale);
-  for (let i = 0; i < 3; i++) await press(page, 'Higher');
-  await expect.poll(() => enlargement(page)).toBe(scale);
+  await expect(page.getByText('Height 0.25 m')).toBeVisible();
+  await page.waitForTimeout(500);
+  await movement.click();
+  await movement.click();
+  await expect.poll(() => enlargement(page)).toBeLessThan(scale);
 });
 
 test('without the load tool, presses leave loads alone', async ({ page }) => {

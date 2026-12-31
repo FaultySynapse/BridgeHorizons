@@ -7,18 +7,19 @@ import { type Triangles, trianglesOf } from './triangles';
 export class DressedView {
   readonly object = new Group();
   private studs: StudView | null = null;
-  private parts: { surface: Surface; member: number; made: Triangles }[] = [];
+  private parts: { surface: Surface; member: number; isBody: boolean; made: Triangles }[] = [];
   private readonly solids = new Group();
 
   constructor() {
     this.object.add(this.solids);
   }
 
-  /** `lookOf` tells how to show what belongs to a member, by its index. */
-  set({ pieces, studs }: Dress, lookOf: (member: number) => Look): void {
+  /** `lookOf` tells how to show what belongs to a member, by its index, or null to leave it out. */
+  set({ pieces, studs }: Dress, lookOf: (member: number) => Look | null): void {
     this.parts = pieces.map((piece) => ({
       surface: piece.surface,
       member: piece.members[0],
+      isBody: piece.isBody ?? false,
       made: trianglesOf(piece),
     }));
     if (this.studs) {
@@ -31,7 +32,7 @@ export class DressedView {
   }
 
   /** Changes only how members are shown. */
-  show(lookOf: (member: number) => Look): void {
+  show(lookOf: (member: number) => Look | null): void {
     for (const mesh of this.solids.children) (mesh as Mesh).geometry.dispose();
     this.solids.clear();
     // Drawn in as few goes as possible.
@@ -39,8 +40,17 @@ export class DressedView {
     for (const some of groups.values()) {
       const [first] = some;
       if (!first) continue;
-      const parts = some.map(({ made }) => made);
-      this.solids.add(...bothSides(parts, first.surface, lookOf(first.member)));
+      const look = lookOf(first.member);
+      if (!look) continue;
+      // See-through details on top of a ghost would make it patchy.
+      const parts = some.flatMap(({ made, isBody }) => (isBody || look !== 'ghost' ? [made] : []));
+      if (parts.length === 0) continue;
+      this.solids.add(...bothSides(parts, first.surface, look));
     }
+  }
+
+  /** Bolts show until the next `set`, unless told otherwise. */
+  showStuds(shown: boolean): void {
+    if (this.studs) this.studs.object.visible = shown;
   }
 }

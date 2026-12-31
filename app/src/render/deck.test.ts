@@ -11,6 +11,7 @@ const deck = (...areas: MemberArea[]): MemberShape => ({
   material: 'steel',
   areas,
   middles: [],
+  path: [],
   axis: [0, 20].map((x) => ({ position: { x, y: 0 }, height: 1 })),
 });
 

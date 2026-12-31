@@ -131,7 +131,7 @@ fn by_shape(a: &Member, b: &Member) -> Ordering {
         (member.stations.iter())
             .flat_map(|s| [s.position.x, s.position.y, s.height])
             .chain([member.material.properties().density])
-            .chain([f64::from(member.curve as u8)])
+            .chain([member.curve as u8, member.placement as u8].map(f64::from))
             .collect()
     };
     let (a, b) = (numbers(a), numbers(b));
@@ -217,4 +217,30 @@ pub(crate) fn surfacing(mesh: &Mesh, paved: &[Side]) -> Vec<f64> {
         masses[side.element] += ROAD_MASS * (a[0] - b[0]).hypot(a[1] - b[1]);
     }
     masses
+}
+
+#[cfg(test)]
+mod tests {
+    use bh_model::{CurveType, MaterialId, Placement, Station};
+
+    use super::*;
+
+    #[test]
+    fn members_that_only_differ_in_placement_have_an_order() {
+        let station = |x: f64| Station {
+            position: Point { x, y: 0.0 },
+            height: 1.0,
+        };
+        let member = |placement| Member {
+            road: false,
+            placement,
+            material: MaterialId::Steel,
+            curve: CurveType::Straight,
+            stations: vec![station(0.0), station(10.0)],
+        };
+        let (left, right) = (member(Placement::Left), member(Placement::Right));
+        assert_eq!(by_shape(&left, &left), Ordering::Equal);
+        assert_ne!(by_shape(&left, &right), Ordering::Equal);
+        assert_eq!(by_shape(&left, &right), by_shape(&right, &left).reverse());
+    }
 }

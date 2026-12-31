@@ -3,8 +3,8 @@
 use std::f64::consts::{PI, SQRT_2};
 
 use bh_model::{
-    Anchor, Axle, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Point, Route,
-    Site, Station, Structure, Vehicle, joints, toggle_trim,
+    Anchor, Axle, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Placement, Point,
+    Route, Site, Station, Structure, Vehicle, joints, toggle_trim,
 };
 use bh_sim::{Analysis, Crossing, Driving, FRAMES_PER_SECOND, Support};
 
@@ -18,6 +18,7 @@ fn member(curve: CurveType, height: f64, points: &[(f64, f64)]) -> Member {
     };
     Member {
         road: false,
+        placement: Placement::default(),
         material: MaterialId::Timber,
         curve,
         stations: points.iter().map(station).collect(),

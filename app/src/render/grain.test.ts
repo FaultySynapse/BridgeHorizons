@@ -23,6 +23,7 @@ test('texture coordinates of a solid are in metres on every side', () => {
     material: 'timber',
     areas: [{ outline: new Float64Array([0, -0.5, 6, -0.5, 6, 0.5, 0, 0.5]), holes: [] }],
     middles: [],
+    path: [],
     axis: axis([0, 0], [6, 0]),
   };
   const uv = slabGeometry(shape, 1, 3).getAttribute('uv');

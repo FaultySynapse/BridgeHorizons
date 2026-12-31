@@ -4,6 +4,7 @@ import {
   memberMiddles,
   memberOutlines,
   memberParts,
+  memberPath,
   structureCost,
   structureJoints,
   structureRamps,
@@ -33,6 +34,7 @@ serve(
         material: member.material,
         middles: memberMiddles(member),
         axis: memberAxis(member),
+        path: memberPath(member),
       })),
       joints: (structureJoints(structure, site) as PlainJoint[]).map(
         ({ rings, edge, ...joint }) => ({

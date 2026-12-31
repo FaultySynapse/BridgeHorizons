@@ -29,7 +29,8 @@ pub fn structure_cost(structure: &Structure, site: &Site, width: f64) -> Result<
 mod tests {
     use super::*;
     use crate::{
-        Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Point, Station,
+        Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Placement, Point,
+        Station,
     };
 
     fn beam(material: MaterialId) -> Member {
@@ -43,6 +44,7 @@ mod tests {
         };
         Member {
             road: false,
+            placement: Placement::default(),
             material,
             curve: CurveType::Straight,
             stations: vec![station(0.0), station(10.0)],

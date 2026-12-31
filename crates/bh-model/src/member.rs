@@ -2,13 +2,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::curve::Piece;
 use crate::outline::{Centreline, HEIGHT_STEPS, Outline, Strip, outline, strips};
-use crate::{CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Point, Shape, Trim};
+use crate::{
+    CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Placement, Point, Shape, Trim,
+};
 
 /// A point the player placed, with the member's height there.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Station {
     pub position: Point,
-    /// Size across the member's centreline, in the design plane.
+    /// Size across the member's line, in the design plane. [`Placement`] says where it goes.
     pub height: f64,
 }
 
@@ -22,6 +24,9 @@ pub struct Member {
     /// Whether vehicles drive on top of it. The surface for that weighs [`ROAD_MASS`].
     #[serde(default)]
     pub road: bool,
+    /// Only for those that follow a line. A circle or a preset shape ignores it.
+    #[serde(default)]
+    pub placement: Placement,
 }
 
 /// What a road surface weighs, in kilograms for each square metre.
@@ -122,7 +127,11 @@ impl Member {
         }
         let heights = self.heights();
         let steps = Centreline::steps_for(&heights);
-        outline(&Centreline::new(&self.pieces(), |_| steps), &heights)
+        outline(
+            &Centreline::new(&self.pieces(), |_| steps),
+            &heights,
+            self.placement,
+        )
     }
 
     /// The shape of [`Member::outline`] cut at its corners, with its curves followed more
@@ -138,7 +147,7 @@ impl Member {
         }
         let (heights, pieces) = (self.heights(), self.pieces());
         let steps = |i| Centreline::fine_steps_for(&pieces, &heights, i);
-        strips(&Centreline::new(&pieces, steps), &heights)
+        strips(&Centreline::new(&pieces, steps), &heights, self.placement)
     }
 
     /// Area in the design plane, in m².
@@ -174,7 +183,7 @@ impl Member {
         Ok(member)
     }
 
-    /// A station halfway between each two neighbours. Adding one to a straight member
+    /// A station on the line halfway between each two neighbours. Adding one to a straight member
     /// or an arc leaves its shape much as it is. A circle and a preset shape have none.
     pub fn middles(&self) -> Result<Vec<Station>, ModelError> {
         self.validate()?;
@@ -187,21 +196,42 @@ impl Member {
         Ok(middles.into_iter().map(station).collect())
     }
 
-    /// Short straight steps along the middle, through every station, with the height at each.
-    /// A circle has only its centre.
+    /// Short straight steps along the middle of the material, with the height at each. They run
+    /// through the stations if the material is centred on them, and for a preset shape. A circle has
+    /// only its centre.
     pub fn axis(&self) -> Result<Vec<Station>, ModelError> {
         self.validate()?;
         let station = |(position, height)| Station { position, height };
-        Ok(self.centreline().into_iter().map(station).collect())
+        Ok(self.middle()?.into_iter().map(station).collect())
     }
 
-    /// The same, for a member that is known to be valid.
-    pub(crate) fn centreline(&self) -> Vec<(Point, f64)> {
+    /// The same along the line of a member, so always through its stations. For adding points.
+    pub fn path(&self) -> Result<Vec<Station>, ModelError> {
+        let centred = Self {
+            placement: Placement::Centred,
+            ..self.clone()
+        };
+        centred.axis()
+    }
+
+    /// How far its line is from its right edge, as a share of the height. That is halfway for a
+    /// circle or a preset shape.
+    pub fn line_across(&self) -> f64 {
+        let placement = if self.is_path() {
+            self.placement
+        } else {
+            Placement::Centred
+        };
+        placement.share(-1.0)
+    }
+
+    /// The same as [`Member::axis`], for a member with valid stations.
+    pub(crate) fn middle(&self) -> Result<Vec<(Point, f64)>, ModelError> {
         if let Some((centre, radius)) = self.as_circle() {
-            return vec![(centre, 2.0 * radius)];
+            return Ok(vec![(centre, 2.0 * radius)]);
         }
         if let Some(shape) = self.as_shape() {
-            return shape.centreline();
+            return Ok(shape.centreline());
         }
         let heights = self.heights();
         // Heights are needed between stations, even where they change evenly.
@@ -210,7 +240,7 @@ impl Member {
         } else {
             HEIGHT_STEPS
         };
-        Centreline::new(&self.pieces(), |_| steps).with_heights(&heights)
+        Centreline::new(&self.pieces(), |_| steps).middle_of(&heights, self.placement)
     }
 
     fn heights(&self) -> Vec<f64> {
@@ -237,6 +267,7 @@ mod tests {
     fn member(curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
         Member {
             road: false,
+            placement: Placement::default(),
             material: MaterialId::Steel,
             curve,
             stations: points
@@ -762,6 +793,227 @@ mod tests {
         let profile = HeightProfile::Constant { height: 2.0 };
         assert_eq!(circle.with_height_profile(profile), Ok(circle.clone()));
         assert_eq!(straight(&[(0.0, 0.0, 1.0)]).as_circle(), None);
+    }
+
+    const SIDES: [Placement; 2] = [Placement::Left, Placement::Right];
+
+    fn placed(member: &Member, placement: Placement) -> Member {
+        Member {
+            placement,
+            ..member.clone()
+        }
+    }
+
+    #[test]
+    fn placement_puts_one_edge_on_the_line() {
+        let beam = straight(&[(0.0, 0.0, 2.0), (10.0, 0.0, 2.0)]);
+        assert_outline(
+            &placed(&beam, Placement::Left),
+            &[(0.0, 2.0), (10.0, 2.0), (10.0, 0.0), (0.0, 0.0)],
+        );
+        assert_outline(
+            &placed(&beam, Placement::Right),
+            &[(0.0, 0.0), (10.0, 0.0), (10.0, -2.0), (0.0, -2.0)],
+        );
+    }
+
+    #[test]
+    fn placed_corner_keeps_its_edge_on_the_points() {
+        let bent = straight(&[(0.0, 0.0, 2.0), (10.0, 0.0, 2.0), (10.0, 10.0, 2.0)]);
+        // The corner is there once on the inside, and once more on the outside.
+        for (placement, area) in SIDES.into_iter().zip([36.0, 44.0]) {
+            let bent = placed(&bent, placement);
+            let outline = bent.outline().unwrap();
+            assert_relative(outline.area(), area, 1e-12);
+            assert_eq!(outline.boundary.len(), 6);
+            for station in &bent.stations {
+                assert!(outline.boundary.contains(&station.position));
+            }
+        }
+    }
+
+    #[test]
+    fn placed_arc_is_the_exact_ring_sector() {
+        // Drawn clockwise, so left is outside.
+        for (placement, [inner, outer]) in SIDES.into_iter().zip([[10.0, 12.0], [8.0, 10.0]]) {
+            let arc = placed(&half_circle([2.0; 3]), placement);
+            for p in arc.outline().unwrap().boundary {
+                let error = (p.length() - inner).abs().min((p.length() - outer).abs());
+                assert!(error < 0.005, "radius {}", p.length());
+            }
+            let area = PI / 2.0 * (outer * outer - inner * inner);
+            assert_relative(arc.area().unwrap(), area, 1e-3);
+        }
+    }
+
+    #[test]
+    fn flat_deck_can_have_an_arched_underside() {
+        let profile = HeightProfile::Arched {
+            ends: 2.0,
+            middle: 1.0,
+        };
+        let deck = placed(
+            &straight(&[(0.0, 5.0, 1.0), (12.0, 5.0, 1.0)]),
+            Placement::Right,
+        );
+        let deck = deck.with_height_profile(profile).unwrap();
+        assert_relative(deck.area().unwrap(), 12.0 * (1.0 + 1.0 / 3.0), 1e-3);
+        let (low, high) = deck.outline().unwrap().bounds();
+        assert_eq!((low.y, high.y), (3.0, 5.0));
+    }
+
+    #[test]
+    fn drawing_backwards_swaps_the_sides() {
+        let shapes = [
+            straight(&[(0.0, 0.0, 1.0), (10.0, 0.0, 3.0), (10.0, 10.0, 1.0)]),
+            half_circle([1.0, 2.0, 1.5]),
+        ];
+        for shape in shapes {
+            let mut backwards = shape.clone();
+            backwards.stations.reverse();
+            let [left, right] = SIDES.map(|side| placed(&shape, side).area().unwrap());
+            let [back_left, back_right] =
+                SIDES.map(|side| placed(&backwards, side).area().unwrap());
+            assert_relative(back_right, left, 1e-9);
+            assert_relative(back_left, right, 1e-9);
+            assert!((left / right - 1.0).abs() > 0.01);
+        }
+    }
+
+    #[test]
+    fn axis_is_the_middle_of_the_material_and_middles_stay_on_the_line() {
+        let shapes = [
+            straight(&[(0.0, 0.0, 2.0), (10.0, 0.0, 2.0), (10.0, 10.0, 2.0)]),
+            straight(&[(0.0, 0.0, 2.0), (10.0, 0.0, 2.0), (10.0, -10.0, 2.0)]),
+        ];
+        for shape in shapes {
+            for side in SIDES {
+                let beside = placed(&shape, side);
+                assert_eq!(beside.middles(), shape.middles());
+                assert_eq!(beside.path(), shape.axis());
+                // Drawn along its middle, it is the same shape.
+                let centred = Member {
+                    stations: beside.axis().unwrap(),
+                    ..shape.clone()
+                };
+                assert_eq!(centred.stations.len(), 3);
+                let expected: Vec<(f64, f64)> = (beside.outline().unwrap().boundary.iter())
+                    .map(|p| (p.x, p.y))
+                    .collect();
+                assert_outline(&centred, &expected);
+            }
+        }
+        // Drawn clockwise, so left is outside. The height is 1 to 2 and 2 to 1.
+        let arc = half_circle([1.0, 2.0, 1.0]);
+        for (side, away) in SIDES.into_iter().zip([0.5, -0.5]) {
+            let axis = placed(&arc, side).axis().unwrap();
+            for station in &axis {
+                let expected = 10.0 + away * station.height;
+                assert_relative(station.position.length(), expected, 1e-3);
+            }
+            let heights = [0, axis.len() / 2, axis.len() - 1].map(|i| axis[i].height);
+            assert_eq!(heights[0], 1.0);
+            assert_relative(heights[1], 2.0, 1e-3);
+            assert_eq!(heights[2], 1.0);
+        }
+    }
+
+    #[test]
+    fn placed_inside_a_tight_curve_fills_to_its_centre() {
+        for height in [9.9, 12.0] {
+            let disc = placed(&half_circle([height; 3]), Placement::Right);
+            assert_relative(disc.area().unwrap(), PI / 2.0 * 100.0, 1e-3);
+        }
+        // All the way round, where only a speck is left open.
+        let ring = smooth(&[
+            (-10.0, 0.0, 9.95),
+            (0.0, 10.0, 9.95),
+            (10.0, 0.0, 9.95),
+            (0.0, -10.0, 9.95),
+            (-10.0, 0.0, 9.95),
+        ]);
+        let disc = placed(&ring, Placement::Right).outline().unwrap();
+        assert_eq!(disc.holes.len(), 0);
+        assert_relative(disc.area(), PI * 100.0, 1e-3);
+    }
+
+    #[test]
+    fn axis_stays_in_the_middle_where_the_inside_has_no_room() {
+        // The inner edge stops just short of the centre, at a radius of about 0.2. How tightly the
+        // curve bends varies by 2%.
+        let disc = placed(&half_circle([12.0; 3]), Placement::Right);
+        for station in disc.axis().unwrap() {
+            assert_relative(station.position.length(), (10.0 + 0.2) / 2.0, 0.03);
+        }
+        // The edge laps at one of these corners, though a line halfway to it would have room.
+        let crowded = straight(&[
+            (17.770, 3.255, 1.082),
+            (13.442, 4.530, 2.797),
+            (18.985, 7.392, 0.492),
+            (9.121, 4.380, 1.640),
+            (13.329, 7.911, 0.505),
+        ]);
+        let crowded = placed(&crowded, Placement::Left);
+        let outline = crowded.outline().unwrap();
+        for station in crowded.axis().unwrap() {
+            let outside = outline.distance_to(station.position);
+            assert!(outside < 1e-6, "{station:?} is {outside} m outside");
+        }
+    }
+
+    #[test]
+    fn placed_strips_have_the_area_of_the_outline() {
+        let shapes = [
+            straight(&[(0.0, 0.0, 1.0), (10.0, 0.0, 3.0), (10.0, 10.0, 1.0)]),
+            // Its tip is cut off on the outside.
+            straight(&[(0.0, 0.0, 1.0), (20.0, 0.0, 1.0), (1.0, 4.0, 1.0)]),
+            half_circle([1.0, 2.0, 1.5]),
+        ];
+        for shape in shapes {
+            for side in SIDES {
+                let member = placed(&shape, side);
+                let strips = member.strips().unwrap();
+                let area: f64 = strips.iter().map(strip_area).sum();
+                assert_relative(area, member.area().unwrap(), 2e-3);
+                for edge in strips.iter().flat_map(|s| [&s.left, &s.right]) {
+                    assert!(edge.windows(2).all(|w| w[0].along < w[1].along), "{edge:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn placed_member_that_turns_straight_back_goes_around_the_point() {
+        for (x, y) in [
+            (1.0, 0.0),
+            (-1.0, 0.0),
+            (0.0, 1.0),
+            (0.6, -0.8),
+            (-0.6, -0.8),
+        ] {
+            let at = |distance: f64| (x * distance, y * distance, 1.0);
+            for side in SIDES {
+                let folded = placed(&straight(&[at(0.0), at(5.0), at(0.0)]), side);
+                // One bar on each side of the line, and a tip twice as far out as the edge.
+                assert_relative(folded.area().unwrap(), 5.0 + 5.0 + 4.0, 1e-9);
+                let strips = folded.strips().unwrap();
+                assert!(strips[0].meets(&strips[1]));
+            }
+        }
+    }
+
+    #[test]
+    fn placement_of_a_circle_or_a_shape_makes_no_difference() {
+        let circle = member(CurveType::Circle, &[(3.0, -1.0, 0.5)]);
+        let oval = member(CurveType::Oval, &[(0.0, 0.0, 1.0), (6.0, 1.0, 1.0)]);
+        for whole in [circle, oval] {
+            for side in SIDES {
+                assert_eq!(placed(&whole, side).outline(), whole.outline());
+                assert_eq!(placed(&whole, side).strips(), whole.strips());
+                assert_eq!(placed(&whole, side).axis(), whole.axis());
+                assert_eq!(placed(&whole, side).line_across(), 0.5);
+            }
+        }
     }
 
     #[test]

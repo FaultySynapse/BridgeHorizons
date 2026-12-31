@@ -26,23 +26,42 @@ export function chooseExaggeration(
   return exaggerationFor(largestMovement(result), sizeOf(mesh), share);
 }
 
+/** Sizes of the largest movement on screen, as shares of the structure's size. */
+export interface Shares {
+  /** Under own weight, when the scale is chosen. */
+  usual: number;
+  /** Movement that would pass this stays there. */
+  most: number;
+}
+
 /**
- * How many times to enlarge movement while the player changes loads.
+ * How many times to enlarge movement while the player changes loads and members.
  *
- * It depends on the structure's movement under own weight, `sag`, and not on the loads, so that a
- * heavier load bends it more on screen. Movement that would pass `most` of its size stays there.
+ * It is chosen by the movement under own weight, and then kept, so that a heavier load bends the
+ * structure more on screen, and a thicker member less.
  */
-export function exaggerationUnderLoads(
-  mesh: AnalysisMesh,
-  sag: number,
-  result: AnalysisResult,
-  shares: { usual: number; most: number },
-): number {
-  const size = sizeOf(mesh);
-  const usual = exaggerationFor(sag, size, shares.usual);
-  const largest = largestMovement(result);
-  // Not rounded, or movement would shrink on screen at each step.
-  return largest * usual > shares.most * size ? Math.max(1, (shares.most * size) / largest) : usual;
+export class MovementScale {
+  private readonly shares: Shares;
+  private chosen: number | null = null;
+
+  constructor(shares: Shares) {
+    this.shares = shares;
+  }
+
+  /** Chooses again at the next result. */
+  reset(): void {
+    this.chosen = null;
+  }
+
+  /** `sag` is the largest movement under own weight, in metres. */
+  for(mesh: AnalysisMesh, sag: number, result: AnalysisResult): number {
+    const { usual, most } = this.shares;
+    const size = sizeOf(mesh);
+    this.chosen ??= exaggerationFor(sag, size, usual);
+    const largest = largestMovement(result);
+    // Not rounded, or movement would shrink on screen at each step.
+    return largest * this.chosen > most * size ? Math.max(1, (most * size) / largest) : this.chosen;
+  }
 }
 
 /** From corner to corner. */
