@@ -138,7 +138,7 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Beam on two circles: midspan strain, along and across | 1%, 2% |
 | Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
 
-[`soil.rs`](../../crates/bh-sim/tests/soil.rs) checks soil. A block 2 m wide on it holds at 90% of Prandtl's load and sinks at 130%. Near the free side of a bank, soil takes less: a fifth less at 5 m from it.
+[`soil.rs`](../../crates/bh-sim/tests/soil.rs) checks soil. The app draws its mesh with [`soil-view.ts`](../../app/src/render/soil-view.ts), in place of the still block. A block 2 m wide on it holds at 90% of Prandtl's load and sinks at 130%. Near the free side of a bank, soil takes less: a fifth less at 5 m from it.
 
 [`shapes.rs`](../../crates/bh-sim/tests/shapes.rs) checks preset shapes. Ovals, hexagons and octagons on two circles, 4 to 16 times as long as they are deep, have the midspan stress of theory within 3%. A slender triangle out of a wall sinks within 9% of a wedge, because the bolts in the wall give. Hexagons and triangles on two posts sag as almost the same ones drawn point by point, within 15%. The slender ends of those differ a little.
 
