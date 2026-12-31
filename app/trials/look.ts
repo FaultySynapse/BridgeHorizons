@@ -375,7 +375,96 @@ const suspension = (stiff: MaterialId): Member[] => [
 ];
 
 const bolted: JointType = { type: 'bolted' };
+/** Large chords, with small wood between them. */
+const warren = (): Member[] => [
+  m(
+    'timber',
+    0.8,
+    [
+      [-12, 0],
+      [12, 0],
+    ],
+    road,
+  ),
+  m('timber', 0.7, [
+    [-9, 4.5],
+    [9, 4.5],
+  ]),
+  ...[-12, -9, -6, -3, 0, 3, 6, 9].map((x, i) =>
+    m('timber', 0.45, [
+      [x, i % 2 ? 4.5 : 0],
+      [x + 3, i % 2 ? 0 : 4.5],
+    ]),
+  ),
+];
+/** One that a truck breaks. */
+const kingpost = (): Member[] => [
+  m(
+    'timber',
+    0.2,
+    [
+      [-11, 0],
+      [11, 0],
+    ],
+    road,
+  ),
+  m('timber', 0.12, [
+    [-7, 0],
+    [0, -2.2],
+  ]),
+  m('timber', 0.12, [
+    [7, 0],
+    [0, -2.2],
+  ]),
+  m('timber', 0.12, [
+    [0, 0],
+    [0, -2.2],
+  ]),
+];
+/** Small wood everywhere but under the road, in triangles that share their corners. */
+const triangles = (): Member[] => [
+  m(
+    'timber',
+    0.8,
+    [
+      [-12, 0],
+      [12, 0],
+    ],
+    road,
+  ),
+  ...[-9, -3, 3, 9].slice(0, 3).map((x) =>
+    m('timber', 0.45, [
+      [x, 4.5],
+      [x + 6, 4.5],
+    ]),
+  ),
+  ...[-12, -9, -6, -3, 0, 3, 6, 9].map((x, i) =>
+    m('timber', 0.45, [
+      [x, i % 2 ? 4.5 : 0],
+      [x + 3, i % 2 ? 0 : 4.5],
+    ]),
+  ),
+];
+/** One triangle of small wood, whose sides run on past its corners. */
+const triangle = (): Member[] => [
+  m('timber', 0.45, [
+    [-3, 0],
+    [3, 0],
+  ]),
+  m('timber', 0.45, [
+    [-2.6, -0.8],
+    [0.45, 3.8],
+  ]),
+  m('timber', 0.45, [
+    [2.6, -0.8],
+    [-0.45, 3.8],
+  ]),
+];
 const SCENES: Record<string, () => Structure> = {
+  planksWarren: () => all(warren(), bolted),
+  planksWeak: () => all(kingpost(), bolted),
+  planksTriangles: () => all(triangles(), bolted),
+  planksTriangle: () => all(triangle(), bolted),
   woodTruss: () => all(truss('timber', 0.7, 0.45), { type: 'merged' }),
   woodTrussBolted: () => all(truss('timber', 0.7, 0.45), bolted),
   steelTruss: () => all(truss('steel', 0.6, 0.35), bolted),

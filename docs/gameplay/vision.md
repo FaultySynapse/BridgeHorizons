@@ -52,16 +52,20 @@ What v has said of trial pictures so far:
 - Wooden members are thick.
 - A joint changes the members themselves: it is not a model put on top of them. Steel sits in a real pocket in wood. Only the wood is cut for it, not the steel plate that reinforces the joint. It has to look right from above and from an angle too.
 
+- Large and long wood is a composite beam. Smaller wood is a pair of planks for each side of the bridge, with a gap between them as wide as a plank. Two pairs that meet are offset, to pass each other. Where that is not possible, each is notched to half its thickness. Large wood has a chunk cut out for them.
+- Planks cross completely where they meet, with wooden pegs through them.
+
 What we made of it, for v to react to:
 
-- **Wood** is a beam of glued boards. **Steel** is a girder with flanges and ribs. **Concrete** is solid and the thickest, and steel is the thinnest. A **cable** is a rope of wound strands. A road on cables has wooden planks.
+- **Wood** is a beam of glued boards, or planks if it is straight, at most 0.75 m high and at most 8 m long. A pair goes on both sides of steel or a cable that it passes, and its ends are cut to fit steel where it ends there. **Steel** is a girder with flanges and ribs. **Concrete** is solid and the thickest, and steel is the thinnest. A **cable** is a rope of wound strands. A road on cables has wooden planks.
 - The member that ends at a joint goes into the one that runs on. If neither or both end there, a member does as it does at its other joints, so that a bridge looks regular. After that, the more slender one goes in.
-- Joints in wood and steel are cut into the members, as deep as they would be in a workshop, and alike on both faces. Concrete is cast around what goes into it.
+- Joints in wood and steel are cut into the members, as deep as they would be in a workshop, and alike on both faces, but for the notches of planks. Concrete is cast around what goes into it.
 - Where several meet, each ends at the next, and joints that are close share a plate.
 
 | | Merged | Bolted |
 | --- | --- | --- |
-| Wood and wood | Fingers of one are glued into the other | Iron straps along each member, let into the wood |
+| Planks, with any wood | A wooden peg | The same |
+| Large wood | Fingers of one are glued into the other | Iron straps along each member, let into the wood |
 | Steel and steel | Cut and welded, with rounded corners | A plate over both, with bolts |
 | Steel in wood | | The steel goes into a pocket in the wood, with wood on both sides of it. A whole iron plate is let into each face of the wood, over the joint |
 | Wood that ends at steel or a cable | | A steel plate over both, with bolts |
@@ -76,6 +80,7 @@ What we made of it, for v to react to:
 ## Open
 
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
+- Merged and bolted planks look the same, with a peg. Should the player see the difference?
 - [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)
 
 - [How should members look that pass each other in one layer?](https://github.com/FaultySynapse/BridgeHorizons/issues/167)

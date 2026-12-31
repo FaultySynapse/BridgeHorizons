@@ -8,6 +8,7 @@ import { PLATE, platesOn, pocketsIn, strapsOn } from './fixtures';
 import type { Meeting } from './meetings';
 import { type Dress, grouped, type Piece } from './pieces';
 import { areaOf, centreOf, disc, isOn, pointsOf, type Stretch, strip } from './plane';
+import { isPlanked, plank } from './planks';
 import { cornersAt, fingersAlong, lineAlong, seamsIn } from './seams';
 import { depthOf, middleOf, type Workpiece } from './workpiece';
 
@@ -44,6 +45,9 @@ export function dress(
       members: [i, ...mergedWith(i, meetings)],
       areas: shape.areas,
       cuts: [],
+      holes: [],
+      overhangs: [],
+      planks: null,
       smooth: [],
     };
   });
@@ -53,10 +57,11 @@ export function dress(
       guest.member === i && craft !== 'passing' ? [host.member] : [],
     ),
   );
+  const others = meetings.filter((meeting) => !isPlanked(meeting, workpieces, roads));
   const pieces: Piece[] = [];
-  const by = grouped(meetings, ({ craft }) => craft);
+  const by = grouped(others, ({ craft }) => craft);
   const glued: Seamed[] = [];
-  for (const meeting of meetings) {
+  for (const meeting of others) {
     const [host, guest] = [workpieces[meeting.host.member], workpieces[meeting.guest.member]];
     if (!host || !guest) continue;
     const covers = (over[meeting.host.member] ?? []).filter((i) => i !== meeting.guest.member);
@@ -69,6 +74,7 @@ export function dress(
   for (const { meeting, host, guest, seams } of glued) {
     pieces.push(...interlock(meeting, host, guest, seams));
   }
+  pieces.push(...plank(workpieces, meetings, roads));
   // Inside wood or concrete there is nothing to see of a plate.
   const plated = (by.get('plated') ?? []).filter(({ joint, guest }) => {
     const middle = centreOf(pointsOf(joint.region.outline));
