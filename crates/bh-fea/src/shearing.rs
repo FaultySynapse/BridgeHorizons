@@ -37,7 +37,7 @@ impl Shearing {
     }
 
     /// The most shear stress it can take once it has slid by this much.
-    fn limit(&self, amount: f64) -> f64 {
+    pub(crate) fn limit(&self, amount: f64) -> f64 {
         let braked = (amount - FREE).max(0.0);
         self.strength + self.hardening * (amount - braked) + BRAKE * self.strength * braked
     }

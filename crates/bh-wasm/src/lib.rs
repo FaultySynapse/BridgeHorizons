@@ -479,10 +479,14 @@ fn outside_forces(forces: &[OutsideForce]) -> Float32Array {
     rounded(&values)
 }
 
-/// How far each node has moved in x and y, and how much the soil there has sheared for good.
+/// How far each node has moved in x and y, how much the soil there has sheared for good, and the share of
+/// its strength in tension, then in compression.
 fn soil(states: &[SoilState]) -> Float32Array {
     let values: Vec<f64> = (states.iter())
-        .flat_map(|s| [s.displacement[0], s.displacement[1], s.slid])
+        .flat_map(|s| {
+            let ([x, y], share) = (s.displacement, s.stress);
+            [x, y, s.slid, share.tension, share.compression]
+        })
         .collect();
     rounded(&values)
 }

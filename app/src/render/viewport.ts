@@ -505,7 +505,8 @@ export class Viewport {
    * one that is being drawn.
    */
   private showAnalysis(): void {
-    if (this.result) this.soil.move(this.result, this.layers.exaggeration);
+    const { stress, exaggeration } = this.layers;
+    if (this.result) this.soil.move(this.result, exaggeration, stress);
     this.stillSoil.visible = !this.soil.object.visible;
     const isMoved = this.ghost && this.layers.exaggeration > 0;
     this.bridge.setExtent(!this.analysis.object.visible ? 'whole' : isMoved ? 'ghost' : 'draft');

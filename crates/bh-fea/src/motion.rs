@@ -319,14 +319,26 @@ impl Motion {
         let moved = e.nodes.map(|n| self.now.displacements[n]);
         let sampled = self.elements[element].stresses_at(&nodes, &moved, GAUSS_2X2);
         let most = self.elements[element].most_stress();
+        let most_shear = self.elements[element].most_shear();
         LOCAL_NODES.map(|at| {
             let stress = weighted(&sampled, extrapolation(at));
             // Carried outwards from a part that has given way unevenly, it would be too high.
             let share = (most / stress.von_mises()).min(1.0);
+            // Ground has no limit to how hard it is squeezed evenly.
+            let shear_share = (most_shear / stress.most_shear()).min(1.0);
+            let middle = f64::midpoint(stress.xx, stress.yy);
+            let [xx, yy] = [stress.xx, stress.yy].map(|s| {
+                share
+                    * if shear_share < 1.0 {
+                        middle + shear_share * (s - middle)
+                    } else {
+                        s
+                    }
+            });
             Stress {
-                xx: share * stress.xx,
-                yy: share * stress.yy,
-                xy: share * stress.xy,
+                xx,
+                yy,
+                xy: share * shear_share * stress.xy,
             }
         })
     }
