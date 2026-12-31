@@ -21,6 +21,7 @@ const STATE: ToolbarState = {
   newShape: 'circle',
   started: false,
   selected: null,
+  pulls: null,
   joint: null,
   hasJoints: true,
   trim: { hasParts: true, overlapping: 0 },

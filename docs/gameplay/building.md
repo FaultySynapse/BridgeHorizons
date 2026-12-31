@@ -24,12 +24,13 @@ Asked for on 2026-12-30, and built in a first version:
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed.
+- **Shaping** a whole member is by dragging up or down from a button: its thickness, evenly or as an arch. Its place too.
 - **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
 
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
-- **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
+- **A small menu at a point** changes or removes only that one, and moves it with a finer touch. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 
 ## Current direction
@@ -62,6 +63,14 @@ How we read v's five joints, to be tried out:
 - A sliding part follows the whole edge of the one that is kept. Where that has a corner, such as a beam that ends inside a bank, it is stopped one way. A part that slides past an end runs off and can fall. There is no friction yet. For now it falls through anything that it has no joint with.
 - Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
 - A circle is a real member with its own material and price. The members it goes through slide around it and ignore each other.
+
+How we read shaping by dragging, to be tried out:
+
+- Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps. A way to use Arch and Move by touch without dragging is still missing.
+- **Height** changes every point by the same, or only the selected one. At the thickest point the edges go in steps of a quarter metre from the line, finer for cables, so that members line up. Whether every point should land on the grid is open, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
+- **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
+- **Move** shifts the member on the same grid as points.
+- It stops at the least thickness, and keeps its shape there.
 
 How we read thickness above, on or below the line, to be tried out:
 

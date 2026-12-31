@@ -1,20 +1,22 @@
 import {
   type Addition,
   addPoint,
+  arch,
   type Design,
   isBetweenEnds,
   isCircle,
   isInBox,
   isPreset,
   isShape,
+  moveMember,
   movePoint,
-  moveShape,
   nearestOnPath,
   type PlaceOnPath,
   renumberJoints,
   renumberTrims,
   resizeShape,
   samePoint,
+  sameStations,
   scaleShape,
   select,
   selectedMember,
@@ -22,13 +24,14 @@ import {
   sizeHandle,
   snapBetween,
   snapToGrid,
+  thicken,
 } from '../editor';
 import { isInside, pointWithin } from '../editor/hit';
 import type { Subject } from '../editor/live-shapes';
 import type { Member, Point, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import { CROWDED_REACH, REACH, type Targets } from './targets';
-import { type Handles, NO_HANDLES, type Span, type ToolOptions } from './tool';
+import { type Handles, NO_HANDLES, type Pull, type Span, type ToolOptions } from './tool';
 
 /**
  * What was pressed: a point, a place on the path between points, the dot next to a shape, or a shape
@@ -56,6 +59,8 @@ export class Shaping {
   private readonly options: ToolOptions;
   private readonly targets: Targets;
   private drag: Drag | null = null;
+  /** The button that is held, and the design as it would be if it were let go of now. */
+  private held: { readonly pull: Pull; readonly result: Design } | null = null;
   /** The place on the path that the pointer is over. */
   private hovered: Point | null = null;
 
@@ -66,12 +71,18 @@ export class Shaping {
 
   /** Whether a press has taken hold of something. */
   get holds(): boolean {
-    return this.drag !== null;
+    return this.drag !== null || this.held !== null;
+  }
+
+  /** What the button that is held changes, or null. */
+  get pulls(): Pull | null {
+    return this.held?.pull ?? null;
   }
 
   /** The design as it would be if the drag ended here. The same design if that changes nothing. */
   get dragged(): Design {
     const { design } = this.options.editor;
+    if (this.held) return this.held.result;
     return this.drag ? this.endDrag(design, this.drag) : design;
   }
 
@@ -106,7 +117,7 @@ export class Shaping {
     const centre = isPreset(selectedMember(dragged)) && shapeCentre(dragged);
     if (centre) additions.push(centre);
     // While one is dragged, the others would only be in the way.
-    if (this.drag) return { points, current, additions };
+    if (this.holds) return { points, current, additions };
     additions.push(...this.middles.map(({ station }) => station.position));
     if (hovered) additions.push(hovered);
     return { points, current, additions };
@@ -117,6 +128,12 @@ export class Shaping {
     const { drag, dragged } = this;
     const point = dragged.selection?.point;
     const stations = selectedMember(dragged)?.stations ?? [];
+    if (this.held?.pull === 'move') {
+      const [before, after] = [this.member?.stations[0], stations[0]];
+      return before && after && before !== after
+        ? { from: before.position, to: after.position }
+        : null;
+    }
     if (!drag?.moved || stations.length < 2) return null;
     if (drag.grip.on === 'size' || drag.grip.on === 'whole') return null;
     const [from, to] = [stations.at(point === 0 ? -1 : 0), stations[point ?? -1]];
@@ -144,7 +161,7 @@ export class Shaping {
     if (this.grabSize(at, from) || this.grabCentre(at, from)) return true;
     const { member } = this;
     const middle = this.middleAt(at, from);
-    if (middle) return this.hold({ on: 'path', addition: middle }, from, middle.station.position);
+    if (middle) return this.take({ on: 'path', addition: middle }, from, middle.station.position);
     const point = this.pointAt(at, from, REACH);
     const { editor } = this.options;
     const { selection } = editor.design;
@@ -153,13 +170,13 @@ export class Shaping {
       // A circle has no other point, so its centre is selected with it.
       const again = isCircle(member) || selection.point === point;
       editor.apply((design) => select(design, { member: selection.member, point }), false);
-      return this.hold({ on: 'point', again }, from, start);
+      return this.take({ on: 'point', again }, from, start);
     }
     const centre = isPreset(member) && this.isOnShape(from) && shapeCentre(editor.design);
-    if (centre) return this.hold({ on: 'whole' }, from, centre);
+    if (centre) return this.take({ on: 'whole' }, from, centre);
     const place = this.pathAt(at, from);
     return (
-      place !== null && this.hold({ on: 'path', addition: place }, from, place.station.position)
+      place !== null && this.take({ on: 'path', addition: place }, from, place.station.position)
     );
   }
 
@@ -183,9 +200,52 @@ export class Shaping {
     return null;
   }
 
+  /** A button that changes the member was pressed. Returns whether there is one to change. */
+  hold(pull: Pull): boolean {
+    if (this.holds || !this.member) return false;
+    this.setHovered(null);
+    this.held = { pull, result: this.options.editor.design };
+    return true;
+  }
+
+  /** The pointer that holds the button went from one pixel to another. */
+  pull(from: ScreenPoint, to: ScreenPoint): void {
+    if (!this.held) return;
+    const { camera, editor } = this.options;
+    const [a, b] = [camera.pointAt(from), camera.pointAt(to)];
+    if (!a || !b) return;
+    const { pull, result } = this.held;
+    const by = { x: b.x - a.x, y: b.y - a.y };
+    const next = this.pulled(editor.design, pull, by, from.y - to.y);
+    const [before, after] = [selectedMember(result), selectedMember(next)];
+    if (!before || !after || sameStations(before, after)) return;
+    this.held = { pull, result: next };
+    this.options.onPreview();
+  }
+
+  release(): void {
+    const { held } = this;
+    this.held = null;
+    if (held) this.options.editor.apply(() => held.result);
+  }
+
+  /** Does what a drag of one step would. */
+  step(pull: Pull, across: number, up: number): void {
+    if (this.holds) return;
+    const { editor, gridStep, shapes, pixelsPerStep } = this.options;
+    const { member } = this;
+    const step = isShape(member) ? shapes.gridStep : gridStep;
+    const by = { x: across * step, y: up * step };
+    // A member with material on both sides of its line goes in steps twice as large.
+    const isCentred = (member?.placement ?? 'centred') === 'centred' && !isShape(member);
+    const pixels = up * pixelsPerStep * (isCentred ? 2 : 1);
+    editor.apply((design) => this.pulled(design, pull, by, pixels));
+  }
+
   /** Forgets the press. A drag belongs to the design it began in, so also call this when it changes. */
   cancel(): void {
     this.drag = null;
+    this.held = null;
     this.hovered = null;
   }
 
@@ -199,7 +259,7 @@ export class Shaping {
     return selectedMember(this.options.editor.design);
   }
 
-  private hold(grip: Grip, from: Point, start: Point): true {
+  private take(grip: Grip, from: Point, start: Point): true {
     this.drag = { grip, from, start, to: start, moved: false };
     return true;
   }
@@ -208,6 +268,25 @@ export class Shaping {
     if (samePoint(place, this.hovered)) return;
     this.hovered = place;
     this.options.onMarks();
+  }
+
+  /** The design with the selected member changed by a button. */
+  private pulled(design: Design, pull: Pull, by: Point, pixels: number): Design {
+    const { gridStep, pixelsPerStep, shapes, stepsOf } = this.options;
+    const member = selectedMember(design);
+    if (!member) return design;
+    if (pull === 'move') {
+      // In steps from where it was, so that it can stay off the grid.
+      return moveMember(design, snapToGrid(by, isShape(member) ? shapes.gridStep : gridStep));
+    }
+    const change = pixels / pixelsPerStep;
+    const width = isShape(member) ? member.stations[0]?.height : undefined;
+    if (width !== undefined) {
+      if (pull === 'arch' || Math.round(change) === 0) return design;
+      return resizeShape(design, width + Math.round(change) * shapes.sizeStep, shapes);
+    }
+    const steps = stepsOf(member.material);
+    return (pull === 'arch' ? arch : thicken)(design, change * steps.step, steps);
   }
 
   /** Moves or adds the point that was dragged, or moves the shape or changes its size. */
@@ -219,7 +298,7 @@ export class Shaping {
     }
     if (!moved) return design;
     const by = { x: to.x - start.x, y: to.y - start.y };
-    if (grip.on === 'whole') return moveShape(design, by);
+    if (grip.on === 'whole') return moveMember(design, by);
     if (grip.on === 'size') {
       const wider = by.x * grip.outward.x + by.y * grip.outward.y;
       return resizeShape(design, grip.width + 2 * wider, shapes);
@@ -238,7 +317,7 @@ export class Shaping {
     if (!handle || !centre || width === undefined) return false;
     const places = [handle.at, centre, ...stations.map(({ position }) => position)];
     if (pointWithin(places, from, this.targets.reachAt(at, REACH)) !== 0) return false;
-    return this.hold({ on: 'size', width, outward: handle.outward }, from, handle.at);
+    return this.take({ on: 'size', width, outward: handle.outward }, from, handle.at);
   }
 
   /**
@@ -250,7 +329,7 @@ export class Shaping {
     const centre = shapeCentre(this.options.editor.design);
     if (!member || !centre || !isPreset(member) || !isBetweenEnds(member, from)) return false;
     if (pointWithin([centre], from, this.targets.reachAt(at, REACH)) === null) return false;
-    return this.hold({ on: 'whole' }, from, centre);
+    return this.take({ on: 'whole' }, from, centre);
   }
 
   /** Whether a place is on the selected shape, or in the box around it until it is drawn. */

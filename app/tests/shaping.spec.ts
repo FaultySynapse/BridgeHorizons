@@ -1,0 +1,94 @@
+import { expect, type Page, test } from '@playwright/test';
+import { drawStrongBridge, press, settledCost, startDrag } from './drawing';
+
+const heights = (page: Page) => page.locator('.member output.heights');
+const hint = (page: Page) => page.locator('.hint');
+
+/** Drags from a button of the selected member, this many pixels to the right and up. */
+async function pull(page: Page, hasTouch: boolean, name: RegExp, across: number, up: number) {
+  const button = page.locator('.member').getByRole('button', { name });
+  await button.scrollIntoViewIfNeeded();
+  const box = await button.boundingBox();
+  const { width, height } = page.viewportSize() ?? { width: 1, height: 1 };
+  if (!box) throw new Error('Not on screen');
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const drag = await startDrag(page, hasTouch, x / width, y / height);
+  await drag.to((x + across) / width, (y - up) / height);
+  return drag;
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  await drawStrongBridge(page);
+  await expect(heights(page)).toHaveText('Height 1 m');
+});
+
+test('dragging up from the height makes a member thicker, in one step to undo', async ({
+  page,
+  hasTouch,
+}) => {
+  const before = await settledCost(page);
+  const drag = await pull(page, hasTouch, /^Height/, 0, 50);
+  await expect(hint(page)).toHaveText('Drag up for thicker, down for thinner');
+  await expect(heights(page)).toHaveText('Height 2 m');
+  await drag.lift();
+  await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
+  await expect(heights(page)).toHaveText('Height 2 m');
+  await expect(page.getByText(/^Cost /)).not.toHaveText(before);
+  await press(page, 'Undo');
+  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(page.getByText(/^Cost /)).toHaveText(before);
+});
+
+test('an arch thickens the ends, and a move leaves them', async ({ page, hasTouch }) => {
+  await (await pull(page, hasTouch, /^Arch$/, 0, 50)).lift();
+  await expect(heights(page)).toHaveText('Height 1 to 2 m');
+  const { width } = page.viewportSize() ?? { width: 0 };
+  // About 3 m, of the 33 m that fit across the view.
+  const drag = await pull(page, hasTouch, /^Move$/, 0, (3 * width) / 33);
+  await expect(page.locator('.reading.held')).toHaveText('3 m up');
+  await drag.lift();
+  await expect(page.locator('.reading.held')).toBeHidden();
+  await expect(heights(page)).toHaveText('Height 1 to 2 m');
+  await press(page, 'Undo');
+  await press(page, 'Undo');
+  await expect(heights(page)).toHaveText('Height 1 m');
+});
+
+test('the arrow keys do the same, and Escape drops a drag', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Needs a keyboard.');
+  const height = page.locator('.member').getByRole('button', { name: /^Height/ });
+  await height.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(heights(page)).toHaveText('Height 1.5 m');
+  await page.keyboard.press('ArrowDown');
+  await expect(heights(page)).toHaveText('Height 1 m');
+  const drag = await pull(page, hasTouch, /^Height/, 0, 50);
+  await expect(heights(page)).toHaveText('Height 2 m');
+  await page.keyboard.press('Escape');
+  await expect(heights(page)).toHaveText('Height 1 m');
+  await drag.lift();
+  await expect(heights(page)).toHaveText('Height 1 m');
+});
+
+test('a drag that is interrupted changes nothing', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'A mouse is enough to try this.');
+  const button = page.locator('.member').getByRole('button', { name: /^Height/ });
+  await button.evaluate((element: HTMLElement) => {
+    element.addEventListener('pointerdown', ({ pointerId }) => {
+      element.dataset.pointer = String(pointerId);
+    });
+  });
+  const drag = await pull(page, hasTouch, /^Height/, 0, 50);
+  await expect(heights(page)).toHaveText('Height 2 m');
+  await button.evaluate((element: HTMLElement) => {
+    const pointerId = Number(element.dataset.pointer);
+    element.dispatchEvent(new PointerEvent('pointercancel', { pointerId }));
+  });
+  await expect(heights(page)).toHaveText('Height 1 m');
+  await drag.to(0.5, 0.2);
+  await drag.lift();
+  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();
+});

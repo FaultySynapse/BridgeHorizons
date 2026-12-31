@@ -190,6 +190,17 @@ test('the controls for a level bridge leave its points in view on upright phones
   await expectInView('drawn');
 });
 
+test('the controls for a member take one row on low phones', async ({ page }) => {
+  for (const [width, height] of [
+    [667, 375],
+    [844, 390],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const row = await page.locator('.toolbar.member').boundingBox();
+    expect.soft(row?.height, `${width}×${height}`).toBeLessThan(80);
+  }
+});
+
 test('the controls for a load leave the sagging bridge in view on upright phones', async ({
   page,
 }) => {
@@ -240,7 +251,15 @@ test('the row of controls that scrolls shows the one in focus, and starts at the
   for (const width of [320, 375, 412]) {
     await page.setViewportSize({ width, height: 667 });
     await row.getByRole('button', { name: 'Lower' }).focus();
-    for (const name of ['Higher', 'Road', 'Height profile', 'Delete member']) {
+    for (const name of [
+      /^Height \d/,
+      'Higher',
+      'Arch',
+      'Move',
+      'Road',
+      'Height profile',
+      'Delete member',
+    ]) {
       await page.keyboard.press('Tab');
       const control = row.getByLabel(name).or(row.getByRole('button', { name, exact: true }));
       await expect(control).toBeFocused();

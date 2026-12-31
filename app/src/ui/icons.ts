@@ -29,6 +29,8 @@ const ICONS = {
   /** The line through the points of a member. Its material is a part of its own, to be moved. */
   thickness:
     '<rect class="material" x="3" y="9" width="18" height="6" stroke="none" fill="currentColor" opacity="0.4"/><path d="M1.5 12h21" stroke-width="1.75"/><circle cx="3.5" cy="12" r="1.5" fill="currentColor"/><circle cx="20.5" cy="12" r="1.5" fill="currentColor"/>',
+  'up-down': '<path d="M12 4v16M7.5 8.5 12 4l4.5 4.5M7.5 15.5 12 20l4.5-4.5"/>',
+  move: '<path d="M12 3.5v17M3.5 12h17M9.5 6 12 3.5 14.5 6M9.5 18l2.5 2.5 2.5-2.5M6 9.5 3.5 12 6 14.5M18 9.5l2.5 2.5-2.5 2.5"/>',
   /** The end of a log. */
   timber:
     '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/><path d="m16.5 12 3.5 0"/>',

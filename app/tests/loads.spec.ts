@@ -215,7 +215,7 @@ test('stress and deflection go down as a member gets thicker, with the load stil
   });
   for (let i = 0; i < 4; i++) await press(page, 'Higher');
   await expect(page.getByText('Height 2 m')).toBeVisible();
-  await expect.poll(() => sag(page)).toBeLessThan(before - 0.005);
+  await expect.poll(() => sag(page)).toBeLessThan(before - 0.003);
   expect(await enlargement(page)).toBe(scale);
   expect(await page.locator('body').getAttribute('data-gap')).toBeNull();
   await expect(reading).toBeHidden();

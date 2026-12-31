@@ -1,7 +1,11 @@
 import type { Slope } from '../../editor';
 import type { HeightProfile } from '../../engine';
+import type { Pull } from '../../tools';
 import { button, picker, row } from '../elements';
 import { formatHeights } from '../format';
+import type { ScreenPoint } from '../gestures';
+import { icon } from '../icons';
+import { pullButton } from '../pull-button';
 import { isPath, type Style } from './style-pickers';
 
 export interface SelectedState extends Style {
@@ -22,6 +26,14 @@ export interface SelectedState extends Style {
 export interface MemberActions {
   /** `direction` is 1 for higher and -1 for lower. */
   changeHeight(direction: 1 | -1): void;
+  /** A button that changes the member while the player drags from it was pressed. */
+  hold(pull: Pull): boolean;
+  pull(pull: Pull, from: ScreenPoint, to: ScreenPoint): void;
+  release(pull: Pull): void;
+  /** The press was interrupted, so nothing changes. */
+  letGo(pull: Pull): void;
+  /** An arrow key was pressed on it: 1 is to the right or up, and -1 to the left or down. */
+  step(pull: Pull, across: number, up: number): void;
   toggleRoad(): void;
   fillHeights(profile: HeightProfile['type']): void;
   removePoint(): void;
@@ -34,16 +46,39 @@ const PROFILE_NAMES: Record<HeightProfile['type'], string> = {
   arched: 'Arched',
 };
 
+/** What a drag from each of the buttons does. */
+export const PULL_HINTS: Record<Pull, string> = {
+  thickness: 'Drag up for thicker, down for thinner',
+  arch: 'Drag up for thicker ends, down for thinner',
+  move: 'Drag to move the whole member',
+};
+
 /** Changes the selected member. Its style has controls of its own. */
 export class MemberControls {
   private readonly row = row();
   private readonly heights = document.createElement('output');
+  private readonly height: HTMLButtonElement;
+  private readonly arch: HTMLButtonElement;
   private readonly road: HTMLButtonElement;
   private readonly removePoint: HTMLButtonElement;
   private readonly profile = picker('Height profile', { '': 'Profile…', ...PROFILE_NAMES });
 
   constructor(root: HTMLElement, actions: MemberActions) {
     this.heights.className = 'heights';
+    const pull = (kind: Pull, name: string) =>
+      pullButton(name, PULL_HINTS[kind], kind === 'move' ? 'all' : 'up-down', {
+        hold: () => actions.hold(kind),
+        pull: (from, to) => actions.pull(kind, from, to),
+        release: () => actions.release(kind),
+        cancel: () => actions.letGo(kind),
+        step: (across, up) => actions.step(kind, across, up),
+      });
+    this.height = pull('thickness', '');
+    this.height.append(this.heights, icon('up-down'));
+    this.arch = pull('arch', 'Arch');
+    this.arch.append(icon('up-down'));
+    const move = pull('move', 'Move');
+    move.append(icon('move'));
     this.row.classList.add('one-line', 'member');
     // Where this row scrolls, browsers leave a focused control half out of sight.
     this.row.addEventListener('focusin', ({ target }) => {
@@ -57,8 +92,10 @@ export class MemberControls {
     this.removePoint = button('Delete point', actions.removePoint);
     this.row.append(
       button('−', () => actions.changeHeight(-1), 'Lower'),
-      this.heights,
+      this.height,
       button('+', () => actions.changeHeight(1), 'Higher'),
+      this.arch,
+      move,
       // Two buttons that stay in place, so that a double press cannot go on to the member.
       this.removePoint,
       this.road,
@@ -76,9 +113,12 @@ export class MemberControls {
     if (!state) return;
     const isShape = !isPath(state.curve);
     const what = isShape ? sizeName(state.curve) : state.point ? 'Point height' : 'Height';
-    this.heights.textContent = `${what} ${formatHeights(state.heights)}`;
+    const heights = `${what} ${formatHeights(state.heights)}`;
+    this.heights.textContent = heights;
+    // Not every browser takes the name from an output.
+    this.height.setAttribute('aria-label', heights);
     this.road.hidden = state.curve === 'circle';
-    for (const element of [this.removePoint, this.profile]) element.hidden = isShape;
+    for (const element of [this.arch, this.removePoint, this.profile]) element.hidden = isShape;
     this.profile.value = state.profile ?? '';
     this.road.setAttribute('aria-pressed', String(state.road));
     this.removePoint.disabled = !state.canRemovePoint;

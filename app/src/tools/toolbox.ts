@@ -23,6 +23,7 @@ import { Targets } from './targets';
 import {
   type Handles,
   NO_HANDLES,
+  type Pull,
   type Span,
   type Tool,
   type ToolId,
@@ -136,6 +137,43 @@ export class Toolbox implements PointerInputHandlers {
     this.options.onPreview();
   }
 
+  /** What the button that is held changes, or null. */
+  get pulls(): Pull | null {
+    return this.tool.shaping?.pulls ?? null;
+  }
+
+  /**
+   * The player pressed a button that changes the selected member while it is dragged from. Returns
+   * false if that cannot be now, such as while another finger draws or holds another button.
+   */
+  hold(pull: Pull): boolean {
+    if (!this.options.canEdit() || this.tool.busy || !this.tool.shaping?.hold(pull)) return false;
+    this.options.onPreview();
+    return true;
+  }
+
+  /** The pointer that holds this button went from one pixel to another. */
+  pull(pull: Pull, from: ScreenPoint, to: ScreenPoint): void {
+    if (this.pulls === pull) this.tool.shaping?.pull(from, to);
+  }
+
+  release(pull: Pull): void {
+    if (this.pulls !== pull) return;
+    this.tool.shaping?.release();
+    // The edit may change nothing, but the preview still has to go.
+    this.options.onPreview();
+  }
+
+  /** The press on this button was interrupted, so nothing changes. */
+  letGo(pull: Pull): void {
+    if (this.pulls === pull) this.cancel();
+  }
+
+  /** Does what a drag of one step from that button would. */
+  step(pull: Pull, across: number, up: number): void {
+    if (this.options.canEdit()) this.tool.shaping?.step(pull, across, up);
+  }
+
   /** What the shape tool adds. */
   get shape(): ShapeType {
     return this.newShape;
@@ -202,7 +240,8 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   grab(at: ScreenPoint): boolean {
-    return this.options.canEdit() && this.tool.grab(at);
+    // A second finger can only move the view while another holds a button.
+    return this.options.canEdit() && !this.pulls && this.tool.grab(at);
   }
 
   move(at: ScreenPoint, moved: boolean): void {
@@ -222,6 +261,7 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   tap(at: ScreenPoint): void {
+    if (this.pulls) return;
     this.options.onTap(at);
     if (this.options.canEdit()) this.tool.tap(at);
   }
