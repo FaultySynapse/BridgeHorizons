@@ -145,8 +145,8 @@ export class ChoiceList {
   private place(at: ScreenPoint): void {
     const { list } = this;
     this.at = at;
+    const scrollTop = list.hidden ? 0 : list.scrollTop;
     list.hidden = false;
-    const { scrollTop } = list;
     list.style.maxHeight = '';
     list.classList.remove('scrolls');
     const size = { width: list.offsetWidth, height: list.offsetHeight };
@@ -198,7 +198,7 @@ export class ChoiceList {
       const row = this.rowAt(event);
       if (event.pointerType === 'touch' || row === null) actions.light(null);
       // One that stays in place ends with a click. So does a mouse that comes back to its row.
-      const isClick = event.pointerType === 'touch' ? !press.slid : row === press.row;
+      const isClick = event.pointerType === 'mouse' ? row === press.row : !press.slid;
       if (row === null || isClick) return;
       this.slidAt = event.timeStamp;
       this.choose(row);
