@@ -32,16 +32,17 @@ function bar(from: Point, to: Point, height: number, material: MaterialId = 'tim
 }
 const p = (x: number, y: number): Point => ({ x, y });
 
-/** Joins all that overlap. */
+/** Joins all that overlap, as they are until the player chooses otherwise if no type is given. */
 function dressed(
   members: MemberShape[],
-  type: JointType['type'] | ((a: number, b: number) => JointType['type']) = 'bolted',
+  type?: JointType['type'] | ((a: number) => JointType['type']),
   roads: number[] = [],
 ): Dress {
   const joints = members.flatMap((a, i) =>
     members.slice(i + 1).flatMap((b, k) =>
       shared(a.areas, b.areas).map((region) => {
-        const own = typeof type === 'string' ? type : type(i, i + 1 + k);
+        const natural = a.material === b.material ? 'merged' : 'bolted';
+        const own = (typeof type === 'function' ? type(i) : type) ?? natural;
         return {
           between: [{ member: i }, { member: i + 1 + k }],
           joint: { type: own, ...(own === 'glued' && { kept: null }) },
@@ -87,21 +88,19 @@ test('small wood is a pair of planks with gaps as wide as they are, and large wo
     expect(made.pieces.every(({ surface }) => surface === 'timber')).toBe(true);
   }
   // A road is one too.
-  expect(ownersAt(dressed([bar(p(0, 0), p(4, 0), 0.5)], 'bolted', [0]), p(2, 0))[0]).toEqual([0]);
+  expect(ownersAt(dressed([bar(p(0, 0), p(4, 0), 0.5)], undefined, [0]), p(2, 0))[0]).toEqual([0]);
 });
 
 test('two that cross are offset, so that they pass each other whole, with a peg through both', () => {
-  for (const type of ['bolted', 'merged'] as const) {
-    const made = dressed([bar(p(-2, 0), p(2, 0), 0.4), bar(p(0, -2), p(0, 2), 0.4)], type);
-    expect(ownersAt(made, p(0.1, 0.1))).toEqual([[0], [1], [0], [1]]);
-    const [peg, ...more] = pegsIn(made);
-    expect(more).toEqual([]);
-    expect(peg && isIn(p(0, 0), peg.area)).toBe(true);
-    // It sticks out on both sides.
-    expect(peg?.front).toBeGreaterThan(MIDDLE + 2 * QUARTER);
-    expect(peg?.back).toBeLessThan(MIDDLE - 2 * QUARTER);
-    expect(made.studs).toEqual([]);
-  }
+  const made = dressed([bar(p(-2, 0), p(2, 0), 0.4), bar(p(0, -2), p(0, 2), 0.4)]);
+  expect(ownersAt(made, p(0.1, 0.1))).toEqual([[0], [1], [0], [1]]);
+  const [peg, ...more] = pegsIn(made);
+  expect(more).toEqual([]);
+  expect(peg && isIn(p(0, 0), peg.area)).toBe(true);
+  // It sticks out on both sides.
+  expect(peg?.front).toBeGreaterThan(MIDDLE + 2 * QUARTER);
+  expect(peg?.back).toBeLessThan(MIDDLE - 2 * QUARTER);
+  expect(made.studs).toEqual([]);
 });
 
 test('wood that ends where it meets other wood goes all the way across it', () => {
@@ -242,7 +241,7 @@ test('nothing of a plank comes out on the far side of a deck or a cable', () => 
       bar(p(-2, -4), p(0, 0), 0.5),
       bar(p(2, -4), p(0, 0), 0.5),
     ];
-    const made = dressed(members, 'bolted', material === 'cable' ? [] : [0]);
+    const made = dressed(members, undefined, material === 'cable' ? [] : [0]);
     const wood = made.pieces.filter(({ surface }) => surface === 'plank' || surface === 'peg');
     for (const { area } of wood) {
       expect(Math.max(...area.outline.filter((_, i) => i % 2 === 1))).toBeLessThan(0.25);
@@ -256,7 +255,7 @@ test('planks that are glued to a deck end at it, and lie beside each other in li
     bar(p(-3, 3), p(0, 0), 0.5),
     bar(p(3, 3), p(0, 0), 0.5),
   ];
-  const made = dressed(members, (a) => (a === 0 ? 'glued' : 'bolted'), [0]);
+  const made = dressed(members, (a) => (a === 0 ? 'glued' : 'merged'), [0]);
   expect(made.pieces.filter(({ surface, heldAt }) => surface === 'plank' && heldAt)).toEqual([]);
   expectApart(made, [-1, -1, 1, 1]);
   const glued = dressed([bar(p(-3, 0), p(3, 0), 0.4), bar(p(0, 0), p(0, 3), 0.4)], 'glued');
@@ -299,19 +298,19 @@ test('a large beam goes on just far enough for the planks at its end', () => {
   }
 });
 
-test('no peg sticks out through an iron strap', () => {
-  const made = dressed([
-    bar(p(0, 2), p(5, 3), 0.25),
-    bar(p(2, 3), p(6, 1), 1),
-    bar(p(1, 4), p(6, 0), 1),
-  ]);
-  const iron = made.pieces.filter(({ surface }) => surface === 'iron');
-  expect(iron.length).toBeGreaterThan(0);
-  const both = shared(
-    pegsIn(made).map(({ area }) => area),
-    iron.map(({ area }) => area),
-  );
-  expect(both).toEqual([]);
+test('no peg goes through the iron plate over a pocket', () => {
+  const pegsAt = (x: number) => {
+    const made = dressed([
+      bar(p(-4, 0), p(4, 0), 1),
+      bar(p(0, -3), p(0, 3), 0.3, 'steel'),
+      bar(p(x, 0), p(x + 0.5, 3), 0.3),
+    ]);
+    expect(made.pieces.some(({ surface }) => surface === 'iron')).toBe(true);
+    return pegsIn(made).length;
+  };
+  expect(pegsAt(0.4)).toBe(0);
+  // Beside the plate there is one.
+  expect(pegsAt(2)).toBe(1);
 });
 
 test('a trimmed beam does not go on inside of a plank that it only meets elsewhere', () => {

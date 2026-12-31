@@ -53,8 +53,7 @@ const isSmall = ({ material, axis }: MemberShape) =>
   axisOf(axis).length <= SMALL.length;
 
 /** Whether two meet by crossing each other, which only wood does with planks. */
-const isCrossing = ({ craft }: Pick<Meeting, 'craft'>) =>
-  craft === 'glued up' || craft === 'strapped';
+const isCrossing = ({ craft }: Pick<Meeting, 'craft'>) => craft === 'glued up';
 
 /**
  * Makes pairs of planks of all small wood. Those that meet are offset by a quarter of the depth, so

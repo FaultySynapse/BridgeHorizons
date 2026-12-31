@@ -64,8 +64,8 @@ What we made of it, for v to react to:
 
 | | Merged | Bolted |
 | --- | --- | --- |
-| Planks, with any wood | A wooden peg | The same |
-| Large wood | Fingers of one are glued into the other | Iron straps along each member, let into the wood |
+| Planks, with any wood | A wooden peg | |
+| Large wood | Fingers of one are glued into the other | |
 | Steel and steel | Cut and welded, with rounded corners | A plate over both, with bolts |
 | Steel in wood | | The steel goes into a pocket in the wood, with wood on both sides of it. A whole iron plate is let into each face of the wood, over the joint |
 | Wood that ends at steel or a cable | | A steel plate over both, with bolts |
@@ -80,7 +80,6 @@ What we made of it, for v to react to:
 ## Open
 
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
-- Merged and bolted planks look the same, with a peg. Should the player see the difference?
 - [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)
 
 - [How should members look that pass each other in one layer?](https://github.com/FaultySynapse/BridgeHorizons/issues/167)
