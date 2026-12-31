@@ -20,9 +20,9 @@ const ICONS = {
   /** A truss. */
   pattern: '<path d="M3 17.5h18M7.500 6.500h9M3 17.500l4.500-11 4.500 11 4.500-11 4.500 11"/>',
   trim: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="6" cy="17.5" r="2.5"/><path d="M8 8.2 20 17M8 15.8 20 7"/>',
-  /** Things in a dashed frame, and a tick. */
+  /** A paint brush, and what it painted. */
   select:
-    '<path d="M4 8V4h4M11 4h3M17 4h3v4M20 11v2M4 11v3M4 17v3h4"/><path d="m11.5 16.5 3 3 6-6.500"/>',
+    '<path d="M20.5 3.500 11.500 12.500" stroke-width="3"/><path d="M10 12.5c-2.500-.7-4.500.8-4.700 3-.1 1.300-.8 2.200-1.800 2.700 3.200 1.500 8 .6 8.300-3 0-1.200-.6-2.300-1.800-2.700z" fill="currentColor"/><path d="M13.5 20.500h7"/>',
   load: '<circle cx="12" cy="5.5" r="2.25"/><path d="M7.5 9h9l3 10.500h-15z" fill="currentColor"/>',
   undo: '<path d="M8.5 5 4 9.5 8.5 14M4.5 9.500H14a5 5 0 0 1 0 10h-3"/>',
   redo: '<path d="M15.5 5 20 9.5 15.5 14M19.5 9.500H10a5 5 0 0 0 0 10h3"/>',

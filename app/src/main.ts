@@ -159,7 +159,7 @@ const hud = new Hud(
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const map = new ScenarioMap(document.body, buyScenario, switchDev);
+const map = new ScenarioMap(document.body, buyScenario, switchDev, clearProgress);
 const goals = new GoalPanel(
   ui,
   header,
@@ -591,6 +591,17 @@ function switchDev(state: DevState): void {
   showToolbar();
 }
 
+/** The game goes on as for a new player, except that the designs stay. */
+function clearProgress(): void {
+  // Or a test on screen that was passed would count again at once.
+  modes.switchTo('build');
+  progress.clear();
+  if (dev.unlocksAll) dev.set('on');
+  showKept();
+  updateMap();
+  showToolbar();
+}
+
 function updateMap(): void {
   const first = mapOf(TREE, progress.all, scenario, dev.unlocksAll);
   map.update(pointsLeft(progress.all), first, progress.lasts, dev.state);
@@ -735,6 +746,7 @@ function showHandles(): void {
   showParts();
   const { filled, outlined, point } = highlightOf(tools.pointed, drawn);
   viewport.setHighlight(filled, outlined, point);
+  viewport.setBrush(tools.brush);
   choiceList.show(choiceState());
 }
 

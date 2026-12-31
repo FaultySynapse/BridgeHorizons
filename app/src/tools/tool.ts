@@ -11,6 +11,7 @@ import type {
 } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import { NOTHING, type Pointed } from './choices';
+import type { Swath } from './stroke';
 
 /**
  * What the player can work with. `modify` is what is left when no tool is picked. `copy` has no button
@@ -153,6 +154,11 @@ export abstract class Tool {
   /** What a press where the pointer is could mean, to light it up. */
   get pointed(): Pointed {
     return NOTHING;
+  }
+
+  /** What the brush of a drag that selects went over so far. */
+  get brush(): readonly Swath[] {
+    return [];
   }
 
   /** What to tell the size of while the player draws or drags, or null. */

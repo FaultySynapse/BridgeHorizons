@@ -8,7 +8,7 @@ import {
   pointedAmong,
   sameChoices,
 } from './choices';
-import { Stroke } from './stroke';
+import { Stroke, type Swath } from './stroke';
 import type { Targets } from './targets';
 import { Tool, type ToolOptions } from './tool';
 
@@ -16,7 +16,7 @@ import { Tool, type ToolOptions } from './tool';
  * How far to each side a drag reaches, in CSS pixels. Little, so that it only selects what it crosses,
  * and a drag through a row of posts leaves the deck below them.
  */
-const BRUSH = 4;
+const BRUSH = 6;
 
 /** A drag or press that ended before the members it could mean were on screen. */
 interface Ended {
@@ -65,6 +65,10 @@ export class SelectTool extends Tool {
     return [...new Set([...group, ...swept])];
   }
 
+  override get brush(): readonly Swath[] {
+    return this.stroke?.hasMoved ? this.stroke.swaths : [];
+  }
+
   override get busy(): boolean {
     return this.stroke !== null;
   }
@@ -86,7 +90,9 @@ export class SelectTool extends Tool {
   override move(at: ScreenPoint, moved: boolean): void {
     if (!this.stroke || !moved) return;
     this.extend(this.stroke, at);
-    if (this.follow(this.stroke)) this.options.onMarks();
+    this.follow(this.stroke);
+    // The brush has moved, whether or not it passed anything.
+    this.options.onMarks();
   }
 
   override drop(at: ScreenPoint, moved: boolean): void {

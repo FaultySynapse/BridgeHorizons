@@ -9,7 +9,7 @@ import {
   pointedAmong,
   sameChoices,
 } from './choices';
-import { Stroke } from './stroke';
+import { Stroke, type Swath } from './stroke';
 import { REACH, type Targets } from './targets';
 import { Tool, type ToolOptions } from './tool';
 
@@ -72,6 +72,10 @@ export class JointTool extends Tool {
     return isSelected ? NOTHING : pointedAmong(choices);
   }
 
+  override get brush(): readonly Swath[] {
+    return this.stroke?.hasMoved ? this.stroke.swaths : [];
+  }
+
   override get busy(): boolean {
     return this.stroke !== null;
   }
@@ -94,10 +98,10 @@ export class JointTool extends Tool {
   override move(at: ScreenPoint, moved: boolean): void {
     const { stroke } = this;
     if (!stroke || !moved) return;
-    const before = stroke.over.size;
     this.extend(stroke, at);
     this.follow(stroke);
-    if (stroke.over.size !== before) this.options.onMarks();
+    // The brush has moved, whether or not it passed anything.
+    this.options.onMarks();
   }
 
   override drop(at: ScreenPoint, moved: boolean): void {
