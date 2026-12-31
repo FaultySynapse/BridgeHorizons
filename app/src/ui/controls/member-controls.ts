@@ -1,7 +1,7 @@
 import type { HeightProfile } from '../../engine';
 import { button, picker, row } from '../elements';
 import { formatHeights } from '../format';
-import type { Style } from './style-pickers';
+import { isPath, type Style } from './style-pickers';
 
 export interface SelectedState extends Style {
   /** Lowest and highest height in metres, of the selected point or of the whole member. */
@@ -72,19 +72,21 @@ export class MemberControls {
     // On a phone this row scrolls. It starts at the front again for the next member.
     if (wasHidden) this.row.scrollLeft = 0;
     if (!state) return;
-    const isCircle = state.curve === 'circle';
-    const what = isCircle ? 'Size' : state.point ? 'Point height' : 'Height';
+    const isShape = !isPath(state.curve);
+    const what = isShape ? sizeName(state.curve) : state.point ? 'Point height' : 'Height';
     this.heights.textContent = `${what} ${formatHeights(state.heights)}`;
-    for (const element of [this.removePoint, this.road, this.profile]) {
-      element.hidden = isCircle;
-    }
+    this.road.hidden = state.curve === 'circle';
+    for (const element of [this.removePoint, this.profile]) element.hidden = isShape;
     this.profile.value = state.profile ?? '';
     this.road.setAttribute('aria-pressed', String(state.road));
     this.removePoint.disabled = !state.canRemovePoint;
   }
 }
 
+const sizeName = (curve: Style['curve']) => (curve === 'circle' ? 'Size' : 'Width');
+
 export function memberHint({ curve, isNew }: SelectedState): string {
   if (curve === 'circle') return 'Drag its centre to move it, or the dot to resize it';
+  if (!isPath(curve)) return 'Drag to move it, or its ends or dot to resize it';
   return isNew ? 'Bend it, or draw the next one' : 'Drag it anywhere to bend it';
 }

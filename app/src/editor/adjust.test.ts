@@ -11,7 +11,7 @@ import {
   profileFor,
   removeSelected,
   replaceMember,
-  resizeCircle,
+  resizeShape,
   restyle,
   select,
   selectedHeights,
@@ -205,12 +205,12 @@ test('the size of a circle goes in clean steps and stops at the least', () => {
   const steps = { sizeStep: 0.1, least: 0.1 };
   const sizes = [];
   for (let i = 0; i < 5; i++) {
-    circle = resizeCircle(circle, (heights(circle)?.[0] ?? 0) - 0.1, steps);
+    circle = resizeShape(circle, (heights(circle)?.[0] ?? 0) - 0.1, steps);
     sizes.push(heights(circle)?.[0]);
   }
   expect(sizes).toEqual([0.5, 0.4, 0.3, 0.2, 0.1]);
-  expect(resizeCircle(circle, 0, steps)).toBe(circle);
-  expect(resizeCircle(circle, 0.12, steps)).toBe(circle);
+  expect(resizeShape(circle, 0, steps)).toBe(circle);
+  expect(resizeShape(circle, 0.12, steps)).toBe(circle);
   const straight = design(null);
-  expect(resizeCircle(straight, 2, steps)).toBe(straight);
+  expect(resizeShape(straight, 2, steps)).toBe(straight);
 });

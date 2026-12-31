@@ -1,4 +1,4 @@
-import type { MaterialId } from '../engine';
+import type { MaterialId, ShapeType } from '../engine';
 import {
   type JointActions,
   JointControls,
@@ -18,7 +18,7 @@ import {
   memberHint,
   type SelectedState,
 } from './controls/member-controls';
-import { SHAPE_HINT, type ShapeActions, ShapeControls } from './controls/shape-controls';
+import { type ShapeActions, ShapeControls, shapeHint } from './controls/shape-controls';
 import { type StyleActions, StyleControls } from './controls/style-controls';
 import type { Style } from './controls/style-pickers';
 import { ToolBar, type ToolBarActions, type ToolBarState } from './controls/tool-bar';
@@ -29,6 +29,8 @@ export interface ToolbarState extends ToolBarState {
   note: string;
   /** What new members are made of, and their curve. */
   newStyle: Style;
+  /** What the shape tool adds. */
+  newShape: ShapeType;
   /** Whether a new member has a start and no end. */
   started: boolean;
   /** The member being adjusted, or null. */
@@ -81,7 +83,7 @@ export class Toolbar {
   }
 
   update(state: ToolbarState): void {
-    const { editing, tool, newStyle, joint, selected, loads } = state;
+    const { editing, tool, newStyle, newShape, joint, selected, loads } = state;
     const building = tool === 'build';
     this.loads.update(editing && tool === 'load' ? loads.selected : null);
     this.joint.update(editing ? joint : null);
@@ -91,7 +93,9 @@ export class Toolbar {
         ? { style: selected ?? newStyle, canFinish: selected !== null, building }
         : null,
     );
-    this.shape.update(editing && tool === 'shape' ? newStyle.material : null);
+    this.shape.update(
+      editing && tool === 'shape' ? { shape: newShape, material: newStyle.material } : null,
+    );
     this.bar.update(state);
 
     const hint = hintFor(state);
@@ -111,7 +115,7 @@ export function hintFor(state: ToolbarState): string {
     if (selected) return memberHint(selected);
     return state.started ? 'Press where it ends' : 'Drag from where the member starts to its end';
   }
-  if (tool === 'shape') return SHAPE_HINT;
+  if (tool === 'shape') return shapeHint(state.newShape);
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);
   if (tool === 'trim') return trimHint(state.trim);

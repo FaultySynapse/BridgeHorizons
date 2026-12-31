@@ -21,6 +21,7 @@ Asked for on 2026-12-30, and built in a first version:
 
 - **Tools** fit the controls to the task: build, joint, shape, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there, and the middle is marked and snaps. Curve type and material stay in view and can change at any moment. After the drag there is a button to confirm.
+- **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed.
 
@@ -29,7 +30,6 @@ Asked for on the same day, and not built yet. v offered the details as ideas to 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
 - A member's thickness can lie above its line, below it, or half on each side as now, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading. [#170](https://github.com/FaultySynapse/BridgeHorizons/issues/170))
-- **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members. ([#158](https://github.com/FaultySynapse/BridgeHorizons/issues/158))
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 
 ## Current direction
@@ -46,7 +46,7 @@ Curve types so far, one per member:
 
 - **Circle** has one point, its centre, and its height is its diameter.
 - **Straight** runs in straight lines with a clean corner at each point.
-- **Oval**, **triangle**, **hexagon** and **octagon** are preset shapes, for the [shape tool](https://github.com/FaultySynapse/BridgeHorizons/issues/158) to come. See below.
+- **Oval**, **triangle**, **hexagon** and **octagon** are preset shapes, placed with the shape tool. See below.
 - **Smooth** passes through every point without corners. Three points make a circular arc, unless one stretch covers more than about half the circle.
 
 Height profiles so far: constant, tapered, and arched, which is deep at the ends and slender in the middle. A profile sets the height at the points the player placed, so an arch is only fully slender if a point is near the middle. A member with two points gains a middle one. Height changes smoothly from point to point and never bulges beyond the heights the player set.
@@ -69,9 +69,9 @@ How we read [above, on or below the line](https://github.com/FaultySynapse/Bridg
 - A member keeps its side of the line when it is turned or bent. With all of its thickness on the inside of a bend, it runs out of room there twice as soon.
 - A circle and a shape have no such line, so they have no sides.
 
-How we read v's shapes, to be tried out. The core has them already, and the [tool for them](https://github.com/FaultySynapse/BridgeHorizons/issues/158) comes next:
+How we read v's shapes, to be tried out:
 
-- A shape fills a box around the line between two points. Moving a point makes it longer or turns it, and its height makes it wider, so it can be stretched one way only. It has one height, and no points in between.
+- A shape fills a box around the line between two points. Moving an end scales and turns it, in the same proportions. Its width can be changed by itself, which stretches it. It has one width, and no points in between.
 - A rectangle is a straight member with two points.
 - Everything else is as for other members: it can be of any material, road or trimmed, and is merged or bolted to what it overlaps until the player chooses otherwise. Only a circle starts out sliding.
 
@@ -91,15 +91,17 @@ What works now, as a placeholder:
 - Curve type and material keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between. While a new member is not done, a change is for that one too.
 - Cancel or Escape takes back the new member, and undo brings it back. Pressed again, it puts the tool down. During a drag it only stops that drag. Putting it down with its own button, or picking another tool, keeps the member.
 - The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
-- The **shape tool** has only circles so far.
+- The **shape tool** places a circle or a preset shape, of the shape and material picked. It is put down after each, and leaves the new one selected.
 - The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. The pointer lights up what a press would change. Where members overlap, each press goes on: every one of them alone, starting with the newest, then all, then none. How to choose there is part of [a wider question](https://github.com/FaultySynapse/BridgeHorizons/issues/153).
 - The **load tool** shows stress and places [test loads](testing.md).
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member. Done lets go of it.
-- Dragging the selected member anywhere adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it.
+- Dragging a selected path, which is any member but a shape, adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it.
 - A point between two others snaps to the grid, or to a place equally far from both. So an arch is even when its middle is not on the grid.
 - On an upright phone, the controls for the selected member leave a level bridge and its dots in view. Those for its height are in one row that scrolls sideways. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
 - The shape tool places a **circle** of the chosen material with one press, 0.5 m across, on a finer grid of 0.25 m. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
+- A **preset shape** is drawn with one drag from end to end, with all sides equal and on the same fine grid as circles. A press without a drag places one 2 m long, level, or pointing up if it is a triangle.
+- Dragging a selected preset shape anywhere, or by the dot in its middle, moves it. Dragging an end scales and turns it, down to 0.1 m wide. Where the shape is small on screen, an end is taken from just beyond it. A dot beside it changes only its width, as do minus and plus, in steps of 0.1 m. It can become another preset shape in the same place, but not a circle. It has no height profile.
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.

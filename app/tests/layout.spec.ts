@@ -148,6 +148,13 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
     await press(page, tool);
     await expectRoom(page, tool, false);
   }
+  await press(page, 'Shape');
+  await page.getByRole('combobox', { name: 'Shape' }).selectOption('hexagon');
+  await expectRoom(page, 'Shape with a hexagon', false);
+  await dragMouse(page, [0.4, 0.3], [0.6, 0.3]);
+  await expect(page.getByText(/^Width /)).toBeVisible();
+  await expectRoomWithGoals(page, 'A selected hexagon');
+  await press(page, 'Delete member');
   await press(page, 'Build');
   await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();

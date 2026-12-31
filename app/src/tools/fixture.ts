@@ -50,25 +50,28 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     gridStep: 1,
     heightOf: (material) => (material === 'cable' ? 0.2 : 1),
     style: { material: 'steel', curve: 'straight' },
-    circle: { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 },
-    sizeHandle: 2,
+    shape: 'circle',
+    shapes: { circle: 0.5, length: 2, sizeStep: 0.1, least: 0.1, gridStep: 0.25, handle: 2 },
     drawn: () => ({
       members: drawn,
       shapes: drawn
-        .map(({ curve, stations, stations: [first], placement }) => ({
+        .map(({ curve, stations, stations: [first, second], placement }) => ({
           path: stations,
+          isPath: curve === 'straight' || curve === 'smooth',
           // For members that are drawn from left to right.
           aside: placement === 'left' ? 0.5 : placement === 'right' ? -0.5 : 0,
           line: first?.position.y ?? 0,
           sides:
             curve === 'circle' && first
               ? [first.position.x - 0.25, first.position.x + 0.25]
-              : [0, 10],
+              : curve === 'oval' && first && second
+                ? [first.position.x, second.position.x]
+                : [0, 10],
         }))
-        .map(({ path, aside, line, sides }) => ({ path, aside, y: line + aside, sides }))
-        .map(({ path, aside, y, sides: [left = 0, right = 0] }) => ({
+        .map(({ line, aside, ...rest }) => ({ ...rest, aside, y: line + aside }))
+        .map(({ path, isPath, aside, y, sides: [left = 0, right = 0] }) => ({
           material: 'steel',
-          middles: path.slice(1).map(({ position: b }, i) => {
+          middles: (isPath ? path.slice(1) : []).map(({ position: b }, i) => {
             const a = path[i]?.position ?? b;
             return { position: at((a.x + b.x) / 2, (a.y + b.y) / 2), height: 1 };
           }),

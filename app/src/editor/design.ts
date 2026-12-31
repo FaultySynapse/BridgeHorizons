@@ -1,4 +1,12 @@
-import type { CurveType, MaterialId, Member, PartId, Point, Structure } from '../engine';
+import type {
+  CurveType,
+  MaterialId,
+  Member,
+  PartId,
+  Point,
+  PresetShape,
+  Structure,
+} from '../engine';
 
 /** The member the player is adjusting, and perhaps one of its points. Both are indices. */
 export interface Selection {
@@ -58,8 +66,34 @@ export function selectedMember({ structure, selection }: Design): Member | null 
   return (selection && structure.members[selection.member]) ?? null;
 }
 
+/** Changes something about the selected member. */
+export function changeSelected(design: Design, changes: Partial<Member>): Design {
+  const { selection, structure } = design;
+  const member = selectedMember(design);
+  if (!selection || !member) return design;
+  const members = structure.members.with(selection.member, { ...member, ...changes });
+  return { ...design, structure: { ...structure, members } };
+}
+
 export function isCircle(member: Member | null | undefined): boolean {
   return member?.curve === 'circle';
+}
+
+const PRESETS: Record<PresetShape, true> = {
+  oval: true,
+  triangle: true,
+  hexagon: true,
+  octagon: true,
+};
+
+/** Whether it is a shape with two ends. */
+export function isPreset(member: Member | null | undefined): boolean {
+  return member !== null && member !== undefined && member.curve in PRESETS;
+}
+
+/** Whether it is ready-made: a circle, or a shape with two ends. The others are paths. */
+export function isShape(member: Member | null | undefined): boolean {
+  return isCircle(member) || isPreset(member);
 }
 
 export function snapToGrid({ x, y }: Point, step: number): Point {
