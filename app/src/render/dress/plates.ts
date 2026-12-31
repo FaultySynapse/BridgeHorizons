@@ -1,17 +1,6 @@
 import type { MemberArea, Point } from '../../engine';
 import type { Meeting, Role } from './meetings';
-import {
-  add,
-  areaOf,
-  centreOf,
-  cross,
-  hasRoom,
-  hull,
-  left,
-  length,
-  minus,
-  pointsOf,
-} from './plane';
+import { add, centreOf, cross, hasRoom, hull, left, length, minus, pointsOf } from './plane';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. They say nothing about strength. */
 const BOLT_SPACING = 0.19;
@@ -70,68 +59,6 @@ function reachOf(role: Role, roles: readonly Role[]): number {
     return on.height / 2 / slant;
   });
   return Math.max(0, ...reaches);
-}
-
-/** PLACEHOLDER (#159): iron straps on wood, next to the height of what they are on, and in metres. */
-const STRAP = { wide: 0.42, reach: 0.75, end: 0.11, spacing: 0.24 };
-
-/** A strap along each member from where they meet, and the bolts in it. */
-export function strapsOver(
-  roles: readonly Role[],
-): { member: number; area: MemberArea; bolts: Point[] }[] {
-  const seen = new Set<number>();
-  return roles.flatMap((role) => {
-    const { member, axis, on, ends } = role;
-    if (seen.has(member)) return [];
-    seen.add(member);
-    const bare = reachOf(role, roles);
-    // Shorter on a member that gets narrower, such as a triangle.
-    const least = bare + 0.35;
-    let far = Math.max(least, bare + STRAP.reach * on.height);
-    const isNarrow = (s: number) => axis.at(s).height < on.height / 2;
-    // Away from the joint. Where it ends in one, there is what it goes into.
-    const ways = ends ? [-ends] : [-1, 1];
-    while (far > least && ways.some((way) => isNarrow(on.s + way * far))) far -= 0.1;
-    // Up to the middle of what it ends in, so that the straps meet.
-    const main = roles.find((other) => other.member !== member && !other.ends) ?? role;
-    const tip = ends ? on.s + ends * toLine(on, main.on) : 0;
-    const low = Math.max(0, on.s - far);
-    const high = Math.min(axis.length, on.s + far);
-    const [from, to] = ends ? (ends > 0 ? [low, tip] : [tip, high]) : [low, high];
-    const [a, b] = [axis.at(from), axis.at(to)];
-    // As wide all along, also where the member gets narrower.
-    const height = Math.min(on.height, ...ways.map((way) => (way < 0 ? a : b).height));
-    const half = Math.min(0.13, (STRAP.wide * height) / 2);
-    const sideOf = ({ at, way }: typeof a, by: number) => add(at, left(way), by);
-    const middle = axis.at(on.s);
-    const area = areaOf([
-      sideOf(a, -half),
-      sideOf(middle, -half),
-      sideOf(b, -half),
-      sideOf(b, half),
-      sideOf(middle, half),
-      sideOf(a, half),
-    ]);
-    const bolts: Point[] = [];
-    for (const [end, inwards] of [
-      [from, 1],
-      [to, -1],
-    ] as const) {
-      if (ends && end === tip) continue;
-      for (const k of [0, 1]) {
-        const s = end + inwards * Math.min(1, on.height / 0.45) * (STRAP.end + k * STRAP.spacing);
-        if (Math.abs(s - on.s) > 0.7 * bare) bolts.push(axis.at(s).at);
-      }
-    }
-    return [{ member, area, bolts }];
-  });
-}
-
-/** How far it is along a member to the middle line of another, forwards or back. */
-function toLine(from: Role['on'], to: Role['on']): number {
-  const slant = cross(from.way, to.way);
-  if (Math.abs(slant) < 0.3) return 0;
-  return Math.abs(cross(minus(to.at, from.at), to.way) / slant);
 }
 
 /** Rows of bolts along every member under a plate. */

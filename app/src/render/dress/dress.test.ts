@@ -122,24 +122,6 @@ test('merged wood is glued with fingers that are cut out of both, with a groove 
   expect(grooves).toBeGreaterThan(5);
 });
 
-test('bolted wood has an iron strap along each member, on both faces', () => {
-  const found = made('timber', 'timber', 'bolted');
-  const straps = pick(found, 'iron').map(({ area }) => pointsOf(area.outline));
-  expect(straps).toHaveLength(2);
-  const [level, upright] = straps;
-  expect(span(level?.map(({ x }) => x) ?? [])).toBeGreaterThan(1);
-  expect(span(upright?.map(({ y }) => y) ?? [])).toBeGreaterThan(0.6);
-  // The upright one reaches the other, and neither goes past the wood.
-  expect(Math.min(...(upright?.map(({ y }) => y) ?? []))).toBeCloseTo(0);
-  expect(found.studs).toHaveLength(6);
-  const [low, high] = [2.7 - 0.204, 2.7 + 0.204];
-  for (const { kind, z, back } of found.studs) {
-    expect(kind).toBe('lag');
-    expect(z).toBeGreaterThan(high);
-    expect(back).toBeLessThan(low);
-  }
-});
-
 test('merged steel has a weld where it is cut, and none inside of another member', () => {
   const [weld, ...more] = pick(made('steel', 'steel', 'merged'), 'weld');
   expect(more).toEqual([]);
@@ -284,7 +266,7 @@ test('a plate holds wood that ends at steel', () => {
 
 test('merged members also lie on the material of each other, which is there only once', () => {
   const owners = (type: 'merged' | 'bolted') =>
-    new Set(made('timber', 'timber', type).pieces.map(({ members }) => members.length));
+    new Set(made('steel', 'steel', type).pieces.map(({ members }) => members.length));
   expect(owners('merged')).toEqual(new Set([2]));
   expect(owners('bolted')).toEqual(new Set([1]));
 });
@@ -309,19 +291,6 @@ test('two of concrete are one piece, without an edge where they meet', () => {
         Math.abs(Math.abs(x) - 0.3) < 0.02 && Math.abs(y - 0.5) < 1e-4 && z === front,
     );
     expect(isLevel || isAtCorner).toBe(true);
-  }
-});
-
-test('straps lie in the wood', () => {
-  const found = made('timber', 'timber', 'bolted');
-  for (const { area } of pick(found, 'iron')) {
-    const { x, y } = centreOf(pointsOf(area.outline));
-    for (const side of [-1, 1]) {
-      const at = filled(found, { x, y }, side * 0.193);
-      expect(at).toContain('iron');
-      expect(at).not.toContain('timber');
-      expect(filled(found, { x, y }, side * 0.15)).toEqual(['timber']);
-    }
   }
 });
 
@@ -368,26 +337,6 @@ test.each(['steel', 'timber'] as const)(
     expect(reach(pieces.filter(({ surface }) => surface === seam))).toBeLessThan(0);
   },
 );
-
-test('a strap stays on wood that gets narrower', () => {
-  const beam = box('timber', [-5, -0.5, 5, 0.5]);
-  const outline = new Float64Array([-1.5, 0, 1.5, 0, 0, 2.4]);
-  const triangle: MemberShape = {
-    ...beam,
-    areas: [{ outline, holes: [] }],
-    axis: [
-      { position: { x: 0, y: 0 }, height: 3 },
-      { position: { x: 0, y: 2.4 }, height: 0.01 },
-    ],
-  };
-  const between: Between = [0, 1, [-1.5, 0, 1.5, 0, 1.2, 0.5, -1.2, 0.5]];
-  const [strap] = pick(dressed([beam, triangle], 'bolted', [between]), 'iron').filter(({ area }) =>
-    pointsOf(area.outline).some(({ y }) => y > 0.5),
-  );
-  const above = pointsOf(strap?.area.outline ?? []).filter(({ y }) => y > 0.5);
-  expect(above.length).toBeGreaterThan(0);
-  for (const at of above) expect(isIn(at, { outline, holes: [] })).toBe(true);
-});
 
 test('a steel triangle has no plates in the air beside it', () => {
   const beam = box('steel', [-5, -0.5, 5, 0.5]);
