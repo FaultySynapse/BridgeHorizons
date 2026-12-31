@@ -79,10 +79,20 @@ How we read v's five joints, to be tried out:
 How we read shaping by dragging, to be tried out:
 
 - Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps. How a player who cannot drag or use keys gets at Arch and Move, of a member or a point, is [open](https://github.com/FaultySynapse/BridgeHorizons/issues/201).
-- **Height** changes every point by the same. At the thickest point the edges go in steps of a quarter metre from the line, finer for cables, so that members line up. Whether every point should land on the grid is open there too, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
+- **Height** changes every point by the same. At the thickest point the edges go in fine steps from the line, so that members line up. How fine depends on the material, as below. Whether every point should land on the grid is open there too, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
 - **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
 - **Move** shifts the member at a quarter of the speed of the drag, in steps of a quarter metre.
 - It stops at the least thickness, and keeps its shape there.
+- How thick a member starts out, and the steps of its thickness, suit its material. v suspected that they were too thick and too coarse for a bridge to fail. The numbers are our guess ([#32](https://github.com/FaultySynapse/BridgeHorizons/issues/32)). In metres:
+
+  | | Starts at | Steps | Least |
+  | --- | --- | --- | --- |
+  | Concrete | 0.8 | 0.1 | 0.2 |
+  | Timber | 0.5 | 0.1 | 0.2 |
+  | Steel | 0.3 | 0.05 | 0.1 |
+  | Cable | 0.2 | 0.05 | 0.05 |
+
+  So short, straight wood starts out as [planks](vision.md#joints-and-members), and becomes a glued beam when it is made thicker than 0.75 m.
 - Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. v asked for the same fine touch when moving a whole member. That speed and grid are our guess for both ([#25](https://github.com/FaultySynapse/BridgeHorizons/issues/25)). It keeps clear of the point and goes away while the point is dragged itself. On low screens the other controls make room for it, and on phones it waits while the goals are open.
 
 How we read thickness above, on or below the line, to be tried out:
@@ -111,7 +121,7 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 - The **pattern tool** makes many members at once: a zigzag, posts, posts with slopes between them, or posts with crosses. Each is even about its middle.
 - A drag from corner to corner makes a whole truss along the longer side of that box, at least 2 m deep. One that is drawn flat lies above the line.
 - Pressing one member and then another fills the space between them. Any two paths will do, such as an arch and its deck. A mast and a deck are joined from where they meet outwards, on both sides if the mast stands in between. What would lie almost wholly inside either of them is left out. It does not know yet what was trimmed from them, so a post can end where nothing is left. The pointer lights up what a press would pick.
-- It starts with steps about as long as the two sides are apart, and with members half as thick as usual. Until the player is done with it, or makes the next one, its type, material, number of steps and thickness change it as a whole. After that they are ordinary members. ([Should it stay linked?](https://github.com/FaultySynapse/BridgeHorizons/issues/168))
+- It starts with steps about as long as the two sides are apart, and with members about half as thick as usual. Until the player is done with it, or makes the next one, its type, material, number of steps and thickness change it as a whole. After that they are ordinary members. ([Should it stay linked?](https://github.com/FaultySynapse/BridgeHorizons/issues/168))
 - Until then a truss also has a dot at each of its four corners. Dragging one moves only that corner, on the grid, so a truss can slope or taper, down to a tip. A button moves the whole truss as finely as a point. Copies have one dot, in the first copy, which sets how far they are apart, and the same button. A drag from a dot adjusts, and one from elsewhere draws the next. v asked for this on 2026-12-31. A pattern between two members has a dot where it begins and ends on each of them, to fill only a part. On members that run beside each other both sides end together, and on a mast and a deck each ends on its own. Both sides of a mast in the middle of a deck change alike. It stays with its members, so it has no button to move it.
 - There are at most 20 steps, shared by both sides of a mast, because more take too long to test on a phone.
 - **Copies** repeat members along a line. A drag shows where the first copy of a member goes, on the grid, and more follow at the same distance. Pressing several members first copies them together. Copies keep the joints that the player chose, also with what is not copied, such as a deck under a row of posts. They come back whole where the original was trimmed. There are at most 20 of each, and 60 in all.
@@ -146,7 +156,7 @@ What works now, as a placeholder:
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.
-- A new member is 1 m high, and at least 0.25 m, except for a cable. Minus and plus below change the height of the whole member, and those in the menu at a point only there.
+- Minus and plus below change the height of the whole member, and those in the menu at a point only there.
 - Undo steps back one drag at a time, even into a member that is done or was taken back.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. The member then goes back to how it was before the drag.
 - Two fingers, the mouse wheel or the right button move the view. Without the build tool, one finger or the left button does too, except on the selected member. Fit brings everything back into view.
@@ -154,7 +164,7 @@ What works now, as a placeholder:
 Cables, as a placeholder. They are in the material menu wherever steel is, and [how they should behave](https://github.com/FaultySynapse/BridgeHorizons/issues/166) is open:
 
 - A cable is a member of [steel rope](../../crates/bh-model/src/material.rs), with any curve, and as thick as the player likes. It can be far thinner than other members, because it holds four times as much as steel and costs 60% as much for its volume.
-- A new one is 0.2 m thick, a fifth of other members, and minus and plus change that in steps of 5 cm, down to 5 cm. A member that becomes a cable gets as much thinner, and thicker again when it becomes something else.
+- A new one is 0.2 m thick, and minus and plus change that in steps of 5 cm, down to 5 cm. A member that becomes a cable gets as much thinner, and thicker again when it becomes something else.
 - One that is pushed goes slack. It does no harm, holds nothing, and pulls again when it is stretched. One that is pulled too hard snaps at once.
 - What only stands on cables sinks and falls. The load tool says that it is not held. A cable that is short and thick crumples to three quarters of its length at most, and one up to a few times longer than it is thick holds. The load tool can call a thick one held that crumples in Test.
 - A circle or a preset shape of cable material is solid, and takes a push like any other.

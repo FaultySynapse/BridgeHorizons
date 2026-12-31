@@ -3,7 +3,7 @@ import {
   activeTool,
   choices,
   drawBridge,
-  drawStrongBridge,
+  drawThickBridge,
   isPurpleAt,
   press,
   showStress,
@@ -45,7 +45,7 @@ function isPurple(page: Page): Promise<boolean> {
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   // Of steel on concrete ground, so that its joints start out bolted.
-  await drawStrongBridge(page);
+  await drawThickBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
 });
 

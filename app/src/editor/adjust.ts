@@ -72,6 +72,23 @@ export function selectedHeights(design: Design): [number, number] | null {
   return heights?.length ? [Math.min(...heights), Math.max(...heights)] : null;
 }
 
+/** How thick members of a material are, in metres. */
+export interface Thickness {
+  /** Of a new member. */
+  usual: number;
+  /** What it goes up and down by. */
+  step: number;
+  lowest: number;
+}
+
+/** As much thicker or thinner as is usual for another material, on its steps and not below its least. */
+export function convertThickness(height: number, from: Thickness, to: Thickness): number {
+  const { usual, step, lowest } = to;
+  // Rounded first, or halfway between two steps would fall to either side.
+  const steps = Math.round(rounded((height * usual) / from.usual / step));
+  return Math.max(lowest, rounded(steps * step));
+}
+
 /**
  * Changes what the selected member is made of, its curve or its side.
  *
@@ -83,30 +100,30 @@ export function selectedHeights(design: Design): [number, number] | null {
 export function restyle(
   design: Design,
   style: Partial<MemberStyle>,
-  heightOf: (material: MaterialId) => number,
+  thicknessOf: (material: MaterialId) => Thickness,
 ): Design {
   const { selection } = design;
-  return selection ? restyleAll(design, [selection.member], style, heightOf) : design;
+  return selection ? restyleAll(design, [selection.member], style, thicknessOf) : design;
 }
 
 /** The same for each member of the group. */
 export function restyleGroup(
   design: Design,
   style: Partial<MemberStyle>,
-  heightOf: (material: MaterialId) => number,
+  thicknessOf: (material: MaterialId) => Thickness,
 ): Design {
-  return restyleAll(design, design.group, style, heightOf);
+  return restyleAll(design, design.group, style, thicknessOf);
 }
 
 function restyleAll(
   design: Design,
   indices: readonly number[],
   style: Partial<MemberStyle>,
-  heightOf: (material: MaterialId) => number,
+  thicknessOf: (material: MaterialId) => Thickness,
 ): Design {
   const { structure } = design;
   const members = structure.members.map((member, index) =>
-    indices.includes(index) ? restyled(member, style, heightOf) : member,
+    indices.includes(index) ? restyled(member, style, thicknessOf) : member,
   );
   if (members.every((member, index) => member === structure.members[index])) return design;
   return { ...design, structure: { ...structure, members } };
@@ -116,7 +133,7 @@ function restyleAll(
 function restyled(
   member: Member,
   style: Partial<MemberStyle>,
-  heightOf: (material: MaterialId) => number,
+  thicknessOf: (material: MaterialId) => Thickness,
 ): Member {
   const { material = member.material } = style;
   const asked = { ...member, curve: style.curve ?? member.curve };
@@ -126,11 +143,11 @@ function restyled(
   if (member.material === material && member.curve === curve && !isMoved) return member;
   const changes: Partial<Member> = { material, curve };
   if (isMoved) changes.placement = placementOn(style.side, ...endsOf(member.stations));
-  const scale = isShape(member) ? 1 : heightOf(material) / heightOf(member.material);
-  if (scale === 1) return { ...member, ...changes };
+  if (isShape(member) || material === member.material) return { ...member, ...changes };
+  const [from, to] = [thicknessOf(member.material), thicknessOf(material)];
   const stations = member.stations.map((station) => ({
     ...station,
-    height: rounded(station.height * scale),
+    height: convertThickness(station.height, from, to),
   }));
   return { ...member, ...changes, stations };
 }

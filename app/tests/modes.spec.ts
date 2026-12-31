@@ -3,6 +3,7 @@ import {
   activeTool,
   drawBridge,
   drawStrongBridge,
+  drawThickBridge,
   holdEngine,
   showStress,
   toggleTool,
@@ -133,8 +134,8 @@ test('the switch stays in place when the cost grows', async ({ page }) => {
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
   const before = await mode(page, 'Test').boundingBox();
-  await drawStrongBridge(page);
-  await expect(cost(page)).toHaveText(/^Cost \$\d{3},/);
+  await drawThickBridge(page);
+  await expect(cost(page)).toHaveText(/^Cost \$\d{2},/);
   expect(await mode(page, 'Test').boundingBox()).toEqual(before);
 });
 

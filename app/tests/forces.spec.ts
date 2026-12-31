@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   drawStrongBridge,
+  drawThickBridge,
   openWithTruck,
   press,
   screenshot,
@@ -71,7 +72,8 @@ test('the forces layer shows weight and the ground, also in Test', async ({ page
 /** The arrow of a weight hangs below the deck, so any above it belongs to what stands there. */
 test('each load and each wheel presses with an arrow of its own', async ({ page }) => {
   await openWithTruck(page);
-  await drawStrongBridge(page);
+  // Thick, so that it holds. One that gives way takes much longer to work out.
+  await drawThickBridge(page);
   await page.keyboard.press('Escape');
   await toggleTool(page, 'Loads');
   await press(page, 'Stress');

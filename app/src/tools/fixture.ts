@@ -52,7 +52,10 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     },
     gridStep: 1,
     heightOf: (material) => (material === 'cable' ? 0.2 : 1),
-    stepsOf: () => ({ step: 0.25, lowest: 0.25 }),
+    stepsOf: (material) =>
+      material === 'cable'
+        ? { usual: 0.2, step: 0.05, lowest: 0.05 }
+        : { usual: 1, step: 0.25, lowest: 0.25 },
     pixelsPerStep: 10,
     fineness: 0.25,
     style: { material: 'steel', curve: 'straight', side: 'middle' },

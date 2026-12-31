@@ -116,15 +116,22 @@ test('dropping leaves a member alone that was done', () => {
 test('restyles only what is being drawn', () => {
   const style: MemberStyle = { material: 'timber', curve: 'straight', side: 'above' };
   const { editor } = editorWith(start(0));
-  expect(restyleNew(editor.design, style, () => 1).draft).toEqual({ ...style, start: at(0) });
+  expect(
+    restyleNew(editor.design, style, () => ({ usual: 1, step: 0.25, lowest: 0.25 })).draft,
+  ).toEqual({ ...style, start: at(0) });
   editor.apply(draw(0, 5));
-  expect(restyleNew(editor.design, style, () => 1).structure.members[0]).toMatchObject({
+  expect(
+    restyleNew(editor.design, style, () => ({ usual: 1, step: 0.25, lowest: 0.25 })).structure
+      .members[0],
+  ).toMatchObject({
     material: 'timber',
     curve: 'straight',
     placement: 'left',
   });
   editor.apply(confirmMember);
-  expect(restyleNew(editor.design, style, () => 1)).toBe(editor.design);
+  expect(restyleNew(editor.design, style, () => ({ usual: 1, step: 0.25, lowest: 0.25 }))).toBe(
+    editor.design,
+  );
 });
 
 test('undo and redo at the ends of history change nothing', () => {

@@ -1,5 +1,5 @@
 import type { MaterialId, Member, Point } from '../engine';
-import { removeMember, restyle } from './adjust';
+import { removeMember, restyle, type Thickness } from './adjust';
 import { type Design, type MemberStyle, NOTHING_IN_HAND, samePoint } from './design';
 import { placementOn, sideOf } from './sides';
 
@@ -56,11 +56,11 @@ export function dropDraft(design: Design): Design {
 export function restyleNew(
   design: Design,
   style: Partial<MemberStyle>,
-  heightOf: (material: MaterialId) => number,
+  thicknessOf: (material: MaterialId) => Thickness,
 ): Design {
   const { draft, isNew } = design;
   if (isNew) {
-    const restyled = restyle(design, style, heightOf);
+    const restyled = restyle(design, style, thicknessOf);
     if (!style.side || style.side === restyled.pickedSide) return restyled;
     return { ...restyled, pickedSide: style.side };
   }

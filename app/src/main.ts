@@ -452,9 +452,7 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   togglePaint: () => tools.togglePaint(),
   selectNone: () => editor.apply((design) => select(design, null), false),
   setMaterial: (material) =>
-    editor.apply((design) =>
-      restyleGroup(design, { material }, (material) => heightsOf(material).usual),
-    ),
+    editor.apply((design) => restyleGroup(design, { material }, heightsOf)),
   changeLoad: (direction) => loads.resize(direction),
   removeLoad: () => loads.remove(),
 });

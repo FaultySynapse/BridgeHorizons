@@ -30,7 +30,7 @@ test('says while building what the design rules out', async ({ page }) => {
   await drawStrongBridge(page);
   await press(page, 'Goals');
   await expect(mark(page, /timber/)).toHaveAccessibleName('missed');
-  await expect(mark(page, /\$7/)).toHaveAccessibleName('missed');
+  await expect(mark(page, /\$1/)).toHaveAccessibleName('missed');
   // Steel is bolted to the concrete banks until the player chooses otherwise.
   await expect(mark(page, /bolted/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('open');

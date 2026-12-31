@@ -10,7 +10,7 @@ Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/mi
 
 - [A test that can fail](https://github.com/FaultySynapse/BridgeHorizons/milestone/2): overloaded structures break and collapse, the player can replay it, and is told whether it passed.
 - Optional [achievements](gameplay/scenarios.md). They are kept, and are samples so far.
-- A [tree of scenarios](gameplay/scenarios.md) that open each other, with four placeholders to try it out.
+- A [tree of scenarios](gameplay/scenarios.md) that open each other, with placeholders to try it out.
 - Members that [join where they overlap](gameplay/building.md): merged, bolted, glued, sliding or not at all.
 
 ## Next: change requests from v

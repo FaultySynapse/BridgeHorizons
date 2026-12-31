@@ -148,7 +148,11 @@ test('a new material is one edit, and keeps them selected and lit', () => {
   const { tools, editor, drag, selected, lit } = start();
   drag([5, 1.5], [5, 7.5]);
   editor.apply((design) =>
-    restyleGroup(design, { material: 'cable' }, (material) => (material === 'cable' ? 0.2 : 1)),
+    restyleGroup(design, { material: 'cable' }, (material) => ({
+      usual: material === 'cable' ? 0.2 : 1,
+      step: 0.05,
+      lowest: 0.05,
+    })),
   );
   const made = () =>
     editor.design.structure.members.map(({ material, stations }) => [

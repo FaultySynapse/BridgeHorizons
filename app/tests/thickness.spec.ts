@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   coloursDown,
   dragMouse,
-  draw,
+  drawThickBridge,
   press,
   settledCost,
   toggleTool,
@@ -33,7 +33,7 @@ test('the thickness of a member goes above or below its line, and it can still b
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
   const empty = await column(page);
-  await draw(page, 0.07, 0.93, 0.5, 'steel');
+  await drawThickBridge(page);
   await expect(thickness(page)).toHaveValue('middle');
   const cost = await settledCost(page);
   const middle = centre(empty, await column(page));
