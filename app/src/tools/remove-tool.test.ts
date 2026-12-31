@@ -166,6 +166,7 @@ test('a drag that waits still counts when a later one is stopped, but not with a
   expect(left()).toEqual([3, 9]);
   // This waits as well, because the last edit is not drawn yet.
   drag([5, 2], [5, 4]);
+  tools.grab(pixel(5, 9));
   tools.toggle('trim');
   draw();
   tools.toggle('remove');
