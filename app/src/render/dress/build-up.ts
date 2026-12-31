@@ -70,6 +70,8 @@ export function steelwork(
       isBody: true,
     }),
   );
+  // The slopes along both edges of a narrow flange must not meet.
+  const chamfer = Math.min(CHAMFER.steel, flange / 4);
   for (const area of areas) {
     const rim = without([area], grown([area], -flange));
     // Material is inside an outline, but outside a hole.
@@ -87,7 +89,7 @@ export function steelwork(
           shared([areaOf(strip(stretch, reach[0], reach[1]))], rim),
         );
     for (const area of flanges) {
-      pieces.push({ ...common, area, ...deep(half), chamfer: CHAMFER.steel });
+      pieces.push({ ...common, area, ...deep(half), chamfer });
     }
   }
   if (Math.max(...heights) < RIB.from) return pieces;

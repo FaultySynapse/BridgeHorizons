@@ -592,3 +592,25 @@ test('fingers stay out of what belongs to a third member', () => {
     }
   }
 });
+
+test('a small steel shape is open inside of its flange', () => {
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => (i * Math.PI) / 6);
+  const outline = new Float64Array(corners.flatMap((a) => [0.25 * Math.cos(a), 1.5 * Math.sin(a)]));
+  // A preset shape can be very low at its ends.
+  const oval = { ...box('steel', [-0.25, -1.5, 0.25, 1.5]), areas: [{ outline, holes: [] }] };
+  const axis = [-1.5, 0, 1.5].map((y) => ({ position: { x: 0, y }, height: y ? 0.05 : 0.5 }));
+  const found = dressed([{ ...oval, axis }], 'bolted', []);
+  const flanges = pick(found, 'steel').filter(({ isBody }) => !isBody);
+  const front = Math.max(...flanges.map((piece) => piece.front));
+  let size = 0;
+  for (const flange of flanges) {
+    const { position: at } = trianglesOf(flange);
+    for (let i = 0; i < at.length; i += 9) {
+      const [ax = 0, ay = 0, az, bx = 0, by = 0, bz, cx = 0, cy = 0, cz] = at.slice(i, i + 9);
+      if (az !== front || bz !== front || cz !== front) continue;
+      size += ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / 2;
+    }
+  }
+  expect(size).toBeGreaterThan(0.02);
+  expect(size).toBeLessThan(0.07);
+});

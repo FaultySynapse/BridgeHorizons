@@ -207,7 +207,8 @@ function interlock(
     const fingers = host.ends ? null : fingersAlong(seam, guest);
     if (!fingers) return [];
     const own = shared([fingers.area], joined([...a.areas, ...b.areas]));
-    a.areas = without(a.areas, own);
+    // All of it, which is a simpler shape to take away than `own`.
+    a.areas = without(a.areas, [fingers.area]);
     b.areas = joined([...b.areas, ...own]);
     const line = lineAlong(fingers.edge, LINE.cut);
     const half = Math.min(depthOf(a.place), depthOf(b.place));
