@@ -1,4 +1,12 @@
-import { Group, type InstancedMesh, Mesh, MeshStandardMaterial, type Raycaster } from 'three';
+import {
+  Box3,
+  Group,
+  type InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  type Raycaster,
+  Vector3,
+} from 'three';
 import type { JointShape, MemberShape, Road } from '../engine';
 import { runsWithin } from './axis-runs';
 import { barMesh } from './bar-mesh';
@@ -9,6 +17,7 @@ import { dress } from './dress/dress';
 import { DressedView } from './dress/dressed-view';
 import { cutBackIn, meetingsOf } from './dress/meetings';
 import type { Dress } from './dress/pieces';
+import type { Look } from './dress/surfaces';
 import { layOut, type Place, type Room } from './layout';
 import { slabGeometry } from './member-geometry';
 import { topsOf } from './road-line';
@@ -32,6 +41,12 @@ export interface Form {
 }
 
 /**
+ * How much of the design to draw. Something else can take the place of the finished members. They
+ * can then still show as a `ghost`, or leave only the `draft`.
+ */
+export type Extent = 'whole' | 'ghost' | 'draft';
+
+/**
  * Draws the design as a bridge with two mirrored sides, a deck between them, and bracing. How it is
  * spread out across is for looks only.
  */
@@ -44,6 +59,7 @@ export class BridgeView {
     metalness: 0.5,
     roughness: 0.6,
   });
+  private extent: Extent = 'whole';
   private readonly room: Room;
   private ground: readonly MemberShape[] = [];
   private shown: Bridge | null = null;
@@ -112,6 +128,31 @@ export class BridgeView {
     };
     this.dressed.set(this.builtForm.dress, this.lookOf);
     this.bracing.traverse(castShadows);
+    this.applyExtent();
+  }
+
+  /** The room that all members take, on both sides, whatever shows of them. Empty without any. */
+  get bounds(): Box3 {
+    const bounds = new Box3();
+    const { members, draft } = this.shown ?? { members: [], draft: null };
+    for (const [index, { areas }] of [...members, ...(draft ? [draft] : [])].entries()) {
+      const front = this.builtForm.places[index]?.front ?? 0;
+      for (const { outline } of areas) {
+        for (let i = 0; i + 1 < outline.length; i += 2) {
+          const [x = 0, y = 0] = [outline[i], outline[i + 1]];
+          bounds.expandByPoint(new Vector3(x, y, front)).expandByPoint(new Vector3(x, y, -front));
+        }
+      }
+    }
+    return bounds;
+  }
+
+  /** Presses find the finished members whatever shows of them. */
+  setExtent(extent: Extent): void {
+    if (extent === this.extent) return;
+    this.extent = extent;
+    this.dressed.show(this.lookOf);
+    this.applyExtent();
   }
 
   /** The ground, which bracing keeps out of. */
@@ -144,8 +185,16 @@ export class BridgeView {
     return hit ? Number(hit.object.name) : null;
   }
 
-  private readonly lookOf = (member: number) => {
-    if (member === this.shown?.members.length) return 'draft';
+  /** Bracing and bolts are only there with the whole bridge. */
+  private applyExtent(): void {
+    this.bracing.visible = this.extent === 'whole';
+    this.dressed.showStuds(this.extent === 'whole');
+  }
+
+  private readonly lookOf = (member: number): Look | null => {
+    const isWhole = this.extent === 'whole';
+    if (member === this.shown?.members.length) return isWhole ? 'draft' : 'draftInFront';
+    if (!isWhole) return this.extent === 'ghost' ? 'ghost' : null;
     return member === this.faulty ? 'faulty' : 'plain';
   };
 

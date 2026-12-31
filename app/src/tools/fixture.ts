@@ -33,6 +33,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
   const mode = {
     canEdit: true,
     preview: false,
+    moved: null as number | null,
     parts: null as MemberPart[] | null,
   };
   const editor: Editor = new Editor(design, () => tools.designChanged());
@@ -41,6 +42,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     camera: {
       pointAt: ({ x, y }) => at(x / SCALE, -y / SCALE),
       memberAt: ({ x, y }) => (x === TOP_FACE.x && y === TOP_FACE.y ? 1 : null),
+      movedMemberAt: () => mode.moved,
       pan: vi.fn(),
       zoom: vi.fn(),
       fitView: vi.fn(),
@@ -53,10 +55,12 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     drawn: () => ({
       members: drawn,
       shapes: drawn
-        .map(({ curve, stations, stations: [first, second] }) => ({
-          axis: stations,
+        .map(({ curve, stations, stations: [first, second], placement }) => ({
+          path: stations,
           isPath: curve === 'straight' || curve === 'smooth',
-          y: first?.position.y ?? 0,
+          // For members that are drawn from left to right.
+          aside: placement === 'left' ? 0.5 : placement === 'right' ? -0.5 : 0,
+          line: first?.position.y ?? 0,
           sides:
             curve === 'circle' && first
               ? [first.position.x - 0.25, first.position.x + 0.25]
@@ -64,13 +68,18 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
                 ? [first.position.x, second.position.x]
                 : [0, 10],
         }))
-        .map(({ axis, isPath, y, sides: [left = 0, right = 0] }) => ({
+        .map(({ line, aside, ...rest }) => ({ ...rest, aside, y: line + aside }))
+        .map(({ path, isPath, aside, y, sides: [left = 0, right = 0] }) => ({
           material: 'steel',
-          middles: (isPath ? axis.slice(1) : []).map(({ position: b }, i) => {
-            const a = axis[i]?.position ?? b;
+          middles: (isPath ? path.slice(1) : []).map(({ position: b }, i) => {
+            const a = path[i]?.position ?? b;
             return { position: at((a.x + b.x) / 2, (a.y + b.y) / 2), height: 1 };
           }),
-          axis,
+          path,
+          axis: path.map(({ position: { x, y }, height }) => ({
+            position: at(x, y + aside),
+            height,
+          })),
           areas: [
             {
               outline: new Float64Array([

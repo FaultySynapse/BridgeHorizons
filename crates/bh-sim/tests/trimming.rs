@@ -2,8 +2,8 @@
 //! beam theory.
 
 use bh_model::{
-    Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Point, ROAD_MASS, Site,
-    Station, Structure, joints, toggle_trim,
+    Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Placement, Point,
+    ROAD_MASS, Site, Station, Structure, joints, toggle_trim,
 };
 use bh_sim::{Analysis, OwnWeightOnly, TestRun};
 
@@ -17,6 +17,7 @@ fn member(curve: CurveType, height: f64, points: &[(f64, f64)]) -> Member {
     };
     Member {
         road: false,
+        placement: Placement::default(),
         material: MaterialId::Timber,
         curve,
         stations: points.iter().map(station).collect(),

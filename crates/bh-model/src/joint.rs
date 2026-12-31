@@ -281,8 +281,8 @@ pub(crate) struct Part {
     is_circle: bool,
     /// One, unless trimming has left several or none. They do not overlap.
     pub outlines: Vec<Outline>,
-    /// Positions along the middle, and the height at each.
-    pub centreline: Vec<(Point, f64)>,
+    /// Positions along the middle of the material, and the height at each.
+    pub middle: Vec<(Point, f64)>,
     low: Point,
     high: Point,
 }
@@ -291,10 +291,10 @@ impl Part {
     fn new(id: PartId, body: &Member) -> Result<Self, ModelError> {
         let outline = body.outline()?;
         let (low, high) = outline.bounds();
-        let mut centreline = body.centreline();
+        let mut middle = body.middle()?;
         // One that is wider than long is only as thick as it is long.
         if let Some(shape) = body.as_shape() {
-            for (_, height) in &mut centreline {
+            for (_, height) in &mut middle {
                 *height = height.min(shape.length());
             }
         }
@@ -302,7 +302,7 @@ impl Part {
             id,
             material: body.material,
             is_circle: body.as_circle().is_some(),
-            centreline,
+            middle,
             low,
             high,
             outlines: vec![outline],
@@ -344,7 +344,7 @@ impl Part {
     /// The height at the place along it nearest to a point.
     fn height_near(&self, point: Point) -> f64 {
         let distance = |(position, _): &&(Point, f64)| (*position - point).length();
-        (self.centreline.iter())
+        (self.middle.iter())
             .min_by(|a, b| distance(a).total_cmp(&distance(b)))
             .map_or(0.0, |&(_, height)| height)
     }
@@ -462,7 +462,7 @@ pub(crate) fn edge_inside<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Anchor, CurveType, MaterialId, Station};
+    use crate::{Anchor, CurveType, MaterialId, Placement, Station};
     use PartId::{Anchor as Ground, Member as Beam};
 
     fn at(x: f64, y: f64) -> Point {
@@ -476,6 +476,7 @@ mod tests {
         };
         Member {
             road: false,
+            placement: Placement::default(),
             material: MaterialId::Steel,
             curve,
             stations: points.iter().map(station).collect(),
@@ -534,6 +535,30 @@ mod tests {
             arc
         };
         assert!(joints_of(vec![arc(40.0, 0.25), arc(41.0, 1.0)], vec![]).is_empty());
+    }
+
+    #[test]
+    fn members_beside_one_line_touch_and_those_on_one_side_overlap() {
+        let beam = |placement| Member {
+            placement,
+            ..straight(&[(0.0, 0.0), (10.0, 0.0)])
+        };
+        let (left, right) = (beam(Placement::Left), beam(Placement::Right));
+        assert!(joints_of(vec![left.clone(), right], vec![]).is_empty());
+        let found = joints_of(vec![left, beam(Placement::Centred)], vec![]);
+        assert!((found[0].region.area() - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_height_nearby_is_looked_up_along_the_middle_of_the_material() {
+        // The line turns back over a slender end, but the material of the deep end is there.
+        let mut hook = straight(&[(0.0, 0.0), (10.0, 0.0), (10.0, 4.0), (0.0, 4.0)]);
+        hook.placement = Placement::Left;
+        hook.stations[3].height = 3.0;
+        hook.stations[2].height = 3.0;
+        let part = Part::new(Beam(0), &hook).unwrap();
+        assert!(part.height_near(at(3.0, 1.8)) > 2.5);
+        assert!(part.height_near(at(3.0, 0.5)) < 1.5);
     }
 
     #[test]

@@ -523,6 +523,7 @@ async function show(
           return {
             material,
             middles: [],
+            path: [],
             axis: stations,
             areas: [
               {

@@ -314,7 +314,7 @@ impl<'a> Split<'a> {
     fn place(&self, point: Point) -> f64 {
         /// Shapes on a grid are never level with each other in this direction.
         const ACROSS: f64 = 0.618;
-        let line = &self.body.centreline;
+        let line = &self.body.middle;
         if let [(centre, _)] = line[..] {
             let from = point - centre;
             return from.x + ACROSS * from.y;
@@ -477,7 +477,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        Anchor, CurveType, JointType, MaterialId, Member, Station, joints, structure_cost,
+        Anchor, CurveType, JointType, MaterialId, Member, Placement, Station, joints,
+        structure_cost,
     };
 
     fn at(x: f64, y: f64) -> Point {
@@ -491,6 +492,7 @@ mod tests {
         };
         Member {
             road: false,
+            placement: Placement::default(),
             material: MaterialId::Steel,
             curve,
             stations: points.iter().map(station).collect(),

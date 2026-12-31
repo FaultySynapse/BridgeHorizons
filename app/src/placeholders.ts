@@ -61,6 +61,9 @@ export const SHOWN_MOVEMENT = 0.05;
 /** PLACEHOLDER: test loads can make it look this much larger before the whole view is scaled down. */
 export const LARGEST_SHOWN_MOVEMENT = 0.25;
 
+/** PLACEHOLDER: how long the bridge takes to bend when the player switches movement on, in seconds. */
+export const MOVEMENT_SECONDS = 0.5;
+
 /** PLACEHOLDER: how far above and below the road the view reaches before anything is built, in metres. */
 export const SPACE_AROUND_ROAD = 5;
 

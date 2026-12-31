@@ -110,10 +110,11 @@ pub(crate) fn sweep(
     if !(grids.iter().flatten().flatten().flatten()).all(|c| c.is_finite()) {
         return Err(ModelError::NonFinitePosition);
     }
-    let is_ring = align_ends(&mut grids);
+    let line = member.line_across();
+    let is_ring = align_ends(&mut grids, line);
     let mut mesh = Mesh::default();
     for ribs in &mut grids {
-        unfold(ribs);
+        unfold(ribs, line);
         mesh.append(&between(ribs, across, section));
     }
     let ends_touch = is_ring && !close_ring(&mut mesh, across);
@@ -133,8 +134,9 @@ pub(crate) fn sweep(
 }
 
 /// Shortens the lines across the member that run into the next one, which they do on the inside of
-/// a curve that opens or tightens quickly.
-fn unfold(ribs: &mut [Rib]) {
+/// a curve that opens or tightens quickly. `line` is how far the member's line is from the right
+/// edge, as a share of the height.
+fn unfold(ribs: &mut [Rib], line: f64) {
     /// How close to the next line one may end, as a share of the way there.
     const NEAREST: f64 = 0.98;
     /// Furthest the middle of an element's edge may be from the centre, as a share of the edge.
@@ -149,7 +151,8 @@ fn unfold(ribs: &mut [Rib]) {
         let [mut from, mut to] = [0.0_f64, 1.0_f64];
         for other in near.filter(|&j| j != i) {
             match crossing(drawn[i], drawn[other]) {
-                Some(at) if at > 0.5 => to = to.min(at * NEAREST),
+                // The inside of the curve is on that side of the line.
+                Some(at) if at > line => to = to.min(at * NEAREST),
                 Some(at) => from = from.max(1.0 - (1.0 - at) * NEAREST),
                 None => {}
             }
@@ -189,8 +192,9 @@ fn between(ribs: &[Rib], across: usize, section: usize) -> Mesh {
 }
 
 /// Turns the first and last lines of a member onto one line, if it closes into a ring with
-/// hardly any angle between them. Tells whether it does.
-fn align_ends(grids: &mut [Vec<Rib>]) -> bool {
+/// hardly any angle between them. They meet where the member's line crosses them, which is `line`
+/// of the height from the right edge. Tells whether it does.
+fn align_ends(grids: &mut [Vec<Rib>], line: f64) -> bool {
     /// Largest angle to close, in radians. A wider notch is plain to see, so it is left open.
     const LARGEST_NOTCH: f64 = 0.1;
     let first = grids[0][0];
@@ -203,18 +207,18 @@ fn align_ends(grids: &mut [Vec<Rib>]) -> bool {
         let height = distance(right, left);
         [0, 1].map(|c| (left[c] - right[c]) / height)
     });
-    let [from, to] = [first, last].map(|[r, l]| [0, 1].map(|c| (r[c] + l[c]) / 2.0));
+    let [from, to] = [first, last].map(|[r, l]| [0, 1].map(|c| r[c] * (1.0 - line) + l[c] * line));
     let angle = (a[0] * b[1] - a[1] * b[0]).atan2(a[0] * b[0] + a[1] * b[1]);
     if distance(from, to) > 1e-6 * heights[0] || angle.abs() > LARGEST_NOTCH {
         return false;
     }
     let sum = [a[0] + b[0], a[1] + b[1]];
     let length = sum[0].hypot(sum[1]);
-    let line = |height: f64| {
-        [-0.5, 0.5].map(|side| [0, 1].map(|c| from[c] + side * height * sum[c] / length))
+    let across = |height: f64| {
+        [-line, 1.0 - line].map(|side| [0, 1].map(|c| from[c] + side * height * sum[c] / length))
     };
-    grids[0][0] = line(heights[0]);
-    grids[last_grid][last_rib] = line(heights[1]);
+    grids[0][0] = across(heights[0]);
+    grids[last_grid][last_rib] = across(heights[1]);
     true
 }
 
@@ -581,13 +585,14 @@ fn area([a, b, c, d]: [Vec2; 4]) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use bh_model::{CurveType, MaterialId, Point, Station};
+    use bh_model::{CurveType, MaterialId, Placement, Point, Station};
 
     use super::*;
 
     fn member(curve: CurveType, points: &[(f64, f64, f64)]) -> Member {
         Member {
             road: false,
+            placement: Placement::default(),
             material: MaterialId::Steel,
             curve,
             stations: points
@@ -626,6 +631,17 @@ mod tests {
         mesh
     }
 
+    /// Wherever its material lies beside its line.
+    fn assert_fills_on_every_side(member: &Member, tolerance: f64) {
+        for placement in [Placement::Centred, Placement::Left, Placement::Right] {
+            let member = Member {
+                placement,
+                ..member.clone()
+            };
+            assert_fills(&member, tolerance);
+        }
+    }
+
     #[test]
     fn straight_beam_gets_square_elements() {
         let mesh = assert_fills(
@@ -652,6 +668,10 @@ mod tests {
                     ],
                 );
                 assert_fills(&bent, 1e-3);
+                // With all of a deep hairpin on the inside, the bend takes most of each leg, and
+                // the taper there is followed less closely.
+                let tolerance = if turn.abs() > 150.0 { 0.03 } else { 1e-3 };
+                assert_fills_on_every_side(&bent, tolerance);
             }
         }
     }
@@ -659,7 +679,7 @@ mod tests {
     #[test]
     fn corners_with_little_room_between_them_still_mesh() {
         for leg in [1.05, 1.5, 3.0] {
-            assert_fills(
+            assert_fills_on_every_side(
                 &member(
                     CurveType::Straight,
                     &[
@@ -680,7 +700,29 @@ mod tests {
         let mesh = assert_fills(&member(CurveType::Smooth, &arch), 2e-3);
         // Elements shrink with the depth, so more of them than the average depth needs.
         assert!(mesh.elements.len() > 40 * ACROSS);
-        assert_fills(&member(CurveType::Straight, &arch), 2e-3);
+        for curve in [CurveType::Smooth, CurveType::Straight] {
+            assert_fills_on_every_side(&member(curve, &arch), 2e-3);
+        }
+    }
+
+    #[test]
+    fn quick_turns_beside_the_line_do_not_fold() {
+        let turns = [
+            [(1.0, 2.0, 1.3635), (14.0, 5.0, 1.3089), (10.0, 5.0, 1.2374)],
+            [(12.0, 5.0, 1.1789), (17.0, 8.0, 1.1438), (3.0, 1.0, 0.9423)],
+            [
+                (14.0, 3.0, 0.9553),
+                (19.0, 3.0, 0.6849),
+                (10.0, 4.0, 0.3209),
+            ],
+        ];
+        for turn in turns {
+            for placement in [Placement::Left, Placement::Right] {
+                let mut member = member(CurveType::Smooth, &turn);
+                member.placement = placement;
+                checked_area(&sweep(&member, 0, &[]).unwrap().mesh);
+            }
+        }
     }
 
     #[test]
@@ -696,9 +738,28 @@ mod tests {
     }
 
     #[test]
+    fn ends_of_a_ring_stay_where_its_material_is() {
+        let points = [(0.0, 5.0), (5.0, 0.0), (0.0, -5.0), (-5.0, 0.0), (0.0, 5.0)];
+        let mut ring = member(CurveType::Smooth, &points.map(|(x, y)| (x, y, 1.0)));
+        ring.stations[4].height = 1.2;
+        // Drawn clockwise, so left is outside.
+        for (placement, from, to) in [
+            (Placement::Centred, 4.5, 5.5),
+            (Placement::Left, 5.0, 6.0),
+            (Placement::Right, 4.0, 5.0),
+        ] {
+            ring.placement = placement;
+            let nodes = sweep(&ring, 0, &[]).unwrap().mesh.nodes;
+            for (node, radius) in [(nodes[0], from), (nodes[2 * ACROSS], to)] {
+                assert!((node[0].hypot(node[1]) - radius).abs() < 1e-9, "{node:?}");
+            }
+        }
+    }
+
+    #[test]
     fn only_a_narrow_notch_in_a_ring_is_closed() {
-        let touch = |side: f64, last_height: f64| {
-            let ring = member(
+        let touch = |placement, side: f64, last_height: f64| {
+            let mut ring = member(
                 CurveType::Smooth,
                 &[
                     (0.0, 5.0, 1.0),
@@ -708,13 +769,16 @@ mod tests {
                     (0.0, 5.0, last_height),
                 ],
             );
+            ring.placement = placement;
             sweep(&ring, 0, &[]).unwrap().ends_touch
         };
-        // A perfect circle shares its nodes instead.
-        assert!(!touch(5.0, 1.0));
-        assert!(touch(5.0, 1.2));
-        assert!(touch(5.2, 1.2));
-        assert!(!touch(6.5, 1.2));
+        for placement in [Placement::Centred, Placement::Left, Placement::Right] {
+            // A perfect circle shares its nodes instead.
+            assert!(!touch(placement, 5.0, 1.0));
+            assert!(touch(placement, 5.0, 1.2));
+            assert!(touch(placement, 5.2, 1.2));
+            assert!(!touch(placement, 6.5, 1.2));
+        }
     }
 
     #[test]

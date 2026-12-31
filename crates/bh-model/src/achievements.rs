@@ -109,7 +109,7 @@ impl Achievement {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Anchor, CurveType, JointSetting, Member, PartId, Point, Station};
+    use crate::{Anchor, CurveType, JointSetting, Member, PartId, Placement, Point, Station};
 
     const NO_BOLTS: Achievement = Achievement::WithoutJoints {
         joint: JointType::Bolted,
@@ -182,6 +182,7 @@ mod tests {
     fn a_joint_of_the_type_is_enough_to_miss_even_with_the_ground_or_by_default() {
         let level = |material, from: f64, to: f64| Member {
             road: false,
+            placement: Placement::default(),
             material,
             curve: CurveType::Straight,
             stations: [from, to]

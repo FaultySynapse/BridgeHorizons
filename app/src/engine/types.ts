@@ -26,12 +26,20 @@ export type ShapeType = 'circle' | PresetShape;
 
 export type CurveType = PathType | ShapeType;
 
+/**
+ * Where a member's height goes, seen along the line from its first point to its last. For one that
+ * is drawn from left to right, left is above. A circle or a preset shape ignores it.
+ */
+export type Placement = 'centred' | 'left' | 'right';
+
 export interface Member {
   material: MaterialId;
   curve: CurveType;
   stations: Station[];
   /** Whether vehicles drive on top of it, which adds the weight of a road surface. */
   road?: boolean;
+  /** Centred without it. */
+  placement?: Placement;
 }
 
 /** Fills in the height at every point of a member. Heights are in metres. */
@@ -217,6 +225,8 @@ export interface MemberShape {
   middles: Station[];
   /** Points along its middle, close enough to join with straight lines. A circle has only one. */
   axis: Station[];
+  /** The same along its line, so through all of its points. */
+  path: Station[];
 }
 
 /** A part of a member, between two others that cross it or where one does. */
