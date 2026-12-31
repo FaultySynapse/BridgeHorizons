@@ -2,6 +2,7 @@ import { Matrix4, type Object3D, Vector3 } from 'three';
 import type { Clearance, Passing, Rectangle } from '../../engine';
 import { airliner } from './aircraft';
 import { coaster, riverBoat } from './harbour';
+import { afloat, sway } from './motion';
 import { Batch } from './shapes';
 import type { Place } from './template';
 
@@ -31,14 +32,15 @@ const WAYS: Partial<Record<Passing, Way>> = {
  * into it, so that the player sees why nothing can be built there.
  */
 export function thatPass(place: Place, clearances: readonly Clearance[]): Object3D[] {
-  const { floor, surfaces } = place;
-  const all = new Batch();
-  for (const { of, area } of clearances) {
+  const { floor, motion, surfaces } = place;
+  return clearances.flatMap(({ of, area }) => {
     const way = WAYS[of];
     const hasRoom = area.top > (way?.floats ? floor : area.bottom);
-    if (way && hasRoom) all.addAll(...placed(way, area, floor));
-  }
-  return all.meshes(surfaces('plain'));
+    if (!way || !hasRoom) return [];
+    const one = new Batch().addAll(...placed(way, area, floor));
+    // It stays where it is, because the area does.
+    return motion.add(one.meshes(surfaces('plain')), way.floats ? afloat(0.07, 5) : hover);
+  });
 }
 
 function placed({ draw, behind, floats }: Way, area: Rectangle, floor: number) {
@@ -52,6 +54,11 @@ function placed({ draw, behind, floats }: Way, area: Rectangle, floor: number) {
     .makeTranslation((area.left + area.right) / 2, foot, -behind)
     .scale(new Vector3(scale, scale, scale));
   return [one, place] as const;
+}
+
+/** In the air, a little down and back, to stay within its area. */
+function hover(object: Object3D, seconds: number): void {
+  object.position.y = 0.15 * (sway(seconds, 4.3) - 1);
 }
 
 /** On its way to land, towards the player. */

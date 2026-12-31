@@ -79,7 +79,14 @@ export function crane(batch: Batch, { x, y, z }: Afloat, side: -1 | 1, colour: n
     batch.box([1.2, 20, 1.2], [x + side * 9, y + high, z + along * 3], colour);
   }
   batch.box([11, 5, 8], [x - side * 12, y + high + 2, z], 0xdcdad2);
-  batch.box([3, 2.4, 3], [x + side * 24, y + high - 3, z], 0x3b4449);
+}
+
+/** What runs along the boom of a crane, with a container on its ropes. */
+export function trolley(batch: Batch, { x, y, z }: Afloat, side: -1 | 1): void {
+  const at = x + side * 24;
+  batch.box([3, 2.4, 3], [at, y + 31, z], 0x3b4449);
+  for (const along of [-2, 2]) batch.box([0.15, 9, 0.15], [at, y + 22, z + along], 0x3b4449);
+  batch.box([2.5, 2.6, 12], [at, y + 19.4, z], 0xc9762f);
 }
 
 type Spot = readonly [x: number, y: number];
