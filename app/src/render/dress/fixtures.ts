@@ -13,8 +13,8 @@ const STRAP = { chamfer: 0.004, step: 0.004 };
 const OPENING = { arm: 0.3, bolts: 0.12, edge: 0.05 };
 /** Room around steel in a pocket. */
 const POCKET_ROOM = 0.022;
-/** How deep iron lies in wood, and how far it sticks out. */
-const INLAY = { deep: 0.014, out: 0.005 };
+/** How deep iron lies in wood, which is past the slope of its edges, and how far it sticks out. */
+const INLAY = { deep: 0.024, out: 0.005 };
 
 /** What holds members together where they meet. */
 interface Fixture {
@@ -138,7 +138,9 @@ function pocketIn(
     return bar ? [{ bar, area: joint.region }] : [];
   });
   for (const { bar, area } of slots) {
-    const to = depthOf(bar.place) + POCKET_ROOM;
+    // Steel that passes other steel is not in the middle.
+    const { back, front } = bar.place;
+    const to = Math.max(front - middle, middle - back) + POCKET_ROOM;
     beam.cuts.push({ areas: grown([area], POCKET_ROOM), from: 0, to });
   }
   const spots = slots.flatMap(({ area }) => pointsOf(area.outline).map((at) => axis.nearest(at).s));

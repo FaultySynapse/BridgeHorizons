@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { JointShape, JointType, MaterialId, MemberShape, Point } from '../../engine';
 import { layOut } from '../layout';
+import { sizeOf } from './areas';
 import { dress } from './dress';
 import { cutBackIn, meetingsOf } from './meetings';
 import type { Dress, Piece, Surface } from './pieces';
@@ -36,7 +37,12 @@ function box(
   };
 }
 
-type Between = readonly [host: number, guest: number, region: readonly number[]];
+type Between = readonly [
+  host: number,
+  guest: number,
+  region: readonly number[],
+  type?: JointType['type'],
+];
 const POST: Between = [0, 1, [-0.3, 0, 0.3, 0, 0.3, 0.5, -0.3, 0.5]];
 
 function dressed(
@@ -46,17 +52,22 @@ function dressed(
   road: number[] = [],
 ) {
   const joints = between.map(
-    ([a, b, outline]) =>
+    ([a, b, outline, own = type]) =>
       ({
         between: [{ member: a }, { member: b }],
-        joint: { type, kept: null },
+        joint: { type: own, ...((own === 'glued' || own === 'slide') && { kept: null }) },
         region: { outline: new Float64Array(outline), holes: [] },
         kept: { member: a },
       }) as unknown as JointShape,
   );
   const meetings = meetingsOf(members, joints);
   const materials = members.map(({ material }) => material);
-  const places = layOut(materials, [], ROOM);
+  const passing = joints.flatMap(({ joint, between: [a, b] }) =>
+    joint.type === 'separate' && 'member' in a && 'member' in b
+      ? [[a.member, b.member] as const]
+      : [],
+  );
+  const places = layOut(materials, passing, ROOM);
   return dress(members, meetings, places, new Set(road), cutBackIn(joints));
 }
 
@@ -491,5 +502,93 @@ test('a road reaches from side to side', () => {
     // What lies between the sides does not count as the member, so a break does not show there.
     const bodies = made(material, 'steel', 'bolted', [0]).pieces.filter(({ isBody }) => isBody);
     expect(Math.min(...bodies.map(({ back }) => back)), material).toBeGreaterThan(ROOM.inner);
+  }
+});
+
+test('glue fills the gap, as deep as both, and a sliding joint leaves it open', () => {
+  for (const host of ['timber', 'concrete'] as const) {
+    // A road of concrete reaches from side to side.
+    const found = made(host, 'timber', 'glued', host === 'concrete' ? [0] : []);
+    const at = { x: 0.05, y: 0.51 };
+    for (const off of [-0.15, 0, 0.15]) expect(filled(found, at, off)).toEqual(['glue']);
+    for (const { back, front, twinAbout = 0 } of pick(found, 'glue')) {
+      expect(front).toBeGreaterThan(back);
+      expect([front, 2 * twinAbout - front].map((z) => Math.abs(z - MIDDLE) < 0.3)).toEqual([
+        true,
+        true,
+      ]);
+    }
+  }
+  const sliding = made('timber', 'timber', 'slide');
+  expect(pick(sliding, 'glue')).toEqual([]);
+  expect(filled(sliding, { x: 0.05, y: 0.51 }, 0)).toEqual([]);
+  expect(filled(sliding, { x: 0.05, y: 0.54 }, 0)).toEqual(['timber']);
+});
+
+test('a flange runs along the edge of steel only, also where a joint has cut into it', () => {
+  // A post that goes through most of the beam leaves a deep notch in it.
+  const members = [box('steel', [-5, -0.5, 5, 0.5]), box('steel', [-0.3, -0.4, 0.3, 4])];
+  const region = [-0.3, -0.4, 0.3, -0.4, 0.3, 0.5, -0.3, 0.5];
+  const found = dressed([members[1], members[0]] as MemberShape[], 'slide', [[0, 1, region]]);
+  const flanges = pick(found, 'steel').filter(
+    ({ members: [own], front, isBody }) => own === 1 && !isBody && front > MIDDLE + 0.08,
+  );
+  const size = flanges.reduce((sum, { area }) => sum + sizeOf([area]), 0);
+  // All around it: two long sides, two ends, and the notch.
+  const edge = 2 * 10 + 2 * 1 + 2 * 0.93;
+  expect(size).toBeGreaterThan(0.9 * 0.055 * edge);
+  expect(size).toBeLessThan(1.02 * 0.055 * edge);
+  for (const x of [-3.1, -1.1, 1.1, 3.1]) {
+    expect(flanges.some(({ area }) => isIn({ x, y: 0 }, area))).toBe(false);
+  }
+});
+
+test('a pocket has room for steel that passes other steel in it', () => {
+  const members = [
+    box('timber', [-5, -0.5, 5, 0.5]),
+    box('steel', [-0.3, -4, 0.3, 4]),
+    box('steel', [-0.2, -4, 0.2, 4]),
+  ];
+  const region = [-0.2, -0.5, 0.2, -0.5, 0.2, 0.5, -0.2, 0.5];
+  const found = dressed(members, 'bolted', [
+    [0, 1, [-0.3, -0.5, 0.3, -0.5, 0.3, 0.5, -0.3, 0.5]],
+    [0, 2, region],
+    [1, 2, region, 'separate'],
+  ]);
+  const steel = pick(found, 'steel').filter(({ area }) => isIn({ x: 0.19, y: 0.1 }, area));
+  const reach = Math.max(...steel.map(({ front }) => front - MIDDLE));
+  expect(reach).toBeGreaterThan(0.07);
+  expect(filled(found, { x: 0.1, y: 0.1 }, reach + 0.01)).not.toContain('timber');
+  expect(filled(found, { x: 0.1, y: 0.1 }, -reach - 0.01)).not.toContain('timber');
+});
+
+test('members that are the same, or inside of another, still have pieces of their own', () => {
+  const beam = box('timber', [-5, -0.5, 5, 0.5]);
+  const inside = box('timber', [-1, -0.2, 1, 0.2]);
+  const all = [-5, -0.5, 5, -0.5, 5, 0.5, -5, 0.5];
+  const same = dressed([beam, beam], 'merged', [[0, 1, all]]);
+  const within = dressed([beam, inside], 'merged', [[0, 1, [-1, -0.2, 1, -0.2, 1, 0.2, -1, 0.2]]]);
+  for (const { pieces } of [same, within]) {
+    expect(new Set(pieces.map(({ members }) => members[0]))).toEqual(new Set([0, 1]));
+  }
+  expect(filled(within, { x: 0, y: 0 }, 0)).toEqual(['timber']);
+});
+
+test('fingers stay out of what belongs to a third member', () => {
+  const members = [
+    box('timber', [-6, -0.35, 6, 0.35]),
+    box('timber', [-0.3, 0, 0.3, 4]),
+    box('timber', [0.1, 0, 0.7, 4]),
+  ];
+  const found = dressed(members, 'merged', [
+    [0, 1, [-0.3, 0, 0.3, 0, 0.3, 0.35, -0.3, 0.35]],
+    [0, 2, [0.1, 0, 0.7, 0, 0.7, 0.35, 0.1, 0.35]],
+    [1, 2, [0.1, 0, 0.3, 0, 0.3, 4, 0.1, 4]],
+  ]);
+  for (let x = -0.35; x < 0.75; x += 0.0173) {
+    for (let y = 0.05; y < 0.6; y += 0.0191) {
+      const isWood = members.some(({ areas }) => areas.some((area) => isIn({ x, y }, area)));
+      expect(filled(found, { x, y }, 0.1).length).toBe(isWood ? 1 : 0);
+    }
   }
 });

@@ -119,6 +119,29 @@ test('a break is only as deep as the member, also where a deck lies beside it', 
   expect([Math.min(...depths), Math.max(...depths)]).toEqual([1, 2]);
 });
 
+test('both faces of a member are there, whole and broken', () => {
+  const twin = { ...piece, back: 1.5, front: 2, twinAbout: 1.5 };
+  for (const isBroken of [false, true]) {
+    const view = new MovingDress();
+    view.set(beam(isBroken), dressOf({ pieces: [twin] }));
+    const [solid] = view.object.children.filter(({ name }) => name !== 'torn');
+    const at = (solid as Mesh).geometry.getAttribute('position');
+    const sizeAt = (z: number) => {
+      let size = 0;
+      for (let i = 0; i < at.count; i += 3) {
+        if ([0, 1, 2].some((k) => Math.abs(at.getZ(i + k) - z) > 1e-6)) continue;
+        const [ax, ay] = [at.getX(i), at.getY(i)];
+        const [bx, by] = [at.getX(i + 1) - ax, at.getY(i + 1) - ay];
+        size += (bx * (at.getY(i + 2) - ay) - by * (at.getX(i + 2) - ax)) / 2;
+      }
+      return size;
+    };
+    // Each is seen from its own side.
+    expect(sizeAt(2)).toBeCloseTo(4, 3);
+    expect(sizeAt(1)).toBeCloseTo(-4, 3);
+  }
+});
+
 test('a break shows on both sides of a pocket, and not in it', () => {
   const twin = { ...piece, back: 1.7, front: 2, twinAbout: 1.5 };
   const depthsOf = (torn: Piece) => {

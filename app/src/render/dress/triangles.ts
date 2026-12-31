@@ -63,7 +63,8 @@ export function nearSideOf(piece: Piece, bends: boolean): Triangles {
   const { area, back, front, grain, faceOnly } = piece;
   const chamfer = Math.min(piece.chamfer ?? 0, front - back);
   const made: Triangles = { position: [], normal: [], uv: [] };
-  const edges = ringsOf(area).map((ring) => slope(ring, chamfer, piece.smooth ?? []));
+  const smooth = (chamfer > 0 ? (piece.smooth ?? []) : []).map(knownOf);
+  const edges = ringsOf(area).map((ring) => slope(ring, chamfer, smooth));
   const rings = edges.map(({ low }) => low);
   const inner = edges.map(({ high }) => high);
 
@@ -83,8 +84,13 @@ export function nearSideOf(piece: Piece, bends: boolean): Triangles {
       }
     }
   };
-  /** A band around a ring, from `low` to `high`. */
-  const band = (low: Point[], high: Point[], from: number, to: number, tilt: number) => {
+  /** A band around a ring, from `low` to `high`. `rim` is where its slope ends. */
+  const band = (
+    [low, high, rim]: readonly [Point[], Point[], Point[]],
+    from: number,
+    to: number,
+    tilt: number,
+  ) => {
     const [below, above] = [low.map(grain), low === high ? null : high.map(grain)];
     low.forEach((a, i) => {
       const j = (i + 1) % low.length;
@@ -92,6 +98,11 @@ export function nearSideOf(piece: Piece, bends: boolean): Triangles {
       const along = minus(b, a);
       const size = length(along) / Math.sqrt(1 - tilt * tilt);
       if (size === 0) return;
+      // Without a slope, one band goes all the way up.
+      const [e, f] = [rim[i], rim[j]];
+      const isFlat = chamfer > 0 && e === a && f === b;
+      if (isFlat && tilt > 0) return;
+      const top = isFlat ? front : to;
       const normal = { x: along.y / size, y: -along.x / size };
       const [u0, v0] = grain(add(a, normal, -INSIDE));
       const [u1, v1] = grain(add(b, normal, -INSIDE));
@@ -100,10 +111,10 @@ export function nearSideOf(piece: Piece, bends: boolean): Triangles {
       for (const [at, z, [u, v]] of [
         [a, from, below[i] ?? NONE],
         [b, from, below[j] ?? NONE],
-        [c, to, over[j] ?? NONE],
+        [c, top, over[j] ?? NONE],
         [a, from, below[i] ?? NONE],
-        [c, to, over[j] ?? NONE],
-        [d, to, over[i] ?? NONE],
+        [c, top, over[j] ?? NONE],
+        [d, top, over[i] ?? NONE],
       ] as const) {
         made.position.push(at.x, at.y, z);
         made.normal.push(normal.x, normal.y, tilt);
@@ -119,8 +130,9 @@ export function nearSideOf(piece: Piece, bends: boolean): Triangles {
   if (far) for (const part of far) face(ringsOf(part), back, -1);
   else face(rings, back, -1);
   rings.forEach((ring, i) => {
-    band(ring, ring, back, front - chamfer, 0);
-    if (chamfer > 0) band(ring, inner[i] ?? ring, front - chamfer, front, Math.SQRT1_2);
+    const rim = inner[i] ?? ring;
+    band([ring, ring, rim], back, front - chamfer, 0);
+    if (chamfer > 0) band([ring, rim, rim], front - chamfer, front, Math.SQRT1_2);
   });
   return made;
 }
@@ -139,14 +151,14 @@ const ringsOf = ({ outline, holes }: MemberArea) =>
 function slope(
   ring: Point[],
   size: number,
-  smooth: readonly MemberArea[],
+  smooth: readonly Known[],
 ): { low: Point[]; high: Point[] } {
   if (size === 0) return { low: ring, high: ring };
   const edges = smooth.length > 0 ? splitAt(ring, smooth) : ring.map((at) => ({ at, size: 1 }));
   const [low, high]: [Point[], Point[]] = [[], []];
   const put = (at: Point, way: Point, by: number) => {
     low.push(at);
-    high.push(add(at, way, by));
+    high.push(by === 0 ? at : add(at, way, by));
   };
   edges.forEach(({ at, size: after }, i) => {
     const { at: last, size: before } = edges.at(i - 1) as Edge;
@@ -179,13 +191,16 @@ interface Edge {
   readonly size: 0 | 1;
 }
 
+/** An area, and what is asked of it for every edge. */
+const knownOf = (area: MemberArea) => ({
+  area,
+  box: boxOf(area),
+  rings: [area.outline, ...area.holes].map(pointsOf),
+});
+type Known = ReturnType<typeof knownOf>;
+
 /** With more corners, where the edges run into any of the areas. */
-function splitAt(ring: readonly Point[], areas: readonly MemberArea[]): Edge[] {
-  const others = areas.map((area) => ({
-    area,
-    box: boxOf(area),
-    rings: [area.outline, ...area.holes].map(pointsOf),
-  }));
+function splitAt(ring: readonly Point[], others: readonly Known[]): Edge[] {
   return ring.flatMap((a, i) => {
     const b = ring[(i + 1) % ring.length] ?? a;
     const along = minus(b, a);
@@ -210,11 +225,12 @@ function splitAt(ring: readonly Point[], areas: readonly MemberArea[]): Edge[] {
       });
     }
     cuts.sort((s, t) => s - t);
-    return cuts.slice(1).map((to, k): Edge => {
+    const edges = cuts.slice(1).map((to, k): Edge => {
       const from = cuts[k] ?? 0;
       const isFlat = near.some(({ area }) => isIn(mix(a, b, (from + to) / 2), area));
       return { at: mix(a, b, from), size: isFlat ? 0 : 1 };
     });
+    return edges.filter(({ size }, k) => k === 0 || size !== edges[k - 1]?.size);
   });
 }
 

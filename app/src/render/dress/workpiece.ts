@@ -1,7 +1,7 @@
 import type { MemberArea, MemberShape } from '../../engine';
 import type { Grain } from '../grain';
 import type { Place } from '../layout';
-import { grown, without } from './areas';
+import { grown, joined, without } from './areas';
 import type { Piece } from './pieces';
 
 /** Something taken out of a member, on both of its faces alike. */
@@ -58,10 +58,9 @@ export function carve(
       ),
     };
   });
-  const inFace = grown(
-    cuts.filter(({ to }) => to > half - SAME).flatMap((cut) => cut.areas),
-    0.001,
-  );
+  // Only edges of the member itself are broken off, not those of what is cut into its face.
+  const inFace = cuts.filter(({ to }) => to > half - SAME).flatMap((cut) => cut.areas);
+  const flat = joined([...smooth, ...grown(inFace, 0.001)]);
   return layers.flatMap(({ from, to, left }, i) => {
     const [below, above] = [layers[i - 1], layers[i + 1]];
     const front = above && without(left, above.left);
@@ -73,8 +72,7 @@ export function carve(
         back: middle + from,
         front: middle + to,
         chamfer: above ? 0 : (look.chamfer ?? 0),
-        // Only edges of the member itself are broken off, not those of what is cut into its face.
-        smooth: above ? [] : [...smooth, ...inFace],
+        smooth: above ? [] : flat,
         grain,
         bends: shape.axis.length > 2,
         members,

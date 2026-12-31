@@ -56,7 +56,7 @@ What we made of it, for v to react to:
 
 - **Wood** is a beam of glued boards. **Steel** is a girder with flanges and ribs. **Concrete** is solid and the thickest, and steel is the thinnest. A **cable** is a rope of wound strands. A road on cables has wooden planks.
 - The member that ends at a joint goes into the one that runs on. If neither or both end there, a member does as it does at its other joints, so that a bridge looks regular. After that, the more slender one goes in.
-- All joints are cut into the members, as deep as they would be in a workshop, and alike on both faces.
+- Joints in wood and steel are cut into the members, as deep as they would be in a workshop, and alike on both faces. Concrete is cast around what goes into it.
 - Where several meet, each ends at the next, and joints that are close share a plate.
 
 | | Merged | Bolted |

@@ -1,6 +1,6 @@
 import type { MemberArea, Point } from '../../engine';
 import type { Place } from '../layout';
-import { shared } from './areas';
+import { grown, shared, without } from './areas';
 import type { Piece } from './pieces';
 import { add, areaOf, axisOf, disc, isIn, left, pointsOf, stretches, strip, tidy } from './plane';
 import { carve, depthOf, middleOf, type Workpiece } from './workpiece';
@@ -70,19 +70,24 @@ export function steelwork(
       isBody: true,
     }),
   );
-  const rings = areas.flatMap(({ outline, holes }) => [
-    { ring: outline, isHole: false },
-    ...holes.map((ring) => ({ ring, isHole: true })),
-  ]);
-  for (const { ring, isHole } of rings) {
+  for (const area of areas) {
+    const rim = without([area], grown([area], -flange));
     // Material is inside an outline, but outside a hole.
-    const [from, to] = isHole ? [-flange, 0] : [0, flange];
-    for (const stretch of stretches(tidy(pointsOf(ring)), ends, 'outside')) {
-      const whole = areaOf(strip(stretch, from, to));
-      // One that ends at something slanted is cut to fit it too.
-      for (const area of stretch.closed ? [whole] : shared([whole], areas)) {
-        pieces.push({ ...common, area, ...deep(half), chamfer: CHAMFER.steel });
-      }
+    const edges = [area.outline, ...area.holes].flatMap((ring, i) =>
+      stretches(tidy(pointsOf(ring)), ends, 'outside').map((stretch) => ({
+        stretch,
+        reach: i === 0 ? ([0, flange] as const) : ([-flange, 0] as const),
+      })),
+    );
+    const isClosed =
+      edges.length > area.holes.length && edges.every(({ stretch }) => stretch.closed);
+    const flanges = isClosed
+      ? rim
+      : edges.flatMap(({ stretch, reach }) =>
+          shared([areaOf(strip(stretch, reach[0], reach[1]))], rim),
+        );
+    for (const area of flanges) {
+      pieces.push({ ...common, area, ...deep(half), chamfer: CHAMFER.steel });
     }
   }
   if (Math.max(...heights) < RIB.from) return pieces;

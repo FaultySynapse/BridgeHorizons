@@ -12,8 +12,8 @@ import { cornersAt, fingersAlong, lineAlong, seamsIn } from './seams';
 import { depthOf, middleOf, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. */
-/** Of the dark line between fingers, of glue, and of the gap where parts slide. */
-const LINE = { cut: 0.009, deep: 0.01, glue: 0.02, slide: 0.03 };
+/** Of the dark line between fingers, which is deeper than the slope of edges, of glue, and of the gap where parts slide. */
+const LINE = { cut: 0.009, deep: 0.024, glue: 0.02, slide: 0.03 };
 /** The ring of plate around a pin, as a share of its radius. */
 const EYE = 1.6;
 /** What is this close to a joint may be cut there. */
@@ -55,6 +55,7 @@ export function dress(
   );
   const pieces: Piece[] = [];
   const by = grouped(meetings, ({ craft }) => craft);
+  const glued: Seamed[] = [];
   for (const meeting of meetings) {
     const [host, guest] = [workpieces[meeting.host.member], workpieces[meeting.guest.member]];
     if (!host || !guest) continue;
@@ -62,6 +63,11 @@ export function dress(
     const areas = covers.flatMap((i) => members[i]?.areas ?? []);
     const seams = seamsIn(host.shape, guest.shape, meeting.joint.region, areas);
     pieces.push(...join(meeting, host, guest, seams, members));
+    if (meeting.craft === 'glued up') glued.push({ meeting, host, guest, seams });
+  }
+  // Once all are cut, so that fingers stay out of what belongs to others.
+  for (const { meeting, host, guest, seams } of glued) {
+    pieces.push(...interlock(meeting, host, guest, seams));
   }
   // Inside wood or concrete there is nothing to see of a plate.
   const plated = (by.get('plated') ?? []).filter(({ joint, guest }) => {
@@ -94,7 +100,7 @@ export function dress(
 
 /** Cuts two members to fit each other, and returns what is added along their seams. */
 function join(
-  { craft, host, guest, joint }: Meeting,
+  { craft, guest, joint }: Meeting,
   a: Workpiece,
   b: Workpiece,
   seams: readonly Stretch[],
@@ -119,6 +125,7 @@ function join(
         grain,
         members,
         twinAbout,
+        heldAt: centreOf(pointsOf(joint.region.outline)),
       };
     });
   }
@@ -131,53 +138,29 @@ function join(
   const left = without(b.areas, isLoose ? grown(near, gap) : near);
   // One that would be gone lies in the other instead.
   if (sizeOf(left) > 0.02 * sizeOf(b.areas)) b.areas = left;
-  else a.areas = without(a.areas, isLoose ? grown(b.areas, gap) : b.areas);
+  else {
+    const rest = without(a.areas, isLoose ? grown(b.areas, gap) : b.areas);
+    // Two that are the same stay so, because each has to show that it is picked.
+    if (sizeOf(rest) > 0.02 * sizeOf(a.areas)) a.areas = rest;
+  }
 
   if (craft === 'cast') {
     const smooth = grown([joint.region], 0.01);
     for (const one of [a, b]) one.smooth.push(...smooth);
   }
   if (isLoose && joint.joint.type === 'glued') {
-    const { back, front } = a.place;
-    const depth = Math.min(front, b.place.front) - 0.01;
-    for (const seam of seams) {
+    // As deep as both. A road of concrete reaches from side to side.
+    const back = Math.max(a.place.back, b.place.back);
+    const front = Math.min(a.place.front, b.place.front);
+    const twinAbout = middleOf({ back, front });
+    for (const seam of back < front ? seams : []) {
       const area = areaOf(strip(seam, -LINE.glue - 0.002, 0.002));
       const { grain, members } = b;
-      const twinAbout = middleOf(b.place);
       pieces.push({
         surface: 'glue',
         area,
-        back: (back + front) / 2,
-        front: depth,
-        grain,
-        members,
-        twinAbout,
-      });
-    }
-  }
-  if (craft === 'glued up') {
-    for (const seam of seams) {
-      // Between two that both end there is only room for a cut.
-      const fingers = host.ends ? null : fingersAlong(seam, guest);
-      if (!fingers) continue;
-      a.areas = without(a.areas, [fingers.area]);
-      b.areas = joined([...b.areas, fingers.area]);
-      const line = lineAlong(fingers.edge, LINE.cut);
-      const half = Math.min(depthOf(a.place), depthOf(b.place));
-      const smooth = grown([fingers.area], 0.01);
-      for (const one of [a, b]) {
-        one.cuts.push({ areas: [line], from: half - LINE.deep, to: half });
-        one.smooth.push(...smooth);
-      }
-      const { grain, members, place } = b;
-      const front = middleOf(place) + half - LINE.deep + 0.001;
-      const twinAbout = middleOf(place);
-      pieces.push({
-        surface: 'gap',
-        area: line,
         back: twinAbout,
-        front,
-        faceOnly: true,
+        front: twinAbout + 0.95 * depthOf({ back, front }),
         grain,
         members,
         twinAbout,
@@ -202,6 +185,50 @@ function join(
     }
   }
   return pieces;
+}
+
+/** Two that meet, and the edges between them. */
+interface Seamed {
+  readonly meeting: Meeting;
+  readonly host: Workpiece;
+  readonly guest: Workpiece;
+  readonly seams: readonly Stretch[];
+}
+
+/** Makes one member end in fingers that reach into the other, with a groove around them. */
+function interlock(
+  { host, guest }: Meeting,
+  a: Workpiece,
+  b: Workpiece,
+  seams: readonly Stretch[],
+): Piece[] {
+  return seams.flatMap((seam) => {
+    // Between two that both end there is only room for a cut.
+    const fingers = host.ends ? null : fingersAlong(seam, guest);
+    if (!fingers) return [];
+    const own = shared([fingers.area], joined([...a.areas, ...b.areas]));
+    a.areas = without(a.areas, own);
+    b.areas = joined([...b.areas, ...own]);
+    const line = lineAlong(fingers.edge, LINE.cut);
+    const half = Math.min(depthOf(a.place), depthOf(b.place));
+    const smooth = grown(own, 0.01);
+    for (const one of [a, b]) {
+      one.cuts.push({ areas: [line], from: half - LINE.deep, to: half });
+      one.smooth.push(...smooth);
+    }
+    const { grain, members, place } = b;
+    const middle = middleOf(place);
+    return {
+      surface: 'gap',
+      area: line,
+      back: middle,
+      front: middle + half - LINE.deep + 0.001,
+      faceOnly: true,
+      grain,
+      members,
+      twinAbout: middle,
+    };
+  });
 }
 
 /** A plate around a pin that goes through steel. */
