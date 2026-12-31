@@ -67,7 +67,7 @@ function pullButton(
 export const PULL_HINTS: Record<Pull, string> = {
   thickness: 'Drag up for thicker, down for thinner',
   arch: 'Drag up for thicker ends, down for thinner',
-  move: 'Drag to move the whole member',
+  move: 'Drag to move the whole member, slowly',
   'point-thickness': 'Drag up for thicker here, down for thinner',
   nudge: 'Drag to move the point, slowly',
   pattern: 'Drag to move all of it, slowly',

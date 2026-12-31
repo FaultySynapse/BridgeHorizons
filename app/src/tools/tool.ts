@@ -31,7 +31,7 @@ export type Pull =
   | 'thickness'
   /** The ends most, and the middle not at all. */
   | 'arch'
-  /** Its place. */
+  /** Its place, finer than a drag of a point. */
   | 'move'
   /** Only the selected point. */
   | 'point-thickness'
@@ -106,7 +106,7 @@ export interface ToolOptions {
   stepsOf(material: MaterialId): ThicknessSteps;
   /** How far a drag goes for one of those steps, in CSS pixels. */
   pixelsPerStep: number;
-  /** How far a point goes when it is moved with a button, as a share of the drag. */
+  /** How far a member or a point goes when it is moved with a button, as a share of the drag. */
   fineness: number;
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;

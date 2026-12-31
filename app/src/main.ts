@@ -1,5 +1,6 @@
 import { mapOf, newlyOpen, scenarioAt } from './campaign';
 import { DesignTest } from './design-test';
+import { DevMode, type DevState } from './dev-mode';
 import {
   canMovePattern,
   canRemovePoint,
@@ -117,9 +118,16 @@ const LOAD_REACH = 22;
 const PICTURED = 160;
 
 const progress = new ProgressStore(() => window.localStorage);
+const dev = new DevMode(() => window.localStorage);
 // Moving to another one loads the page again, so nothing of the last one can stay behind.
 const designs = new SavedDesigns(() => window.localStorage);
-const scenario = scenarioAt(window.location.search, designs.lastScenario, TREE, progress.all);
+const scenario = scenarioAt(
+  window.location.search,
+  designs.lastScenario,
+  TREE,
+  progress.all,
+  dev.unlocksAll,
+);
 const challenge = challengeOf(scenario);
 const { site } = scenario;
 
@@ -144,7 +152,7 @@ const hud = new Hud(header);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const map = new ScenarioMap(document.body, buyScenario);
+const map = new ScenarioMap(document.body, buyScenario, switchDev);
 const goals = new GoalPanel(
   ui,
   header,
@@ -547,6 +555,7 @@ function keep(standings: AchievementStanding[]): void {
 
 function showMap(): void {
   progress.refresh();
+  dev.refresh();
   showKept();
   updateMap();
   map.open();
@@ -559,8 +568,15 @@ function buyScenario(id: string): void {
   showToolbar();
 }
 
+function switchDev(state: DevState): void {
+  dev.set(state);
+  updateMap();
+  showToolbar();
+}
+
 function updateMap(): void {
-  map.update(pointsLeft(progress.all), mapOf(TREE, progress.all, scenario), progress.lasts);
+  const first = mapOf(TREE, progress.all, scenario, dev.unlocksAll);
+  map.update(pointsLeft(progress.all), first, progress.lasts, dev.state);
 }
 
 function showKept(): void {
@@ -658,7 +674,9 @@ function settled(): boolean {
 /** What to say about the test, or an empty string. */
 function testNote(): string {
   const { status } = designTest;
-  const opened = progressBefore ? newlyOpen(TREE, progressBefore, progress.all) : [];
+  const opened = progressBefore
+    ? newlyOpen(TREE, progressBefore, progress.all, dev.unlocksAll)
+    : [];
   switch (status.state) {
     case 'none':
       return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
