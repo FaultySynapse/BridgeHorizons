@@ -181,9 +181,10 @@ export class TestPlayer {
     this.playback.speed = speed;
   }
 
+  /** Also before a test starts, which then shows them from its first moment. */
   setLayers(layers: ShownLayers): void {
     this.layers = layers;
-    this.applyLayers();
+    if (this.active) this.applyLayers();
   }
 
   private readonly tick = (now: number): void => {
