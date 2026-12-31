@@ -9,6 +9,7 @@ app/src/main.ts          wires the parts together
   own-weight.ts          asks for the results under own weight and test loads
   design-test.ts         runs the test of the design
   test-loads.ts          the test loads that stand on the structure
+  stillness.ts           tells whether the player asked for less motion
   glide.ts               moves a number over a moment, for movement that is switched on
   load-footings.ts       where to draw them, also while results are missing
   test-player.ts         plays a recorded test in the view
