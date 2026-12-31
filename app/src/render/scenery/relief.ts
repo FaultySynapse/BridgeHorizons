@@ -9,9 +9,10 @@ import {
   Vector3,
 } from 'three';
 import type { MaterialId } from '../../engine';
-import { type Course, ramp, shaded } from './ground';
+import { type Course, LAP, ramp, shaded } from './ground';
+import { drift } from './motion';
 import { DRAWN, FACE } from './section';
-import { byPlace, inMetres, loft } from './shapes';
+import { byPlace, loft } from './shapes';
 import type { SurfaceName } from './surfaces';
 import type { Place } from './template';
 
@@ -100,7 +101,7 @@ export function lieOf(place: Place, { course, rise }: Pick<Look, 'course' | 'ris
 }
 
 /** The land itself, in the colours of what it is made of. */
-export function land({ gap, room, surfaces }: Place, { at }: Lie, far: number): Mesh[] {
+export function land({ floor, gap, room, surfaces }: Place, { at }: Lie, far: number): Mesh[] {
   const half = (gap.right - gap.left) / 2 + 24;
   const inner = Math.ceil((2 * half) / ACROSS);
   const outer = Array.from({ length: BESIDE }, (_, i) => WIDE * ((i + 1) / BESIDE) ** 1.7);
@@ -128,21 +129,30 @@ export function land({ gap, room, surfaces }: Place, { at }: Lie, far: number): 
   geometry.setAttribute('color', new BufferAttribute(colours, 3));
   // It cannot follow every bend of the ground under the bridge. Where it is higher, this closes the gap.
   const edge = points[0] ?? [];
-  const skirt = loft([edge.map(({ x, y, z }) => new Vector3(x, y - 1, z)), edge]);
+  const skirt = loft([edge.map(({ x, y, z }) => new Vector3(x, Math.min(y, floor), z)), edge]);
   const twice = [...colours.subarray(0, 3 * width), ...colours.subarray(0, 3 * width)];
   skirt.setAttribute('color', new BufferAttribute(new Float32Array(twice), 3));
   return shaded([geometry, skirt].map((part) => new Mesh(part, surfaces('relief'))));
 }
 
-/** Water that stands on the ground, up to the front of the bridge, where it is cut like the ground. */
-export function waterOn(place: Place, { water }: Lie, far: number): Mesh[] {
-  const { gap, relief, room, surfaces } = place;
+/**
+ * Water on the ground, up to the front of the bridge, where it is cut like the ground. It drifts
+ * towards the player at this `speed`, in metres a second.
+ *
+ * PLACEHOLDER (#248): where the ground does not go on from bank to bank, water comes forward from the cut.
+ */
+export function waterOn(
+  place: Place,
+  { water }: Lie,
+  { far, speed }: { far: number; speed: number },
+): Mesh[] {
+  const { gap, motion, relief, room, surfaces } = place;
+  drift(motion, surfaces('stream'), speed);
   const face = 0.997 * room.front;
   const depth = far + BEYOND + room.front + face;
   const width = gap.right - gap.left + 2 * WIDE;
   const top = new PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
-  inMetres(top, width, depth);
-  top.translate(gap.middle, water, face - depth / 2);
+  byPlace(top.translate(gap.middle, water, face - depth / 2));
   const columns = Array.from(
     { length: 2 * Math.ceil(gap.right - gap.left) + 1 },
     (_, i) => gap.left + i / 2,
@@ -152,6 +162,9 @@ export function waterOn(place: Place, { water }: Lie, far: number): Mesh[] {
     columns.map((x, i) => new Vector3(x, beds[i], face)),
     columns.map((x) => new Vector3(x, water, face)),
   ]);
+  // Alike all the way down, so that nothing seems to fall there, and too wide to look like stripes.
+  const uv = front.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 25, face);
   const meshes = [top, front].map((geometry) => new Mesh(geometry, surfaces('stream')));
   // Before the grid and everything else that is see-through.
   for (const mesh of meshes) mesh.renderOrder = -1;
@@ -178,7 +191,7 @@ export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
   return shaded(
     stretches.map((top) => {
       const [left = 0, right = 0] = [top[0]?.x, top.at(-1)?.x];
-      const bottom = [new Vector2(right, floor - 1), new Vector2(left, floor - 1)];
+      const bottom = [new Vector2(right, floor - LAP), new Vector2(left, floor - LAP)];
       const block = new ExtrudeGeometry(new Shape([...top, ...bottom]), {
         depth: face + room.front,
         bevelEnabled: false,

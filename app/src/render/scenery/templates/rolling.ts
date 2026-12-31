@@ -27,6 +27,8 @@ import type { Template } from '../template';
 interface Style {
   readonly course: Course;
   readonly far: number;
+  /** Of the water, in metres a second. */
+  readonly speed: number;
   /** How high the hills on both sides are, in metres. */
   readonly rise: number;
   readonly trees: Partial<Record<Plant, number>>;
@@ -82,7 +84,7 @@ function rolling(style: Style): Template {
       ...birds(place.motion, surfaces, { ...flock, ...style.birds, round: 40, beat: 0.7 }),
       ...banks.flatMap((bank) => cutBank(bank, place, { land: 'grass', cut })),
       ...land(place, lie, far),
-      ...waterOn(place, lie, far),
+      ...waterOn(place, lie, { far, speed: style.speed }),
       ...bedrock(place, 'bedrock'),
       ...section(place, cut),
       ...bury(place, style.buried),
@@ -97,6 +99,7 @@ function rolling(style: Style): Template {
 export const valley = rolling({
   course: { bend: (d) => 14 * Math.sin(d / 40) * Math.min(1, d / 50), widen: (d) => 0.05 * d },
   far: 190,
+  speed: 0.8,
   rise: 14,
   trees: { fir: 260, oak: 130, bush: 160 },
   boulders: 160,
@@ -110,6 +113,7 @@ export const valley = rolling({
 export const estuary = rolling({
   course: { bend: (d) => 20 * Math.sin(d / 70) * Math.min(1, d / 60), widen: (d) => 0.35 * d },
   far: 260,
+  speed: 0.3,
   rise: 4,
   trees: { oak: 90, bush: 260 },
   boulders: 0,
@@ -123,6 +127,7 @@ export const estuary = rolling({
 export const gorge = rolling({
   course: { bend: (d) => 22 * Math.sin(d / 52) * Math.min(1, d / 40), widen: (d) => 0.03 * d },
   far: 240,
+  speed: 1.2,
   rise: 34,
   trees: { fir: 200, bush: 120 },
   boulders: 300,

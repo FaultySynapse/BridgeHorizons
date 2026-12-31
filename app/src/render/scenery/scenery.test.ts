@@ -196,7 +196,9 @@ test('what the ground stands on reaches below the bottom of the gap', () => {
     const feet = all.filter(({ renderOrder }) => renderOrder === DRAWN.footing);
     expect(feet.length).toBeGreaterThan(0);
     for (const foot of feet) {
-      expect(new Box3().setFromObject(foot, true).min.y).toBeLessThan(floor - 0.5);
+      // The rock under ground that goes on from bank to bank meets the cut there.
+      const least = comesForward(backdrop) ? 0.5 : 0;
+      expect(new Box3().setFromObject(foot, true).min.y).toBeLessThan(floor - least);
     }
   }
 });
@@ -318,6 +320,27 @@ test('land that rolls goes on behind the bridge at the height it has there, with
   // Hills stand beside the water, not in it.
   expect(at(0, -120).y).toBeLessThan(water);
   expect(at(-19, -120).y).toBeGreaterThan(at(-19, -ROOM.front).y + 1);
+});
+
+test('no sky shows between the ground under the bridge and the land behind it, or the hills', () => {
+  const site = 'rolling from bank to bank';
+  for (const backdrop of BACKDROPS.filter((name) => !comesForward(name))) {
+    const floor = LOWEST[site] - SETTINGS[backdrop].below;
+    const coloured = meshes(backdrop, site).filter(({ geometry }) =>
+      geometry.hasAttribute('color'),
+    );
+    const boxes = coloured.map((mesh) => new Box3().setFromObject(mesh, true));
+    const closes = boxes.filter(
+      ({ min, max }) => min.z === max.z && Math.abs(max.z + ROOM.front) < 1e-6,
+    );
+    expect(closes).toHaveLength(1);
+    expect(closes[0]?.min.y).toBeCloseTo(floor, 5);
+    expect(closes[0]?.max.y).toBeGreaterThanOrEqual(0);
+    // Water is see-through, so the land has to go on as far.
+    const water = meshes(backdrop, site).filter(({ renderOrder }) => renderOrder === -1);
+    const ends = water.map((mesh) => new Box3().setFromObject(mesh, true).min.z);
+    expect(boxes.map(({ min }) => min.z)).toContainEqual(expect.closeTo(Math.min(...ends), 3));
+  }
 });
 
 test('the front of the water ends where it meets the ground', () => {
