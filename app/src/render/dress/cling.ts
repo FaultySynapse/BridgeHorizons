@@ -1,6 +1,6 @@
 import type { AnalysisMesh, Point } from '../../engine';
 import type { Box, Piece } from './pieces';
-import { trianglesOf } from './triangles';
+import { nearSideOf } from './triangles';
 
 /** Triangles of which every corner is held by a triangle of an analysed mesh. */
 export interface Clinging {
@@ -70,13 +70,14 @@ const FINE = 0.8;
  * for all meshes of a test.
  */
 export class Clinger {
-  private readonly cells: Map<string, Holder[]>[];
+  private readonly cells: Map<number, Holder[]>[];
 
   constructor({ nodes, triangles, members }: AnalysisMesh) {
     let triangle = 0;
+    const places = new Map<number, number>();
     this.cells = Array.from(members ?? [], (end) => {
       const own: { triangle: number; corners: [Point, Point, Point] }[] = [];
-      const edges = new Map<string, number>();
+      const edges = new Map<number, number>();
       for (; triangle < end; triangle++) {
         const corners = [0, 1, 2].map((corner) => {
           const node = triangles[3 * triangle + corner] ?? 0;
@@ -84,14 +85,14 @@ export class Clinger {
         }) as [Point, Point, Point];
         own.push({ triangle, corners });
         // By place, because nodes come apart where it breaks.
-        for (const key of edgesOf(corners)) edges.set(key, (edges.get(key) ?? 0) + 1);
+        for (const key of edgesOf(corners, places)) edges.set(key, (edges.get(key) ?? 0) + 1);
       }
-      const cells = new Map<string, Holder[]>();
+      const cells = new Map<number, Holder[]>();
       for (const { triangle, corners } of own) {
         const [a, b, c] = corners;
         const doubleArea = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
         if (doubleArea <= 0) continue;
-        const lines = edgesOf(corners).flatMap((key, i) => {
+        const lines = edgesOf(corners, places).flatMap((key, i) => {
           const [from, to] = [corners[i] as Point, corners[(i + 1) % 3] as Point];
           const size = Math.hypot(to.x - from.x, to.y - from.y);
           const [nx, ny] = [(from.y - to.y) / size, (to.x - from.x) / size];
@@ -113,7 +114,9 @@ export class Clinger {
 
   /** Works out what holds a piece only once, and for each part of it when first needed. */
   hold(piece: Piece): Holding {
-    const { position, normal, uv } = trianglesOf(piece);
+    const { twinAbout: about } = piece;
+    // Its twin is held in the same places.
+    const { position, normal, uv } = nearSideOf(piece, true);
     const parts: Part[] = [];
     for (let i = 0; i < position.length; i += 9) {
       const way = normal.slice(i, i + 3);
@@ -121,9 +124,9 @@ export class Clinger {
         parts.push({ corners, way, box: boxOf(corners), whole: undefined, cut: null });
       }
     }
-    const known = new Map<string, Holder | null>();
+    const known = new Map<number, Holder | null>();
     const holderAt = ([x, y]: Corner) => {
-      const key = `${x} ${y}`;
+      const key = placeOf(x, y);
       const found = known.get(key);
       if (found !== undefined) return found;
       const holder = this.holderAt(x, y, piece.members);
@@ -139,12 +142,14 @@ export class Clinger {
       for (const [k, holder] of holders.entries()) {
         put(part.whole, part.corners[k] as Corner, part.way, holder);
       }
+      if (about !== undefined) addTwin(part.whole, about);
       return part.whole;
     };
     const cutOf = (part: Part) => {
       if (part.cut) return part.cut;
       part.cut = nothing();
       this.cut(part.corners, part.way, piece.members, part.cut);
+      if (about !== undefined) addTwin(part.cut, about);
       return part.cut;
     };
     return {
@@ -181,7 +186,7 @@ export class Clinger {
   private holderAt(x: number, y: number, members: readonly number[]): Holder | null {
     let best: Holder | null = null;
     let most = -Infinity;
-    const [key = ''] = cellsOf([x], [y], 0);
+    const key = cellAt(Math.floor(x / CELL), Math.floor(y / CELL));
     for (const member of members) {
       for (const holder of this.cells[member]?.get(key) ?? []) {
         const { edges } = holder;
@@ -224,27 +229,64 @@ function put(made: Clinging, corner: Corner, way: readonly number[], holder: Hol
   made.uv.push(u, v);
 }
 
-/** By their ends, in either direction. */
-function edgesOf([a, b, c]: readonly [Point, Point, Point]): [string, string, string] {
-  const name = (p: Point, q: Point) => {
-    const [one, two] = [p, q].map(({ x, y }) => `${x.toFixed(6)} ${y.toFixed(6)}`) as [
-      string,
-      string,
-    ];
-    return one < two ? `${one} ${two}` : `${two} ${one}`;
-  };
+/** Adds a mirror image that faces the other way, and is held by the same triangles. */
+function addTwin(made: Clinging, about: number): void {
+  const count = made.holders.length;
+  for (let first = 0; first < count; first += 3) {
+    // The other way around, to be seen from the other side.
+    for (const i of [first, first + 2, first + 1]) {
+      const [x, y, z] = [3 * i, 3 * i + 1, 3 * i + 2];
+      made.holders.push(made.holders[i] as number);
+      made.weights.push(
+        made.weights[x] as number,
+        made.weights[y] as number,
+        made.weights[z] as number,
+      );
+      made.position.push(
+        made.position[x] as number,
+        made.position[y] as number,
+        2 * about - (made.position[z] as number),
+      );
+      made.normal.push(
+        made.normal[x] as number,
+        made.normal[y] as number,
+        -(made.normal[z] as number),
+      );
+      made.uv.push(made.uv[2 * i] as number, made.uv[2 * i + 1] as number);
+    }
+  }
+}
+
+/** The same number for places that are less than rounding apart, within 100 m of the middle. */
+const placeOf = (x: number, y: number) =>
+  (Math.round(x * 1e5) + 1e7) * 2 ** 26 + Math.round(y * 1e5) + 1e7;
+
+/** By their ends, in either direction. `places` numbers all that have come up. */
+function edgesOf(
+  corners: readonly [Point, Point, Point],
+  places: Map<number, number>,
+): [number, number, number] {
+  const [a, b, c] = corners.map(({ x, y }) => {
+    const key = placeOf(x, y);
+    const number = places.get(key) ?? places.size;
+    places.set(key, number);
+    return number;
+  }) as [number, number, number];
+  const name = (p: number, q: number) => Math.min(p, q) * 2 ** 26 + Math.max(p, q);
   return [name(a, b), name(b, c), name(c, a)];
 }
 
-function cellsOf(xs: readonly number[], ys: readonly number[], more: number): string[] {
+const cellAt = (i: number, j: number) => i * 2 ** 20 + j;
+
+function cellsOf(xs: readonly number[], ys: readonly number[], more: number): number[] {
   const range = (values: readonly number[]) => [
     Math.floor((Math.min(...values) - more) / CELL),
     Math.floor((Math.max(...values) + more) / CELL),
   ];
   const [left = 0, right = 0] = range(xs);
   const [low = 0, high = 0] = range(ys);
-  const keys: string[] = [];
-  for (let i = left; i <= right; i++) for (let j = low; j <= high; j++) keys.push(`${i} ${j}`);
+  const keys: number[] = [];
+  for (let i = left; i <= right; i++) for (let j = low; j <= high; j++) keys.push(cellAt(i, j));
   return keys;
 }
 

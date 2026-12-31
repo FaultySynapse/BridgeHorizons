@@ -15,11 +15,18 @@ export interface Piece {
   readonly front: number;
   /** How much is taken off the front edges, in metres. */
   readonly chamfer?: number;
+  /** Where its front edges stay sharp, because it runs on into another there. */
+  readonly smooth?: readonly MemberArea[];
   readonly grain: Grain;
   /** Whether the grain bends, so that long triangles would not follow it. */
   readonly bends?: boolean;
-  /** Leaves out all but the front, for a face that lies on another. */
+  /** Leaves out all but the front, for the floor of a groove. */
   readonly faceOnly?: boolean;
+  /** The parts of its front and back that can be seen, if not all of them can. */
+  readonly shows?: {
+    readonly front?: readonly MemberArea[];
+    readonly back?: readonly MemberArea[];
+  };
   /** Has a mirror image on the other face of its member, whose middle is this far out. */
   readonly twinAbout?: number;
   /** The member that it belongs to, by index, and then others whose material it may also lie on. */
