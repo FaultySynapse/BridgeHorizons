@@ -60,6 +60,7 @@ import { PICKED_OPACITY, RoadView } from './road-view';
 import { Scenery } from './scenery/scenery';
 import { SoilView } from './soil-view';
 import type { Spot } from './spot';
+import { hideRepeats } from './unrepeated';
 import { VehicleView } from './vehicle-view';
 import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
 
@@ -204,6 +205,7 @@ export class Viewport {
     canvas.addEventListener('pointerdown', () => this.dissolve.stop());
     pictures.onChange(() => this.requestFrame(false));
     this.scene.background = AIR;
+    hideRepeats(surroundings !== null);
     this.scenery = surroundings ? new Scenery(room, surroundings) : null;
     if (surroundings) {
       this.scene.environment = skyLight();
