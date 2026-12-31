@@ -1,0 +1,9 @@
+{
+  "use": "A layer of the cut face",
+  "order": 10,
+  "metres": 3,
+  "maps": ["colour", "height"],
+  "moves": [1, 1],
+  "status": "needs generation run",
+  "rounds": []
+}

@@ -43,6 +43,7 @@ import { look } from './marks';
 import { isSoft, solidMaterial } from './materials';
 import { slabGeometry } from './member-geometry';
 import { PartView } from './part-view';
+import { pictures } from './pictures';
 import { Railings } from './railings';
 import {
   movedRamps,
@@ -197,6 +198,7 @@ export class Viewport {
     this.dissolve = new Dissolve(canvas);
     // What the player takes hold of must not have an old picture over it.
     canvas.addEventListener('pointerdown', () => this.dissolve.stop());
+    pictures.onChange(() => this.requestFrame(false));
     this.scene.background = AIR;
     this.scenery = surroundings ? new Scenery(room, surroundings) : null;
     if (surroundings) {

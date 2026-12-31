@@ -1,0 +1,9 @@
+{
+  "use": "Deep layers of the cut face, gorges, and rock to build on",
+  "order": 2,
+  "metres": 6,
+  "maps": ["colour", "height"],
+  "moves": [1, 1],
+  "status": "needs generation run",
+  "rounds": []
+}

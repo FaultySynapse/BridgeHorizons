@@ -8,6 +8,7 @@ import {
 import { hazy } from '../haze';
 import type { Room } from '../layout';
 import { asphalt, lookOf } from '../materials';
+import { pictures } from '../pictures';
 import { noise, SIZE, texture } from '../textures';
 import { unrepeated, type Variation } from '../unrepeated';
 
@@ -32,9 +33,20 @@ const grain = (values: Float32Array, [r, g, b]: Rgb, least: number, more: number
 
 const lit = (look: MeshLambertMaterialParameters) => hazy(new MeshLambertMaterial(look));
 
-/** For large surfaces, where the player would see the picture repeat. */
-const wide = (look: MeshLambertMaterialParameters, variation: Variation = LOOSE) =>
-  unrepeated(lit(look), variation);
+/**
+ * For large surfaces, where the player would see the picture repeat. `picture` is the folder in
+ * `textures/` that replaces what is made up, as soon as it has any.
+ */
+function wide(
+  look: MeshLambertMaterialParameters,
+  variation: Variation = LOOSE,
+  picture?: string,
+): Material {
+  const material = lit(look);
+  const own = picture ? pictures.variationOf(picture, variation.shade) : null;
+  if (picture) void pictures.put(material, picture);
+  return unrepeated(material, own ?? variation);
+}
 /** Nothing in the picture has to line up. */
 const LOOSE: Variation = { shift: [1, 1], shade: 0.16 };
 /** It has lines in both directions. */
@@ -48,7 +60,9 @@ const cloud = () => noise(43, [6, 14], 6);
 function foliage(): Material {
   const map = grain(noise(47, [40, 40], 3), [205, 215, 190], 0.45, 1.1);
   map.repeat.set(0.6, 0.6);
-  return lit({ map, vertexColors: true });
+  const material = lit({ map, vertexColors: true });
+  void pictures.put(material, 'foliage');
+  return material;
 }
 
 function hills(colour: Rgb, seed: number): Material {
@@ -58,18 +72,18 @@ function hills(colour: Rgb, seed: number): Material {
 }
 
 /** The bottom of the gap. What is built below it still shows a little, and so does the grid. */
-const floor = (map: Texture, opacity: number, variation?: Variation) =>
-  wide({ map, opacity, transparent: true, depthWrite: false }, variation);
+const floor = (map: Texture, opacity: number, variation?: Variation, picture?: string) =>
+  wide({ map, opacity, transparent: true, depthWrite: false }, variation, picture);
 
 /** The crests catch the sky. Real reflections would take phones too long over so much of the view. */
-function water([r, g, b]: Rgb): Material {
+function water([r, g, b]: Rgb, picture?: string): Material {
   const waves = noise(53, [10, 10], 4);
   const map = texture([9, 5], 'colours', (pixel) => {
     const crest = (waves[pixel] ?? 0) ** 2;
     return [r + 50 * crest, g + 52 * crest, b + 56 * crest];
   });
   map.anisotropy = 2;
-  return floor(map, 0.88);
+  return floor(map, 0.88, LOOSE, picture);
 }
 
 /** Slabs with joints between them, in metres. */
@@ -93,7 +107,7 @@ function masonry(): Material {
     const tone = (0.75 + 0.5 * (stains[pixel] ?? 0)) * (isJoint ? 0.72 : 1);
     return [150 * tone, 142 * tone, 128 * tone];
   });
-  return wide({ map }, LINED);
+  return wide({ map }, LINED, 'masonry');
 }
 
 /** Layers of rock, each with its own colour, that waver a little. */
@@ -155,19 +169,21 @@ const curtain: Window = (x, y) => (x < 1 || y < 1 ? 'frame' : y < 7 ? 'band' : '
 
 /** How everything around the bridge can look. PLACEHOLDER (#17): made up from noise, by eye. */
 const MAKE = {
-  grass: () => wide({ map: grain(blades(), [104, 112, 66], 0.75, 0.45) }),
-  sand: () => wide({ map: grain(cloud(), [188, 142, 104], 0.75, 0.5) }),
-  earth: () => wide({ map: grain(cloud(), [116, 101, 82], 0.65, 0.6) }),
-  paving: () => wide({ map: grain(blades(), [132, 130, 124], 0.85, 0.3) }),
+  grass: () => wide({ map: grain(blades(), [104, 112, 66], 0.75, 0.45) }, LOOSE, 'grass'),
+  sand: () => wide({ map: grain(cloud(), [188, 142, 104], 0.75, 0.5) }, LOOSE, 'sand'),
+  earth: () => wide({ map: grain(cloud(), [116, 101, 82], 0.65, 0.6) }, LOOSE, 'clay'),
+  paving: () => wide({ map: grain(blades(), [132, 130, 124], 0.85, 0.3) }, LOOSE, 'paving'),
   slabs: () => wide({ map: slabs([140, 140, 136], 6, 0.8) }, LINED),
   apron: () => floor(slabs([140, 140, 136], 6, 0.8), 0.92, LINED),
-  tarmac: () => floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92),
+  tarmac: () =>
+    floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92, LOOSE, 'asphalt'),
   masonry,
   strata,
-  river: () => water([48, 72, 82]),
-  sea: () => water([36, 66, 84]),
+  river: () => water([48, 72, 82], 'water'),
+  sea: () => water([36, 66, 84], 'water'),
   mud: () => water([92, 88, 66]),
-  footing: () => wide({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }, LINED),
+  footing: () =>
+    wide({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }, LINED, 'concrete'),
   foliage,
   hills: () => hills([84, 104, 62], 41),
   sandHills: () => hills([186, 138, 106], 43),

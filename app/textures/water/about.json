@@ -1,0 +1,9 @@
+{
+  "use": "Rivers and the sea",
+  "order": 8,
+  "metres": 8,
+  "maps": ["colour", "height"],
+  "moves": [1, 1],
+  "status": "needs generation run",
+  "rounds": []
+}

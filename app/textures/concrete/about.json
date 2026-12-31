@@ -1,0 +1,9 @@
+{
+  "use": "Concrete members and the blocks a bridge stands on",
+  "order": 5,
+  "metres": 3,
+  "maps": ["colour", "height"],
+  "moves": [1, 1],
+  "status": "needs generation run",
+  "rounds": []
+}
