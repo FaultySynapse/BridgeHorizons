@@ -25,7 +25,7 @@ const STATE: ToolbarState = {
   moved: null,
   joint: null,
   hasJoints: true,
-  pattern: { kind: 'zigzag', material: 'steel', made: null, filling: 'first' },
+  pattern: { kind: 'zigzag', material: 'steel', made: null, filling: 'first', picked: 0 },
   trim: { hasParts: true, overlapping: 0, choosing: false },
   choices: { count: 0, listed: false },
   problem: null,
@@ -99,6 +99,9 @@ test('the pattern tool says which member to press, and what can change', () => {
   const made = { count: 4, height: 0.5, ...can };
   expect(hint({ made })).toMatch(/^Change it as a whole/);
   expect(hint({ made, filling: 'second' })).toMatch(/on the other side/);
+  expect(hint({ kind: 'copies' })).toMatch(/^Drag a member to copy it/);
+  expect(hint({ kind: 'copies', picked: 2, made })).toMatch(/^Pick more/);
+  expect(hint({ kind: 'copies', made })).toMatch(/^Add more/);
   const crowded = (filling: 'second' | 'no room', listed = false) =>
     hintFor({
       ...STATE,

@@ -1,5 +1,5 @@
 import type { JointSetting, JointShape, JointType, PartId } from '../engine';
-import { type Design, type JointPlace, samePoint } from './design';
+import { type Design, type JointPlace, NOTHING_IN_HAND, samePoint } from './design';
 
 /** Follows members to their new indices, and drops the choices for joints of those that are gone. */
 export function renumberJoints(
@@ -22,7 +22,7 @@ export function renumberJoints(
 
 export function selectJoint(design: Design, { between, near }: JointPlace): Design {
   if (design.draft || (design.joint && sameJoint(design.joint, { between, near }))) return design;
-  return { ...design, selection: null, isNew: false, joint: { between, near }, pattern: null };
+  return { ...NOTHING_IN_HAND, structure: design.structure, joint: { between, near } };
 }
 
 /**

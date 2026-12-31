@@ -58,7 +58,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     shapes: { circle: 0.5, length: 2, sizeStep: 0.1, least: 0.1, gridStep: 0.25, handle: 2 },
     pattern: 'zigzag',
     patterns: {
-      limits: { narrowest: 2, mostSteps: 20 },
+      limits: { narrowest: 2, mostSteps: 20, mostTimes: 20, mostMembers: 60 },
       heightOf: (material) => (material === 'cable' ? 0.1 : 0.5),
     },
     drawn: () => ({

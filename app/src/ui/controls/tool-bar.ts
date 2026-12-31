@@ -18,8 +18,11 @@ export interface ToolBarActions {
   fitView(): void;
 }
 
+/** Copying is one of the patterns. */
+type ButtonId = Exclude<ToolId, 'modify' | 'copy'>;
+
 /** In the order they are shown. With none of them active, the player modifies what is there. */
-const TOOL_NAMES: Record<Exclude<ToolId, 'modify'>, string> = {
+const TOOL_NAMES: Record<ButtonId, string> = {
   build: 'Build',
   joint: 'Joint',
   shape: 'Shape',
@@ -28,7 +31,7 @@ const TOOL_NAMES: Record<Exclude<ToolId, 'modify'>, string> = {
   load: 'Loads',
 };
 
-const TOOL_ICONS: Record<Exclude<ToolId, 'modify'>, IconName> = {
+const TOOL_ICONS: Record<ButtonId, IconName> = {
   build: 'build',
   joint: 'joint',
   shape: 'shape',
@@ -72,7 +75,7 @@ export class ToolBar {
   update({ editing, tool, canUndo, canRedo }: ToolBarState): void {
     for (const [id, element] of this.tools) {
       element.hidden = !editing;
-      element.setAttribute('aria-pressed', String(id === tool));
+      element.setAttribute('aria-pressed', String(id === (tool === 'copy' ? 'pattern' : tool)));
     }
     for (const element of [this.undo, this.redo]) element.hidden = !editing;
     this.undo.disabled = !canUndo;

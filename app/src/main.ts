@@ -11,7 +11,6 @@ import {
   Editor,
   EMPTY_DESIGN,
   isShape,
-  nextCount,
   notKept,
   type Pattern,
   removeMember,
@@ -360,7 +359,7 @@ const commands = {
   },
   remove: () => {
     if (loads.selected !== null) loads.remove();
-    else editor.apply(editor.design.pattern ? dropPattern : removeSelected);
+    else editor.apply(editor.design.pattern || editor.design.copies ? dropPattern : removeSelected);
   },
   removePoint: () => editor.apply(removePoint),
   removeMember: () => editor.apply(removeMember),
@@ -410,10 +409,7 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   restyle: (style) => tools.restyle(style),
   pickShape: (shape) => tools.pickShape(shape),
   pickPattern: (kind) => tools.pickPattern(kind),
-  changeCount: (direction) =>
-    tools.changePattern((pattern) => ({
-      count: nextCount(pattern, direction, PATTERN_LIMITS.mostSteps),
-    })),
+  changeCount: (direction) => editor.apply((design) => tools.withCount(design, direction)),
   changeThickness: (direction) =>
     tools.changePattern((pattern) => ({ height: nextThickness(pattern, direction) })),
   changeHeight: (direction) =>
@@ -810,6 +806,7 @@ function showToolbar(): void {
       material: tools.style.material,
       made: patternState(),
       filling: tools.filling,
+      picked: tools.picked,
     },
     trim: {
       hasParts: drawn.parts?.length !== 0,
@@ -833,17 +830,15 @@ function patternState(): PatternState['made'] {
 
 function patternStateOf(design: Design): PatternState['made'] {
   const { pattern } = design;
-  if (!pattern) return null;
-  const { count, height } = pattern;
-  const allows = (changes: Partial<Pattern>) => changePattern(design, changes) !== design;
-  const canCount = (by: 1 | -1) =>
-    allows({ count: nextCount(pattern, by, PATTERN_LIMITS.mostSteps) });
-  const canSize = (by: 1 | -1) => allows({ height: nextThickness(pattern, by) });
+  const made = pattern ?? design.copies;
+  if (!made) return null;
+  const canSize = (by: 1 | -1) =>
+    pattern !== null && changePattern(design, { height: nextThickness(pattern, by) }) !== design;
   return {
-    count,
-    height,
-    canHaveMore: canCount(1),
-    canHaveFewer: canCount(-1),
+    count: made.count,
+    height: pattern?.height ?? null,
+    canHaveMore: tools.withCount(design, 1) !== design,
+    canHaveFewer: tools.withCount(design, -1) !== design,
     canBeThicker: canSize(1),
     canBeThinner: canSize(-1),
   };

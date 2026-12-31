@@ -7,6 +7,7 @@ import type {
   PresetShape,
   Structure,
 } from '../engine';
+import type { Copies } from './copies';
 import type { Pattern } from './pattern';
 import type { Side } from './sides';
 
@@ -38,7 +39,12 @@ export interface NewPattern extends Pattern {
   readonly size: number;
 }
 
-/** What the player is working on. At most one of `draft`, `selection`, `joint` and `pattern` is set. */
+/** Copies that were just made, and how many of the last members they are. */
+export interface NewCopies extends Copies {
+  readonly size: number;
+}
+
+/** What the player is working on. Of all that can be null, at most one is set. */
 export interface Design {
   readonly structure: Structure;
   /** The start of a member that has no end yet. */
@@ -55,18 +61,25 @@ export interface Design {
   readonly joint: JointPlace | null;
   /** The pattern that can still change as a whole. */
   readonly pattern: NewPattern | null;
+  /** The copies that can still change as a whole. */
+  readonly copies: NewCopies | null;
 }
 
 /** Returns the same design when it does not apply, so that it leaves no undo step. */
 export type Edit = (design: Design) => Design;
 
-export const EMPTY_DESIGN: Design = {
-  structure: { members: [], joints: [] },
+export const NOTHING_IN_HAND: Omit<Design, 'structure'> = {
   draft: null,
   selection: null,
   isNew: false,
   joint: null,
   pattern: null,
+  copies: null,
+};
+
+export const EMPTY_DESIGN: Design = {
+  ...NOTHING_IN_HAND,
+  structure: { members: [], joints: [] },
 };
 
 /** Selects a member, or nothing at all. A new member is done once it is no longer selected. */
@@ -75,13 +88,13 @@ export function select(design: Design, selection: Selection | null): Design {
   if (draft || (selection && !structure.members[selection.member])) return design;
   if (
     !design.joint &&
-    !(design.pattern && selection) &&
+    !((design.pattern ?? design.copies) && selection) &&
     current?.member === selection?.member &&
     current?.point === selection?.point
   )
     return design;
   const isNew = design.isNew && selection?.member === current?.member;
-  return { ...design, selection, isNew, joint: null, pattern: null };
+  return { ...design, selection, isNew, joint: null, pattern: null, copies: null };
 }
 
 export function selectedMember({ structure, selection }: Design): Member | null {

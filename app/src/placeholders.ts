@@ -1,4 +1,4 @@
-import type { PatternKind, PatternLimits, Side } from './editor';
+import type { CopyLimits, PatternKind, PatternLimits, Side } from './editor';
 import type { CurveType, MaterialId, ShapeType } from './engine';
 import type { Room } from './render/layout';
 import type { ShapeSizes } from './tools';
@@ -76,9 +76,14 @@ export const patternHeightOf = (material: MaterialId): number =>
 
 /**
  * PLACEHOLDER: a truss of 20 steps with crossed posts has 63 members. Its test takes about twice as
- * long to compute as it plays, on a fast computer (#164).
+ * long to compute as it plays, on a fast computer (#164). So copies are at most about as many.
  */
-export const PATTERN_LIMITS: PatternLimits = { narrowest: 2, mostSteps: 20 };
+export const PATTERN_LIMITS: PatternLimits & CopyLimits = {
+  narrowest: 2,
+  mostSteps: 20,
+  mostTimes: 20,
+  mostMembers: 60,
+};
 
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;

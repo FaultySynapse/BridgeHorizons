@@ -25,7 +25,7 @@ function drag({ tools }: World, from: [number, number], to: [number, number]): v
 
 const members = ({ editor }: World): Member[] => editor.design.structure.members;
 const pointed = ({ tools }: World) => tools.pointed.among.map(nameOf);
-const picked = ({ tools }: World) => tools.pointed.picked;
+const picked = ({ tools }: World) => tools.pointed.picked?.[0];
 
 test('a drag shows a truss and then adds it, as one step to undo', () => {
   const world = begin();
@@ -133,7 +133,7 @@ test('offers the members that overlap, for the first and for the second', () => 
   press(world, 1, 0.25);
   const index = offered(tools)?.indexOf('member 0') ?? -1;
   tools.lightChoice(index);
-  expect(tools.pointed).toMatchObject({ target: { member: 0 }, picked: { member: 1 } });
+  expect(tools.pointed).toMatchObject({ target: { member: 0 }, picked: [{ member: 1 }] });
   tools.choose(index);
   expect(tools.filling).toBe('first');
   expect(world.editor.design.pattern?.rails.map(([end]) => end?.position)).toEqual([

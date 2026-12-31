@@ -20,8 +20,8 @@ export interface Choosing {
 export interface Pointed {
   readonly target: Choice | null;
   readonly among: readonly Choice[];
-  /** What an earlier press picked, while the tool waits for what goes with it. */
-  readonly picked?: Choice;
+  /** What earlier presses picked, while the tool waits for what goes with it. */
+  readonly picked?: readonly Choice[];
 }
 
 export const NOTHING: Pointed = { target: null, among: [] };

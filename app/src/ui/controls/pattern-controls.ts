@@ -1,12 +1,13 @@
-import type { PatternKind } from '../../editor';
 import type { MaterialId } from '../../engine';
+import type { PatternChoice } from '../../tools';
 import { button, picker, row } from '../elements';
 import { formatHeights } from '../format';
 import { materialPicker, type Style } from './style-pickers';
 
 export interface MadePattern {
   count: number;
-  height: number;
+  /** Null for copies, which are as thick as what they are of. */
+  height: number | null;
   canHaveMore: boolean;
   canHaveFewer: boolean;
   canBeThicker: boolean;
@@ -14,16 +15,18 @@ export interface MadePattern {
 }
 
 export interface PatternState {
-  kind: PatternKind;
+  kind: PatternChoice;
   material: MaterialId;
   /** The pattern that was just made and can still change, or null. */
   made: MadePattern | null;
   /** Which of two members to press next, or whether there was no room between the last two. */
   filling: 'first' | 'second' | 'no room';
+  /** How many members are picked to be copied. */
+  picked: number;
 }
 
 export interface PatternActions {
-  pickPattern(kind: PatternKind): void;
+  pickPattern(kind: PatternChoice): void;
   restyle(style: Partial<Style>): void;
   /** `direction` is 1 for more and -1 for fewer. */
   changeCount(direction: 1 | -1): void;
@@ -33,11 +36,12 @@ export interface PatternActions {
   cancel(): void;
 }
 
-const PATTERN_NAMES: Record<PatternKind, string> = {
+const PATTERN_NAMES: Record<PatternChoice, string> = {
   zigzag: 'Zigzag',
   braced: 'Braced posts',
   crossed: 'Crossed posts',
   posts: 'Posts',
+  copies: 'Copies',
 };
 
 /** What the pattern tool offers: what to make, and then how many and how thick. */
@@ -62,7 +66,7 @@ export class PatternControls {
     this.thicker = button('+', () => actions.changeThickness(1), 'Thicker');
     this.numbers.append(this.fewer, this.count, this.more, this.thinner, this.height, this.thicker);
     this.kind.addEventListener('change', () => {
-      actions.pickPattern(this.kind.value as PatternKind);
+      actions.pickPattern(this.kind.value as PatternChoice);
     });
     this.material = materialPicker(materials, (material) => actions.restyle({ material }));
     this.finish = button('Done', actions.finish);
@@ -78,20 +82,32 @@ export class PatternControls {
     this.numbers.hidden = this.finish.hidden = !made;
     this.row.hidden = !state;
     if (made) {
-      this.count.textContent = `${made.count} ${made.count === 1 ? 'step' : 'steps'}`;
+      const [one, more] = state?.kind === 'copies' ? ['copy', 'copies'] : ['step', 'steps'];
+      this.count.textContent = `${made.count} ${made.count === 1 ? one : more}`;
       this.fewer.disabled = !made.canHaveFewer;
       this.more.disabled = !made.canHaveMore;
       this.thinner.disabled = !made.canBeThinner;
       this.thicker.disabled = !made.canBeThicker;
-      this.height.textContent = formatHeights([made.height, made.height]);
+      const { height } = made;
+      for (const element of [this.thinner, this.height, this.thicker]) {
+        element.hidden = height === null;
+      }
+      if (height !== null) this.height.textContent = formatHeights([height, height]);
     }
     if (!state) return;
     this.kind.value = state.kind;
     this.material.value = state.material;
+    // Copies are of the same material as what they are of.
+    this.material.hidden = state.kind === 'copies';
   }
 }
 
-export function patternHint({ made, filling }: PatternState): string {
+export function patternHint({ kind, made, filling, picked }: PatternState): string {
+  if (kind === 'copies') {
+    if (picked > 0) return 'Pick more, or drag them to where the first copy goes';
+    if (made) return 'Add more at the same distance, or copy something else';
+    return 'Drag a member to copy it, or press several to pick them first';
+  }
   if (filling === 'second') return 'Now press the member on the other side';
   if (filling === 'no room') return 'There is no room between those two';
   if (made) return 'Change it as a whole until it is done, or make the next one';

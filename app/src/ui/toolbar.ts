@@ -1,5 +1,5 @@
 import type { MaterialId, ShapeType } from '../engine';
-import type { Pull } from '../tools';
+import type { Pull, ToolId } from '../tools';
 import {
   type JointActions,
   JointControls,
@@ -131,7 +131,7 @@ export class Toolbar {
     this.shape.update(
       editing && tool === 'shape' ? { shape: newShape, material: newStyle.material } : null,
     );
-    this.pattern.update(editing && tool === 'pattern' ? state.pattern : null);
+    this.pattern.update(editing && isPattern(tool) ? state.pattern : null);
     this.bar.update(state);
 
     const hint = hintFor(state);
@@ -140,6 +140,8 @@ export class Toolbar {
     this.hint.dataset.urgent = String(state.problem !== null || state.pulls !== null);
   }
 }
+
+const isPattern = (tool: ToolId) => tool === 'pattern' || tool === 'copy';
 
 /** The one thing to say now, or an empty string. */
 export function hintFor(state: ToolbarState): string {
@@ -154,7 +156,7 @@ export function hintFor(state: ToolbarState): string {
     return state.started ? 'Press where it ends' : 'Drag from where the member starts to its end';
   }
   if (tool === 'shape') return shapeHint(state.newShape);
-  if (tool === 'pattern') {
+  if (isPattern(tool)) {
     const { choices, pattern } = state;
     const isUnclear = choices.count > 1 && (choices.listed || pattern.filling !== 'no room');
     return isUnclear ? choiceHint(choices) : patternHint(pattern);

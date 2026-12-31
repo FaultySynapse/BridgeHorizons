@@ -90,7 +90,7 @@ export class PatternTool extends Tool {
     if (this.span) return NOTHING;
     const pointed = pointedAmong(this.choicesAt(this.place));
     const first = this.first ? this.options.drawn().members.indexOf(this.first) : -1;
-    return first === -1 ? pointed : { ...pointed, picked: { kind: 'member', member: first } };
+    return first === -1 ? pointed : { ...pointed, picked: [{ kind: 'member', member: first }] };
   }
 
   override hover(at: ScreenPoint | null): void {

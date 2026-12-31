@@ -25,7 +25,7 @@ Asked for on 2026-12-30, and built in a first version:
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed.
 - **Choosing**: where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved.
-- **Helpers** take over laborious work, such as making a truss. Repeating a part along a line is still to come. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
+- **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 - **Shaping** a whole member is by dragging up or down from a button: its thickness, evenly or as an arch. Its place too.
 - **A small menu at a point** changes or removes only that one, and moves it with a finer touch.
 - **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
@@ -98,6 +98,7 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 - Pressing one member and then another fills the space between them. Any two paths will do, such as an arch and its deck. A mast and a deck are joined from where they meet outwards, on both sides if the mast stands in between. What would lie almost wholly inside either of them is left out. It does not know yet what was trimmed from them, so a post can end where nothing is left. The pointer lights up what a press would pick.
 - It starts with steps about as long as the two sides are apart, and with members half as thick as usual. Until the player is done with it, or makes the next one, its type, material, number of steps and thickness change it as a whole. After that they are ordinary members. ([Should it stay linked?](https://github.com/FaultySynapse/BridgeHorizons/issues/168))
 - There are at most 20 steps, shared by both sides of a mast, because more take too long to test on a phone.
+- **Copies** repeat members along a line. A drag shows where the first copy of a member goes, on the grid, and more follow at the same distance. Pressing several members first copies them together. Copies keep the joints that the player chose, also with what is not copied, such as a deck under a row of posts. They come back whole where the original was trimmed. There are at most 20 of each, and 60 in all.
 - The whole pattern is one step to undo, and so is each change to it.
 
 What works now, as a placeholder:
@@ -111,7 +112,7 @@ What works now, as a placeholder:
 - The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Where there are several, the player picks from the list of them.
 - The **shape tool** places a circle or a preset shape, of the shape and material picked. It is put down after each, and leaves the new one selected.
 - The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. Where members overlap, the list has the part of each. It stays open, so that the player can cut away several, or bring them back.
-- The **pattern tool** picks only members that something can be built along, so joints, circles and preset shapes never get in the way. Where several members overlap, the player picks from the list of them. The first of the two stays lit.
+- The **pattern tool** picks only members that something can be built along, so joints, circles and preset shapes never get in the way. Where several members overlap, the player picks from the list of them. The first of the two stays lit. **Copies** can also be of circles and preset shapes. A drag that begins where several overlap asks when it ends which one to copy, unless one of them is already picked.
 - The **pointer** lights up what a press would select, and outlines the members involved. Where a press could mean several things, all of them are outlined.
 - Such a press opens a **list** beside the place. It names each circle, joint and member there, with a small picture. Pointing at one lights it up on the bridge. A finger can slide over the list, and picks where it lifts. Escape closes it, and so does a press elsewhere, which then means what is there. Things count as in the same place if they overlap, or if they are too close together to tell which was meant, which is further for a finger than for a mouse. When only one thing is meant, it is selected at once.
 - The **load tool** shows stress and places [test loads](testing.md).

@@ -51,13 +51,15 @@ test('fills what a press selects, and outlines the members involved', () => {
 
 test('what an earlier press picked stays filled', () => {
   const picked = member(2);
-  expect(highlightOf({ target: null, among: [member(0), member(1)], picked }, DRAWN)).toEqual({
+  expect(
+    highlightOf({ target: null, among: [member(0), member(1)], picked: [picked] }, DRAWN),
+  ).toEqual({
     filled: [AREAS[2]],
     outlined: [AREAS[2], AREAS[0], AREAS[1]],
     point: null,
   });
   // Pointing at that again fills it once.
-  expect(highlightOf({ target: picked, among: [picked], picked }, DRAWN).filled).toEqual([
+  expect(highlightOf({ target: picked, among: [picked], picked: [picked] }, DRAWN).filled).toEqual([
     AREAS[2],
   ]);
 });

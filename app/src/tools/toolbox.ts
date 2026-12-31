@@ -1,4 +1,5 @@
 import {
+  changeCopies,
   changePattern,
   confirmMember,
   confirmPattern,
@@ -7,8 +8,10 @@ import {
   dropDraft,
   dropMember,
   dropPattern,
+  fittingTimes,
   isShape,
   type MemberStyle,
+  nextCount,
   type Pattern,
   type PatternKind,
   restyle,
@@ -24,6 +27,7 @@ import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
 import { Chooser, type Choosing, NOTHING, type Pointed } from './choices';
+import { CopyTool } from './copy-tool';
 import { JointTool } from './joint-tool';
 import { type LoadOptions, LoadTool } from './load-tool';
 import { ModifyTool } from './modify-tool';
@@ -60,17 +64,23 @@ export interface ToolboxOptions extends ToolOptions {
   onTap(at: ScreenPoint): void;
 }
 
+/** What the pattern tool can make. */
+export type PatternChoice = PatternKind | 'copies';
+
 /** Knows which tool is active, and passes presses on the view to it. */
 export class Toolbox implements PointerInputHandlers {
   private readonly options: ToolboxOptions;
   private readonly targets: Targets;
   private readonly chooser: Chooser;
   private readonly patternTool: PatternTool;
+  private readonly copyTool: CopyTool;
   private readonly tools: Record<ToolId, Tool>;
   private current: ToolId;
   private newStyle: MemberStyle;
   private newShape: ShapeType;
   private newPattern: PatternKind;
+  /** Whether the pattern tool was last used to copy. */
+  private copies = false;
 
   constructor(options: ToolboxOptions) {
     this.options = options;
@@ -79,6 +89,7 @@ export class Toolbox implements PointerInputHandlers {
     this.newPattern = options.pattern;
     this.targets = new Targets(options);
     this.chooser = new Chooser(options.onMarks);
+    this.copyTool = new CopyTool(options, this.targets, this.chooser);
     this.patternTool = new PatternTool(options, this.targets, this.chooser, () => ({
       kind: this.newPattern,
       material: this.newStyle.material,
@@ -92,6 +103,7 @@ export class Toolbox implements PointerInputHandlers {
         material: this.newStyle.material,
       })),
       pattern: this.patternTool,
+      copy: this.copyTool,
       trim: new TrimTool(options, this.targets, this.chooser),
       load: new LoadTool(options, options.loads),
     };
@@ -107,7 +119,8 @@ export class Toolbox implements PointerInputHandlers {
    * player did not ask to drop it.
    */
   toggle(id: ToolId): void {
-    this.pick(id === this.current ? 'modify' : id);
+    const meant = id === 'pattern' && this.copies ? 'copy' : id;
+    this.pick(meant === this.current ? 'modify' : meant);
   }
 
   pick(id: ToolId): void {
@@ -228,12 +241,15 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   /** What the pattern tool makes. */
-  get pattern(): PatternKind {
-    return this.newPattern;
+  get pattern(): PatternChoice {
+    return this.copies ? 'copies' : this.newPattern;
   }
 
   /** Changes that and the pattern that was just made. */
-  pickPattern(kind: PatternKind): void {
+  pickPattern(kind: PatternChoice): void {
+    this.copies = kind === 'copies';
+    this.pick(kind === 'copies' ? 'copy' : 'pattern');
+    if (kind === 'copies') return;
     this.changePattern(({ count, rails }) => ({
       kind,
       count: countOn(rails, kind, count, this.options.patterns.limits.mostSteps),
@@ -248,6 +264,23 @@ export class Toolbox implements PointerInputHandlers {
     this.options.editor.apply((design) =>
       design.pattern ? changePattern(design, changes(design.pattern)) : design,
     );
+  }
+
+  /** One step more or fewer of what was just made, if the design has room for that. */
+  withCount(design: Design, direction: 1 | -1): Design {
+    const { pattern, copies } = design;
+    const { limits } = this.options.patterns;
+    if (pattern) {
+      return changePattern(design, { count: nextCount(pattern, direction, limits.mostSteps) });
+    }
+    if (!copies) return design;
+    const { count, originals } = copies;
+    return changeCopies(design, fittingTimes(count + direction, originals.length, limits));
+  }
+
+  /** How many members are picked to be copied. */
+  get picked(): number {
+    return this.copyTool.pickedCount;
   }
 
   /** How far the player is with filling the space between two members. */
@@ -265,7 +298,9 @@ export class Toolbox implements PointerInputHandlers {
     this.switchTo(toolFor(design, this.current));
     // Such as after an undo. What is picked must be what is being drawn.
     this.newStyle = styleInHand(design) ?? this.newStyle;
+    if (design.copies) this.copies = true;
     if (design.pattern) {
+      this.copies = false;
       const { kind, material } = design.pattern;
       this.newPattern = kind;
       this.newStyle = { ...this.newStyle, material };
@@ -459,9 +494,13 @@ function styleInHand(design: Design): MemberStyle | null {
 }
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */
-function toolFor({ draft, isNew, selection, joint, pattern }: Design, current: ToolId): ToolId {
+function toolFor(
+  { draft, isNew, selection, joint, pattern, copies }: Design,
+  current: ToolId,
+): ToolId {
   if (draft || isNew) return 'build';
   if (pattern) return 'pattern';
+  if (copies) return 'copy';
   if (selection) return 'modify';
   return joint && current !== 'joint' ? 'modify' : current;
 }

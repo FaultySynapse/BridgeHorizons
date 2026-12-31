@@ -1,6 +1,6 @@
 import type { MaterialId, Member, Point } from '../engine';
 import { removeMember, restyle } from './adjust';
-import { type Design, type MemberStyle, samePoint } from './design';
+import { type Design, type MemberStyle, NOTHING_IN_HAND, samePoint } from './design';
 import { placementOn, sideOf } from './sides';
 
 // Edits for drawing a new member.
@@ -9,7 +9,7 @@ import { placementOn, sideOf } from './sides';
 export function startMember(design: Design, style: MemberStyle, start: Point): Design {
   const { material, curve, side } = style;
   const draft = { material, curve, side, start };
-  return { ...design, draft, selection: null, isNew: false, joint: null, pattern: null };
+  return { ...NOTHING_IN_HAND, structure: design.structure, draft };
 }
 
 /** The member between two places, or null if they are the same. */
@@ -32,12 +32,9 @@ export function addNewMember(design: Design, member: Member): Design {
 /** Adds a member that needs nothing more, and selects it. */
 export function addMember({ structure }: Design, member: Member): Design {
   return {
+    ...NOTHING_IN_HAND,
     structure: { ...structure, members: [...structure.members, member] },
-    draft: null,
     selection: { member: structure.members.length, point: null },
-    isNew: false,
-    joint: null,
-    pattern: null,
   };
 }
 
