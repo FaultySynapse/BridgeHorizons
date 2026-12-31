@@ -2,7 +2,9 @@ import { BoxGeometry, CylinderGeometry, Euler, Matrix4, Quaternion, Vector3 } fr
 import { random } from '../../textures';
 import { airliner } from '../aircraft';
 import { City, skyline } from '../buildings';
-import { BIPLANE, type Buried, bury, GNOME, LUGGAGE, MOLE } from '../buried';
+import { type Buried, bury } from '../buried/buried';
+import { CABLES, WATER_MAIN } from '../buried/finds';
+import { BIPLANE, GNOME, LUGGAGE, MOLE } from '../buried/jokes';
 import { cutBank, embankment, floorOf, footings, painted, painting } from '../ground';
 import { loop } from '../motion';
 import { FACE, section } from '../section';
@@ -10,7 +12,7 @@ import { Batch } from '../shapes';
 import type { Template } from '../template';
 import { car, lamp, lorry } from '../traffic';
 
-const BURIED: Buried = { left: [BIPLANE, LUGGAGE], right: [GNOME, MOLE] };
+const BURIED: Buried = { left: [[CABLES, BIPLANE, LUGGAGE]], right: [[GNOME, MOLE], [WATER_MAIN]] };
 
 /** How wide the road under the bridge is, in metres. */
 const LANE = 9.4;
@@ -125,7 +127,7 @@ export const airport: Template = (place) => {
     ...footings(place, 'meadow'),
     ...section(place, 'meadow'),
     ...bury(place, BURIED),
-    ...floorOf(place, 'apron', { lane: { surface: 'lane', width: LANE } }),
+    ...floorOf(place, 'apron', { surface: 'lane', width: LANE }),
     ...painted(marks, place),
     ...field.meshes(surfaces('plain')),
     ...field.shadows(floor + 0.03, surfaces('shadeOnStone')),

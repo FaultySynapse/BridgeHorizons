@@ -10,7 +10,6 @@ import {
   Vector3,
 } from 'three';
 import type { Bank } from './land';
-import { drift } from './motion';
 import { DRAWN, FACE } from './section';
 import { type Batch, byPlace, inMetres, loft, wall } from './shapes';
 import type { SurfaceName } from './surfaces';
@@ -145,20 +144,33 @@ type Ends = readonly [from: number, to: number];
 /** How far the floor comes forward from the cut through the ground, past the camera. In metres. */
 export const FORWARD = 1000;
 
+/** A level surface between the banks, `above` the bottom of the gap. */
+export function level(
+  { floor, gap }: Place,
+  material: Material,
+  width: number,
+  depth: number,
+  z: number,
+  above = 0,
+): Mesh {
+  const plane = new PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
+  byPlace(plane.translate(gap.middle, floor + above, z));
+  return new Mesh(plane, material);
+}
+
 /**
- * Level water, or whatever else is at the bottom of the gap. In front of the cut it goes on past the
- * camera, but only as wide as the gap. Water drifts towards the player at this `speed`, in metres a
- * second. The player may build below it, so it has to be one of the surfaces that let that show. In
- * front there can be a `lane` of another surface along the middle.
+ * The level ground at the bottom of the gap, where there is no water. In front of the cut it goes on
+ * past the camera, but only as wide as the gap. The player may build below it, so it has to be one
+ * of the surfaces that let that show. In front there can be a `lane` of another surface along the
+ * middle.
  */
 export function floorOf(
-  { floor, gap, motion, room, surfaces }: Place,
+  { floor, gap, room, surfaces }: Place,
   surface: SurfaceName,
-  { speed = 0, lane }: { speed?: number; lane?: { surface: SurfaceName; width: number } } = {},
+  lane?: { surface: SurfaceName; width: number },
 ): Mesh[] {
-  if (speed > 0) drift(motion, surfaces(surface), speed);
   const front = FACE * room.front;
-  const level = (name: SurfaceName, [left, right]: Ends, [far, near]: Ends) => {
+  const sheet = (name: SurfaceName, [left, right]: Ends, [far, near]: Ends) => {
     const plane = new PlaneGeometry(right - left, near - far).rotateX(-Math.PI / 2);
     byPlace(plane.translate((left + right) / 2, floor, (far + near) / 2));
     const mesh = new Mesh(plane, surfaces(name));
@@ -170,11 +182,11 @@ export function floorOf(
   const { left, right, middle } = gap;
   const half = (lane?.width ?? 0) / 2;
   return shaded([
-    ...level(surface, [middle - 800, middle + 800], [front - 700, front]),
+    ...sheet(surface, [middle - 800, middle + 800], [front - 700, front]),
     // Side by side, as two on top of each other would hide more.
-    ...level(surface, [left, middle - half], ahead),
-    ...(lane ? level(lane.surface, [middle - half, middle + half], ahead) : []),
-    ...level(surface, [middle + half, right], ahead),
+    ...sheet(surface, [left, middle - half], ahead),
+    ...(lane ? sheet(lane.surface, [middle - half, middle + half], ahead) : []),
+    ...sheet(surface, [middle + half, right], ahead),
   ]);
 }
 
@@ -213,12 +225,21 @@ export function painted(marks: Batch, { surfaces }: Place): Mesh[] {
 }
 
 /**
- * What the ground that the player builds on stands on, where it ends above the floor.
+ * What the ground that the player builds on stands on, where it ends above the floor. In the gap it goes
+ * on to the bed, which is this `deep` below. Beside it, the cut goes on from the floor.
  */
-export function footings({ footings, floor, room, surfaces }: Place, surface: SurfaceName): Mesh[] {
+export function footings(
+  { footings, floor, gap, room, surfaces }: Place,
+  surface: SurfaceName,
+  deep = 0,
+): Mesh[] {
   return shaded(
-    footings.map(({ left, right, top }) => {
-      const height = top - floor + 1;
+    footings.flatMap(({ left, right, top }) => {
+      const isInGap = left >= gap.left && right <= gap.right;
+      if (!isInGap && top <= floor) return [];
+      // Two faces in one plane would flicker, so they hardly overlap.
+      const height = top - floor + (isInGap ? deep + 1 : LAP);
+      if (height <= 0) return [];
       const block = new BoxGeometry(right - left, height, 2 * FACE * room.front);
       block.translate((left + right) / 2, top - height / 2, 0);
       byPlace(block);
