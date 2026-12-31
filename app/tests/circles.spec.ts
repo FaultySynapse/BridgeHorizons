@@ -42,15 +42,12 @@ test('one press places a circle, which the bridge and the bank then turn on', as
     await tap(page, hasTouch);
     await expect(choices(page)).toBeVisible({ timeout: 1000 });
   }).toPass();
+  await expect(choices(page).getByRole('button')).toHaveText([/^Steel circle/, /^Steel member/]);
+  // Its joints with both, and that between them.
+  await press(page, 'Joint');
+  await tap(page, hasTouch);
   const rows = await choices(page).getByRole('button').allInnerTexts();
-  expect(rows.map((row) => row.split('\n')[0])).toEqual([
-    'Steel circle',
-    // Its joints with both, and that between them.
-    expect.any(String),
-    expect.any(String),
-    expect.any(String),
-    'Steel member',
-  ]);
+  expect(rows).toHaveLength(3);
   expect(rows.filter((row) => row.startsWith('Sliding joint'))).toHaveLength(2);
   expect(rows.filter((row) => row.startsWith('No interaction'))).toHaveLength(1);
   await choose(page, /^Sliding joint/);
@@ -81,7 +78,7 @@ test('dragging its centre moves it off the bank', async ({ page, hasTouch }) => 
   await drag.lift();
   await page.keyboard.press('Escape');
   // Only the bank and the bridge are left there, and they are bolted again.
+  await press(page, 'Joint');
   await tap(page, hasTouch);
-  await choose(page, /^Bolted joint/);
   await expect(type(page)).toHaveValue('bolted');
 });
