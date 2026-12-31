@@ -16,10 +16,12 @@ export interface Choosing {
   readonly lit: number | null;
 }
 
-/** What the player points at: one thing, or several that a press could mean. */
+/** What to light up: what the player points at, which is one thing or several that a press could mean. */
 export interface Pointed {
   readonly target: Choice | null;
   readonly among: readonly Choice[];
+  /** What an earlier press picked, while the tool waits for what goes with it. */
+  readonly picked?: Choice;
 }
 
 export const NOTHING: Pointed = { target: null, among: [] };

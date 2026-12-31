@@ -25,6 +25,7 @@ const STATE: ToolbarState = {
   moved: null,
   joint: null,
   hasJoints: true,
+  pattern: { kind: 'zigzag', material: 'steel', made: null, filling: 'first' },
   trim: { hasParts: true, overlapping: 0, choosing: false },
   choices: { count: 0, listed: false },
   problem: null,
@@ -86,6 +87,29 @@ test('says when a press could mean several things, and when to pick one', () => 
   expect(hint('modify', 1)).toBe('A note');
   expect(hint('modify', 3)).toBe('3 things are here. Press to choose');
   expect(hint('joint', 2, true)).toMatch(/Pick one$/);
+});
+
+test('the pattern tool says which member to press, and what can change', () => {
+  const hint = (pattern: Partial<ToolbarState['pattern']>) =>
+    hintFor({ ...STATE, tool: 'pattern', pattern: { ...STATE.pattern, ...pattern } });
+  expect(hint({})).toMatch(/^Drag from corner to corner/);
+  expect(hint({ filling: 'second' })).toMatch(/on the other side/);
+  expect(hint({ filling: 'no room' })).toMatch(/no room/);
+  const can = { canHaveMore: true, canHaveFewer: true, canBeThicker: true, canBeThinner: true };
+  const made = { count: 4, height: 0.5, ...can };
+  expect(hint({ made })).toMatch(/^Change it as a whole/);
+  expect(hint({ made, filling: 'second' })).toMatch(/on the other side/);
+  const crowded = (filling: 'second' | 'no room', listed = false) =>
+    hintFor({
+      ...STATE,
+      tool: 'pattern',
+      pattern: { ...STATE.pattern, filling },
+      choices: { count: 2, listed },
+    });
+  expect(crowded('second')).toMatch(/^2 things are here/);
+  expect(crowded('second', true)).toMatch(/Pick one$/);
+  // The pointer is still where the press was.
+  expect(crowded('no room')).toMatch(/no room/);
 });
 
 test('while a button is held it says what a drag does, and then how far the point went', () => {

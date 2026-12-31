@@ -49,6 +49,19 @@ test('fills what a press selects, and outlines the members involved', () => {
   });
 });
 
+test('what an earlier press picked stays filled', () => {
+  const picked = member(2);
+  expect(highlightOf({ target: null, among: [member(0), member(1)], picked }, DRAWN)).toEqual({
+    filled: [AREAS[2]],
+    outlined: [AREAS[2], AREAS[0], AREAS[1]],
+    point: null,
+  });
+  // Pointing at that again fills it once.
+  expect(highlightOf({ target: picked, among: [picked], picked }, DRAWN).filled).toEqual([
+    AREAS[2],
+  ]);
+});
+
 test('only outlines all that a press could mean, while that is not clear', () => {
   const among = [joint([{ member: 0 }, { anchor: 0 }]), member(0), member(1)];
   expect(highlightOf({ target: null, among }, DRAWN)).toEqual({

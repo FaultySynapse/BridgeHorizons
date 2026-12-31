@@ -36,7 +36,7 @@ function editorWith(...edits: ((design: Design) => Design)[]) {
   return { editor, onChange };
 }
 
-const isNew = { draft: null, isNew: true, pickedSide: 'middle', joint: null };
+const isNew = { draft: null, isNew: true, pickedSide: 'middle', joint: null, pattern: null };
 
 test('a new member is selected, and stays new while it is shaped', () => {
   const { editor } = editorWith(start(0), draw(0, 5));

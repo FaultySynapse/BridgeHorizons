@@ -3,7 +3,7 @@ import type { Choice, Drawn, Pointed } from './tools';
 
 /** What to light up on the structure. */
 export interface Highlight {
-  /** What a press would select. */
+  /** What a press would select, and what an earlier one picked. */
   readonly filled: readonly MemberArea[];
   /** That, and the members that it involves. Or all that a press could mean, if that is not clear. */
   readonly outlined: readonly MemberArea[];
@@ -12,15 +12,16 @@ export interface Highlight {
 }
 
 /** Works out what to light up. The trim tool marks parts by itself. */
-export function highlightOf({ target, among }: Pointed, drawn: Drawn): Highlight {
+export function highlightOf({ target, among, picked }: Pointed, drawn: Drawn): Highlight {
   const own = target ? areasOf(target, drawn) : [];
+  const before = picked ? areasOf(picked, drawn) : [];
   const involved = new Set((target ? [target] : among).flatMap(membersOf));
   const joints = target ? own : among.flatMap((choice) => regionOf(choice));
   const members = [...involved].flatMap((index) => drawn.shapes[index]?.areas ?? []);
   const station = target?.kind === 'point' && drawn.members[target.member]?.stations[target.point];
   return {
-    filled: own,
-    outlined: [...new Set([...members, ...joints])],
+    filled: [...new Set([...before, ...own])],
+    outlined: [...new Set([...before, ...members, ...joints])],
     point: station ? station.position : null,
   };
 }

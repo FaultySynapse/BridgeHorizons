@@ -1,12 +1,19 @@
 import {
+  changePattern,
   confirmMember,
+  confirmPattern,
+  countOn,
   type Design,
   dropDraft,
   dropMember,
+  dropPattern,
   isShape,
   type MemberStyle,
+  type Pattern,
+  type PatternKind,
   restyle,
   restyleNew,
+  rounded,
   select,
   selectedMember,
   sideOf,
@@ -20,6 +27,7 @@ import { Chooser, type Choosing, NOTHING, type Pointed } from './choices';
 import { JointTool } from './joint-tool';
 import { type LoadOptions, LoadTool } from './load-tool';
 import { ModifyTool } from './modify-tool';
+import { PatternTool } from './pattern-tool';
 import { ShapeTool } from './shape-tool';
 import { Targets } from './targets';
 import {
@@ -38,6 +46,8 @@ export interface ToolboxOptions extends ToolOptions {
   style: MemberStyle;
   /** The shape to add at the start. */
   shape: ShapeType;
+  /** The pattern to make at the start. */
+  pattern: PatternKind;
   loads: LoadOptions;
   /** Whether the current mode allows changes. When it does not, only the view can be moved. */
   canEdit(): boolean;
@@ -55,17 +65,24 @@ export class Toolbox implements PointerInputHandlers {
   private readonly options: ToolboxOptions;
   private readonly targets: Targets;
   private readonly chooser: Chooser;
+  private readonly patternTool: PatternTool;
   private readonly tools: Record<ToolId, Tool>;
   private current: ToolId;
   private newStyle: MemberStyle;
   private newShape: ShapeType;
+  private newPattern: PatternKind;
 
   constructor(options: ToolboxOptions) {
     this.options = options;
     this.newStyle = styleInHand(options.editor.design) ?? options.style;
     this.newShape = options.shape;
+    this.newPattern = options.pattern;
     this.targets = new Targets(options);
     this.chooser = new Chooser(options.onMarks);
+    this.patternTool = new PatternTool(options, this.targets, this.chooser, () => ({
+      kind: this.newPattern,
+      material: this.newStyle.material,
+    }));
     this.tools = {
       modify: new ModifyTool(options, this.targets, this.chooser),
       build: new BuildTool(options, this.targets, () => this.newStyle),
@@ -74,6 +91,7 @@ export class Toolbox implements PointerInputHandlers {
         shape: this.newShape,
         material: this.newStyle.material,
       })),
+      pattern: this.patternTool,
       trim: new TrimTool(options, this.targets, this.chooser),
       load: new LoadTool(options, options.loads),
     };
@@ -85,7 +103,7 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   /**
-   * Picks up a tool, or puts it down if it is the active one. A new member is done then, because the
+   * Picks up a tool, or puts it down if it is the active one. A new member or pattern is done then, because the
    * player did not ask to drop it.
    */
   toggle(id: ToolId): void {
@@ -97,6 +115,7 @@ export class Toolbox implements PointerInputHandlers {
     const { editor } = this.options;
     editor.apply(dropDraft);
     editor.apply(confirmMember, false);
+    editor.apply(confirmPattern, false);
     this.switchTo(id);
     // What stays selected is only what the tool can change. A joint goes with its tool.
     const { selection, joint } = editor.design;
@@ -105,7 +124,7 @@ export class Toolbox implements PointerInputHandlers {
     this.options.onPreview();
   }
 
-  /** Takes back the latest thing: the open list, or else the press under way, or else the new member, or else the tool. */
+  /** Takes back the latest thing: the open list, or else the press under way, or else what is new, or else the tool. */
   back(): void {
     if (this.chooser.close()) return;
     const { editor } = this.options;
@@ -114,7 +133,12 @@ export class Toolbox implements PointerInputHandlers {
       this.cancel();
       return;
     }
+    if (this.tool.takeBack()) {
+      this.options.onPreview();
+      return;
+    }
     editor.apply(dropMember);
+    editor.apply(dropPattern);
     if (editor.design === design) this.pick('modify');
   }
 
@@ -139,6 +163,7 @@ export class Toolbox implements PointerInputHandlers {
     }
     this.newStyle = { ...this.newStyle, ...style };
     editor.apply((design) => restyleNew(design, style, heightOf));
+    this.restylePattern();
     this.options.onPreview();
   }
 
@@ -202,6 +227,35 @@ export class Toolbox implements PointerInputHandlers {
     this.options.onPreview();
   }
 
+  /** What the pattern tool makes. */
+  get pattern(): PatternKind {
+    return this.newPattern;
+  }
+
+  /** Changes that and the pattern that was just made. */
+  pickPattern(kind: PatternKind): void {
+    this.changePattern(({ count, rails }) => ({
+      kind,
+      count: countOn(rails, kind, count, this.options.patterns.limits.mostSteps),
+    }));
+    // One that has no room for this kind stays as it was.
+    this.newPattern = this.options.editor.design.pattern?.kind ?? kind;
+    this.options.onPreview();
+  }
+
+  /** Changes the pattern that was just made, if there is one. */
+  changePattern(changes: (pattern: Pattern) => Partial<Pattern>): void {
+    this.options.editor.apply((design) =>
+      design.pattern ? changePattern(design, changes(design.pattern)) : design,
+    );
+  }
+
+  /** How far the player is with filling the space between two members. */
+  get filling(): 'first' | 'second' | 'no room' {
+    if (this.patternTool.hasFirst) return 'second';
+    return this.patternTool.hasNoRoom ? 'no room' : 'first';
+  }
+
   /** Call when the design changes. It can have been left with another tool, such as before an undo. */
   designChanged(): void {
     const { design } = this.options.editor;
@@ -211,6 +265,11 @@ export class Toolbox implements PointerInputHandlers {
     this.switchTo(toolFor(design, this.current));
     // Such as after an undo. What is picked must be what is being drawn.
     this.newStyle = styleInHand(design) ?? this.newStyle;
+    if (design.pattern) {
+      const { kind, material } = design.pattern;
+      this.newPattern = kind;
+      this.newStyle = { ...this.newStyle, material };
+    }
   }
 
   /** Call when the finished members have been drawn. */
@@ -269,7 +328,8 @@ export class Toolbox implements PointerInputHandlers {
     if (!this.options.canEdit()) return NOTHING;
     const { choosing } = this;
     if (!choosing) return this.tool.pointed;
-    return { target: choosing.choices[choosing.lit ?? -1] ?? null, among: choosing.choices };
+    const target = choosing.choices[choosing.lit ?? -1] ?? null;
+    return { ...this.tool.pointed, target, among: choosing.choices };
   }
 
   /** The player points at one of the things to choose between, or at none. */
@@ -358,6 +418,19 @@ export class Toolbox implements PointerInputHandlers {
     if (this.span || this.point) this.options.onMarks();
   }
 
+  /** The new pattern gets as much thinner or thicker as is usual for its material. */
+  private restylePattern(): void {
+    const { editor, patterns } = this.options;
+    const { material } = this.newStyle;
+    this.changePattern(({ height, material: before }) => ({
+      material,
+      height: rounded((height * patterns.heightOf(material)) / patterns.heightOf(before)),
+    }));
+    // One that would get too thick for its size stays as it was.
+    const { pattern } = editor.design;
+    if (pattern) this.newStyle = { ...this.newStyle, material: pattern.material };
+  }
+
   private get tool(): Tool {
     return this.tools[this.current];
   }
@@ -386,8 +459,9 @@ function styleInHand(design: Design): MemberStyle | null {
 }
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */
-function toolFor({ draft, isNew, selection, joint }: Design, current: ToolId): ToolId {
+function toolFor({ draft, isNew, selection, joint, pattern }: Design, current: ToolId): ToolId {
   if (draft || isNew) return 'build';
+  if (pattern) return 'pattern';
   if (selection) return 'modify';
   return joint && current !== 'joint' ? 'modify' : current;
 }

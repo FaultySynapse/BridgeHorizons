@@ -16,6 +16,8 @@ const ICONS = {
   joint:
     '<path d="M3.5 9h17M3.5 15h17M9 3.500v17M15 3.500v17"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   shape: '<circle cx="9" cy="9" r="5.5"/><path d="M12.5 17v3.500h8v-8H17"/>',
+  /** A truss. */
+  pattern: '<path d="M3 17.5h18M7.500 6.500h9M3 17.500l4.500-11 4.500 11 4.500-11 4.500 11"/>',
   trim: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="6" cy="17.5" r="2.5"/><path d="M8 8.2 20 17M8 15.8 20 7"/>',
   load: '<circle cx="12" cy="5.5" r="2.25"/><path d="M7.5 9h9l3 10.500h-15z" fill="currentColor"/>',
   undo: '<path d="M8.5 5 4 9.5 8.5 14M4.5 9.500H14a5 5 0 0 1 0 10h-3"/>',
