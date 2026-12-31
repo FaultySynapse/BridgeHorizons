@@ -19,7 +19,7 @@ import { makeSurfaces, type Surfaces } from './surfaces';
 import { TEMPLATES } from './templates';
 
 /** How much paler the scenery is while colours on the bridge stand for values. */
-const FADED = 0.78;
+export const FADED = 0.78;
 
 /** What is around the bridge. It is only looked at: nothing can be built on it or run into it. */
 export class Scenery {

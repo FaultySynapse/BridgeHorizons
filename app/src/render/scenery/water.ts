@@ -150,14 +150,14 @@ function stones(place: Place, water: River): Mesh[] {
 }
 
 /** Its picture as seen from above, also where it is steep. */
-function lay(geometry: Mesh['geometry']): void {
+export function lay(geometry: Mesh['geometry']): void {
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i), position.getZ(i));
 }
 
 /** Makes it darker the deeper it is, as the water takes some of the light. */
-function sink(geometry: Mesh['geometry'], floor: number): void {
+export function sink(geometry: Mesh['geometry'], floor: number): void {
   const position = geometry.getAttribute('position');
   const colour = geometry.getAttribute('color');
   const colours = new Float32Array(3 * position.count);

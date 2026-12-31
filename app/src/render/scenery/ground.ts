@@ -67,6 +67,9 @@ export function cutBank(
   const box = new BoxGeometry(WIDE + LAP, height, depth);
   box.translate(outer + (side * (WIDE - LAP)) / 2, top - height / 2, face - depth / 2);
   byPlace(box);
+  // Only the top and the front. A side would show as a thin line at the edge of what stands beside it.
+  const seen = [2, 4];
+  box.groups = box.groups.filter(({ materialIndex = 0 }) => seen.includes(materialIndex));
   const [on, inside] = [surfaces(land), surfaces(cut)];
 
   const strip = new PlaneGeometry(WIDE, 2 * room.inner).rotateX(-Math.PI / 2);
