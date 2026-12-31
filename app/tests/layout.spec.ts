@@ -185,6 +185,8 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
 test('nothing covers anything else with a new shape or member, at any phone size', async ({
   page,
 }) => {
+  // Results stay on with every tool.
+  await showStress(page);
   await press(page, 'Shape');
   await page.getByRole('combobox', { name: 'Shape' }).selectOption('hexagon');
   await expectRoom(page, 'Shape with a hexagon', false);
