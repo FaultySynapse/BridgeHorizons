@@ -18,6 +18,8 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - **Cost** is a price per volume for each material, and a price for the area that each joint covers. Cost should be predictable and should not penalise strange shapes. A road surface is free.
 - **Cost breakdown.** Pressing the cost shows what it is made up of: amounts, rates and a total for each line.
 - **Prices and choice differ by level.** A level can change what some joints and materials cost, or leave them out, so that levels call for different bridges.
+  - Early on, this keeps things simple, so that the player learns slowly. Some tools and materials only come after a few early challenges.
+  - Later, it adds challenge, and disrupts a player who keeps building the same way.
 - **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points, which are used up. The player chooses what to open first.
 - **The scenario screen** fills the view, shows the achievements of each scenario as tokens, and has a styled tree. (v wrote "changeling tokens". We read this as challenge tokens. [#163](https://github.com/FaultySynapse/BridgeHorizons/issues/163))
 - **Dev mode**, with a button that unlocks all scenarios, makes it easier to test the others. It also has an option to clear progress.
@@ -32,6 +34,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - The first budget leaves room for a plain beam of any material, as thick as it starts out. In Heavy load, Middle pier, Long gap and Step up the budget rules out just making a plain beam thicker, so that a clever shape is the way through. The cost targets among the achievements are below the budget.
 - What a player passed before there were budgets stays passed. A safety-margin achievement earned in Middle pier keeps its point, but is no longer listed.
 - What is not as usual in a level is listed with its goals, such as "Steel: 50% off" or "No glued joints". What is left out is not offered, and a joint that would start out as a missing type starts out as the next one that is there. Sliding is always there, so that anything can rest on the ground. How a level should tell the player is open.
+- The rules so far only try this out, and do not yet follow that order: the early levels leave out nothing. A level cannot hold back tools yet.
 - A bridge from before a level lost a material comes back in the first material that the level has, as thick as suits that. A joint of a type that the level lost is again as if the player had not chosen.
 - A main goal can have several parts. All have to be met, and the player learns which were not and why.
 - Achievements only count in a test that meets the main goal. The player sees while building which ones the design already rules out, such as a cost target that it is over. Over budget none can be earned, which the cross at the budget says for all of them.
