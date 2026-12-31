@@ -83,6 +83,20 @@ export const drawBridge = (page: Page, material?: string) => draw(page, 0.07, 0.
 /** A steel beam across the gap, which carries the truck. */
 export const drawStrongBridge = (page: Page) => drawBridge(page, 'steel');
 
+/** A steel beam across the gap that is a metre high, so that there is room to press on its edges. */
+export async function drawThickBridge(page: Page): Promise<void> {
+  await drawStrongBridge(page);
+  await thicken(page);
+}
+
+/** Makes the selected member a metre high, and says in how many steps. */
+export async function thicken(page: Page): Promise<number> {
+  const height = page.locator('.member output.heights');
+  let steps = 0;
+  for (; (await height.textContent()) !== 'Height 1 m'; steps++) await press(page, 'Higher');
+  return steps;
+}
+
 /** Shows stress under own weight, and any test loads. Nothing is selected afterwards. */
 export async function showStress(page: Page): Promise<void> {
   await toggleTool(page, 'Loads');

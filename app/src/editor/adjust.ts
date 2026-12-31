@@ -70,6 +70,11 @@ export function selectedHeights(design: Design): [number, number] | null {
   return heights?.length ? [Math.min(...heights), Math.max(...heights)] : null;
 }
 
+/** The finest step of any material in metres, so that a converted thickness is still a round number. */
+const FINEST = 0.05;
+
+const toStep = (height: number) => Math.max(FINEST, rounded(Math.round(height / FINEST) * FINEST));
+
 /**
  * A path stays a path, a circle a circle, and any other shape can only become another such shape.
  * Members that follow a path get as much thicker or thinner as is usual for the new material, and can
@@ -95,7 +100,7 @@ export function restyle(
   if (scale === 1) return changeSelected(design, changes);
   const stations = member.stations.map((station) => ({
     ...station,
-    height: rounded(station.height * scale),
+    height: toStep(station.height * scale),
   }));
   return changeSelected(design, { ...changes, stations });
 }

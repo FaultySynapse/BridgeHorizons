@@ -165,7 +165,7 @@ test('the menu at a point covers nothing else, and not the point, at any phone s
   await pressBridge(page, 0.3);
   // This gives it a point in the middle.
   await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');
-  await expect(page.getByText('Height 0.5 to 1 m')).toBeVisible();
+  await expect(page.getByText('Height 0.15 to 0.3 m')).toBeVisible();
   await page.mouse.click(0.5 * width, 0.5 * height);
   await expect(menu).toBeVisible();
   await expectRoom(page, 'A selected point with stress', false);

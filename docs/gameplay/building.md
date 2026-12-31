@@ -76,10 +76,20 @@ How we read v's five joints, to be tried out:
 How we read shaping by dragging, to be tried out:
 
 - Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps. How a player who cannot drag or use keys gets at Arch and Move, of a member or a point, is [open](https://github.com/FaultySynapse/BridgeHorizons/issues/201).
-- **Height** changes every point by the same. At the thickest point the edges go in steps of a quarter metre from the line, finer for cables, so that members line up. Whether every point should land on the grid is open there too, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
+- **Height** changes every point by the same. At the thickest point the edges go in fine steps from the line, so that members line up. How fine depends on the material, as below. Whether every point should land on the grid is open there too, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
 - **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
 - **Move** shifts the member at a quarter of the speed of the drag, in steps of a quarter metre.
 - It stops at the least thickness, and keeps its shape there.
+- How thick a member starts out, and the steps of its thickness, suit its material. v found the first ones too thick and too coarse to make a bridge fail. In metres:
+
+  | | Starts at | Steps | Least |
+  | --- | --- | --- | --- |
+  | Concrete | 0.8 | 0.1 | 0.2 |
+  | Timber | 0.5 | 0.1 | 0.2 |
+  | Steel | 0.3 | 0.05 | 0.1 |
+  | Cable | 0.2 | 0.05 | 0.05 |
+
+  So short, straight wood starts out as [planks](vision.md#joints-and-members), and becomes a glued beam when it is made thicker than 0.75 m.
 - Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. v asked for the same fine touch when moving a whole member. That speed and grid are our guess for both ([#25](https://github.com/FaultySynapse/BridgeHorizons/issues/25)). It keeps clear of the point and goes away while the point is dragged itself. On low screens the other controls make room for it, and on phones it waits while the goals are open.
 
 How we read thickness above, on or below the line, to be tried out:
@@ -150,7 +160,7 @@ What works now, as a placeholder:
 Cables, as a placeholder. They are in the material menu wherever steel is, and [how they should behave](https://github.com/FaultySynapse/BridgeHorizons/issues/166) is open:
 
 - A cable is a member of [steel rope](../../crates/bh-model/src/material.rs), with any curve, and as thick as the player likes. It can be far thinner than other members, because it holds four times as much as steel and costs 60% as much for its volume.
-- A new one is 0.2 m thick, a fifth of other members, and minus and plus change that in steps of 5 cm, down to 5 cm. A member that becomes a cable gets as much thinner, and thicker again when it becomes something else.
+- A new one is 0.2 m thick, and minus and plus change that in steps of 5 cm, down to 5 cm. A member that becomes a cable gets as much thinner, and thicker again when it becomes something else.
 - One that is pushed goes slack. It does no harm, holds nothing, and pulls again when it is stretched. One that is pulled too hard snaps at once.
 - What only stands on cables sinks and falls. The load tool says that it is not held. A cable that is short and thick crumples to three quarters of its length at most, and one up to a few times longer than it is thick holds. The load tool can call a thick one held that crumples in Test.
 - A circle or a preset shape of cable material is solid, and takes a push like any other.

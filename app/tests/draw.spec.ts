@@ -58,14 +58,14 @@ test('a cable is offered, and is thinner and cheaper than steel', async ({ page 
   await material.selectOption('steel');
   await dragMouse(page, [0.1, 0.5], [0.9, 0.5]);
   const height = page.locator('output.heights:visible');
-  await expect(height).toHaveText('Height 1 m');
+  await expect(height).toHaveText('Height 0.3 m');
   const paid = async () => Number((await settledCost(page)).replace(/\D/g, ''));
   await expect.poll(paid).toBeGreaterThan(0);
   const steel = await paid();
   await material.selectOption('cable');
   await expect(height).toHaveText('Height 0.2 m');
-  // A fifth as thick, at 60% of the price. Its joints cost a little too.
-  await expect.poll(async () => (await paid()) / steel).toBeLessThan(0.15);
+  // Two thirds as thick, at 60% of the price. Its joints cost a little too.
+  await expect.poll(async () => (await paid()) / steel).toBeLessThan(0.55);
   await press(page, 'Lower');
   await expect(height).toHaveText('Height 0.15 m');
 });
@@ -189,17 +189,17 @@ async function drawAcross(page: Page, hasTouch: boolean): Promise<void> {
 
 test('adjusts the heights of a member and of one point', async ({ page, hasTouch }) => {
   await drawAcross(page, hasTouch);
-  await expect(page.getByText('Height 1 m', { exact: true })).toBeVisible();
+  await expect(page.getByText('Height 0.8 m', { exact: true })).toBeVisible();
   const before = await settledCost(page);
   await press(page, 'Higher');
   await press(page, 'Higher');
-  await expect(page.getByText('Height 1.5 m', { exact: true })).toBeVisible();
+  await expect(page.getByText('Height 1 m', { exact: true })).toBeVisible();
   await expect(cost(page)).not.toHaveText(before);
 
   await tap(page, hasTouch, 0.8, 0.4);
   await press(page, 'Thinner here');
-  await expect(page.getByText('Point height 1.25 m')).toBeVisible();
-  await expect(page.getByText('Height 1.25 to 1.5 m', { exact: true })).toBeVisible();
+  await expect(page.getByText('Point height 0.9 m')).toBeVisible();
+  await expect(page.getByText('Height 0.9 to 1 m', { exact: true })).toBeVisible();
   for (let i = 0; i < 3; i++) await press(page, 'Undo');
   await expect(cost(page)).toHaveText(before);
 });
@@ -209,19 +209,19 @@ test('fills in the heights from a profile', async ({ page, hasTouch }) => {
   const constant = await settledCost(page);
   const profile = page.getByRole('combobox', { name: 'Height profile' });
   await profile.selectOption('Arched');
-  await expect(page.getByText('Height 0.5 to 1 m', { exact: true })).toBeVisible();
+  await expect(page.getByText('Height 0.4 to 0.8 m', { exact: true })).toBeVisible();
   await expect(cost(page)).not.toHaveText(constant);
   await expect(profile).toHaveValue('arched');
   // An arch gave the member a point in the middle, where it is slender.
   await tap(page, hasTouch, 0.5, 0.4);
-  await expect(page.getByText('Point height 0.5 m')).toBeVisible();
+  await expect(page.getByText('Point height 0.4 m')).toBeVisible();
 
   await profile.selectOption('Constant');
   await expect(cost(page)).toHaveText(constant);
   await press(page, 'Undo');
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(constant);
-  await expect(page.getByText('Height 1 m', { exact: true })).toBeVisible();
+  await expect(page.getByText('Height 0.8 m', { exact: true })).toBeVisible();
 });
 
 test('the keyboard reaches every height profile', async ({ page, hasTouch }) => {
@@ -396,7 +396,7 @@ test('quick changes all count while the engine is slow', async ({ page, hasTouch
   await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
   release();
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  await expect(page.getByText('Height 1.25 m', { exact: true })).toBeVisible();
+  await expect(page.getByText('Height 0.35 m', { exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Curve' })).toHaveValue('smooth');
   await expect(page.getByRole('combobox', { name: 'Material' })).toHaveValue('steel');
 });

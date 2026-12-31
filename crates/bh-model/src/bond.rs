@@ -48,10 +48,11 @@ impl Bond {
     /// The ground bears whatever presses on the seat, so they only keep the member from lifting off
     /// and from sliding along it.
     ///
-    /// PLACEHOLDER: one bolt as thick as a thumb for each 0.06 m², which the ground lets go of before
-    /// it snaps. They give as far as bolts between members. The same for every material.
+    /// PLACEHOLDER: one bolt as thick as a thumb for each 0.15 m², which the ground lets go of before it
+    /// snaps. The same for every material. Few enough that a thin plate tears out of its banks before
+    /// it can carry a heavy truck by hanging between them like a strap.
     pub(crate) const ANCHOR_BOLTS: Self = Self {
-        strength: 5e6,
+        strength: 2e6,
         stiffness: 5e9,
     };
 

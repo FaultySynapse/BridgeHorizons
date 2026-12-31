@@ -16,10 +16,10 @@ export const FIRST_CROSSING: Scenario = {
   vehicleLook: 'car',
   // Each can be earned, but not all at once.
   achievements: {
-    thrifty: { type: 'costsAtMost', cost: 7000 },
+    thrifty: { type: 'costsAtMost', cost: 2500 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     boltless: { type: 'withoutJoints', joint: { type: 'bolted' } },
-    shoestring: { type: 'costsAtMost', cost: 4500 },
+    shoestring: { type: 'costsAtMost', cost: 1600 },
   },
 };

@@ -92,17 +92,15 @@ test('a load bends the bridge, more so when heavier, until it is removed', async
   await addLoad(page, 0.5, 0.45);
   await expect(page.getByText('Load 10 t')).toBeVisible();
   let last = alone;
-  for (const mass of [20, 50, 100, 200]) {
+  for (const mass of [20, 50]) {
     await press(page, 'Heavier');
     await expect(page.getByText(`Load ${mass} t`)).toBeVisible();
-    if (mass < 50) continue;
     const before = last;
     await expect.poll(() => sag(page)).toBeGreaterThan(before);
     // Drawn to the same scale, or a heavier load could look lighter.
     expect(await enlargement(page)).toBe(scale);
     last = await sag(page);
   }
-  await expect(page.getByRole('button', { name: 'Heavier' })).toBeDisabled();
   await removeLoad(page).click();
   await expect(removeLoad(page)).toBeHidden();
   await expect.poll(() => sag(page)).toBeCloseTo(alone, 3);
@@ -159,8 +157,8 @@ test('a load can be dragged along the bridge', async ({ page, hasTouch }) => {
   await toggleTool(page, 'Loads');
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   await addLoad(page, 0.5, 0.45);
-  for (let i = 0; i < 4; i++) await press(page, 'Heavier');
-  await expect(page.getByText('Load 200 t')).toBeVisible();
+  await press(page, 'Heavier');
+  await expect(page.getByText('Load 20 t')).toBeVisible();
   await page.waitForTimeout(300);
   const middle = await sag(page);
   await page.mouse.move(...place(page, 0.5, 0.47));
@@ -214,7 +212,7 @@ test('stress and deflection go down as a member gets thicker, with the load stil
     if (panel) new MutationObserver(watch).observe(panel, { attributes: true });
   });
   for (let i = 0; i < 4; i++) await press(page, 'Higher');
-  await expect(page.getByText('Height 2 m')).toBeVisible();
+  await expect(page.getByText('Height 1.2 m')).toBeVisible();
   await expect.poll(() => sag(page)).toBeLessThan(before - 0.003);
   expect(await enlargement(page)).toBe(scale);
   expect(await page.locator('body').getAttribute('data-gap')).toBeNull();
@@ -235,7 +233,7 @@ test('movement is enlarged as suits the bridge when it is switched on again', as
   await toggleTool(page, 'Loads');
   await page.mouse.click(...place(page, 0.25, 0.5));
   for (let i = 0; i < 3; i++) await press(page, 'Lower');
-  await expect(page.getByText('Height 0.25 m')).toBeVisible();
+  await expect(page.getByText('Height 0.5 m')).toBeVisible();
   await page.waitForTimeout(500);
   await movement.click();
   await movement.click();
