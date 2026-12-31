@@ -41,13 +41,15 @@ test('the thickness of a member goes above or below its line, and it can still b
   await expect.poll(async () => centre(empty, await column(page))).toBeLessThan(middle - 0.05);
   await thickness(page).selectOption('Below');
   await expect.poll(async () => centre(empty, await column(page))).toBeGreaterThan(middle + 0.05);
-  // It has as much material as before, only elsewhere.
-  expect(await settledCost(page)).toBe(cost);
+  // It has as much material as before, only elsewhere. Its joints with the banks cover a little more.
+  const dollars = (text: string) => Number(text.replace(/\D/g, ''));
+  const moved = await settledCost(page);
+  expect(Math.abs(dollars(moved) / dollars(cost) - 1)).toBeLessThan(0.03);
 
   await dragMouse(page, [0.3, 0.51], [0.3, 0.35]);
   await expect(page.getByRole('button', { name: 'Delete point' })).toBeEnabled();
   await expect(thickness(page)).toHaveValue('below');
-  expect(await settledCost(page)).not.toBe(cost);
+  expect(await settledCost(page)).not.toBe(moved);
   await press(page, 'Undo');
   await press(page, 'Undo');
   await expect(thickness(page)).toHaveValue('above');
