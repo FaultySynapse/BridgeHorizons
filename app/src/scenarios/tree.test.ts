@@ -3,7 +3,7 @@ import type { Achievement, CurveType, GoalPart, MaterialId, Member } from '../en
 import { testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
 import { HEAVY_LOAD } from './heavy-load';
-import { challengeOf } from './scenario';
+import { challengeOf, clearancesOf } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { type Stage, TREE } from './tree';
 import { CAR } from './vehicles';
@@ -131,6 +131,49 @@ test.each([
   expect(goal[0]?.type).toBe('met');
   expect(goal[1]).toMatchObject({ type: 'notMet', reason: { type: 'overBudget' } });
   expect(verdict).toBe('failed');
+});
+
+const LIMITED = TREE.filter(({ scenario }) => clearancesOf(scenario.task.goal).length > 0);
+
+test.each(LIMITED)(
+  '$scenario.name does not pass with something in the way',
+  {
+    timeout: 60_000,
+  },
+  async ({ scenario }) => {
+    const setting = {
+      site: scenario.site,
+      width: STRUCTURE_WIDTH,
+      challenge: challengeOf(scenario),
+    };
+    const [working = []] = DESIGNS[scenario.id] ?? [];
+    for (const { of, area } of clearancesOf(scenario.task.goal)) {
+      const x = (area.left + area.right) / 2;
+      // Loose beside the bridge, so that it holds as before.
+      const post = member(
+        'timber',
+        'straight',
+        [x, area.bottom + 1, 0.2],
+        [x, area.bottom + 2, 0.2],
+      );
+      const members = [...working, post];
+      const { report } = await testInPlace({ members, joints: [] }, setting);
+      expect(report.goal).toContainEqual({
+        type: 'notMet',
+        time: 0,
+        reason: { type: 'inTheWay', of },
+      });
+      expect(report.verdict).toBe('failed');
+    }
+  },
+);
+
+test.each(LIMITED)('$scenario.name keeps clear of its own ground', async ({ scenario }) => {
+  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
+  const ground = scenario.site.anchors.map(({ body }) => body);
+  const { report } = await testInPlace({ members: ground, joints: [] }, setting);
+  const reasons = report.goal.flatMap((part) => (part.type === 'notMet' ? [part.reason.type] : []));
+  expect(reasons).not.toContain('inTheWay');
 });
 
 test.each(TREE)('$scenario.name has a budget above its cost targets', ({ scenario }) => {

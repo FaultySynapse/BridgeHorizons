@@ -100,11 +100,32 @@ function brace(batch: Batch, [x0, y0]: Spot, [x1, y1]: Spot, z: number): void {
   );
 }
 
+/** A small ship that goes from port to port, with its mast. What is under water does not count. */
+export function coaster(batch: Batch): { width: number; height: number } {
+  const [beam, length] = [11, 62];
+  batch.add(hull(beam, length, 1.4, 13).translate(0, -0.8, 0), 0x8c2f27);
+  batch.add(hull(beam + 0.1, length + 0.2, 2.6, 13).translate(0, 0.6, 0), 0x2f5d4f);
+  batch.box([beam - 1, 1, 8], [0, 3.2, length / 2 - 11], 0xd9d6cc);
+  // Hatches over the hold, and the house at the stern.
+  for (let hatch = 0; hatch < 3; hatch++) {
+    batch.box([beam - 3, 0.9, 10.5], [0, 3.2, 9.5 - 11.5 * hatch], 0xa7502f);
+  }
+  const stern = 7 - length / 2;
+  batch.box([beam - 1.5, 3, 8], [0, 3.2, stern], 0xe6e5df);
+  batch.box([beam - 0.5, 2, 5.5], [0, 6.2, stern + 0.6], 0xe6e5df);
+  batch.box([beam - 1, 0.9, 0.2], [0, 6.9, stern + 3.4], 0x26343e);
+  batch.box([1.8, 2, 1.8], [0, 7.4, stern - 2.8], 0x2f5f86);
+  batch.box([0.25, 2, 0.25], [0, 8.2, stern + 1.5], 0xd9d6cc);
+  batch.box([2.4, 0.15, 0.2], [0, 9.3, stern + 1.5], 0xd9d6cc);
+  return { width: beam + 0.1, height: 10.2 };
+}
+
 /** A low boat for trips on a river. */
-export function riverBoat(batch: Batch, { x, y, z }: Afloat): void {
+export function riverBoat(batch: Batch, { x, y, z }: Afloat): { width: number; height: number } {
   batch.add(hull(5.4, 30, 1.7, 7).translate(x, y - 0.4, z), 0xe9e7e0);
   batch.add(hull(5.5, 30.1, 0.4, 7).translate(x, y + 0.5, z), 0x2f5f86);
   batch.box([4.4, 2, 19], [x, y + 1.3, z - 3], 0x33434e);
   batch.box([4.8, 0.25, 20], [x, y + 3.3, z - 3], 0xf0eee8);
   batch.box([2.8, 1.7, 2.6], [x, y + 3.5, z + 4], 0xe9e7e0);
+  return { width: 5.5, height: 5.2 };
 }

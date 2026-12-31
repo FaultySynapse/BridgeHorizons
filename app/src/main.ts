@@ -80,7 +80,7 @@ import { stressSwatches } from './render/stress-scale';
 import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
 import { SavedDesigns } from './saved-designs';
-import { challengeOf, TREE } from './scenarios';
+import { challengeOf, clearancesOf, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
@@ -93,6 +93,7 @@ import type { SelectedState } from './ui/controls/member-controls';
 import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
 import { GoalPanel } from './ui/goal-panel';
+import { describeFailure } from './ui/goal-text';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
 import { ModeSwitch } from './ui/mode-switch';
@@ -219,6 +220,7 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   showHandles();
   showAnalysis();
   outcomesSoFar = latest.goal;
+  showClearances();
   withinReach = latest.achievements;
   hud.setCost(
     latest.cost,
@@ -481,6 +483,7 @@ for (const part of [canvas, dock, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
+showClearances();
 const left = designs.enter(scenario.id);
 // As an edit, so that it is taken back if it is no longer possible. This also shows it.
 if (left) editor.apply((design) => ({ ...design, structure: left }));
@@ -490,13 +493,14 @@ async function showGround(): Promise<void> {
   const members = site.anchors.map(({ body }) => body);
   const nowhere = { anchors: [] };
   const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
-  if (ground) viewport.setGround(ground.members);
+  if (ground) viewport.setGround(ground.members, clearancesOf(challenge.goal));
 }
 
 /** The one place to start or stop what belongs to a mode, or to the results shown while building. */
 function modeChanged(): void {
   modeSwitch.show(modes.current);
   viewport.setGrid(modes.rules.edit);
+  showClearances();
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
   tools.cancel();
@@ -721,6 +725,26 @@ function testNote(): string {
   }
 }
 
+/** Marks what has to stay clear while building, and in a test only what is not. */
+function showClearances(): void {
+  const all = challenge.goal.flatMap((part, i) =>
+    part.type === 'keepsClear'
+      ? [{ area: part.area, blocked: outcomesSoFar[i]?.type === 'notMet' }]
+      : [],
+  );
+  viewport.setClearances(modes.rules.edit ? all : all.filter(({ blocked }) => blocked));
+}
+
+/** What the bridge is in the way of, or an empty string. */
+function clearanceNote(): string {
+  const reasons = outcomesSoFar.flatMap((outcome) =>
+    outcome.type === 'notMet' && outcome.reason.type === 'inTheWay'
+      ? [describeFailure(outcome.reason)]
+      : [],
+  );
+  return reasons.join('. ');
+}
+
 function roadNote(): string {
   return roadPicked ? 'No member is marked as road, so the game picked one' : '';
 }
@@ -836,7 +860,7 @@ function jointStates(): JointState[] {
 function designNote(): string {
   if (modes.rules.results === 'own-weight' && anyHanging()) return HANGING;
   if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
-  return roadNote();
+  return clearanceNote() || roadNote();
 }
 
 function showToolbar(): void {

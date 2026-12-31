@@ -15,6 +15,7 @@ import type { Backdrop } from '../backdrop';
 import type {
   AnalysisMesh,
   AnalysisResult,
+  Clearance,
   JointShape,
   MemberArea,
   MemberPart,
@@ -25,6 +26,7 @@ import type {
 import type { VehicleLook } from '../vehicle-look';
 import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
+import { ClearanceView, type Kept } from './clearance-view';
 import { castShadows, Daylight, evenLight, skyLight } from './daylight';
 import { sizeOf } from './deformation';
 import { painted } from './dress/areas';
@@ -137,6 +139,7 @@ export class Viewport {
   private waiting = false;
   private ghost = false;
   private readonly grid: Grid;
+  private readonly clearances = new ClearanceView();
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
   private readonly joints = new JointView();
@@ -204,6 +207,7 @@ export class Viewport {
     this.grid.setPale(!this.scenery);
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
+    this.clearances.object.position.z = width / 2 - 0.02;
     // A little narrower, so that members show where they reach into the ground.
     this.stillSoil.scale.z = 0.998;
     this.soil.object.scale.z = 0.998;
@@ -220,6 +224,7 @@ export class Viewport {
     this.forces.object.position.z = width / 2;
     this.scene.add(
       this.daylight.object,
+      this.clearances.object,
       this.grid.object,
       this.ground,
       this.soil.object,
@@ -258,14 +263,19 @@ export class Viewport {
     this.showRoad();
   }
 
+  /** Where nothing may be built, and whether something is. */
+  setClearances(kept: readonly Kept[]): void {
+    if (this.clearances.set(kept)) this.requestFrame(false);
+  }
+
   /** Whether to show the grid that points snap to. */
   setGrid(shown: boolean): void {
     this.grid.object.visible = shown;
     this.requestFrame(false);
   }
 
-  /** The parts of the site that members can be built into. */
-  setGround(anchors: MemberShape[]): void {
+  /** The parts of the site that members can be built into, and what gets past the bridge. */
+  setGround(anchors: MemberShape[], passing: readonly Clearance[] = []): void {
     for (const child of this.stillSoil.children) {
       if (!(child instanceof Mesh)) continue;
       child.geometry.dispose();
@@ -280,7 +290,10 @@ export class Viewport {
     this.stillSoil.traverse(castShadows);
     this.bridge.setGround(anchors);
     this.piling.set(this.bridge.groundPieces);
-    this.scenery?.set(anchors.flatMap(({ areas }) => areas));
+    this.scenery?.set(
+      anchors.flatMap(({ areas }) => areas),
+      passing,
+    );
     this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.requestFrame();

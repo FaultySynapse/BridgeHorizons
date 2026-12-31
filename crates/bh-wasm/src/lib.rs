@@ -169,12 +169,18 @@ pub fn structure_ramps(
         .collect())
 }
 
-/// What the cost alone decides about each part of the main goal, as `Outcome` in
+/// What the design alone decides about each part of the main goal, as `Outcome` in
 /// `app/src/engine/types.ts`.
 #[wasm_bindgen(js_name = goalBeforeTest)]
-pub fn goal_before_test(goal: JsValue, cost: f64) -> Result<JsValue, JsError> {
+pub fn goal_before_test(
+    goal: JsValue,
+    structure: JsValue,
+    site: JsValue,
+    cost: f64,
+) -> Result<JsValue, JsError> {
+    let design = Design::new(&read::<Structure>(structure)?, &read::<Site>(site)?, cost)?;
     let outcomes: Vec<_> = (read::<Vec<PassRule>>(goal)?.iter())
-        .map(|rule| rule.before_test(cost))
+        .map(|rule| rule.before_test(&design))
         .collect();
     Ok(serde_wasm_bindgen::to_value(&outcomes)?)
 }

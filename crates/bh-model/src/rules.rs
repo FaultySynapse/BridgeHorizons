@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Point, TestSoFar};
+use crate::{Area, Design, Passing, Point, TestSoFar};
 
 /// A vehicle that nothing has held up for this many seconds has fallen, and not just hopped over a
 /// bump. It is about 5 m further down by then.
@@ -41,12 +41,15 @@ pub enum PassRule {
     /// The structure costs no more than this, in game currency. Known before the test, and it does not
     /// end one: over budget, the player still learns whether the design holds.
     CostsAtMost { cost: f64 },
+    /// No material is where something else has to get past. Like the cost, it is known before the test.
+    /// Only the structure as built counts, not how it bends or falls.
+    KeepsClear { of: Passing, area: Area },
 }
 
 impl PassRule {
-    /// What the cost of a design alone decides about this, before any test.
-    pub fn before_test(&self, cost: f64) -> Outcome {
-        let time = 0.0;
+    /// What the design alone decides about this, before any test.
+    pub fn before_test(&self, design: &Design) -> Outcome {
+        let (time, cost) = (0.0, design.cost);
         match *self {
             Self::CostsAtMost { cost: budget } if is_within(cost, budget) => Outcome::Met { time },
             Self::CostsAtMost { cost: budget } => Outcome::NotMet {
@@ -55,6 +58,14 @@ impl PassRule {
                     by: cost.round() - budget,
                 },
             },
+            Self::KeepsClear { of, area } => {
+                if design.outlines.iter().any(|o| area.is_blocked_by(o)) {
+                    let reason = Reason::InTheWay { of };
+                    Outcome::NotMet { time, reason }
+                } else {
+                    Outcome::Met { time }
+                }
+            }
             Self::VehiclesCross { .. } | Self::LoadStays { .. } => Outcome::Undecided,
         }
     }
@@ -129,6 +140,17 @@ pub enum Reason {
         /// In game currency.
         by: f64,
     },
+    /// The structure is where these have to get past.
+    InTheWay {
+        of: Passing,
+    },
+}
+
+impl Reason {
+    /// Whether the test had no part in it.
+    fn is_of_design(&self) -> bool {
+        matches!(self, Self::OverBudget { .. } | Self::InTheWay { .. })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -138,7 +160,7 @@ pub enum Verdict {
     Undecided,
     Passed,
     /// Decided by the first rule that is not met in the test. The others can still be decided. A
-    /// design that is over budget fails once it would have passed.
+    /// design that is over budget or in the way fails once it would have passed.
     Failed,
 }
 
@@ -159,8 +181,8 @@ pub struct Judge {
 
 impl Judge {
     /// `None` if the rules make no sense for a test with this many vehicles and stationary loads,
-    /// or if there are none for the test to decide. `cost` is that of the design.
-    pub fn new(rules: &[PassRule], vehicles: usize, loads: usize, cost: f64) -> Option<Self> {
+    /// or if there are none for the test to decide. `design` is what gets tested.
+    pub fn new(rules: &[PassRule], vehicles: usize, loads: usize, design: &Design) -> Option<Self> {
         let positive = |v: f64| v.is_finite() && v > 0.0;
         let usable = |rule: &PassRule| match *rule {
             PassRule::VehiclesCross { within } => vehicles > 0 && positive(within),
@@ -168,8 +190,9 @@ impl Judge {
                 load < loads && positive(limit) && positive(at)
             }
             PassRule::CostsAtMost { cost } => positive(cost),
+            PassRule::KeepsClear { area, .. } => area.is_usable(),
         };
-        let outcomes: Vec<_> = rules.iter().map(|rule| rule.before_test(cost)).collect();
+        let outcomes: Vec<_> = rules.iter().map(|rule| rule.before_test(design)).collect();
         let is_open = outcomes.contains(&Outcome::Undecided);
         (is_open && rules.iter().all(usable)).then(|| Self {
             rules: rules.to_vec(),
@@ -212,7 +235,7 @@ impl Judge {
                         load_stays(moment, began[load], load, limit, at)
                     }
                     // Decided before the test.
-                    PassRule::CostsAtMost { .. } => continue,
+                    PassRule::CostsAtMost { .. } | PassRule::KeepsClear { .. } => continue,
                 };
             }
         }
@@ -242,7 +265,7 @@ impl Judge {
     pub fn verdict(&self) -> Verdict {
         let any = |test: fn(&Outcome) -> bool| self.outcomes.iter().any(test);
         let failed_in_test = any(|o| match o {
-            Outcome::NotMet { reason, .. } => !matches!(reason, Reason::OverBudget { .. }),
+            Outcome::NotMet { reason, .. } => !reason.is_of_design(),
             _ => false,
         });
         if failed_in_test {
@@ -297,6 +320,7 @@ fn load_stays(moment: &Moment, began: Point, load: usize, limit: f64, at: f64) -
 mod tests {
     use super::Progress::{Arrived, InTheAir, OnTheWay};
     use super::*;
+    use crate::Outline;
 
     const CROSS: PassRule = PassRule::VehiclesCross { within: 10.0 };
     const STAYS: PassRule = PassRule::LoadStays {
@@ -304,6 +328,13 @@ mod tests {
         limit: 0.5,
         at: 5.0,
     };
+
+    fn costing(cost: f64) -> Design {
+        Design {
+            cost,
+            ..Design::default()
+        }
+    }
 
     fn vehicles(time: f64, vehicles: &[Progress]) -> Moment {
         Moment {
@@ -324,7 +355,7 @@ mod tests {
     }
 
     fn judge_vehicles(moments: &[(f64, [Progress; 2])]) -> Judge {
-        let mut judge = Judge::new(&[CROSS], 2, 0, 0.0).unwrap();
+        let mut judge = Judge::new(&[CROSS], 2, 0, &Design::default()).unwrap();
         for (time, progress) in moments {
             judge.see(&vehicles(*time, progress));
         }
@@ -332,7 +363,7 @@ mod tests {
     }
 
     fn judge_load(moments: &[(f64, f64, f64)]) -> Judge {
-        let mut judge = Judge::new(&[STAYS], 0, 1, 0.0).unwrap();
+        let mut judge = Judge::new(&[STAYS], 0, 1, &Design::default()).unwrap();
         for &(time, x, y) in moments {
             judge.see(&load(time, x, y));
         }
@@ -417,7 +448,7 @@ mod tests {
             limit: 0.5,
             at: 5.0,
         };
-        let mut judge = Judge::new(&[rule(1), rule(0)], 0, 2, 0.0).unwrap();
+        let mut judge = Judge::new(&[rule(1), rule(0)], 0, 2, &Design::default()).unwrap();
         for (time, y) in [(0.0, 3.0), (5.0, 1.0)] {
             judge.see(&Moment {
                 time,
@@ -452,7 +483,7 @@ mod tests {
 
     #[test]
     fn the_highest_stress_counts_until_the_verdict() {
-        let mut judge = Judge::new(&[CROSS], 1, 0, 0.0).unwrap();
+        let mut judge = Judge::new(&[CROSS], 1, 0, &Design::default()).unwrap();
         for (time, progress, stress, peak) in [
             (0.0, OnTheWay, 0.2, 0.2),
             (1.0, OnTheWay, 0.7, 0.7),
@@ -490,7 +521,7 @@ mod tests {
                 stress: 0.5,
             });
         };
-        let new = || Judge::new(&[CROSS, STAYS], 1, 1, 0.0).unwrap();
+        let new = || Judge::new(&[CROSS, STAYS], 1, 1, &Design::default()).unwrap();
 
         let mut both = new();
         see(&mut both, 0.0, OnTheWay, 0.0);
@@ -513,7 +544,7 @@ mod tests {
     fn a_design_over_budget_fails_only_once_it_would_have_passed() {
         let budget = PassRule::CostsAtMost { cost: 500.0 };
         let judge = |cost, last| {
-            let mut judge = Judge::new(&[CROSS, budget], 1, 0, cost).unwrap();
+            let mut judge = Judge::new(&[CROSS, budget], 1, 0, &costing(cost)).unwrap();
             judge.see(&vehicles(0.0, &[OnTheWay]));
             assert_eq!(judge.verdict(), Verdict::Undecided);
             judge.see(&vehicles(2.0, &[last]));
@@ -541,14 +572,48 @@ mod tests {
     }
 
     #[test]
+    fn a_design_in_the_way_fails_only_once_it_would_have_passed() {
+        let clear = PassRule::KeepsClear {
+            of: Passing::Ships,
+            area: Area {
+                left: -5.0,
+                right: 5.0,
+                bottom: -10.0,
+                top: -1.0,
+            },
+        };
+        let judge = |y: f64| {
+            let corners = [(-1.0, y), (1.0, y), (1.0, y + 1.0), (-1.0, y + 1.0)];
+            let design = Design {
+                outlines: vec![Outline {
+                    boundary: corners.map(|(x, y)| Point { x, y }).to_vec(),
+                    holes: vec![],
+                }],
+                ..Design::default()
+            };
+            let mut judge = Judge::new(&[CROSS, clear], 1, 0, &design).unwrap();
+            assert_eq!(judge.verdict(), Verdict::Undecided);
+            judge.see(&vehicles(2.0, &[Arrived]));
+            judge
+        };
+        let above = judge(-1.0);
+        assert_eq!(above.verdict(), Verdict::Passed);
+        assert_eq!(above.outcomes()[1], Outcome::Met { time: 0.0 });
+        let within = judge(-3.0);
+        assert_eq!(within.verdict(), Verdict::Failed);
+        let reason = Reason::InTheWay { of: Passing::Ships };
+        assert_eq!(within.outcomes()[1], Outcome::NotMet { time: 0.0, reason });
+    }
+
+    #[test]
     fn rules_that_make_no_sense_are_refused() {
-        assert!(Judge::new(&[], 1, 1, 0.0).is_none());
+        assert!(Judge::new(&[], 1, 1, &Design::default()).is_none());
         // A test would have nothing to decide.
         let budget = |cost| PassRule::CostsAtMost { cost };
-        assert!(Judge::new(&[budget(500.0)], 1, 1, 0.0).is_none());
+        assert!(Judge::new(&[budget(500.0)], 1, 1, &Design::default()).is_none());
         // Nothing to watch.
-        assert!(Judge::new(&[CROSS], 0, 1, 0.0).is_none());
-        assert!(Judge::new(&[STAYS], 1, 0, 0.0).is_none());
+        assert!(Judge::new(&[CROSS], 0, 1, &Design::default()).is_none());
+        assert!(Judge::new(&[STAYS], 1, 0, &Design::default()).is_none());
         for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             let stays = |limit, at| PassRule::LoadStays { load: 0, limit, at };
             for rule in [
@@ -557,7 +622,10 @@ mod tests {
                 stays(1.0, bad),
                 budget(bad),
             ] {
-                assert!(Judge::new(&[STAYS, rule], 1, 1, 0.0).is_none(), "{rule:?}");
+                assert!(
+                    Judge::new(&[STAYS, rule], 1, 1, &Design::default()).is_none(),
+                    "{rule:?}"
+                );
             }
         }
     }

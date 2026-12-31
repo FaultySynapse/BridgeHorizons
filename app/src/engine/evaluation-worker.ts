@@ -45,7 +45,7 @@ serve(
         }),
       ),
       cost,
-      goal: goalBeforeTest(goal, cost),
+      goal: goalBeforeTest(goal, structure, site, cost),
       achievements: achievementsWithinReach(achievements, structure, site, cost),
       road: route
         ? {

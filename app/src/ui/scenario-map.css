@@ -336,6 +336,14 @@
   stroke-dasharray: 1 0.7;
 }
 
+.map .clear {
+  fill: #fff;
+  fill-opacity: 0.25;
+  stroke: #fff;
+  stroke-opacity: 0.8;
+  stroke-width: 0.25;
+}
+
 .map .bed {
   fill: #ecebe4;
 }

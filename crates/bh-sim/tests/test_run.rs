@@ -2,7 +2,7 @@
 
 use bh_fea::{MaterialPoint, Motion, Vec2};
 use bh_model::{
-    Anchor, CurveType, JointSetting, JointType, Judge, MaterialId, Member, Moment, PartId,
+    Anchor, CurveType, Design, JointSetting, JointType, Judge, MaterialId, Member, Moment, PartId,
     PassRule, Placement, Point, Site, Station, Structure, Verdict,
 };
 use bh_sim::{
@@ -560,7 +560,7 @@ fn a_standing_load_passes_if_the_beam_is_stiff_enough() {
             limit,
             at: 4.0,
         };
-        let mut judge = Judge::new(&[rule], 0, 1, 0.0).unwrap();
+        let mut judge = Judge::new(&[rule], 0, 1, &Design::default()).unwrap();
         let mut load = Standing { at, newtons };
         for frame in 0..=4 * FRAMES_PER_SECOND {
             if frame > 0 {
