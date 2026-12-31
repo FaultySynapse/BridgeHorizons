@@ -14,6 +14,7 @@ test('sums up several joints', () => {
     type,
     choices: [],
     used,
+    onGround: false,
   });
   expect(jointHint([joint('bolted')])).toMatch(/bolted together/);
   expect(jointHint([joint('separate'), joint('bolted'), joint('bolted')])).toBe(
@@ -53,6 +54,15 @@ const STATE: ToolbarState = {
   canCancel: false,
   canFinish: false,
 };
+
+test('says how a joint holds, with a member or with the ground', () => {
+  const choices = ['bolted', 'slide'] as const;
+  const joint = { type: 'bolted' as const, choices: [...choices], used: null, onGround: false };
+  expect(jointHint([joint])).toMatch(/bolted together/);
+  const onGround = { ...joint, onGround: true };
+  expect(jointHint([onGround])).toMatch(/^It sits in the ground/);
+  expect(jointHint([{ ...onGround, used: 0.5 }])).toMatch(/50%/);
+});
 
 test('says what the active tool is waiting for', () => {
   expect(hintFor(STATE)).toBe('A note');

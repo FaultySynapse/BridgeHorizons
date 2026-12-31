@@ -39,6 +39,15 @@ const DESIGNS: Record<string, Member[][]> = {
     [member('concrete', 'smooth', [-11, -1, 0.5], [0, 2, 0.5], [11, 1, 0.5])],
     [member('timber', 'straight', [-11, 0, 0.5], [-10, 0, 0.5], [10, 2, 0.5], [11, 2, 0.5])],
   ],
+  'soft-banks': [
+    [member('timber', 'straight', [-12, 0, 0.4], [12, 0, 0.4])],
+    [
+      member('timber', 'straight', [-12, 0, 0.5], [12, 0, 0.5]),
+      member('timber', 'straight', [-11, 0, 0.5], [-11, -3, 0.5]),
+      member('timber', 'straight', [11, 0, 0.5], [11, -3, 0.5]),
+    ],
+    [member('steel', 'straight', [-11, 0, 0.2], [11, 0, 0.2])],
+  ],
 };
 
 describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {

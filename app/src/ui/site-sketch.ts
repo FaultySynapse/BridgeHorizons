@@ -14,8 +14,7 @@ const DRAW: Record<VehicleLook, typeof truck> = { car, truck };
  * A small picture of a place from the side, as SVG: its ground, the gap and what has to cross. It is
  * to scale. Where its frame is wider than the site, there is more land.
  *
- * PLACEHOLDER: ground is drawn as concrete with straight sides that go all the way down, which is the
- * only kind so far.
+ * PLACEHOLDER: ground is drawn with straight sides that go all the way down.
  */
 export function sketchSite(
   { anchors }: Site,
@@ -44,7 +43,7 @@ export function sketchSite(
     box('water', -FAR, FAR, water, -FAR),
     box('earth', -FAR, near, from.y, -FAR),
     box('earth', far, FAR, to.y, -FAR),
-    ...outlines.map((points) => shape('concrete', points)),
+    ...outlines.map((points, i) => shape(anchors[i]?.body.material ?? 'concrete', points)),
     box('road', -FAR, near, from.y + 0.25, from.y - 0.25),
     box('road', far, FAR, to.y + 0.25, to.y - 0.25),
     `<path class="gap" d="M${near} ${-from.y}L${far} ${-to.y}"/>`,

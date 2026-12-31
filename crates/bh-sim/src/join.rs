@@ -46,14 +46,18 @@ pub(crate) fn merge(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> Ve
         .collect()
 }
 
-/// The bolts between two bodies, with which of `joints` each lot is in. `joints` are all those
-/// between the two.
+/// The bolts between two bodies that both keep what they share, with which of `joints` each lot is
+/// in. `joints` are all those between the two.
 pub(crate) fn bolt(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> Vec<(usize, Bond)> {
     let bolted: Vec<usize> = (0..joints.len())
-        .filter(|&joint| joints[joint].joint == JointType::Bolted)
+        .filter(|&joint| {
+            joints[joint].joint == JointType::Bolted && !joints[joint].meets_along_edge()
+        })
         .collect();
-    let bolts = JointType::Bolted.bond(&a.material, &b.material);
-    let (Some(bolts), false) = (bolts, bolted.is_empty()) else {
+    let bolts = bolted
+        .first()
+        .and_then(|&joint| joints[joint].bond(&a.material, &b.material));
+    let Some(bolts) = bolts else {
         return Vec::new();
     };
     let ties = weld(a, b, |body, element| {

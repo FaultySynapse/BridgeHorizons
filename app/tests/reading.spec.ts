@@ -106,7 +106,7 @@ test('in Test the reading changes as the truck passes', async ({ page }) => {
   await pressBeam(page, 'underside');
   await expect(reading(page)).toHaveText(/tension/);
   const empty = await share(page);
-  await timeline.fill('5.5');
+  await timeline.fill('4');
   await expect.poll(() => share(page)).toBeGreaterThan(empty);
   await timeline.fill('0');
   await expect.poll(() => share(page)).toBe(empty);

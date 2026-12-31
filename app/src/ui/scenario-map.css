@@ -304,6 +304,10 @@
   fill: #b9b2a3;
 }
 
+.map .soil {
+  fill: #9a6b46;
+}
+
 .map .road,
 .map .wheel {
   fill: #2b2e32;

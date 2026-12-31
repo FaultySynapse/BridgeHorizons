@@ -61,3 +61,12 @@ test('a car is drawn lower than a truck, on as many wheels as it has', () => {
   // Up is negative in SVG.
   expect(top('car')).toBeGreaterThan(top('truck'));
 });
+
+test('draws each bank as what it is made of', () => {
+  const soft = block(10, 14, 0);
+  const site = { anchors: [block(-14, -10, 0), { body: { ...soft.body, material: 'soil' } }] };
+  const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
+  const sketch = sketchSite(site as Site, route, vehicle, 'truck');
+  expect(sketch.match(/class="concrete"/g)).toHaveLength(1);
+  expect(sketch.match(/class="soil"/g)).toHaveLength(1);
+});

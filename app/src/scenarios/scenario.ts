@@ -1,4 +1,4 @@
-import type { Achievement, Anchor, Challenge, MaterialId, Site } from '../engine';
+import type { Achievement, Anchor, Challenge, MaterialId, Member, Site } from '../engine';
 import type { VehicleLook } from '../vehicle-look';
 
 /** A place with something to carry, and what it takes to pass. */
@@ -27,12 +27,24 @@ export function challengeOf({ task, achievements }: Scenario): Challenge {
 }
 
 /**
- * A block of ground, held underneath, with a level top.
+ * A block of concrete, held underneath, with a level top.
  *
- * PLACEHOLDER: the only kind of ground so far, 4 m deep.
+ * PLACEHOLDER: always 4 m deep.
  */
 export function block(from: number, to: number, top = 0): Anchor {
+  return { body: ground('concrete', from, to, top) };
+}
+
+/**
+ * The same of soil, which slides when it is pressed too hard. It goes on at one end, and stands free at
+ * the other. PLACEHOLDER: with rock 4 m down.
+ */
+export function soil(from: number, to: number, goesOn: 'start' | 'end', top = 0): Anchor {
+  return { body: ground('soil', from, to, top), goesOn };
+}
+
+function ground(material: MaterialId, from: number, to: number, top: number): Member {
   const height = 4;
   const stations = [from, to].map((x) => ({ position: { x, y: top - height / 2 }, height }));
-  return { body: { material: 'concrete', curve: 'straight', stations } };
+  return { material, curve: 'straight', stations };
 }

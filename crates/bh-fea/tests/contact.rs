@@ -486,6 +486,56 @@ fn a_flexible_beam_may_lift_off_far_and_still_stand() {
 }
 
 #[test]
+fn a_part_that_has_lifted_off_its_seat_comes_to_rest_there() {
+    // Its seat is far stiffer than the beam, so counting it still would hardly let the beam move.
+    let (length, depth) = (10.0, 1.0);
+    let (model, bar) = resting(length, depth);
+    let tip = within(bar, [20, 2], [1.0, 0.5]);
+    let mut loads = Loads::new(&model);
+    loads.point(&model, tip, [0.0, 1e7]).unwrap();
+    let mut motion = Motion::new(model, &[DENSITY], 0.0).unwrap();
+    motion.rest(&loads).unwrap();
+    let expected = 1e7 * length.powi(3) / (3.0 * E * depth.powi(3) / 12.0);
+    let lift = motion.displacement_at(tip)[1];
+    assert!(
+        (lift / expected - 1.0).abs() < 0.02,
+        "{lift} not {expected}"
+    );
+}
+
+#[test]
+fn a_beam_rests_on_its_seat_when_statics_says_and_then_stays() {
+    // It weighs this much around x = 5, and its seat goes from 1 to 6.
+    let weight = 8.0 * WEIGHT;
+    for (across, at) in [1, 2, 3]
+        .map(|n| [0.0, 0.1, 0.3, 0.6, 1.0].map(|at| (n, at)))
+        .concat()
+    {
+        for newtons in [-1e8, -1e7, -1e6, -3e5, 3e5, 1e6, 1e7] {
+            let (model, bar) = overhanging(across);
+            let place = within(bar, [8 * across, across], [at, 0.5]);
+            let mut loads = Loads::new(&model);
+            loads.body(&model, |_| [0.0, -WEIGHT]).unwrap();
+            loads.point(&model, place, [0.0, newtons]).unwrap();
+            let mut motion = Motion::new(model, &[DENSITY], 0.0).unwrap();
+            let push = weight - newtons;
+            let middle = (5.0 * weight - (1.0 + 8.0 * at) * newtons) / push;
+            let stands = push > 0.0 && (1.0..6.0).contains(&middle);
+            let case = format!("{newtons} N at {at}, {across} across");
+            assert_eq!(motion.rest(&loads).is_ok(), stands, "{case}");
+            if stands {
+                let before = motion.displacement_at(place)[1];
+                for _ in 0..4 {
+                    motion.step(&loads, STEP).unwrap();
+                }
+                let moved = motion.displacement_at(place)[1] - before;
+                assert!(moved.abs() < 1e-6, "{case}: {moved}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_light_part_that_lifts_off_is_found_beside_a_heavy_load() {
     let (mut model, bar) = overhanging(2);
     // Beside the beam, a small block on the same seat.

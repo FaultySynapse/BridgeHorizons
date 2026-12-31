@@ -51,6 +51,7 @@ import {
 } from './road-line';
 import { PICKED_OPACITY, RoadView } from './road-view';
 import { Scenery } from './scenery';
+import { SoilView } from './soil-view';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
 import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
@@ -94,6 +95,9 @@ export class Viewport {
   private readonly raycaster = new Raycaster();
   private readonly bridge: BridgeView;
   private readonly ground = new Group();
+  /** The soil as built, for as long as `soil` has nothing to show. */
+  private readonly stillSoil = new Group();
+  private readonly soil: SoilView;
   private readonly analysis: AnalysisView;
   private readonly road: RoadView;
   private readonly railings: Railings;
@@ -184,6 +188,7 @@ export class Viewport {
     // Shadows stay while only the view moves.
     this.renderer.shadowMap.autoUpdate = false;
     this.analysis = new AnalysisView(width);
+    this.soil = new SoilView(width);
     this.road = new RoadView(2 * room.inner);
     this.railings = new Railings(room.inner);
     this.loads = new LoadView(width);
@@ -193,6 +198,7 @@ export class Viewport {
     this.grid.object.position.z = width / 2 - 0.01;
     // A little narrower, so that members show where they reach into the ground.
     this.ground.scale.z = 0.998;
+    this.soil.object.scale.z = 0.998;
     this.points.object.position.z = width / 2;
     this.additions.object.position.z = width / 2;
     this.joints.object.position.z = width / 2;
@@ -206,6 +212,7 @@ export class Viewport {
       this.daylight.object,
       this.grid.object,
       this.ground,
+      this.soil.object,
       this.bridge.object,
       this.analysis.object,
       this.road.object,
@@ -247,15 +254,20 @@ export class Viewport {
 
   /** The parts of the site that members can be built into. */
   setGround(anchors: MemberShape[]): void {
-    for (const child of this.ground.children) {
-      if (!(child instanceof Mesh)) continue;
+    this.ground.traverse((child) => {
+      if (!(child instanceof Mesh)) return;
       child.geometry.dispose();
       child.material.dispose();
-    }
+    });
+    this.stillSoil.clear();
     this.ground.clear();
+    this.ground.add(this.stillSoil);
     for (const anchor of anchors) {
-      const surface = new MeshStandardMaterial({ ...lookOf(anchor.material), color: GROUND_TINT });
-      this.ground.add(new Mesh(slabGeometry(anchor, -this.width / 2, this.width / 2), surface));
+      const isSoil = anchor.material === 'soil';
+      const color = isSoil ? 0xffffff : GROUND_TINT;
+      const surface = new MeshStandardMaterial({ ...lookOf(anchor.material), color });
+      const block = new Mesh(slabGeometry(anchor, -this.width / 2, this.width / 2), surface);
+      (isSoil ? this.stillSoil : this.ground).add(block);
     }
     this.ground.traverse(castShadows);
     this.bridge.setGround(anchors);
@@ -285,6 +297,7 @@ export class Viewport {
   setAnalysisMesh(mesh: AnalysisMesh | null): void {
     this.analysis.setMesh(mesh, this.bridge.form);
     this.failedJoints.setMesh(mesh);
+    this.soil.setMesh(mesh);
     // A break leaves the triangles as they are.
     const triangles = mesh?.triangles.length ?? 0;
     if (triangles !== this.triangles) this.spot = null;
@@ -496,6 +509,8 @@ export class Viewport {
    * one that is being drawn.
    */
   private showAnalysis(): void {
+    if (this.result) this.soil.move(this.result, this.layers.exaggeration);
+    this.stillSoil.visible = !this.soil.object.visible;
     const isMoved = this.ghost && this.layers.exaggeration > 0;
     this.bridge.setExtent(!this.analysis.object.visible ? 'whole' : isMoved ? 'ghost' : 'draft');
     this.joints.setFilled(!this.analysis.coloured);

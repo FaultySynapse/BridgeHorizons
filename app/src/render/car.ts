@@ -20,7 +20,7 @@ const OVERHANG = { front: 0.85, rear: 0.8 };
 const [BOTTOM, SILL, ROOF] = [0.24, 0.92, 1.46];
 const [ARCH, PILLAR] = [WHEEL_RADIUS + 0.06, 0.07];
 
-const PAINT = new MeshStandardMaterial({ color: 0x2f6b4f, roughness: 0.3, metalness: 0.15 });
+const PAINT = new MeshStandardMaterial({ color: 0xb5471b, roughness: 0.3, metalness: 0.15 });
 
 type Outline = [number, number][];
 
