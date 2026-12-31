@@ -79,10 +79,9 @@ test('a point cannot be added onto a neighbour, or without a member', () => {
 });
 
 test('changes the height of one point or of the whole member', () => {
-  expect(heights(changeHeight(design(1), 0.5, 0.25))).toEqual([1, 2.5, 3]);
-  expect(heights(changeHeight(design(null), 0.5, 0.25))).toEqual([1.5, 2.5, 3.5]);
-  expect(selectedHeights(design(1))).toEqual([2, 2]);
-  expect(selectedHeights(design(null))).toEqual([1, 3]);
+  expect(heights(changeHeight(design(1), 0.5, 0.25, 1))).toEqual([1, 2.5, 3]);
+  expect(heights(changeHeight(design(1), 0.5, 0.25))).toEqual([1.5, 2.5, 3.5]);
+  expect(selectedHeights(design(1))).toEqual([1, 3]);
 });
 
 test('heights stop at the lowest, and then leave no undo step', () => {

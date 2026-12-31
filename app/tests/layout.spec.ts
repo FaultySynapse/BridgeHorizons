@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { dragMouse, draw, drawStrongBridge, press, showStress } from './drawing';
+import { dragMouse, draw, drawn, drawStrongBridge, press, showStress } from './drawing';
 
 const PHONES = [
   [320, 460],
@@ -27,7 +27,8 @@ const PANELS = [
   '.verdict',
   '.hint',
   '.playback',
-  '.toolbar',
+  '.toolbar:not(.point-menu)',
+  '.point-menu',
 ];
 
 /** Pairs of panels that overlap, and panels that leave the screen. The dock scrolls and clips its own. */
@@ -96,6 +97,8 @@ const cutOff = (page: Page) =>
 async function expectRoom(page: Page, state: string, goals: boolean): Promise<void> {
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
+    // What floats next to a point follows with the view.
+    await drawn(page);
     const at = `${state}, ${width}×${height}`;
     expect.soft(await clashes(page), at).toEqual([]);
     expect.soft(await unreachable(page), at).toEqual([]);
@@ -136,6 +139,28 @@ test('nothing covers anything else in Build with a member selected, at any phone
 }) => {
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Build');
+});
+
+test('the menu at a point covers nothing else, and not the point, at any phone size', async ({
+  page,
+}) => {
+  const menu = page.getByRole('group', { name: 'Point' });
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  // This gives it a point in the middle.
+  await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');
+  await expect(page.getByText('Height 0.5 to 1 m')).toBeVisible();
+  await page.mouse.click(0.5 * width, 0.5 * height);
+  await expect(menu).toBeVisible();
+  await expectRoom(page, 'A selected point', false);
+  for (const [width, height] of PHONES) {
+    await page.setViewportSize({ width, height });
+    await drawn(page);
+    const box = await menu.boundingBox();
+    if (!box) throw new Error('Not on screen');
+    // The point is halfway up the view, and about 8 px large.
+    const distance = Math.max(height / 2 - box.y - box.height, box.y - height / 2);
+    expect.soft(distance, `${width}×${height}`).toBeGreaterThan(height < 330 ? 15 : 22);
+  }
 });
 
 test('nothing covers anything else with a tool, at any phone size', async ({ page }) => {

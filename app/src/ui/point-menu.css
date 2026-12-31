@@ -1,0 +1,32 @@
+/* Next to the selected point. The place is worked out in the code, which knows what else is there. */
+.toolbar.point-menu {
+  position: fixed;
+  top: var(--y);
+  left: var(--x);
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.25rem;
+}
+
+.point-menu[hidden] {
+  display: none;
+}
+
+.toolbar.point-menu button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0 0.375rem;
+}
+
+.toolbar.point-menu .heights {
+  min-width: 3.5em;
+}
+
+/* Where there is little height, all but the tools and this wait until the menu closes. */
+@media (max-height: 30rem) {
+  #ui:has(> .point-menu:not([hidden])) > .dock > :not(:last-child) {
+    display: none;
+  }
+}

@@ -25,12 +25,12 @@ Asked for on 2026-12-30, and built in a first version:
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed.
 - **Shaping** a whole member is by dragging up or down from a button: its thickness, evenly or as an arch. Its place too.
+- **A small menu at a point** changes or removes only that one, and moves it with a finer touch.
 - **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
 
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
-- **A small menu at a point** changes or removes only that one, and moves it with a finer touch. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 
 ## Current direction
@@ -67,10 +67,11 @@ How we read v's five joints, to be tried out:
 How we read shaping by dragging, to be tried out:
 
 - Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps. A way to use Arch and Move by touch without dragging is still missing.
-- **Height** changes every point by the same, or only the selected one. At the thickest point the edges go in steps of a quarter metre from the line, finer for cables, so that members line up. Whether every point should land on the grid is open, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
+- **Height** changes every point by the same. At the thickest point the edges go in steps of a quarter metre from the line, finer for cables, so that members line up. Whether every point should land on the grid is open, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
 - **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
 - **Move** shifts the member on the same grid as points.
 - It stops at the least thickness, and keeps its shape there.
+- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. It keeps clear of the point and goes away while the point is dragged itself. On low screens the other controls make room for it.
 
 How we read thickness above, on or below the line, to be tried out:
 

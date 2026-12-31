@@ -1,5 +1,6 @@
 @import "./theme.css";
 @import "./ui/scenario-map.css";
+@import "./ui/point-menu.css";
 
 :root {
   font-family: var(--sign-font);

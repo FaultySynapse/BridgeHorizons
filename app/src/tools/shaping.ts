@@ -128,9 +128,10 @@ export class Shaping {
     const { drag, dragged } = this;
     const point = dragged.selection?.point;
     const stations = selectedMember(dragged)?.stations ?? [];
-    if (this.held?.pull === 'move') {
-      const [before, after] = [this.member?.stations[0], stations[0]];
-      return before && after && before !== after
+    if (this.held?.pull === 'move' || this.held?.pull === 'nudge') {
+      const moved = this.held.pull === 'move' ? 0 : (point ?? -1);
+      const [before, after] = [this.member?.stations[moved], stations[moved]];
+      return before && after && !samePoint(before.position, after.position)
         ? { from: before.position, to: after.position }
         : null;
     }
@@ -232,10 +233,11 @@ export class Shaping {
   /** Does what a drag of one step would. */
   step(pull: Pull, across: number, up: number): void {
     if (this.holds) return;
-    const { editor, gridStep, shapes, pixelsPerStep } = this.options;
+    const { editor, fineness, gridStep, shapes, pixelsPerStep } = this.options;
     const { member } = this;
-    const step = isShape(member) ? shapes.gridStep : gridStep;
-    const by = { x: across * step, y: up * step };
+    const step = isShape(member) || pull === 'nudge' ? shapes.gridStep : gridStep;
+    const share = pull === 'nudge' ? fineness : 1;
+    const by = { x: (across * step) / share, y: (up * step) / share };
     // A member with material on both sides of its line goes in steps twice as large.
     const isCentred = (member?.placement ?? 'centred') === 'centred' && !isShape(member);
     const pixels = up * pixelsPerStep * (isCentred ? 2 : 1);
@@ -272,9 +274,15 @@ export class Shaping {
 
   /** The design with the selected member changed by a button. */
   private pulled(design: Design, pull: Pull, by: Point, pixels: number): Design {
-    const { gridStep, pixelsPerStep, shapes, stepsOf } = this.options;
+    const { fineness, gridStep, pixelsPerStep, shapes, stepsOf } = this.options;
     const member = selectedMember(design);
     if (!member) return design;
+    const point = design.selection?.point ?? null;
+    if (pull === 'nudge') {
+      const place = member.stations[point ?? -1]?.position;
+      const { x, y } = snapToGrid({ x: by.x * fineness, y: by.y * fineness }, shapes.gridStep);
+      return place ? movePoint(design, { x: place.x + x, y: place.y + y }) : design;
+    }
     if (pull === 'move') {
       // In steps from where it was, so that it can stay off the grid.
       return moveMember(design, snapToGrid(by, isShape(member) ? shapes.gridStep : gridStep));
@@ -286,7 +294,10 @@ export class Shaping {
       return resizeShape(design, width + Math.round(change) * shapes.sizeStep, shapes);
     }
     const steps = stepsOf(member.material);
-    return (pull === 'arch' ? arch : thicken)(design, change * steps.step, steps);
+    const metres = change * steps.step;
+    if (pull === 'arch') return arch(design, metres, steps);
+    if (pull === 'thickness') return thicken(design, metres, steps);
+    return point === null ? design : thicken(design, metres, steps, point);
   }
 
   /** Moves or adds the point that was dragged, or moves the shape or changes its size. */

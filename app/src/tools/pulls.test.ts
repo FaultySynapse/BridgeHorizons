@@ -134,3 +134,44 @@ test('the arrow keys go one step at a time', () => {
     at((first?.position.x ?? 0) - 1, first?.position.y),
   );
 });
+
+describe('at a point', () => {
+  const POINT: Design = { ...DESIGN, selection: { member: 1, point: 0 } };
+
+  test('thickness changes only that one, and it moves slowly on a finer grid', () => {
+    const { editor, tools } = setup(POINT);
+    const before = editor.design.structure.members[1]?.stations ?? [];
+    tools.hold('point-thickness');
+    tools.pull('point-thickness', FROM, up(20));
+    tools.release('point-thickness');
+    const [first, ...others] = heights(editor.design) ?? [];
+    expect(first).toBe((before[0]?.height ?? 0) + 0.5);
+    expect(others).toEqual(before.slice(1).map(({ height }) => height));
+    tools.hold('nudge');
+    tools.pull('nudge', pixel(0, 0), pixel(-2.1, 1));
+    const place = { x: (before[0]?.position.x ?? 0) - 0.5, y: (before[0]?.position.y ?? 0) + 0.25 };
+    expect(tools.span).toEqual({ from: before[0]?.position, to: place });
+    // The controls next to it stay where they are for now.
+    expect(tools.point?.position).toEqual(before[0]?.position);
+    tools.release('nudge');
+    expect(tools.point?.position).toEqual(place);
+    tools.step('nudge', 1, 0);
+    expect(tools.point?.position).toEqual({ x: place.x + 0.25, y: place.y });
+  });
+
+  test('there is none while it is dragged, for a shape, or with the whole member selected', () => {
+    const { tools } = setup(POINT);
+    const { x, y } = tools.point?.position ?? at(0);
+    expect(tools.grab(pixel(x, y))).toBe(true);
+    tools.move(pixel(x, y + 3), true);
+    expect(tools.point).toBeNull();
+    tools.cancel();
+    expect(tools.point).not.toBeNull();
+    expect(setup(SELECTED).tools.point).toBeNull();
+    const [other, member] = DESIGN.structure.members;
+    if (!other || !member) throw new Error('No members');
+    const members = [other, { ...member, curve: 'oval' as const }];
+    const oval = setup({ ...POINT, structure: { ...DESIGN.structure, members } });
+    expect(oval.tools.point).toBeNull();
+  });
+});

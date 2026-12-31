@@ -22,6 +22,7 @@ const STATE: ToolbarState = {
   started: false,
   selected: null,
   pulls: null,
+  moved: null,
   joint: null,
   hasJoints: true,
   trim: { hasParts: true, overlapping: 0 },
@@ -41,9 +42,7 @@ test('says what the active tool is waiting for', () => {
     slope: 'level' as const,
     heights: [1, 1] as [number, number],
     road: false,
-    point: false,
     profile: null,
-    canRemovePoint: false,
   };
   const drawn = { ...STATE, tool: 'build' as const, selected: { ...selected, isNew: true } };
   expect(hintFor(drawn)).toMatch(/draw the next one/);
@@ -77,4 +76,11 @@ test('the trim tool says what a press does where the pointer is', () => {
   expect(hint(false, 0)).toMatch(/nothing to trim yet/);
   expect(hint(true, 1)).toMatch(/Press a part/);
   expect(hint(true, 2)).toMatch(/^2 members overlap here/);
+});
+
+test('while a button is held it says what a drag does, and then how far the point went', () => {
+  const state = { ...STATE, tool: 'build', pulls: 'nudge' } as const;
+  expect(hintFor(state)).toMatch(/^Drag to move the point/);
+  expect(hintFor({ ...state, moved: '0.25 m up' })).toBe('0.25 m up');
+  expect(hintFor({ ...STATE, pulls: 'arch' })).toMatch(/thicker ends/);
 });

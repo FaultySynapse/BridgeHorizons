@@ -4,9 +4,9 @@ import { drawStrongBridge, press, settledCost, startDrag } from './drawing';
 const heights = (page: Page) => page.locator('.member output.heights');
 const hint = (page: Page) => page.locator('.hint');
 
-/** Drags from a button of the selected member, this many pixels to the right and up. */
+/** Drags from a button, this many pixels to the right and up. */
 async function pull(page: Page, hasTouch: boolean, name: RegExp, across: number, up: number) {
-  const button = page.locator('.member').getByRole('button', { name });
+  const button = page.getByRole('button', { name });
   await button.scrollIntoViewIfNeeded();
   const box = await button.boundingBox();
   const { width, height } = page.viewportSize() ?? { width: 1, height: 1 };
@@ -91,4 +91,39 @@ test('a drag that is interrupted changes nothing', async ({ page, hasTouch }) =>
   await drag.lift();
   await expect(heights(page)).toHaveText('Height 1 m');
   await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();
+});
+
+test('the menu at a point changes only that one', async ({ page, hasTouch }) => {
+  const menu = page.getByRole('group', { name: 'Point' });
+  await expect(menu).toBeHidden();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const bend = await startDrag(page, hasTouch, 0.5, 0.5);
+  await bend.to(0.5, 0.35);
+  await expect(menu).toBeHidden();
+  await bend.lift();
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+
+  await (await pull(page, hasTouch, /^Point height/, 0, 50)).lift();
+  await expect(page.getByText('Point height 2 m')).toBeVisible();
+  await expect(heights(page)).toHaveText('Height 1 to 2 m');
+
+  // Four times as slow as the drag: this is 8 m of the 33 m across the view.
+  const move = await pull(page, hasTouch, /^Move point$/, (-8.2 * width) / 33, 0);
+  await expect(hint(page)).toHaveText('2 m across');
+  expect(await menu.boundingBox()).toEqual(box);
+  await move.lift();
+  await expect.poll(async () => (await menu.boundingBox())?.x).toBeLessThan((box?.x ?? 0) - 10);
+
+  await press(page, 'Delete point');
+  await expect(menu).toBeHidden();
+  await expect(heights(page)).toHaveText('Height 1 m');
+  // Pressing it again brings the menu back, and pressing elsewhere closes it.
+  await press(page, 'Undo');
+  await expect(menu).toBeVisible();
+  const elsewhere = { x: 0.9 * width, y: 0.2 * height };
+  await (hasTouch
+    ? page.touchscreen.tap(elsewhere.x, elsewhere.y)
+    : page.mouse.click(elsewhere.x, elsewhere.y));
+  await expect(menu).toBeHidden();
 });

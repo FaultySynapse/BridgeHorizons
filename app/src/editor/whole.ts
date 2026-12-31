@@ -2,7 +2,7 @@ import type { Member, Point, Station } from '../engine';
 import { rounded } from './adjust';
 import { changeSelected, type Design, isShape, selectedMember } from './design';
 
-// Edits that shape the selected member as a whole.
+// Edits that shape the selected member as a whole, or in the same way at one point.
 
 /** The steps that thickness goes in, and the least, in metres. */
 export interface ThicknessSteps {
@@ -11,13 +11,17 @@ export interface ThicknessSteps {
 }
 
 /**
- * Makes the selected point thicker or thinner by about this much, or every point by the same if none
- * is selected. The edges of the thickest one go in steps of the grid.
+ * Makes every point of the selected member thicker or thinner by about this much, or only one of them.
+ * The edges of the thickest that changes go in steps of the grid.
  */
-export function thicken(design: Design, by: number, steps: ThicknessSteps): Design {
+export function thicken(
+  design: Design,
+  by: number,
+  steps: ThicknessSteps,
+  point: number | null = null,
+): Design {
   const member = selectedMember(design);
   if (!member || isShape(member)) return design;
-  const point = design.selection?.point ?? null;
   const shares = member.stations.map((_, i) => (point === null || point === i ? 1 : 0));
   return addThickness(design, member, shares, by, steps);
 }
