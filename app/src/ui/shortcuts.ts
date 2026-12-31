@@ -22,10 +22,13 @@ export function commandFor({
   return key === 'Escape' ? 'cancel' : null;
 }
 
-/** Whether a focused control uses the key itself: Enter presses a button, and Space opens a list too. */
-export function leftToControl(command: Command, control: 'button' | 'select' | null): boolean {
-  if (command === 'finish') return control === 'button';
-  return command === 'playPause' && control !== null;
+/** Whether a focused control uses the key itself: Enter presses a button or link, and Space a button or list. */
+export function leftToControl(
+  command: Command,
+  control: 'button' | 'link' | 'select' | null,
+): boolean {
+  if (command === 'finish') return control === 'button' || control === 'link';
+  return command === 'playPause' && (control === 'button' || control === 'select');
 }
 
 export function listenToShortcuts(run: (command: Command) => void): void {
@@ -36,9 +39,11 @@ export function listenToShortcuts(run: (command: Command) => void): void {
     const target = event.target instanceof Element ? event.target : null;
     const control = target?.closest('button')
       ? 'button'
-      : target?.closest('select')
-        ? 'select'
-        : null;
+      : target?.closest('a[href]')
+        ? 'link'
+        : target?.closest('select')
+          ? 'select'
+          : null;
     if (leftToControl(command, control)) return;
     event.preventDefault();
     run(command);

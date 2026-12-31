@@ -8,6 +8,8 @@ import { type IconName, icon } from './icons';
 export class PickButton {
   readonly element = document.createElement('span');
   readonly select: HTMLSelectElement;
+  /** Everything that it can ever offer. */
+  private readonly options: HTMLOptionElement[];
   private readonly words = document.createElement('span');
   private readonly signs: Record<string, IconName> | null;
   private sign: IconName | null = null;
@@ -21,6 +23,7 @@ export class PickButton {
   ) {
     this.signs = typeof sign === 'string' ? null : sign;
     this.select = picker(label, names);
+    this.options = [...this.select.options];
     this.select.title = label;
     this.element.className = 'pick';
     this.words.className = 'words';
@@ -41,6 +44,24 @@ export class PickButton {
 
   set hidden(hidden: boolean) {
     this.element.hidden = hidden;
+  }
+
+  /** Offers only some, in the same order. Those that are no choice, such as for a mix, always stay. */
+  limit(isOffered: (value: string) => boolean): void {
+    const offered = this.options.filter(({ value }) => value === '' || isOffered(value));
+    const { options } = this.select;
+    const isSame =
+      offered.length === options.length && offered.every((one, i) => one === options[i]);
+    // Browsers may close an open list when it changes.
+    if (isSame) return;
+    const { value } = this.select;
+    this.select.replaceChildren(...offered);
+    this.show(value);
+  }
+
+  /** Whether there is more than one thing to pick. */
+  get isUseful(): boolean {
+    return [...this.select.options].filter(({ value }) => value !== '').length > 1;
   }
 
   focus(): void {

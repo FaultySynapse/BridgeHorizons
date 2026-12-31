@@ -28,3 +28,8 @@ test('Enter finishes a member after its material was picked, but still presses a
   expect(leftToControl('playPause', null)).toBe(false);
   expect(leftToControl('cancel', 'button')).toBe(false);
 });
+
+test('Enter follows a link, which leaves Space alone', () => {
+  expect(leftToControl('finish', 'link')).toBe(true);
+  expect(leftToControl('playPause', 'link')).toBe(false);
+});

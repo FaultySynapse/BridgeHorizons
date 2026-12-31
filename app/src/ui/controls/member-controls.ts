@@ -1,5 +1,6 @@
 import type { Slope } from '../../editor';
 import type { HeightProfile } from '../../engine';
+import type { Offer } from '../../skill';
 import { group, signButton, stepButton } from '../elements';
 import { formatHeights } from '../format';
 import { icon } from '../icons';
@@ -41,6 +42,9 @@ export class MemberControls {
   private readonly arch: HTMLButtonElement;
   private readonly road: HTMLButtonElement;
   private readonly profile: PickButton;
+  private readonly move: HTMLButtonElement;
+  private readonly remove: HTMLButtonElement;
+  private readonly steps: HTMLButtonElement[];
 
   constructor(root: HTMLElement, actions: MemberActions) {
     this.what.className = 'what';
@@ -50,8 +54,8 @@ export class MemberControls {
     this.height.append(icon('up-down'), this.heights);
     this.arch = pullButtonFor('arch', 'Arch', actions);
     this.arch.prepend(icon('arch'));
-    const move = pullButtonFor('move', 'Move', actions);
-    move.prepend(icon('move'));
+    this.move = pullButtonFor('move', 'Move', actions);
+    this.move.prepend(icon('move'));
     this.profile = new PickButton(
       'Height profile',
       { '': 'Profile', ...PROFILE_NAMES },
@@ -61,28 +65,30 @@ export class MemberControls {
       },
     );
     this.road = signButton('road', 'Road', actions.toggleRoad);
+    const lower = stepButton('−', () => actions.changeHeight(-1), 'Lower');
+    const higher = stepButton('+', () => actions.changeHeight(1), 'Higher');
+    this.steps = [lower, this.height, higher];
+    this.remove = signButton('bin', 'Delete', actions.removeMember, 'Delete member');
     this.group.append(
-      stepButton('−', () => actions.changeHeight(-1), 'Lower'),
-      this.height,
-      stepButton('+', () => actions.changeHeight(1), 'Higher'),
+      ...this.steps,
       this.arch,
       this.profile.element,
-      move,
+      this.move,
       this.road,
-      signButton('bin', 'Delete', actions.removeMember, 'Delete member'),
+      this.remove,
     );
     root.append(this.group);
   }
 
   focus(): void {
-    this.height.focus();
+    [this.height, this.move, this.road, this.remove].find(({ hidden }) => !hidden)?.focus();
   }
 
   get shown(): boolean {
     return !this.group.hidden;
   }
 
-  update(state: SelectedState | null): void {
+  update(state: SelectedState | null, offer: Offer): void {
     this.group.hidden = !state;
     if (!state) return;
     const isShape = !isPath(state.curve);
@@ -90,8 +96,11 @@ export class MemberControls {
     this.size.data = formatHeights(state.heights);
     // Not every browser takes the name from an output.
     this.height.setAttribute('aria-label', `${this.what.textContent}${this.size.data}`);
-    this.road.hidden = state.curve === 'circle';
-    this.arch.hidden = this.profile.hidden = isShape;
+    for (const element of this.steps) element.hidden = !offer.has('height');
+    this.move.hidden = !offer.has('bend');
+    this.remove.hidden = !offer.has('remove');
+    this.road.hidden = state.curve === 'circle' || !offer.has('road');
+    this.arch.hidden = this.profile.hidden = isShape || !offer.has('profile');
     this.profile.show(state.profile ?? '');
     this.road.setAttribute('aria-pressed', String(state.road));
   }

@@ -1,5 +1,6 @@
 import { accessTo, type Progress } from './progress';
 import { clearancesOf, type Scenario, type Stage } from './scenarios';
+import { EVERYTHING, type Offer } from './skill';
 import { describePoints, type MapEntry } from './ui/scenario-map';
 
 type Tree = readonly [Stage, ...Stage[]];
@@ -23,7 +24,10 @@ export function scenarioAt(
   return stage && isOpen(stage, progress, unlocksAll) ? stage.scenario : tree[0].scenario;
 }
 
-/** What the player can open now and could not before, by name, with the price if there is one. */
+/**
+ * What the player can open now and could not before, by name, with the price if there is one. Not what is
+ * passed or skipped by now.
+ */
 export function newlyOpen(
   tree: Tree,
   before: Progress,
@@ -32,13 +36,87 @@ export function newlyOpen(
 ): string[] {
   if (unlocksAll) return [];
   return tree
-    .filter((stage) => canOpen(stage, now) && !canOpen(stage, before))
+    .filter(
+      (stage) => canOpen(stage, now) && !canOpen(stage, before) && !now.passed[stage.scenario.id],
+    )
     .map(({ scenario: { id, name }, ...gate }) =>
       accessTo(id, gate, now).state === 'forSale'
         ? `${name} (for ${describePoints(gate.price)})`
         : name,
     );
 }
+
+/**
+ * Progress in which every lesson before what the player has passed or bought counts as passed. So a new
+ * lesson never holds up those who are past it.
+ *
+ * Who passed something without the lessons before it played before there were any, or in dev mode. What
+ * came after it was open to them, so the lessons that are there now count too.
+ */
+export function withLessons(tree: Tree, progress: Progress): Progress {
+  const passed = { ...progress.passed };
+  const stageOf = (id: string | null) => tree.find(({ scenario }) => scenario.id === id);
+  for (const id of [...Object.keys(passed), ...Object.keys(progress.bought)]) {
+    let before = stageOf(stageOf(id)?.after ?? null);
+    let skipped = false;
+    for (; before; before = stageOf(before.after)) {
+      const { scenario } = before;
+      if (!scenario.lesson || passed[scenario.id]) continue;
+      passed[scenario.id] = { achievements: [] };
+      skipped = true;
+    }
+    if (!skipped || !progress.passed[id]) continue;
+    for (const { scenario, after } of tree) {
+      if (after === id && scenario.lesson) passed[scenario.id] ??= { achievements: [] };
+    }
+  }
+  const isSame = Object.keys(passed).length === Object.keys(progress.passed).length;
+  return isSame ? progress : { ...progress, passed };
+}
+
+/**
+ * What the player can use in a scenario: in a lesson only what it is about, and in a challenge all that
+ * they have learned. `unlocksAll` offers everything in challenges.
+ */
+export function offerIn(
+  { lesson }: Scenario,
+  tree: Tree,
+  progress: Progress,
+  unlocksAll = false,
+): Offer {
+  if (lesson) return new Set(lesson.offers);
+  if (unlocksAll) return EVERYTHING;
+  const passed = tree.filter(({ scenario }) => progress.passed[scenario.id]);
+  return new Set(
+    passed.flatMap(({ scenario, brings = [] }) => [...(scenario.lesson?.offers ?? []), ...brings]),
+  );
+}
+
+/**
+ * The scenario to go on with after this one: the first that it leads to, is open and is not passed yet.
+ * It goes on past lessons that are passed or skipped.
+ */
+export function nextAfter(
+  { id }: Scenario,
+  tree: Tree,
+  progress: Progress,
+  unlocksAll = false,
+): { name: string; href: string } | null {
+  const next = tree.find(
+    (stage) =>
+      stage.after === id &&
+      accessTo(stage.scenario.id, stage, progress, unlocksAll).state === 'open',
+  );
+  if (next) return { name: next.scenario.name, href: hrefOf(next.scenario) };
+  for (const { scenario, after } of tree) {
+    if (after !== id || !scenario.lesson || !progress.passed[scenario.id]) continue;
+    const later = nextAfter(scenario, tree, progress, unlocksAll);
+    if (later) return later;
+  }
+  return null;
+}
+
+const hrefOf = ({ id }: Scenario) => `?${new URLSearchParams({ [PARAMETER]: id })}`;
 
 /** The tree as the player sees it, from its first scenario on. */
 export function mapOf(
@@ -68,7 +146,8 @@ export function mapOf(
       backdrop,
       clear: clearancesOf(task.goal).map(({ area }) => area),
       current: scenario === current,
-      href: `?${new URLSearchParams({ [PARAMETER]: id })}`,
+      href: hrefOf(scenario),
+      isLesson: scenario.lesson !== undefined,
       next: tree.filter((other) => other.after === id).map(entry),
     };
   };

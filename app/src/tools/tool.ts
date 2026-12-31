@@ -103,6 +103,8 @@ export interface ToolOptions {
   pixelsPerStep: number;
   /** How far a member or a point goes when it is moved with a button, as a share of the drag. */
   fineness: number;
+  /** Whether the player can bend members, and add points to them. */
+  canBend(): boolean;
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;
   /** What the tools show has changed, though the design has not. */

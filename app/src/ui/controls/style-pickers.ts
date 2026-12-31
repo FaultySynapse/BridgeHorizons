@@ -1,5 +1,6 @@
 import type { Side, Slope } from '../../editor';
 import type { CurveType, MaterialId, PathType, PresetShape, ShapeType } from '../../engine';
+import type { Offer } from '../../skill';
 import type { IconName } from '../icons';
 import { PickButton } from '../pick-button';
 
@@ -63,7 +64,7 @@ export function materialPicker(
   onPick: (material: MaterialId) => void,
   mixed?: string,
 ): PickButton {
-  const names = offeredMaterials(materials);
+  const names = materialNames(materials);
   return new PickButton(
     'Material',
     mixed ? { [MIXED]: mixed, ...names } : names,
@@ -112,8 +113,14 @@ export function shapePicker(
   return new PickButton('Shape', names, 'shape', (shape) => onPick(shape as ShapeType));
 }
 
+/** Leaves only the materials that the player can use, and hides a picker that has no choice left. */
+export function limitMaterials(picker: PickButton, offer: Offer): void {
+  picker.limit((material) => (offer as ReadonlySet<string>).has(material));
+  picker.hidden = !picker.isUseful;
+}
+
 /** The names of these materials by id, always in the same order. */
-export function offeredMaterials(materials: readonly MaterialId[]): Record<string, string> {
+export function materialNames(materials: readonly MaterialId[]): Record<string, string> {
   const names = Object.entries(MATERIAL_NAMES);
   return Object.fromEntries(names.filter(([id]) => materials.includes(id as MaterialId)));
 }

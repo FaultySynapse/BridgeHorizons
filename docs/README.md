@@ -7,6 +7,7 @@
 | [Vision](gameplay/vision.md) | What is this game, and what must it never lose? |
 | [Building](gameplay/building.md) | How does a player shape and join a structure? |
 | [Testing and understanding](gameplay/testing.md) | How does a player see what their structure is doing? |
+| [Tutorial](gameplay/tutorial.md) | How does a player learn the tools? |
 | [Scenarios and cost](gameplay/scenarios.md) | What is the player asked to solve, and with what limits? |
 | **Technical** | |
 | [Architecture](tech/architecture.md) | Where does code belong? |

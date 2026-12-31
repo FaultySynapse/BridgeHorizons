@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { EVERYTHING } from '../skill';
 import {
   describeBond,
   describeBonds,
@@ -7,7 +8,7 @@ import {
   typeLabel,
 } from './controls/joint-controls';
 import type { PatternState } from './controls/pattern-controls';
-import { offeredMaterials } from './controls/style-pickers';
+import { materialNames } from './controls/style-pickers';
 import { hintFor, type ToolbarState } from './toolbar';
 
 test('says how near a joint is to giving way, and when it does', () => {
@@ -34,7 +35,7 @@ test('says how near the worst of several joints is to giving way, if that is kno
 });
 
 test('offers only the materials of the scenario', () => {
-  expect(offeredMaterials(['timber', 'steel'])).toEqual({ steel: 'Steel', timber: 'Timber' });
+  expect(materialNames(['timber', 'steel'])).toEqual({ steel: 'Steel', timber: 'Timber' });
 });
 
 const JOINT: JointState = { type: 'bolted', choices: [], used: null, onGround: false };
@@ -42,6 +43,7 @@ const JOINT: JointState = { type: 'bolted', choices: [], used: null, onGround: f
 const STATE: ToolbarState = {
   editing: true,
   tool: 'modify',
+  offer: EVERYTHING,
   note: 'A note',
   warning: '',
   newStyle: { material: 'steel', curve: 'straight', side: 'middle' },
