@@ -3,6 +3,7 @@ import {
   movePattern,
   movePatternPoint,
   patternPoints,
+  rounded,
   samePoint,
   snapToGrid,
 } from '../editor';
@@ -95,7 +96,8 @@ export class PatternShaping implements Pullable {
     const origin = editor.design.copies && patternPoints(editor.design)[index]?.from;
     const { x, y } = origin ?? { x: 0, y: 0 };
     const snapped = snapToGrid({ x: place.x - x, y: place.y - y }, gridStep);
-    const to = moved ? { x: x + snapped.x, y: y + snapped.y } : start;
+    // Rounded like the points, so that the same place is the same.
+    const to = moved ? { x: rounded(x + snapped.x), y: rounded(y + snapped.y) } : start;
     this.show(samePoint(to, start) ? null : movePatternPoint(editor.design, index, to));
   }
 

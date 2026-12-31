@@ -258,3 +258,19 @@ test('a press on the dot that does not move leaves the copies as they are', () =
   expect(world.tools.picked).toBe(0);
   expect(world.editor.design.copies).not.toBeNull();
 });
+
+test('a drag of the dot and back changes nothing, also for a middle that has no end of decimals', () => {
+  const [low] = DESIGN.structure.members as [Member];
+  const ends = [at(2, 0), at(2 + 1 / 3, 3.1234567)];
+  const stations = low.stations.map((s, i) => ({ ...s, position: ends[i] ?? at(0) }));
+  const world = begin({
+    ...DESIGN,
+    structure: { members: [{ ...low, stations }], joints: [] },
+  });
+  drag(world, [2, 0], [6, 0]);
+  const before = world.editor.design;
+  world.tools.grab(pixel(6.2, 1.5));
+  world.tools.move(pixel(8.2, 1.5), true);
+  world.tools.drop(pixel(6.2, 1.5), true);
+  expect(world.editor.design).toBe(before);
+});
