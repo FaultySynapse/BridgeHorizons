@@ -39,10 +39,11 @@ export class Modes {
     this.onChange();
   }
 
-  /** Whether to show how the design stands under its own weight and test loads while building. */
+  /**
+   * Whether to show how the design stands under its own weight and test loads while building. The
+   * mode stays the same, so this does not call `onChange`.
+   */
   check(checking: boolean): void {
-    if (checking === this.isChecking) return;
     this.isChecking = checking;
-    this.onChange();
   }
 }

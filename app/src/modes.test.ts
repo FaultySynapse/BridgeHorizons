@@ -26,15 +26,18 @@ test('results for own weight stay until they are switched off, also through a te
   expect(modes.rules).toEqual({ edit: true, results: null });
 });
 
+test('asking for results is no switch of modes', () => {
+  const onChange = vi.fn();
+  new Modes(onChange).check(true);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 test('reports a switch once it has happened, and not a switch to the same', () => {
   const seen: string[] = [];
   const modes: Modes = new Modes(() => seen.push(`${modes.current} ${modes.rules.results}`));
   modes.switchTo('build');
-  modes.check(false);
   modes.switchTo('test');
   modes.switchTo('test');
   modes.switchTo('build');
-  modes.check(true);
-  modes.check(true);
-  expect(seen).toEqual(['test test', 'build null', 'build own-weight']);
+  expect(seen).toEqual(['test test', 'build null']);
 });

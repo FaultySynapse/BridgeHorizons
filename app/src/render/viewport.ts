@@ -26,6 +26,7 @@ import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
 import { castShadows, Daylight, evenLight, skyLight } from './daylight';
 import { sizeOf } from './deformation';
+import { Dissolve } from './dissolve';
 import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
 import { forceArrows } from './forces';
@@ -148,6 +149,10 @@ export class Viewport {
   private readonly onReading: (reading: SpotReading | null) => void;
   private view: View = { target: { x: 0, y: 0 }, distance: 40 };
   private frameRequested = false;
+  /** Turns one way of colouring the view into another. */
+  private readonly dissolve: Dissolve;
+  /** How the picture on screen is coloured, or null if there is none to start from. */
+  private drawnLook: string | null = null;
   /** What is being read out, and how many triangles its mesh had. */
   private spot: Spot | null = null;
   private triangles = 0;
@@ -175,7 +180,13 @@ export class Viewport {
     this.width = width;
     this.bridge = new BridgeView(room);
     this.plane = new Plane(new Vector3(0, 0, 1), -width / 2);
-    this.renderer = new WebGLRenderer({ canvas, antialias: true });
+    this.renderer = new WebGLRenderer({
+      canvas,
+      antialias: true,
+      // `dissolve` starts from the last picture.
+      preserveDrawingBuffer: true,
+    });
+    this.dissolve = new Dissolve(canvas);
     this.scene.background = AIR;
     this.scenery = surroundings ? new Scenery(room) : null;
     if (surroundings) {
@@ -524,7 +535,9 @@ export class Viewport {
   }
 
   private fade(): void {
-    this.faded = this.analysis.coloured || (this.waiting && this.faded);
+    const { stress, strain } = this.layers;
+    const waiting = this.waiting && (stress || strain);
+    this.faded = this.analysis.coloured || (waiting && this.faded);
     this.scenery?.setFaded(this.faded);
     this.grid.setPale(!this.scenery || this.faded);
     this.requestFrame(false);
@@ -594,6 +607,8 @@ export class Viewport {
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
     // Resizing clears the canvas, so draw now rather than flash an empty frame.
+    this.dissolve.stop();
+    this.drawnLook = null;
     this.draw();
   }
 
@@ -608,9 +623,19 @@ export class Viewport {
     requestAnimationFrame(() => this.draw());
   }
 
+  /** What the colours stand for, and whether the surroundings make way for them. */
+  private get look(): string {
+    const { analysis, layers, faded } = this;
+    const colours = layers.strain ? 'strain' : 'stress';
+    return `${analysis.coloured ? colours : 'plain'} ${faded}`;
+  }
+
   private draw(): void {
     this.frameRequested = false;
     this.showReading();
+    const { look } = this;
+    if (this.drawnLook !== null && look !== this.drawnLook) this.dissolve.begin();
+    this.drawnLook = look;
     this.renderer.render(this.scene, this.camera);
   }
 }
