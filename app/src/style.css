@@ -896,11 +896,11 @@ body {
 
   .toolbar.tools {
     gap: 0.125rem;
-    padding-inline: 0.25rem;
+    padding-inline: 0.125rem;
   }
 
   .toolbar.tools button {
-    padding: 0 0.125rem;
+    padding: 0;
     /* Nine in a row, one of them with a long name. */
     font-size: 0.6875rem;
   }
