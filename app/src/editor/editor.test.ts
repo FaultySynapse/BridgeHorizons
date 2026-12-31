@@ -1,17 +1,14 @@
 import { expect, test, vi } from 'vitest';
 import {
-  addNewMember,
-  changeHeight,
-  confirmMember,
+  addMember,
   type Design,
-  dropMember,
+  dropDraft,
   Editor,
   EMPTY_DESIGN,
   fineMove,
   type MemberStyle,
   memberBetween,
-  restyleNew,
-  select,
+  restyleDraft,
   snapToGrid,
   startMember,
 } from '.';
@@ -27,7 +24,7 @@ const draw =
   (from: number, to: number) =>
   (design: Design): Design => {
     const member = memberBetween(STYLE, at(from), at(to), 1);
-    return member ? addNewMember(design, member) : design;
+    return member ? addMember(design, member) : design;
   };
 
 function editorWith(...edits: ((design: Design) => Design)[]) {
@@ -37,51 +34,32 @@ function editorWith(...edits: ((design: Design) => Design)[]) {
   return { editor, onChange };
 }
 
-const isNew = {
+const NOTHING_ELSE = {
   draft: null,
-  isNew: true,
-  pickedSide: 'middle',
   joints: [],
   pattern: null,
   copies: null,
 };
 
-test('a new member is selected, and stays new while it is shaped', () => {
+test('a new member is selected, and nothing else is in hand', () => {
   const { editor } = editorWith(start(0), draw(0, 5));
   const stations = [at(0), at(5)].map((position) => ({ position, height: 1 }));
   expect(editor.design).toEqual({
-    ...isNew,
+    ...NOTHING_ELSE,
     structure: { members: [{ ...DRAWN, stations }], joints: [] },
     selection: { member: 0, point: null },
     group: [],
   });
-  editor.apply((design) => select(design, { member: 0, point: 1 }), false);
-  editor.apply((design) => changeHeight(design, 1, 0));
-  expect(editor.design).toMatchObject(isNew);
-  editor.apply(confirmMember, false);
-  expect(editor.design).toMatchObject({ isNew: false, selection: { member: 0, point: 1 } });
-});
-
-test('a member is done when it is deselected or another is begun', () => {
-  for (const next of [(design: Design) => select(design, null), start(7)]) {
-    const { editor } = editorWith(draw(0, 5), next);
-    expect(editor.design).toMatchObject({ isNew: false, selection: null });
-    expect(editor.design.structure.members).toHaveLength(1);
-  }
-  const { editor } = editorWith(draw(0, 5), draw(5, 9));
-  expect(editor.design).toMatchObject({ ...isNew, selection: { member: 1 } });
-  editor.apply((design) => select(design, { member: 0, point: null }));
-  expect(editor.design.isNew).toBe(false);
 });
 
 test('there is no member between two places that are the same', () => {
   expect(memberBetween(STYLE, at(3), at(3), 1)).toBeNull();
 });
 
-test('undo goes back to the member drawn before, which is new again', () => {
+test('undo goes back to the member drawn before, which is selected again', () => {
   const { editor } = editorWith(draw(0, 5), draw(5, 9));
   editor.undo();
-  expect(editor.design).toMatchObject({ ...isNew, selection: { member: 0 } });
+  expect(editor.design).toMatchObject({ ...NOTHING_ELSE, selection: { member: 0 } });
   editor.undo();
   expect(editor.design).toBe(EMPTY_DESIGN);
   editor.redo();
@@ -97,41 +75,21 @@ test('a new edit after undo discards the redo steps', () => {
   expect(editor.canRedo).toBe(false);
 });
 
-test('a dropped member or start can be brought back with undo', () => {
-  for (const edit of [start(0), draw(0, 5)]) {
-    const { editor } = editorWith(edit);
-    const before = editor.design;
-    editor.apply(dropMember);
-    expect(editor.design).toMatchObject(EMPTY_DESIGN);
-    editor.undo();
-    expect(editor.design).toBe(before);
-  }
+test('a dropped start can be brought back with undo', () => {
+  const { editor } = editorWith(start(0));
+  const before = editor.design;
+  editor.apply(dropDraft);
+  expect(editor.design).toMatchObject(EMPTY_DESIGN);
+  editor.undo();
+  expect(editor.design).toBe(before);
 });
 
-test('dropping leaves a member alone that was done', () => {
-  const { editor } = editorWith(draw(0, 5), confirmMember);
-  expect(dropMember(editor.design)).toBe(editor.design);
-});
-
-test('restyles only what is being drawn', () => {
+test('restyles only the start of a member', () => {
   const style: MemberStyle = { material: 'timber', curve: 'straight', side: 'above' };
   const { editor } = editorWith(start(0));
-  expect(
-    restyleNew(editor.design, style, () => ({ usual: 1, step: 0.25, lowest: 0.25 })).draft,
-  ).toEqual({ ...style, start: at(0) });
+  expect(restyleDraft(editor.design, style).draft).toEqual({ ...style, start: at(0) });
   editor.apply(draw(0, 5));
-  expect(
-    restyleNew(editor.design, style, () => ({ usual: 1, step: 0.25, lowest: 0.25 })).structure
-      .members[0],
-  ).toMatchObject({
-    material: 'timber',
-    curve: 'straight',
-    placement: 'left',
-  });
-  editor.apply(confirmMember);
-  expect(restyleNew(editor.design, style, () => ({ usual: 1, step: 0.25, lowest: 0.25 }))).toBe(
-    editor.design,
-  );
+  expect(restyleDraft(editor.design, style)).toBe(editor.design);
 });
 
 test('undo and redo at the ends of history change nothing', () => {
