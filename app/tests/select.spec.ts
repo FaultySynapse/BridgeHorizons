@@ -68,7 +68,7 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   await again.to(...fromMetres(page, 11, 3));
   await again.lift();
   await expect(hint(page)).toHaveText('5 members selected');
-  await expect(material.locator('option:checked')).toHaveText('Several materials');
+  await expect(material.locator('option:checked')).toHaveText('Several');
   await material.selectOption('steel');
   await expect(material).toHaveValue('steel');
   await expect(cost(page)).toHaveText(whole);
@@ -78,7 +78,8 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   await expect(hint(page)).toHaveText('4 members selected');
   await page.getByRole('button', { name: 'Delete selected' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Tools', exact: true })).toBeFocused();
+  // That puts the tool down.
+  await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeFocused();
   await expect(material).toBeHidden();
   await expect(cost(page)).not.toHaveText(whole);
   expect(await settledCost(page)).not.toBe(bare);
@@ -90,7 +91,6 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   await expect(hint(page)).toHaveText('5 members selected');
   await page.keyboard.press('Delete');
   await expect(cost(page)).toHaveText(bare);
-  await page.keyboard.press('Escape');
   await expect(activeTool(page)).toBeHidden();
   await page.reload();
   await expect(cost(page)).toHaveText(bare);

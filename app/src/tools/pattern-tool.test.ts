@@ -8,7 +8,7 @@ type World = ReturnType<typeof setup>;
 /** With two level members of 10 m, at heights of 0 and 5 m. */
 function begin(design = DESIGN, joints: JointShape[] = []): World {
   const world = setup(design, joints);
-  world.tools.toggle('pattern');
+  world.tools.pick('pattern');
   return world;
 }
 
@@ -128,6 +128,8 @@ test('offers the members that overlap, for the first and for the second', () => 
   expect(members(world)[4]?.stations.map((s) => s.position)).toEqual([at(0, 0.5), at(0, 5)]);
 
   world.draw();
+  tools.leave();
+  tools.pick('pattern');
   press(world, 3, 5);
   // The first one stays lit while the player chooses the second.
   press(world, 1, 0.25);
@@ -179,15 +181,6 @@ test('Escape closes the list before it lets go of the first member, and undo clo
   expect([tools.choosing, tools.filling]).toEqual([null, 'first']);
 });
 
-test('a press waits until what was just made is drawn', () => {
-  const world = begin();
-  drag(world, [0, 10], [12, 13]);
-  press(world, 3, 0);
-  expect(world.tools.filling).toBe('first');
-  world.draw();
-  expect(world.tools.filling).toBe('second');
-});
-
 test('says when there is no room, and leaves no step to undo', () => {
   const [low] = DESIGN.structure.members as [Member];
   const on = {
@@ -212,10 +205,10 @@ test('a new pattern changes with its type and material, and then no more', () =>
   expect(editor.design.pattern).toMatchObject({ material: 'cable', height: 0.1 });
   expect(members(world).at(-1)?.material).toBe('cable');
   const made = members(world);
-  tools.toggle('pattern');
+  tools.leave();
   expect(tools.active).toBe('modify');
   expect(members(world)).toBe(made);
-  tools.toggle('pattern');
+  tools.pick('pattern');
   tools.pickPattern('posts');
   tools.restyle({ material: 'steel' });
   expect(members(world)).toBe(made);
@@ -232,24 +225,21 @@ test('undo brings back the type and material that go with the pattern', () => {
   expect(world.tools.pattern).toBe('zigzag');
 });
 
-test('Escape takes back the new pattern, then puts the tool down', () => {
-  const world = begin();
-  drag(world, [0, 10], [12, 13]);
-  world.tools.back();
-  expect(members(world)).toHaveLength(2);
-  expect(world.tools.active).toBe('pattern');
-  world.tools.back();
-  expect(world.tools.active).toBe('modify');
-});
-
-test('another drag leaves the last pattern as it is', () => {
+test('Escape is done with a new pattern, and keeps it', () => {
   const world = begin();
   drag(world, [0, 10], [12, 13]);
   const made = members(world);
-  drag(world, [0, 20], [12, 23]);
-  expect(members(world).slice(0, made.length)).toEqual(made);
   world.tools.back();
-  expect(members(world)).toEqual(made);
+  expect(world.tools.active).toBe('modify');
+  expect(members(world)).toBe(made);
+});
+
+test('another drag beside a new pattern draws nothing', () => {
+  const world = begin();
+  drag(world, [0, 10], [12, 13]);
+  expect(world.tools.grab(pixel(0, 20))).toBe(false);
+  world.tools.hover(pixel(0, 20));
+  expect(world.tools.handles.current).toBeNull();
 });
 
 test('the first member stays picked while two fingers move the view', () => {
@@ -260,8 +250,8 @@ test('the first member stays picked while two fingers move the view', () => {
   world.tools.cancel();
   world.tools.pinch(pixel(6, 3), pixel(5, 3), 1.2);
   expect(world.tools.filling).toBe('second');
-  world.tools.toggle('build');
-  world.tools.toggle('pattern');
+  world.tools.pick('build');
+  world.tools.pick('pattern');
   expect(world.tools.filling).toBe('first');
 });
 
@@ -270,8 +260,6 @@ test('a drag lets go of the first member', () => {
   press(world, 3, 0);
   drag(world, [0, 10], [12, 13]);
   expect(world.tools.filling).toBe('first');
-  world.tools.back();
-  expect(members(world)).toHaveLength(2);
 });
 
 test('a change that would leave nothing of a pattern is refused', () => {
@@ -334,7 +322,7 @@ test('a drag back to where the corner was changes nothing', () => {
   expect(world.editor.design).toBe(before);
 });
 
-test('Escape stops a drag of a corner, and once done, a drag there draws the next', () => {
+test('Escape stops a drag of a corner, and once done, the next can begin there', () => {
   const world = begin();
   const { tools, editor } = world;
   drag(world, [0, 10], [12, 13]);

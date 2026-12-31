@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Achievement, Evaluation, Point, Route, Site, Structure } from '../engine';
 import {
-  addNewMember,
+  addMember,
   changeHeight,
   type Design,
   Editor,
@@ -84,7 +84,7 @@ const draw =
   (from: Point, to: Point) =>
   (design: Design): Design => {
     const member = memberBetween(STEEL, from, to, 1);
-    return member ? addNewMember(design, member) : design;
+    return member ? addMember(design, member) : design;
   };
 
 /** A design with one member from 0 to 5, whose shapes are up to date. */
@@ -146,7 +146,7 @@ test('an impossible member is taken back, and the one before it is new again', a
   const { engine, editor, latest } = await setup();
   editor.apply(draw(at(5), IMPOSSIBLE));
   await engine.answerAll();
-  expect(editor.design).toMatchObject({ isNew: true, selection: { member: 0 } });
+  expect(editor.design).toMatchObject({ selection: { member: 0 } });
   expect(editor.design.structure.members).toHaveLength(1);
   expect(latest()?.problem).toBe('it turns back too sharply');
 });

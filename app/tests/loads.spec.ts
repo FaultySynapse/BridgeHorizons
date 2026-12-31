@@ -90,11 +90,11 @@ test('a load bends the bridge, more so when heavier, until it is removed', async
   const scale = await enlargement(page);
   const alone = await sag(page);
   await addLoad(page, 0.5, 0.45);
-  await expect(page.getByText('Load 10 t')).toBeVisible();
+  await expect(page.getByText('10 t', { exact: true })).toBeVisible();
   let last = alone;
   for (const mass of [20, 50]) {
     await press(page, 'Heavier');
-    await expect(page.getByText(`Load ${mass} t`)).toBeVisible();
+    await expect(page.getByText(`${mass} t`, { exact: true })).toBeVisible();
     const before = last;
     await expect.poll(() => sag(page)).toBeGreaterThan(before);
     // Drawn to the same scale, or a heavier load could look lighter.
@@ -158,7 +158,7 @@ test('a load can be dragged along the bridge', async ({ page, hasTouch }) => {
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   await addLoad(page, 0.5, 0.45);
   await press(page, 'Heavier');
-  await expect(page.getByText('Load 20 t')).toBeVisible();
+  await expect(page.getByText('20 t', { exact: true })).toBeVisible();
   await page.waitForTimeout(300);
   const middle = await sag(page);
   await page.mouse.move(...place(page, 0.5, 0.47));

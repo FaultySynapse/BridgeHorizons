@@ -141,7 +141,7 @@ test('a second press on Delete point does not reach the view', async ({ page, ha
   if (!box) throw new Error('Not on screen');
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole('group', { name: 'Point' })).toBeHidden();
-  await expect(hint(page)).toHaveText('Bend it, or draw the next one');
+  await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
 });
 
 test('a low screen still tells how far a point is moved', async ({ page, hasTouch }) => {

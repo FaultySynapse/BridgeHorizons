@@ -1,13 +1,11 @@
 import {
   changeCopies,
   changePattern,
-  confirmMember,
   confirmPattern,
   convertThickness,
   countOn,
   type Design,
   dropDraft,
-  dropMember,
   dropPattern,
   fittingTimes,
   isShape,
@@ -15,14 +13,14 @@ import {
   nextCount,
   type Pattern,
   type PatternKind,
+  removeMembers,
   restyle,
-  restyleNew,
+  restyleDraft,
   select,
   selectedMember,
-  sideOf,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { JointShape, MaterialId, MemberPart, ShapeType, Station } from '../engine';
+import type { CurveType, JointShape, MaterialId, MemberPart, ShapeType, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
@@ -84,6 +82,8 @@ export class Toolbox implements PointerInputHandlers {
   private newPattern: PatternKind;
   /** Whether the pattern tool was last used to copy. */
   private copies = false;
+  /** Whether there was a new pattern or copies before the latest change. */
+  private hadPattern = false;
 
   constructor(options: ToolboxOptions) {
     this.options = options;
@@ -101,7 +101,7 @@ export class Toolbox implements PointerInputHandlers {
     this.selectTool = new SelectTool(options, this.targets, this.chooser);
     this.tools = {
       modify: new ModifyTool(options, this.targets, this.chooser),
-      build: new BuildTool(options, this.targets, () => this.newStyle),
+      build: new BuildTool(options, () => this.newStyle),
       joint: this.jointTool,
       shape: new ShapeTool(options, () => ({
         shape: this.newShape,
@@ -120,33 +120,29 @@ export class Toolbox implements PointerInputHandlers {
     return this.current;
   }
 
-  /**
-   * Picks up a tool, or puts it down if it is the active one. A new member or pattern is done then, because the
-   * player did not ask to drop it.
-   */
-  toggle(id: ToolId): void {
-    const meant = id === 'pattern' && this.copies ? 'copy' : id;
-    this.pick(meant === this.current ? 'modify' : meant);
-  }
-
+  /** Picks up a tool, and lets go of what was in hand. A new pattern is done then. */
   pick(id: ToolId): void {
-    if (!this.options.canEdit() || id === this.current) return;
-    const { editor } = this.options;
-    editor.apply(dropDraft);
-    editor.apply(confirmMember, false);
-    editor.apply(confirmPattern, false);
-    this.switchTo(id);
-    // What stays selected is only what can be changed without a tool. Joints go with theirs.
-    if (id !== 'modify' || !editor.design.selection)
-      editor.apply((design) => select(design, null), false);
+    const meant = id === 'pattern' && this.copies ? 'copy' : id;
+    if (!this.options.canEdit() || meant === this.current) return;
+    this.letGoOfAll();
+    this.switchTo(meant);
     this.options.onPreview();
   }
 
-  /** Takes back the latest thing: the open list, or else the press under way, or else what is new, or else the tool. */
+  /** Goes back to having no tool and nothing in hand. What was made stays. */
+  leave(): void {
+    if (!this.options.canEdit()) return;
+    this.letGoOfAll();
+    this.switchTo('modify');
+    this.options.onPreview();
+  }
+
+  /**
+   * Takes one step back: closes the open list, or else stops the press under way, or else forgets what
+   * is half done, or else leaves.
+   */
   back(): void {
-    if (this.chooser.close()) return;
-    const { editor } = this.options;
-    const { design } = editor;
+    if (this.stopChoosing()) return;
     if (this.tool.busy) {
       this.cancel();
       return;
@@ -155,35 +151,25 @@ export class Toolbox implements PointerInputHandlers {
       this.options.onPreview();
       return;
     }
-    editor.apply(dropMember);
-    editor.apply(dropPattern);
-    if (editor.design === design) this.pick('modify');
+    if (this.options.editor.design.draft) this.options.editor.apply(dropDraft);
+    else this.leave();
   }
 
-  /** Whether there is something new that the player can still drop, with `dropNew`. */
-  get hasUnfinished(): boolean {
-    const { draft } = this.options.editor.design;
-    return this.canFinish || draft !== null || this.patternTool.hasFirst || this.picked > 0;
+  /** Whether there is a member or a new pattern in hand, for the player to change or be done with. */
+  get hasInHand(): boolean {
+    const { selection, pattern, copies } = this.options.editor.design;
+    return Boolean(selection ?? pattern ?? copies);
   }
 
-  /** Whether there is a new member or pattern that the player can be done with. */
-  get canFinish(): boolean {
-    const { isNew, pattern, copies } = this.options.editor.design;
-    return Boolean(isNew || pattern || copies);
+  /** Removes the members that are selected together, which ends the selecting. */
+  removeGroup(): void {
+    this.options.editor.apply((design) => removeMembers(design, design.group));
+    this.leave();
   }
 
-  /** Drops what is new as a whole, and keeps the tool. An open list, or what is picked for the next, goes first. */
-  dropNew(): void {
-    if (!this.hasUnfinished) return;
-    if (!this.chooser.close() && !this.tool.busy) {
-      let tookBack = false;
-      while (this.tool.takeBack()) tookBack = true;
-      if (!tookBack) {
-        this.options.editor.apply(dropMember);
-        this.options.editor.apply(dropPattern);
-      }
-    }
-    this.cancel();
+  /** Removes the new pattern or copies as a whole, which ends the making of them. */
+  removePattern(): void {
+    this.options.editor.apply(dropPattern);
   }
 
   /** Undoes the last edit, or drops the newest press that still waits to become one. */
@@ -198,15 +184,24 @@ export class Toolbox implements PointerInputHandlers {
     return this.newStyle;
   }
 
-  /** Changes that and the member that is being drawn, or only the selected one if there is no tool. */
+  /**
+   * Changes what is in hand. What was picked last is also what new members get, whether or not it was
+   * picked with a tool.
+   */
   restyle(style: Partial<MemberStyle>): void {
     const { editor, stepsOf } = this.options;
+    const { curve = this.newStyle.curve } = style;
+    // A new member is never a shape. Those have a tool of their own.
+    this.newStyle = {
+      ...this.newStyle,
+      ...style,
+      curve: isPath(curve) ? curve : this.newStyle.curve,
+    };
     if (this.current === 'modify') {
       editor.apply((design) => restyle(design, style, stepsOf));
       return;
     }
-    this.newStyle = { ...this.newStyle, ...style };
-    editor.apply((design) => restyleNew(design, style, stepsOf));
+    editor.apply((design) => restyleDraft(design, style));
     this.restylePattern();
     this.options.onPreview();
   }
@@ -279,7 +274,7 @@ export class Toolbox implements PointerInputHandlers {
   /** Changes that and the pattern that was just made. */
   pickPattern(kind: PatternChoice): void {
     this.copies = kind === 'copies';
-    this.pick(kind === 'copies' ? 'copy' : 'pattern');
+    this.pick('pattern');
     if (kind === 'copies') return;
     this.changePattern((pattern) => ({
       kind,
@@ -326,7 +321,10 @@ export class Toolbox implements PointerInputHandlers {
     // What is in the list may be gone. The trim tool brings its own list up to date.
     if (this.current !== 'trim') this.chooser.close();
     this.tool.designChanged();
-    this.switchTo(toolFor(design, this.current));
+    // Once a new pattern is gone, such as after an undo, its tool is done. So is that of a new member.
+    const isGone = this.hadPattern && !design.pattern && !design.copies;
+    this.hadPattern = Boolean(design.pattern ?? design.copies);
+    this.switchTo(toolFor(design, isGone ? 'modify' : this.current));
     // Such as after an undo. What is picked must be what is being drawn.
     this.newStyle = styleInHand(design) ?? this.newStyle;
     if (design.copies) this.copies = true;
@@ -462,7 +460,11 @@ export class Toolbox implements PointerInputHandlers {
   tap(at: ScreenPoint): void {
     if (this.pulls) return;
     this.options.onTap(at);
-    if (this.options.canEdit()) this.tool.tap(at);
+    if (!this.options.canEdit()) return;
+    // A press beside a new pattern means that it is done, and then what it means without a tool.
+    const { pattern, copies } = this.options.editor.design;
+    if (pattern ?? copies) this.leave();
+    this.tool.tap(at);
   }
 
   pan(from: ScreenPoint, to: ScreenPoint): void {
@@ -519,6 +521,13 @@ export class Toolbox implements PointerInputHandlers {
     if (pattern) this.newStyle = { ...this.newStyle, material: pattern.material };
   }
 
+  private letGoOfAll(): void {
+    const { editor } = this.options;
+    editor.apply(dropDraft);
+    editor.apply(confirmPattern, false);
+    editor.apply((design) => select(design, null), false);
+  }
+
   private get tool(): Tool {
     return this.tools[this.current];
   }
@@ -535,23 +544,19 @@ export class Toolbox implements PointerInputHandlers {
   }
 }
 
+const isPath = (curve: CurveType) => curve === 'straight' || curve === 'smooth';
+
 /** The style of what is being drawn, or null. */
-function styleInHand(design: Design): MemberStyle | null {
-  const { draft, isNew, pickedSide } = design;
-  const member = isNew ? selectedMember(design) : null;
-  if (member) {
-    const { material, curve } = member;
-    return { material, curve, side: pickedSide ?? sideOf(member) };
-  }
+function styleInHand({ draft }: Design): MemberStyle | null {
   return draft && { material: draft.material, curve: draft.curve, side: draft.side };
 }
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */
 function toolFor(
-  { draft, isNew, selection, joints, group, pattern, copies }: Design,
+  { draft, selection, joints, group, pattern, copies }: Design,
   current: ToolId,
 ): ToolId {
-  if (draft || isNew) return 'build';
+  if (draft) return 'build';
   if (pattern) return 'pattern';
   if (copies) return 'copy';
   if (selection) return 'modify';

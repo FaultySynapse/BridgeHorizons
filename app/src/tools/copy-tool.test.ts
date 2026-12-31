@@ -8,7 +8,7 @@ type World = ReturnType<typeof setup>;
 /** With two level members of 10 m, at heights of 0 and 5 m. */
 function begin(design = DESIGN): World {
   const world = setup(design);
-  world.tools.toggle('pattern');
+  world.tools.pick('pattern');
   world.tools.pickPattern('copies');
   return world;
 }
@@ -74,7 +74,8 @@ test('the number of copies can change until they are done', () => {
   expect(tools.withCount(editor.design, -1)).toBe(editor.design);
   expect(members(world)).toHaveLength(3);
   tools.back();
-  expect(members(world)).toHaveLength(2);
+  expect(tools.active).toBe('modify');
+  expect(members(world)).toHaveLength(3);
 });
 
 test('with nothing picked, a drag beside all members is left to the view', () => {
@@ -106,8 +107,8 @@ test('what is picked stays while two fingers move the view, and goes with the to
   world.tools.grab(pixel(6, 0));
   world.tools.cancel();
   expect(world.tools.picked).toBe(1);
-  world.tools.toggle('build');
-  world.tools.toggle('pattern');
+  world.tools.pick('build');
+  world.tools.pick('pattern');
   expect(world.tools.active).toBe('copy');
   expect(world.tools.picked).toBe(0);
 });
@@ -123,17 +124,18 @@ test('a circle can be copied, and comes first among what it is on', () => {
   });
 });
 
-test('switching between copies and patterns leaves what was made', () => {
+test('the pattern tool is left where the player last used it', () => {
   const world = begin();
   const { tools, editor } = world;
   drag(world, [3, 5], [3, 8]);
+  tools.leave();
+  expect(editor.design.copies).toBeNull();
+  tools.pick('pattern');
+  expect(tools.active).toBe('copy');
   tools.pickPattern('posts');
   expect(tools.active).toBe('pattern');
   expect(tools.pattern).toBe('posts');
   expect(members(world)).toHaveLength(3);
-  expect(editor.design.copies).toBeNull();
-  tools.toggle('pattern');
-  expect(tools.active).toBe('modify');
 });
 
 test('a press that was stopped picks nothing', () => {
@@ -144,14 +146,21 @@ test('a press that was stopped picks nothing', () => {
   expect(world.tools.picked).toBe(0);
 });
 
-test('picking the next member ends what was copied before', () => {
+test('until the copies are done, nothing else can be copied', () => {
   const world = begin();
+  const { tools, editor } = world;
   drag(world, [3, 5], [3, 8]);
   world.draw();
-  press(world, 3, 8);
-  expect(world.tools.picked).toBe(1);
-  expect(world.editor.design.copies).toBeNull();
-  expect(members(world)).toHaveLength(3);
+  expect(tools.grab(pixel(3, 0))).toBe(false);
+  tools.hover(pixel(3, 0));
+  expect(tools.pointed.among).toEqual([]);
+  // Also not what was picked before an undo or redo brings copies back.
+  editor.undo();
+  world.draw();
+  press(world, 3, 0);
+  expect(tools.picked).toBe(1);
+  editor.redo();
+  expect(tools.picked).toBe(0);
 });
 
 /** With a third member that overlaps the upper one. */

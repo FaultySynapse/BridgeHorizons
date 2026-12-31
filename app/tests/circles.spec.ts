@@ -3,7 +3,7 @@ import { choices, choose, drawThickBridge, press, startDrag, toggleTool } from '
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
-const size = (page: Page) => page.getByText(/^Size /);
+const size = (page: Page) => page.locator('output', { hasText: /^Size / });
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
 
 /** Where the bridge rests on the left bank, as a share of the view. */
