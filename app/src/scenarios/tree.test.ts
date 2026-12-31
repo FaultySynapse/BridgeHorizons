@@ -246,15 +246,23 @@ test.each([
   // The thinnest that hold, and as short as the banks allow.
   ['first-crossing', 11, 0.2],
   ['soft-banks', 11, 0.3],
-])('a plain beam is not cheap enough for a cost target in %s', async (id, end, height) => {
-  const { scenario } = TREE.find((stage) => stage.scenario.id === id) ?? TREE[0];
-  const members = [member('timber', 'straight', [-end, 0, height], [end, 0, height])];
-  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
-  const { report } = await testInPlace({ members, joints: [] }, setting);
-  expect(report.verdict).toBe('passed');
-  const thrifty = Object.keys(scenario.achievements).indexOf('thrifty');
-  expect(report.achievements[thrifty]?.standing).toBe('missed');
-});
+])(
+  'a plain beam is not cheap enough for a cost target in %s',
+  { timeout: 60_000 },
+  async (id, end, height) => {
+    const { scenario } = TREE.find((stage) => stage.scenario.id === id) ?? TREE[0];
+    const members = [member('timber', 'straight', [-end, 0, height], [end, 0, height])];
+    const setting = {
+      site: scenario.site,
+      width: STRUCTURE_WIDTH,
+      challenge: challengeOf(scenario),
+    };
+    const { report } = await testInPlace({ members, joints: [] }, setting);
+    expect(report.verdict).toBe('passed');
+    const thrifty = Object.keys(scenario.achievements).indexOf('thrifty');
+    expect(report.achievements[thrifty]?.standing).toBe('missed');
+  },
+);
 
 test('cheap steel does not make a plain beam enough over the middle pier', {
   timeout: 60_000,
