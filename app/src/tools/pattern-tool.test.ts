@@ -1,0 +1,177 @@
+import { expect, test } from 'vitest';
+import { addMember, circleAt } from '../editor';
+import type { Member } from '../engine';
+import { at, DESIGN, pixel, setup } from './fixture';
+
+type World = ReturnType<typeof setup>;
+
+/** With two level members of 10 m, at heights of 0 and 5 m. */
+function begin(design = DESIGN): World {
+  const world = setup(design);
+  world.tools.toggle('pattern');
+  return world;
+}
+
+function press({ tools }: World, x: number, y: number): void {
+  expect(tools.grab(pixel(x, y))).toBe(true);
+  tools.drop(pixel(x, y), false);
+}
+
+function drag({ tools }: World, from: [number, number], to: [number, number]): void {
+  tools.grab(pixel(...from));
+  tools.move(pixel(...to), true);
+  tools.drop(pixel(...to), true);
+}
+
+const members = ({ editor }: World): Member[] => editor.design.structure.members;
+const pointed = ({ tools }: World) => tools.parts?.pointed.map(({ member }) => member);
+
+test('a drag shows a truss and then adds it, as one step to undo', () => {
+  const world = begin();
+  const { tools, editor } = world;
+  tools.grab(pixel(0, 10));
+  expect(tools.subject.members).toHaveLength(2);
+  tools.move(pixel(12.2, 12.9), true);
+  expect(tools.span).toEqual({ from: at(0, 10), to: at(12, 13) });
+  const shown = tools.subject.members;
+  expect(shown.length).toBeGreaterThan(5);
+  expect(members(world)).toHaveLength(2);
+  tools.drop(pixel(12.2, 12.9), true);
+  expect(members(world)).toEqual(shown);
+  expect(tools.active).toBe('pattern');
+  editor.undo();
+  expect(members(world)).toHaveLength(2);
+  expect(editor.canUndo).toBe(false);
+  editor.redo();
+  expect(editor.design.pattern).not.toBeNull();
+});
+
+test('two presses fill the space between two members', () => {
+  const world = begin();
+  world.tools.pickPattern('posts');
+  press(world, 3, 0);
+  expect(world.tools.filling).toBe('second');
+  expect(pointed(world)).toEqual([0]);
+  expect(members(world)).toHaveLength(2);
+  press(world, 6, 5);
+  expect(world.tools.filling).toBe('first');
+  // Steps as long as the members are apart.
+  expect(
+    members(world)
+      .slice(2)
+      .map(({ stations }) => stations.map((s) => s.position)),
+  ).toEqual([0, 5, 10].map((x) => [at(x, 0), at(x, 5)]));
+});
+
+test('posts end in the middle of members whose thickness lies beside their line', () => {
+  const [low, high] = DESIGN.structure.members as [Member, Member];
+  const above: Member = { ...low, placement: 'left' };
+  const structure = { ...DESIGN.structure, members: [above, high] };
+  const world = begin({ ...DESIGN, structure });
+  world.tools.pickPattern('posts');
+  press(world, 3, 0.5);
+  press(world, 6, 5);
+  expect(members(world)[2]?.stations[0]?.position).toEqual(at(0, 0.5));
+});
+
+test('the first member is let go of by pressing it again, beside it, or with Escape or undo', () => {
+  const world = begin();
+  const letGo = [
+    () => press(world, 3, 0),
+    () => press(world, 3, 20),
+    () => world.tools.back(),
+    () => world.tools.undo(),
+  ];
+  for (const act of letGo) {
+    press(world, 3, 0);
+    expect(world.tools.filling).toBe('second');
+    act();
+    expect(world.tools.filling).toBe('first');
+    expect(world.tools.active).toBe('pattern');
+    expect(members(world)).toHaveLength(2);
+  }
+});
+
+test('lights up what a press would pick, but no ready-made shape', () => {
+  const world = begin(addMember(DESIGN, circleAt('steel', at(5, 10), 0.5)));
+  const { tools } = world;
+  tools.hover(pixel(3, 5));
+  expect(pointed(world)).toEqual([1]);
+  tools.hover(pixel(5, 10));
+  expect(pointed(world)).toEqual([]);
+  press(world, 5, 10);
+  expect(tools.filling).toBe('first');
+});
+
+test('a press waits until what was just made is drawn', () => {
+  const world = begin();
+  drag(world, [0, 10], [12, 13]);
+  press(world, 3, 0);
+  expect(world.tools.filling).toBe('first');
+  world.draw();
+  expect(world.tools.filling).toBe('second');
+});
+
+test('says when there is no room, and leaves no step to undo', () => {
+  const [low] = DESIGN.structure.members as [Member];
+  const on = {
+    ...low,
+    stations: low.stations.map((s) => ({ ...s, position: at(s.position.x, 0.6) })),
+  };
+  const world = begin({ ...DESIGN, structure: { members: [low, on], joints: [] } });
+  press(world, 3, -0.4);
+  press(world, 3, 1);
+  expect(world.tools.filling).toBe('no room');
+  expect(world.editor.canUndo).toBe(false);
+});
+
+test('a new pattern changes with its type and material, and then no more', () => {
+  const world = begin();
+  const { tools, editor } = world;
+  drag(world, [0, 10], [12, 13]);
+  tools.changePattern(() => ({ count: 5, kind: 'posts' }));
+  tools.pickPattern('zigzag');
+  expect(editor.design.pattern).toMatchObject({ kind: 'zigzag', count: 6 });
+  tools.restyle({ material: 'cable' });
+  expect(editor.design.pattern).toMatchObject({ material: 'cable', height: 0.1 });
+  expect(members(world).at(-1)?.material).toBe('cable');
+  const made = members(world);
+  tools.toggle('pattern');
+  expect(tools.active).toBe('modify');
+  expect(members(world)).toBe(made);
+  tools.toggle('pattern');
+  tools.pickPattern('posts');
+  tools.restyle({ material: 'steel' });
+  expect(members(world)).toBe(made);
+});
+
+test('undo brings back the type and material that go with the pattern', () => {
+  const world = begin();
+  drag(world, [0, 10], [12, 13]);
+  world.tools.pickPattern('crossed');
+  world.tools.restyle({ material: 'timber' });
+  world.editor.undo();
+  expect(world.tools.style.material).toBe('steel');
+  world.editor.undo();
+  expect(world.tools.pattern).toBe('zigzag');
+});
+
+test('Escape takes back the new pattern, then puts the tool down', () => {
+  const world = begin();
+  drag(world, [0, 10], [12, 13]);
+  world.tools.back();
+  expect(members(world)).toHaveLength(2);
+  expect(world.tools.active).toBe('pattern');
+  world.tools.back();
+  expect(world.tools.active).toBe('modify');
+});
+
+test('another drag leaves the last pattern as it is', () => {
+  const world = begin();
+  drag(world, [0, 10], [12, 13]);
+  const made = members(world);
+  drag(world, [0, 20], [12, 23]);
+  expect(members(world).slice(0, made.length)).toEqual(made);
+  world.tools.back();
+  expect(members(world)).toEqual(made);
+});

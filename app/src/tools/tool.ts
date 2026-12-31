@@ -1,4 +1,4 @@
-import type { Design, Editor, SizeSteps } from '../editor';
+import type { Design, Editor, PatternLimits, SizeSteps } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type {
   JointShape,
@@ -12,7 +12,7 @@ import type {
 import type { ScreenPoint } from '../ui/gestures';
 
 /** What the player can work with. `modify` is what is left when no tool is picked. */
-export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'trim' | 'load';
+export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'trim' | 'load';
 
 /** The parts of the viewport that the tools need. */
 export interface Camera {
@@ -58,6 +58,11 @@ export interface ToolOptions {
   /** Height of a new member of this material. */
   heightOf(material: MaterialId): number;
   shapes: ShapeSizes;
+  patterns: {
+    readonly limits: PatternLimits;
+    /** Height of the members of a new pattern of this material. */
+    heightOf(material: MaterialId): number;
+  };
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;
   /** What the tools show has changed, though the design has not. */
@@ -107,6 +112,11 @@ export abstract class Tool {
   /** What to tell the size of while the player draws or drags, or null. */
   get span(): Span | null {
     return null;
+  }
+
+  /** The parts of members that a press would mean. */
+  get pointed(): MemberPart[] {
+    return [];
   }
 
   /** The design as it would be if a drag ended here. The same design if that changes nothing. */

@@ -24,7 +24,7 @@ export class TrimTool extends Tool {
   }
 
   /** The parts that a press would change, at most one for each member. */
-  get pointed(): MemberPart[] {
+  override get pointed(): MemberPart[] {
     return this.place && this.targets.upToDate ? this.partsAt(this.place) : [];
   }
 

@@ -23,6 +23,7 @@ const STATE: ToolbarState = {
   selected: null,
   joint: null,
   hasJoints: true,
+  pattern: { kind: 'zigzag', material: 'steel', made: null, filling: 'first' },
   trim: { hasParts: true, overlapping: 0 },
   problem: null,
   ownWeightProblem: null,
@@ -75,4 +76,15 @@ test('the trim tool says what a press does where the pointer is', () => {
   expect(hint(false, 0)).toMatch(/nothing to trim yet/);
   expect(hint(true, 1)).toMatch(/Press a part/);
   expect(hint(true, 2)).toMatch(/^2 members overlap here/);
+});
+
+test('the pattern tool says which member to press, and what can change', () => {
+  const hint = (pattern: Partial<ToolbarState['pattern']>) =>
+    hintFor({ ...STATE, tool: 'pattern', pattern: { ...STATE.pattern, ...pattern } });
+  expect(hint({})).toMatch(/^Drag from corner to corner/);
+  expect(hint({ filling: 'second' })).toMatch(/on the other side/);
+  expect(hint({ filling: 'no room' })).toMatch(/no room/);
+  const made = { count: 4, height: 0.5, canHaveMore: true, canHaveFewer: true };
+  expect(hint({ made })).toMatch(/^Change it as a whole/);
+  expect(hint({ made, filling: 'second' })).toMatch(/on the other side/);
 });

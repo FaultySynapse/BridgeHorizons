@@ -1,3 +1,4 @@
+import type { PatternKind, PatternLimits } from './editor';
 import type { CurveType, MaterialId, ShapeType } from './engine';
 import type { Room } from './render/layout';
 import type { ShapeSizes } from './tools';
@@ -54,6 +55,21 @@ export const FIRST_CURVE: CurveType = 'straight';
 
 /** PLACEHOLDER: the shape picked at the start. */
 export const FIRST_SHAPE: ShapeType = 'circle';
+
+/** PLACEHOLDER: the pattern picked at the start (#164). */
+export const FIRST_PATTERN: PatternKind = 'zigzag';
+
+/** PLACEHOLDER: the members of a pattern are this share as thick as a single one (#164). */
+const PATTERN_SHARE = 0.5;
+
+export const patternHeightOf = (material: MaterialId): number =>
+  heightsOf(material).usual * PATTERN_SHARE;
+
+/**
+ * PLACEHOLDER: a truss of 20 steps with crossed posts has 63 members. Its test takes about twice as
+ * long to compute as it plays, on a fast computer (#164).
+ */
+export const PATTERN_LIMITS: PatternLimits = { narrowest: 2, mostSteps: 20 };
 
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;

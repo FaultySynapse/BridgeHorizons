@@ -4,14 +4,18 @@ import {
   canRemovePoint,
   changeHeight,
   chosen,
+  confirmPattern,
+  dropPattern,
   Editor,
   EMPTY_DESIGN,
   isShape,
+  nextCount,
   notKept,
   removeMember,
   removePoint,
   removeSelected,
   resizeShape,
+  rounded,
   select,
   selectedHeights,
   selectedMember,
@@ -38,12 +42,15 @@ import {
   DRAWN_ROOM,
   FIRST_CURVE,
   FIRST_LOAD,
+  FIRST_PATTERN,
   FIRST_SHAPE,
   GRID_STEP,
   heightsOf,
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   MOVEMENT_SECONDS,
+  PATTERN_LIMITS,
+  patternHeightOf,
   SHAPES,
   SHOWN_MOVEMENT,
   SLENDER_SHARE,
@@ -69,6 +76,7 @@ import { type Drawn, Toolbox } from './tools';
 import type { JointState } from './ui/controls/joint-controls';
 import { HANGING, type LoadsState } from './ui/controls/load-controls';
 import type { SelectedState } from './ui/controls/member-controls';
+import type { PatternState } from './ui/controls/pattern-controls';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
@@ -194,6 +202,8 @@ const tools = new Toolbox({
   shapes: SHAPES,
   style: { material: scenario.materials[0], curve: FIRST_CURVE },
   shape: FIRST_SHAPE,
+  pattern: FIRST_PATTERN,
+  patterns: { limits: PATTERN_LIMITS, heightOf: patternHeightOf },
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
   onPreview: show,
@@ -307,6 +317,7 @@ const commands = {
   finish: () => {
     // It counts as done once it is not selected.
     if (editor.design.selection) editor.apply((design) => select(design, null), false);
+    editor.apply(confirmPattern, false);
   },
   cancel: () => {
     if (tools.active !== 'modify') tools.back();
@@ -314,7 +325,7 @@ const commands = {
   },
   remove: () => {
     if (loads.selected !== null) loads.remove();
-    else editor.apply(removeSelected);
+    else editor.apply(editor.design.pattern ? dropPattern : removeSelected);
   },
   removePoint: () => editor.apply(removePoint),
   removeMember: () => editor.apply(removeMember),
@@ -332,6 +343,16 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   toggleTool: (tool) => tools.toggle(tool),
   restyle: (style) => tools.restyle(style),
   pickShape: (shape) => tools.pickShape(shape),
+  pickPattern: (kind) => tools.pickPattern(kind),
+  changeCount: (direction) =>
+    tools.changePattern((pattern) => ({
+      count: nextCount(pattern, direction, PATTERN_LIMITS.mostSteps),
+    })),
+  changeThickness: (direction) =>
+    tools.changePattern(({ height, material }) => {
+      const { step, lowest } = heightsOf(material);
+      return { height: Math.max(lowest, rounded(height + direction * step)) };
+    }),
   changeHeight: (direction) =>
     editor.apply((design) => {
       const member = selectedMember(design);
@@ -666,6 +687,12 @@ function showToolbar(): void {
     selected: selectedState(),
     joint: jointState(),
     hasJoints: drawn.joints.length > 0,
+    pattern: {
+      kind: tools.pattern,
+      material: tools.style.material,
+      made: patternState(),
+      filling: tools.filling,
+    },
     trim: {
       hasParts: drawn.parts?.length !== 0,
       overlapping: tools.parts?.pointed.length ?? 0,
@@ -676,6 +703,15 @@ function showToolbar(): void {
     canUndo,
     canRedo,
   });
+}
+
+function patternState(): PatternState['made'] {
+  const { pattern } = editor.design;
+  if (!pattern) return null;
+  const { count, height } = pattern;
+  const canGo = (direction: number) =>
+    nextCount(pattern, direction, PATTERN_LIMITS.mostSteps) !== count;
+  return { count, height, canHaveMore: canGo(1), canHaveFewer: canGo(-1) };
 }
 
 function anyHanging(): boolean {

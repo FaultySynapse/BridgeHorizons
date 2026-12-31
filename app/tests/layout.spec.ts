@@ -144,7 +144,7 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
   await page.getByRole('combobox', { name: 'Joint type' }).selectOption('slide');
   await expect(page.getByRole('button', { name: 'Keep the other' })).toBeVisible();
   await expectRoomWithGoals(page, 'Joint with one selected');
-  for (const tool of ['Shape', 'Build', 'Trim', 'Loads']) {
+  for (const tool of ['Shape', 'Build', 'Pattern', 'Trim', 'Loads']) {
     await press(page, tool);
     await expectRoom(page, tool, false);
   }
@@ -159,6 +159,10 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
   await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Build with a new member');
+  await press(page, 'Pattern');
+  await dragMouse(page, [0.2, 0.2], [0.8, 0.3]);
+  await expect(page.getByRole('button', { name: 'Thicker' })).toBeVisible();
+  await expectRoomWithGoals(page, 'A new pattern');
 });
 
 test('the controls for a level bridge leave its points in view on upright phones', async ({
@@ -306,16 +310,16 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
 });
 
 test('the tools are large enough to press on phones', async ({ page }) => {
-  // What fits: fingers want 44 px, but there are eight in a row.
+  // What fits: fingers want 44 px, but there are nine in a row.
   for (const [width, least] of [
-    [320, 34],
-    [360, 38],
-    [390, 42],
-    [412, 44],
+    [320, 28],
+    [360, 33],
+    [390, 36],
+    [412, 39],
   ] as const) {
     await page.setViewportSize({ width, height: 800 });
     const buttons = await page.locator('.tools button').all();
-    expect(buttons).toHaveLength(8);
+    expect(buttons).toHaveLength(9);
     for (const button of buttons) {
       const box = await button.boundingBox();
       expect.soft(box?.width, `${width}`).toBeGreaterThanOrEqual(least);

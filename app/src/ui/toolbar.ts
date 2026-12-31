@@ -18,6 +18,12 @@ import {
   memberHint,
   type SelectedState,
 } from './controls/member-controls';
+import {
+  type PatternActions,
+  PatternControls,
+  type PatternState,
+  patternHint,
+} from './controls/pattern-controls';
 import { type ShapeActions, ShapeControls, shapeHint } from './controls/shape-controls';
 import { type StyleActions, StyleControls } from './controls/style-controls';
 import type { Style } from './controls/style-pickers';
@@ -41,6 +47,7 @@ export interface ToolbarState extends ToolBarState {
   loads: LoadsState;
   /** Whether there is any joint to pick. */
   hasJoints: boolean;
+  pattern: PatternState;
   trim: TrimState;
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
@@ -51,6 +58,7 @@ export interface ToolbarState extends ToolBarState {
 export type ToolbarActions = ToolBarActions &
   StyleActions &
   ShapeActions &
+  PatternActions &
   JointActions &
   MemberActions &
   LoadActions;
@@ -66,6 +74,7 @@ export class Toolbar {
   private readonly member: MemberControls;
   private readonly style: StyleControls;
   private readonly shape: ShapeControls;
+  private readonly pattern: PatternControls;
   private readonly bar: ToolBar;
 
   /** Offers only these materials. */
@@ -78,6 +87,7 @@ export class Toolbar {
     this.member = new MemberControls(root, actions);
     this.style = new StyleControls(root, materials, actions);
     this.shape = new ShapeControls(root, materials, actions);
+    this.pattern = new PatternControls(root, materials, actions);
     // Last, so that it stays in place when others come and go.
     this.bar = new ToolBar(root, actions);
   }
@@ -96,6 +106,7 @@ export class Toolbar {
     this.shape.update(
       editing && tool === 'shape' ? { shape: newShape, material: newStyle.material } : null,
     );
+    this.pattern.update(editing && tool === 'pattern' ? state.pattern : null);
     this.bar.update(state);
 
     const hint = hintFor(state);
@@ -116,6 +127,7 @@ export function hintFor(state: ToolbarState): string {
     return state.started ? 'Press where it ends' : 'Drag from where the member starts to its end';
   }
   if (tool === 'shape') return shapeHint(state.newShape);
+  if (tool === 'pattern') return patternHint(state.pattern);
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);
   if (tool === 'trim') return trimHint(state.trim);

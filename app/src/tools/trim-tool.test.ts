@@ -31,7 +31,7 @@ test('asks for the parts of members, and shows them only while it is active', ()
   expect(tools.subject.parts).toBeUndefined();
   mode.canEdit = true;
   tools.back();
-  expect(tools.parts).toBeNull();
+  expect(tools.parts).toEqual({ all: [], pointed: [] });
   expect(tools.subject.parts).toBeUndefined();
 });
 
