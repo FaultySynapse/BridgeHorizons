@@ -86,11 +86,12 @@ export class ToolBar {
       this.back,
       this.active,
       ...this.tools.map(([, element]) => element),
+      this.cancel,
+      this.finish,
+      // Always at the end of the row, so that pressing Undo again never means something else.
       this.undo,
       this.redo,
       iconButton('fit', 'Fit', actions.fitView),
-      this.cancel,
-      this.finish,
     );
     root.append(this.row);
   }
@@ -102,10 +103,11 @@ export class ToolBar {
 
   update({ editing, tool, canUndo, canRedo, canCancel, canFinish }: ToolBarState): void {
     const before = this.shown;
-    const hadFocus = this.row.contains(document.activeElement);
+    const focused = this.row.querySelector<HTMLButtonElement>('button:focus');
     const shown = editing ? buttonOf(tool) : null;
     this.shown = shown;
     this.row.classList.toggle('all', editing && !shown);
+    this.row.classList.toggle('one', shown !== null);
     for (const [, element] of this.tools) element.hidden = !editing || shown !== null;
     this.back.hidden = this.active.hidden = !shown;
     if (shown && shown !== before)
@@ -118,11 +120,11 @@ export class ToolBar {
     for (const element of [this.cancel, this.finish]) element.hidden = !makes;
     this.cancel.disabled = !canCancel;
     this.finish.disabled = !canFinish;
-    // The button with the keys has gone, so they go to what took its place.
-    if (hadFocus && shown !== before) {
+    // The button with the keys has gone or does nothing now, so they go to what took its place.
+    if (editing && (focused?.hidden || focused?.disabled)) {
       const left = this.tools.find(([id]) => id === before)?.[1];
-      if (shown) this.back.focus();
-      else if (editing) left?.focus();
+      if (!shown && left) left.focus();
+      else this.focus();
     }
   }
 }

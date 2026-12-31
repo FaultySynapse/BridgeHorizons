@@ -423,4 +423,16 @@ test('the keys follow when the row of tools changes', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Tools' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Trim' })).toBeFocused();
+  // Undo can bring back a tool, and keeps the keys. Cancel then has nothing left to do.
+  await press(page, 'Build');
+  await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
+  await dragMouse(page, [0.2, 0.4], [0.8, 0.4]);
+  await press(page, 'Tools');
+  await page.getByRole('button', { name: 'Undo' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Tools' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+  await page.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Tools' })).toBeFocused();
 });

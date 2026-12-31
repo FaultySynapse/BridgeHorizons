@@ -465,6 +465,17 @@ body {
   min-width: 44px;
 }
 
+/* As wide with one tool as with all, so that Undo stays in place. */
+.toolbar.tools.one {
+  box-sizing: border-box;
+  width: min(33.5rem, 100% - 1rem);
+  justify-content: flex-start;
+}
+
+.toolbar.tools.one [aria-label="Undo"] {
+  margin-left: auto;
+}
+
 /* Says which tool is active. It is no button. */
 .active-tool {
   display: flex;
@@ -597,7 +608,7 @@ body {
 
 /* Where there is room, the panel sits beside the header, which leaves more height for the view. */
 @media (min-width: 35rem) {
-  #ui > header {
+  #ui:has(> .layers:not([hidden])) > header {
     max-width: calc(100% - 17.5rem);
   }
 
@@ -662,8 +673,11 @@ body {
     justify-content: center;
   }
 
-  .toolbar.tools:not(.all) {
+  /* At the right, so that Undo stays in place whatever is in the row or beside it. */
+  .toolbar.tools:is(.all, .one) {
+    width: auto;
     gap: 0.25rem;
+    margin-left: auto;
     padding-inline: 0.375rem;
   }
 
@@ -673,7 +687,7 @@ body {
   }
 
   /* With a tool, what is beside the row of the tool leaves too little. */
-  .dock:has(> .tools:not(.all)) > .toolbar.member {
+  .dock:has(> .tools.one) > .toolbar.member {
     flex-basis: 100%;
   }
 
@@ -706,7 +720,7 @@ body {
   /* At the top, where it covers no bridge and moves no controls. The open goals need that place. */
   #ui:not(:has(> .goals:not([hidden]))) > .dock:not(:has(.playback:not([hidden]))) > .hint {
     position: absolute;
-    top: calc(0.75rem + 54px);
+    top: calc(0.75rem + var(--header, 50px));
     left: 1rem;
     width: auto;
     max-width: var(--hint-room);
@@ -967,6 +981,13 @@ body {
     width: calc(100% - 1rem);
   }
 
+  /* About as wide as with all tools, so that Undo is under the finger that pressed it before. */
+  .toolbar.tools.one .icon-only {
+    flex: 0 0 auto;
+    width: max(34px, (100% - 1rem) / 9);
+    min-width: 0;
+  }
+
   .toolbar.tools.all button {
     /* Equal, but a long name takes the room that it needs. */
     flex: 1 1 0;
@@ -1017,7 +1038,7 @@ body {
     padding-inline: 0.125rem;
   }
 
-  .toolbar.tools.all {
+  .toolbar.tools:is(.all, .one) {
     width: calc(100% - 8px);
   }
 

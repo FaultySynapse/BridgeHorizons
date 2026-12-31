@@ -68,7 +68,7 @@ test('tells whether there is something new to drop, or to be done with', () => {
   expect(state()).toEqual([true, false]);
   press(world, 4, 2);
   expect(state()).toEqual([true, true]);
-  tools.back();
+  tools.dropNew();
   expect(state()).toEqual([false, false]);
   expect(tools.active).toBe('build');
   world.draw();
@@ -86,6 +86,12 @@ test('members that are picked to be copied are unfinished, and copies can be don
   const { tools } = world;
   tools.toggle('pattern');
   tools.pickPattern('copies');
+  press(world, 3, 0);
+  press(world, 3, 5);
+  expect(tools.picked).toBe(2);
+  tools.dropNew();
+  expect(tools.picked).toBe(0);
+  expect(tools.active).toBe('copy');
   press(world, 3, 0);
   expect([tools.hasUnfinished, tools.canFinish]).toEqual([true, false]);
   drag(world, [3, 0], [3, 2]);

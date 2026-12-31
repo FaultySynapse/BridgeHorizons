@@ -155,7 +155,7 @@ export class Toolbox implements PointerInputHandlers {
     if (editor.design === design) this.pick('modify');
   }
 
-  /** Whether there is something new that the player can still drop as a whole, with `back`. */
+  /** Whether there is something new that the player can still drop, with `dropNew`. */
   get hasUnfinished(): boolean {
     const { draft } = this.options.editor.design;
     return this.canFinish || draft !== null || this.patternTool.hasFirst || this.picked > 0;
@@ -165,6 +165,20 @@ export class Toolbox implements PointerInputHandlers {
   get canFinish(): boolean {
     const { isNew, pattern, copies } = this.options.editor.design;
     return Boolean(isNew || pattern || copies);
+  }
+
+  /** Drops what is new as a whole, and keeps the tool. An open list, or what is picked for the next, goes first. */
+  dropNew(): void {
+    if (!this.hasUnfinished) return;
+    if (!this.chooser.close() && !this.tool.busy) {
+      let tookBack = false;
+      while (this.tool.takeBack()) tookBack = true;
+      if (!tookBack) {
+        this.options.editor.apply(dropMember);
+        this.options.editor.apply(dropPattern);
+      }
+    }
+    this.cancel();
   }
 
   /** Undoes the last edit, or drops the newest press that still waits to become one. */

@@ -39,7 +39,9 @@ const clashes = (page: Page) =>
         .filter((element) => getComputedStyle(element).visibility === 'visible')
         .map((element) => {
           const { left, right, ...box } = element.getBoundingClientRect().toJSON() as DOMRect;
-          const dock = element.closest('.dock')?.getBoundingClientRect();
+          // What is placed elsewhere on the view is not cut off by it.
+          const isInDock = getComputedStyle(element).position !== 'absolute';
+          const dock = isInDock ? element.closest('.dock')?.getBoundingClientRect() : undefined;
           const top = Math.max(box.top, dock?.top ?? Number.NEGATIVE_INFINITY);
           const bottom = Math.min(box.bottom, dock?.bottom ?? Number.POSITIVE_INFINITY);
           return { name, box: { left, right, top, bottom } };
@@ -102,7 +104,8 @@ async function expectRoom(page: Page, state: string, goals: boolean): Promise<vo
     // The menu at a point follows with the view. Waiting takes long without a graphics card.
     if (await page.locator('.point-menu').isVisible()) await drawn(page);
     const at = `${state}, ${width}×${height}`;
-    expect.soft(await clashes(page), at).toEqual([]);
+    // What goes below the header follows it a moment later.
+    await expect.soft.poll(() => clashes(page), at).toEqual([]);
     expect.soft(await unreachable(page), at).toEqual([]);
     expect.soft(await cutOff(page), at).toEqual([]);
     expect.soft(await squeezed(page), at).toEqual([]);
@@ -273,6 +276,53 @@ test('the controls leave a level bridge in view on phones held sideways', async 
   await dragMouse(page, [0.2, 0.2], [0.8, 0.3]);
   await expect(page.getByRole('button', { name: 'Thicker' })).toBeVisible();
   await expectInView('pattern');
+});
+
+test('controls keep clear of the notch and the home bar', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Setting the safe area needs the Chromium protocol.');
+  const browser = await page.context().newCDPSession(page);
+  const insets = { top: 0, bottom: 21, left: 59, right: 59 };
+  await browser.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  await page.setViewportSize({ width: 852, height: 331 });
+  for (const tool of ['none', 'Build', 'Pattern'] as const) {
+    if (tool !== 'none') await toggleTool(page, tool);
+    const boxes = await page
+      .locator('#ui > header > *, .dock > :not([hidden])')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+    for (const { left, right, bottom } of boxes.filter(({ width }) => width > 0)) {
+      expect.soft(left, tool).toBeGreaterThanOrEqual(insets.left);
+      expect.soft(right, tool).toBeLessThanOrEqual(852 - insets.right);
+      expect.soft(bottom, tool).toBeLessThanOrEqual(331 - insets.bottom);
+    }
+    const dock = await page.locator('.dock').evaluate((d) => d.scrollHeight - d.clientHeight);
+    expect.soft(dock, tool).toBeLessThanOrEqual(0);
+  }
+});
+
+test('Undo stays under the finger when it brings back a tool', async ({ page }) => {
+  for (const [width, height] of [
+    [320, 568],
+    [390, 664],
+    [568, 320],
+    [667, 331],
+    [852, 331],
+    [1280, 720],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const undo = page.getByRole('button', { name: 'Undo' });
+    const before = await undo.boundingBox();
+    if (!before) throw new Error('Not on screen');
+    for (const tool of ['Build', 'Joint'] as const) {
+      await press(page, tool);
+      const [x, y] = [before.x + before.width / 2, before.y + before.height / 2];
+      const under = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'),
+        [x, y] as const,
+      );
+      expect.soft(under, `${tool}, ${width}×${height}`).toBe('Undo');
+      await press(page, 'Tools');
+    }
+  }
 });
 
 test('the controls for a member take one row on low phones', async ({ page }) => {
