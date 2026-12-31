@@ -44,6 +44,8 @@ export interface TestPlayerOptions {
   onScales: (scales: Scales) => void;
   /** Called with the moment on screen, whenever it is drawn. */
   onTime: (time: number) => void;
+  /** Called for as long as playback has to wait for what is still being worked out. */
+  onHeldUp: () => void;
 }
 
 /** What the player has switched on. */
@@ -195,6 +197,7 @@ export class TestPlayer {
     const before = this.time;
     this.playback.advance(seconds);
     this.timeline.advance(seconds, this.time);
+    if (this.playback.isHeldUp) this.options.onHeldUp();
     if (this.time !== before) this.draw();
     else this.showControls();
   };

@@ -273,6 +273,41 @@ export async function holdEngine(page: Page) {
   return { hold: () => tell('hold'), release: () => tell('release') };
 }
 
+/**
+ * Holds back what a test of the bridge sends, as if it took long to work out. At first the app only
+ * hears that it has begun. Call it before the page loads.
+ */
+export async function slowTest(page: Page) {
+  await page.addInitScript(() => {
+    const listen = Worker.prototype.addEventListener;
+    const waiting: (() => void)[] = [];
+    /** How many parts get through. */
+    let parts = 0;
+    Worker.prototype.addEventListener = function (this: Worker, type: string, listener: unknown) {
+      const receive = listener as (event: Event) => void;
+      const pass = (event: Event) => {
+        const isPart = event instanceof MessageEvent && event.data?.type === 'part';
+        if (isPart && parts-- <= 0) waiting.push(() => receive(event));
+        else receive(event);
+      };
+      listen.call(this, type, type === 'message' ? pass : receive);
+    };
+    window.addEventListener('let-through', (event) => {
+      parts = (event as CustomEvent<number>).detail;
+      for (const run of waiting.splice(0, parts)) {
+        parts--;
+        run();
+      }
+    });
+  });
+  const letThrough = (parts: number) =>
+    page.evaluate(
+      (detail) => void window.dispatchEvent(new CustomEvent('let-through', { detail })),
+      parts,
+    );
+  return { letThrough };
+}
+
 /** Starts with these achievements, as if from an earlier visit. */
 export async function startWith(page: Page, progress: Record<string, string[]>): Promise<void> {
   const saved = Object.entries(progress).map(([id, achievements]) => [id, { achievements }]);

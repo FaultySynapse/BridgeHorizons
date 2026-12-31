@@ -44,6 +44,7 @@ function setup() {
     told: 0,
     exaggeration: 0,
     failures: [] as number[],
+    heldUp: 0,
   };
   /** The view draws what it was given last, whenever anything changes. */
   const redraw = () => {
@@ -96,6 +97,9 @@ function setup() {
       seen.told = fullStrain;
     },
     onTime: () => {},
+    onHeldUp: () => {
+      seen.heldUp++;
+    },
   });
   return { player, seen };
 }
@@ -399,4 +403,18 @@ test('knows which joints have begun to give way at the moment on screen', () => 
   expect([0.9, 1, 2.5, 1.5].map(at)).toEqual([[], [3], [3, 0], [3]]);
   player.stop();
   expect(player.failedJoints).toEqual([]);
+});
+
+test('says that it is held up only while more of the test is on its way', () => {
+  const { player, seen } = setup();
+  const { meshes, frames } = sinking(0.1);
+  player.start({ meshes, frames: frames.slice(0, 31) }, false);
+  run(0.2);
+  expect(seen.heldUp).toBe(0);
+  run(2);
+  expect(seen.heldUp).toBeGreaterThan(0);
+  const before = seen.heldUp;
+  player.add({ meshes: [], frames: frames.slice(31) }, true);
+  run(2);
+  expect(seen.heldUp).toBe(before);
 });

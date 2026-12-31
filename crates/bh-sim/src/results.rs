@@ -155,7 +155,8 @@ pub struct Stretch {
 impl From<Strain> for Stretch {
     fn from(Strain { xx, yy, gamma_xy }: Strain) -> Self {
         let middle = (xx + yy) / 2.0;
-        let radius = ((xx - yy) / 2.0).hypot(gamma_xy / 2.0);
+        // Far faster than `hypot`, and no strain is too large to square.
+        let radius = ((xx - yy).powi(2) + gamma_xy.powi(2)).sqrt() / 2.0;
         Self {
             longer: (middle + radius).max(0.0),
             shorter: (radius - middle).max(0.0),
@@ -354,7 +355,7 @@ where
 /// which it slides.
 pub(crate) fn share_of_limit(stress: &Stress, material: &Material) -> Share {
     let middle = (stress.xx + stress.yy) / 2.0;
-    let radius = ((stress.xx - stress.yy) / 2.0).hypot(stress.xy);
+    let radius = stress.most_shear();
     let (pull, push) = ((middle + radius).max(0.0), (radius - middle).max(0.0));
     let as_one = if let Some(strength) = material.slides_at {
         Some(radius / strength)

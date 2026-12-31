@@ -34,6 +34,11 @@ export class ModeSwitch {
     root.append(group);
   }
 
+  /** Puts the keyboard on the current mode, when what it was on has gone. */
+  focus(): void {
+    if (this.current) this.buttons.get(this.current)?.focus();
+  }
+
   show(current: Mode): void {
     if (current === this.current) return;
     const from = this.current && this.plateOn(this.current);

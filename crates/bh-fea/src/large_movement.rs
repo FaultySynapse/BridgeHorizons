@@ -325,20 +325,26 @@ impl LargeElement {
                     }
                 });
                 for (axis_b, stress) in stress.iter().enumerate() {
-                    for a in 0..=b {
-                        let [gx, gy] = p.gradients[a];
-                        let geometric = gx * along[0] + gy * along[1];
-                        let axes = if a == b { axis_b + 1 } else { 2 };
-                        for (axis_a, e) in strain[a][..axes].iter().enumerate() {
-                            let material =
-                                e.xx * stress.xx + e.yy * stress.yy + e.gamma_xy * stress.xy;
-                            k[at] += scale * material;
-                            if axis_a == axis_b {
-                                k[at] += geometric;
-                            }
-                            at += 1;
-                        }
+                    // What each entry above gets for each unit of the gradient of its node.
+                    let of_axis = [0, 1].map(|axis_a| {
+                        let [x, y] = f[axis_a];
+                        let geometric = if axis_a == axis_b { along } else { [0.0; 2] };
+                        [
+                            scale * (x * stress.xx + y * stress.xy) + geometric[0],
+                            scale * (y * stress.yy + x * stress.xy) + geometric[1],
+                        ]
+                    });
+                    let (above, rest) = k[at..].split_at_mut(2 * b);
+                    let own = &mut rest[..=axis_b];
+                    let [[xx, xy], [yx, yy]] = of_axis;
+                    for ([x, y], [gx, gy]) in above.as_chunks_mut().0.iter_mut().zip(&p.gradients) {
+                        *x += gx * xx + gy * xy;
+                        *y += gx * yx + gy * yy;
                     }
+                    for (k, [x, y]) in own.iter_mut().zip(of_axis) {
+                        *k += gx * x + gy * y;
+                    }
+                    at += 2 * b + axis_b + 1;
                 }
             }
         }

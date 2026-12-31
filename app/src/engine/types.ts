@@ -476,6 +476,8 @@ export interface TestRequest extends TestSetting {
 
 /** What a running test sends. */
 export type TestMessage =
+  /** While the first part is worked out: how many seconds there are of it, and the vehicle by then. */
+  | { type: 'begun'; time: number; vehicle: VehicleState | undefined }
   | {
       type: 'part';
       part: TestRecording;

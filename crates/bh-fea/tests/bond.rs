@@ -159,6 +159,33 @@ fn a_lap_holds_just_below_its_strength_and_comes_apart_just_above() {
     }
 }
 
+#[test]
+fn one_spot_that_lets_go_needs_no_new_factorisation() {
+    let stiffness = 1e11;
+    let joint = Lap::new(2.0, stiffness);
+    let mut model = joint.model.clone();
+    // At the end of the lap, where it takes the most.
+    let weak = Bond {
+        spots: vec![model.bonds[0].spots.pop().unwrap()],
+        limit: 1e-3 * LIMIT,
+    };
+    model.bonds.push(weak);
+    let loads = joint.pull(&model, 0.5 * joint.strength(stiffness));
+    let mut motion = Motion::new(model, &[DENSITY], 0.002).unwrap();
+    // The first two differ in length from those before, which takes a new one each.
+    for _ in 0..4 {
+        motion.step(&loads, STEP).unwrap();
+    }
+    let before = motion.work();
+    assert_eq!(motion.let_go(), 1);
+    for _ in 0..4 {
+        motion.step(&loads, STEP).unwrap();
+    }
+    assert_eq!(motion.work().factorisations, before.factorisations);
+    let tries = motion.work().iterations - before.iterations;
+    assert!(tries <= 4 * 4, "{tries}");
+}
+
 /// A block on a square foot, glued all along where they meet, both turned by `angle`. The foot is
 /// held at its underside.
 fn glued(angle: f64) -> Model {
