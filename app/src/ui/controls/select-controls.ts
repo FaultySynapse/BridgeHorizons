@@ -67,6 +67,6 @@ export class SelectControls {
 export function selectHint({ hasMembers, count }: SelectState): string {
   if (count > 0) return `${count} ${count === 1 ? 'member' : 'members'} selected`;
   return hasMembers
-    ? 'Drag across members to select them, or press one'
+    ? 'Paint over members to select them, or press one'
     : 'There is nothing to select yet';
 }

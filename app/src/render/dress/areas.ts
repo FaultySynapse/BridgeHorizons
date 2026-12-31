@@ -9,7 +9,7 @@ import {
   type PolyPath64,
   PolyTree64,
 } from 'clipper2-ts';
-import type { MemberArea } from '../../engine';
+import type { MemberArea, Point } from '../../engine';
 import type { Box } from './pieces';
 import { pointsOf, signedArea } from './plane';
 
@@ -39,6 +39,19 @@ export function grown(areas: Areas, by: number): MemberArea[] {
   if (areas.length === 0) return [];
   const paths = inflatePaths(pathsOf(areas), by * SCALE, JoinType.Miter, EndType.Polygon, 2);
   return treeOf(ClipType.Union, paths, []);
+}
+
+/** What a round brush covers that goes along these lines, and reaches this far to each side in metres. */
+export function painted(
+  lines: readonly { readonly points: readonly Point[]; readonly reach: number }[],
+): MemberArea[] {
+  const paths = lines.flatMap(({ points, reach }) => {
+    const path = points.map(whole);
+    const by = reach * SCALE;
+    // About twenty corners all around, which looks round at the size of a brush.
+    return inflatePaths([path], by, JoinType.Round, EndType.Round, 2, by / 80);
+  });
+  return paths.length > 0 ? treeOf(ClipType.Union, paths, []) : [];
 }
 
 /** An area in parts that are not longer than this in either direction, in metres. */
@@ -116,15 +129,14 @@ function ringOf({ polygon }: PolyPath64): Float64Array<ArrayBuffer> {
   return new Float64Array((polygon ?? []).flatMap(({ x, y }) => [x / SCALE, y / SCALE]));
 }
 
+const whole = ({ x, y }: Point) => ({ x: Math.round(x * SCALE), y: Math.round(y * SCALE) });
+
 /** Outlines run anticlockwise and holes clockwise. */
 const pathsOf = (areas: Areas): Paths64 =>
   areas.flatMap(({ outline, holes }) =>
     [outline, ...holes].map((ring, i) => {
       const points = pointsOf(ring);
-      const path = points.map(({ x, y }) => ({
-        x: Math.round(x * SCALE),
-        y: Math.round(y * SCALE),
-      }));
+      const path = points.map(whole);
       return signedArea(points) > 0 === (i === 0) ? path : path.reverse();
     }),
   );

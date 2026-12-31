@@ -496,7 +496,7 @@ function switchLayers(choice: LayerChoice): void {
   if (switched) {
     const target = choice.movement && shownAnalysis?.possible ? exaggeration : 0;
     if (player.active || prefersStillness()) movement.set(target);
-    else movement.moveTo(target);
+    else if (target !== movement.value) movement.moveTo(target);
     // So that it is enlarged as suits the bridge when it is switched on again.
     if (!choice.movement) {
       movementScale.reset();
@@ -534,6 +534,8 @@ function showLayers(): void {
 /** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
   const testing = modes.rules.results === 'test' && settled();
+  // First, so that the surroundings stay pale while one makes way for the other.
+  showWaiting();
   // Both draw on the same view, so one leaves before the other enters.
   if (!testing) {
     progressBefore = null;
@@ -633,24 +635,32 @@ function showKept(): void {
   });
 }
 
+/** What is on its way to the view: how the design stands, or the first moment of a test. */
+function waitingFor(): { checking: boolean; starting: boolean } {
+  const { results } = modes.rules;
+  const isBuilt = editor.design.structure.members.length > 0;
+  const isRefused = designTest.status.state === 'refused';
+  return {
+    checking: isBuilt && results === 'own-weight' && !currentAnalysis(),
+    starting: isBuilt && results === 'test' && !player.active && !isRefused,
+  };
+}
+
+function showWaiting(): void {
+  const { checking, starting } = waitingFor();
+  viewport.setWaiting(checking || starting);
+}
+
 function showOwnWeight(): void {
   const analysis = currentAnalysis();
   const { status } = designTest;
   if (status.state === 'refused') viewport.setFaulty(status.member);
   else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
-  const checking = modes.rules.results === 'own-weight';
   const { members } = editor.design.structure;
-  const waiting = checking && !analysis && members.length > 0;
-  // Until the first moment of a test is there.
-  const starting =
-    modes.rules.results === 'test' &&
-    !player.active &&
-    status.state !== 'refused' &&
-    members.length > 0;
-  viewport.setWaiting(waiting || starting);
+  const { checking, starting } = waitingFor();
   // Results of a moment ago stay, so that the player sees stress change with an edit. They would be
   // in the way of a drag, and of members that come and go.
-  if (waiting && lastAnalysis()) return;
+  if (checking && lastAnalysis()) return;
   if (starting && shownAnalysis?.possible) return;
   if (!analysis?.possible && !player.active) layers.show(null);
   if (analysis === shownAnalysis) return;
@@ -769,6 +779,7 @@ function showHandles(): void {
   showParts();
   const { filled, outlined, point } = highlightOf(tools.pointed, drawn);
   viewport.setHighlight(filled, outlined, point);
+  viewport.setBrush(tools.brush);
   choiceList.show(choiceState());
 }
 

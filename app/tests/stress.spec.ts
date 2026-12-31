@@ -218,6 +218,44 @@ test('colours come and go gently', async ({ page }) => {
   }
 });
 
+test('the surroundings stay as they are from a test to the design, and nothing covers a drag', async ({
+  page,
+  browserName,
+  hasTouch,
+}) => {
+  test.skip(hasTouch && browserName !== 'chromium', 'Touch drags need the Chromium protocol.');
+  // Counts how often one look begins to turn into another.
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...how) {
+      if (this.className === 'dissolve') {
+        document.body.dataset.fades = String(Number(document.body.dataset.fades ?? 0) + 1);
+      }
+      return animate.apply(this, how);
+    };
+  });
+  await page.reload();
+  const fades = async () => Number((await page.locator('body').getAttribute('data-fades')) ?? 0);
+  await drawBridge(page, 'steel');
+  await press(page, 'Test');
+  await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible();
+  // For the first time, so that Design has yet to work out its own results.
+  await layer(page, 'Stress').click();
+  await expect.poll(fades).toBe(1);
+  await press(page, 'Design');
+  await expect(results(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  // Only the colours of the bridge come back.
+  expect(await fades()).toBe(2);
+  await page.mouse.click(...beam(page));
+  const drag = await startDrag(page, hasTouch, 0.915, 0.5);
+  await drag.to(0.7, 0.5);
+  await expect(results(page)).toBeHidden();
+  await screenshot(page);
+  expect(await fades()).toBe(2);
+  await drag.lift();
+});
+
 test('does not tint the stress inside a joint', async ({ page }) => {
   await drawBridge(page);
   await thicken(page);

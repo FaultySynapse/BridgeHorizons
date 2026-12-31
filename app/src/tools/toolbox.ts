@@ -34,6 +34,7 @@ import { ModifyTool } from './modify-tool';
 import { PatternTool } from './pattern-tool';
 import { SelectTool } from './select-tool';
 import { ShapeTool } from './shape-tool';
+import type { Swath } from './stroke';
 import { Targets } from './targets';
 import {
   type Handles,
@@ -353,6 +354,11 @@ export class Toolbox implements PointerInputHandlers {
   get handles(): Handles {
     if (this.options.canEdit()) return this.tool.handles;
     return NO_HANDLES;
+  }
+
+  /** What the brush of a drag that selects went over so far. */
+  get brush(): readonly Swath[] {
+    return this.options.canEdit() ? this.tool.brush : [];
   }
 
   /** What to tell the size of while the player draws or drags, or null. */
