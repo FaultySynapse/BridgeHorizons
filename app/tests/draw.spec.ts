@@ -339,6 +339,19 @@ test('fit keeps the member being drawn in view', async ({ page, hasTouch }) => {
   expect((await screenshot(page, { clip })).equals(fitted)).toBe(false);
 });
 
+test('fit shows the banks beside a short member', async ({ page, hasTouch }) => {
+  const bank = () => colourAt(page, 0.1, 0.55);
+  const opening = await bank();
+  await toggleTool(page, 'Build');
+  await tap(page, hasTouch, 0.45, 0.5);
+  await tap(page, hasTouch, 0.55, 0.5);
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  await zoomOut(page, 4);
+  await expect.poll(bank).not.toEqual(opening);
+  await press(page, 'Fit');
+  await expect.poll(bank).toEqual(opening);
+});
+
 test('enter is done with the member after a button was clicked', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Needs a keyboard.');
   await toggleTool(page, 'Build');

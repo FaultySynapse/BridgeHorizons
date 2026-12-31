@@ -551,7 +551,7 @@ export class Viewport {
     if (fixed) this.setView(zoomView(this.view, fixed, scale));
   }
 
-  /** Shows the site and everything on it, including the member being drawn. */
+  /** Shows the bounds of the site and all that is built, including the member being drawn. */
   fitView(): void {
     const { bounds } = this.bridge;
     for (const object of [this.points.object, this.additions.object]) {
