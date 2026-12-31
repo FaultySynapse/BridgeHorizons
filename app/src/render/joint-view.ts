@@ -21,31 +21,36 @@ export class JointView {
   private readonly chosen = look(SELECTED_COLOR, 0.55);
   private readonly overloaded = overloadedLook();
   private joints: readonly JointShape[] = [];
-  private selected: JointShape | null = null;
+  private selected: readonly JointShape[] = [];
   /** Whether each of the joints is pulled harder than it can take. */
   private failing: readonly boolean[] = [];
 
   /** `failing` are those that are pulled harder than they can take. */
   set(
     joints: readonly JointShape[],
-    selected: JointShape | null,
+    selected: readonly JointShape[],
     failing: ReadonlySet<JointShape> = NONE,
   ): void {
     const fails = joints.map((joint) => failing.has(joint));
-    const isSame = joints === this.joints && selected === this.selected;
+    const isSelectionSame =
+      selected.length === this.selected.length &&
+      selected.every((joint, i) => joint === this.selected[i]);
+    const isSame = joints === this.joints && isSelectionSame;
     if (isSame && fails.every((fails, i) => fails === this.failing[i])) return;
     this.failing = fails;
     this.joints = joints;
     this.selected = selected;
+    const chosen = new Set(selected);
     for (const child of this.object.children) (child as Mesh).geometry.dispose();
     this.object.clear();
-    // The selected one last, so that others do not cover it.
+    // The selected ones last, so that others do not cover it.
     for (const joint of joints) {
-      if (joint !== selected) this.add(joint, failing.has(joint) ? this.overloaded : this.plain);
+      if (!chosen.has(joint)) this.add(joint, failing.has(joint) ? this.overloaded : this.plain);
     }
-    if (!selected) return;
-    const { fill } = failing.has(selected) ? this.overloaded : this.chosen;
-    this.add(selected, { fill, line: this.chosen.line });
+    for (const joint of selected) {
+      const { fill } = failing.has(joint) ? this.overloaded : this.chosen;
+      this.add(joint, { fill, line: this.chosen.line });
+    }
   }
 
   /**

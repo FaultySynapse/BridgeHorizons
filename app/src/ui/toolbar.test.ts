@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { describeBond } from './controls/joint-controls';
+import { describeBond, type JointState, jointHint, typeLabel } from './controls/joint-controls';
 import { offeredMaterials } from './controls/style-pickers';
 import { hintFor, type ToolbarState } from './toolbar';
 
@@ -7,6 +7,22 @@ test('says how near a joint is to giving way, and when it does', () => {
   expect(describeBond(0.426)).toBe('Where it is pulled hardest, 42% of what this joint can take');
   expect(describeBond(0.999)).toContain('hardest, 99%');
   expect(describeBond(1.2)).toBe('It gives way here: 120% of what this joint can take');
+});
+
+test('sums up several joints', () => {
+  const joint = (type: JointState['type'], used: number | null = null): JointState => ({
+    type,
+    choices: [],
+    used,
+  });
+  expect(jointHint([joint('bolted')])).toMatch(/bolted together/);
+  expect(jointHint([joint('separate'), joint('bolted'), joint('bolted')])).toBe(
+    '3 joints selected: 2 bolted, 1 with no interaction',
+  );
+  expect(jointHint([joint('glued', 0.2), joint('glued', 0.426)])).toMatch(/limit is at 42%$/);
+  expect(jointHint([joint('glued', 1.2), joint('glued', 0.4)])).toMatch(/1 of them gives way$/);
+  expect(typeLabel('merged', 2, 5)).toBe('Merged (2 of 5)');
+  expect(typeLabel('merged', 5, 5)).toBe('Merged');
 });
 
 test('offers only the materials of the scenario', () => {
@@ -23,7 +39,8 @@ const STATE: ToolbarState = {
   selected: null,
   pulls: null,
   moved: null,
-  joint: null,
+  joints: [],
+  paints: false,
   hasJoints: true,
   pattern: { kind: 'zigzag', material: 'steel', made: null, filling: 'first', picked: 0 },
   trim: { hasParts: true, overlapping: 0, choosing: false },
@@ -57,6 +74,7 @@ test('says what the active tool is waiting for', () => {
   expect(hintFor({ ...STATE, selected: oval })).toMatch(/^Drag to move it/);
   expect(hintFor({ ...STATE, tool: 'load' })).toBe('Press where a load should stand');
   expect(hintFor({ ...STATE, tool: 'joint' })).toMatch(/Press a joint/);
+  expect(hintFor({ ...STATE, tool: 'joint', paints: true })).toMatch(/^Drag over joints/);
   expect(hintFor({ ...STATE, tool: 'joint', hasJoints: false })).toMatch(/no joints yet/);
 });
 

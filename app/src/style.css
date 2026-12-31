@@ -841,6 +841,12 @@ body {
     mask-image: linear-gradient(to left, transparent, #000 2rem);
   }
 
+  /* With one control there is no more to scroll to. */
+  .toolbar.one-line:not(:has(> :not([hidden]) ~ :not([hidden]))) {
+    padding-right: 0.5rem;
+    mask-image: none;
+  }
+
   .toolbar.one-line > * {
     flex-shrink: 0;
   }

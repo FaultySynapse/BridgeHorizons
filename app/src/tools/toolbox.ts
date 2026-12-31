@@ -72,6 +72,7 @@ export class Toolbox implements PointerInputHandlers {
   private readonly options: ToolboxOptions;
   private readonly targets: Targets;
   private readonly chooser: Chooser;
+  private readonly jointTool: JointTool;
   private readonly patternTool: PatternTool;
   private readonly copyTool: CopyTool;
   private readonly tools: Record<ToolId, Tool>;
@@ -89,6 +90,7 @@ export class Toolbox implements PointerInputHandlers {
     this.newPattern = options.pattern;
     this.targets = new Targets(options);
     this.chooser = new Chooser(options.onMarks);
+    this.jointTool = new JointTool(options, this.targets, this.chooser);
     this.copyTool = new CopyTool(options, this.targets, this.chooser);
     this.patternTool = new PatternTool(options, this.targets, this.chooser, () => ({
       kind: this.newPattern,
@@ -97,7 +99,7 @@ export class Toolbox implements PointerInputHandlers {
     this.tools = {
       modify: new ModifyTool(options, this.targets, this.chooser),
       build: new BuildTool(options, this.targets, () => this.newStyle),
-      joint: new JointTool(options, this.targets, this.chooser),
+      joint: this.jointTool,
       shape: new ShapeTool(options, () => ({
         shape: this.newShape,
         material: this.newStyle.material,
@@ -130,10 +132,9 @@ export class Toolbox implements PointerInputHandlers {
     editor.apply(confirmMember, false);
     editor.apply(confirmPattern, false);
     this.switchTo(id);
-    // What stays selected is only what the tool can change. A joint goes with its tool.
-    const { selection, joint } = editor.design;
-    const stays = id === 'modify' ? selection : id === 'joint' && joint;
-    if (!stays) editor.apply((design) => select(design, null), false);
+    // What stays selected is only what can be changed without a tool. Joints go with theirs.
+    if (id !== 'modify' || !editor.design.selection)
+      editor.apply((design) => select(design, null), false);
     this.options.onPreview();
   }
 
@@ -359,14 +360,26 @@ export class Toolbox implements PointerInputHandlers {
     return this.tool.dragged;
   }
 
-  /** The selected joint as last drawn, or null until it is. */
-  get drawnJoint(): JointShape | null {
-    return this.options.canEdit() ? this.targets.drawnJoint : null;
+  /** The selected joints as last drawn, or none until they are. */
+  get drawnJoints(): JointShape[] {
+    return this.options.canEdit() ? this.targets.drawnJoints : [];
   }
 
-  /** The selected joint with the player's latest choice, which may not be drawn yet. */
-  get joint(): JointShape | null {
-    return this.options.canEdit() ? this.targets.joint : null;
+  /** The same with the player's latest choices, in the same order. They may not be drawn yet. */
+  get joints(): JointShape[] {
+    return this.options.canEdit() ? this.targets.joints : [];
+  }
+
+  /** Whether a drag with the joint tool selects joints instead of moving the view. */
+  get paints(): boolean {
+    return this.jointTool.paints;
+  }
+
+  togglePaint(): void {
+    if (!this.options.canEdit() || this.current !== 'joint') return;
+    this.chooser.close();
+    this.jointTool.togglePaint();
+    this.options.onPreview();
   }
 
   /** The parts of members that the trim tool shows, or null while it is not active. */
@@ -521,12 +534,12 @@ function styleInHand(design: Design): MemberStyle | null {
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */
 function toolFor(
-  { draft, isNew, selection, joint, pattern, copies }: Design,
+  { draft, isNew, selection, joints, pattern, copies }: Design,
   current: ToolId,
 ): ToolId {
   if (draft || isNew) return 'build';
   if (pattern) return 'pattern';
   if (copies) return 'copy';
   if (selection) return 'modify';
-  return joint && current !== 'joint' ? 'modify' : current;
+  return joints.length > 0 ? 'joint' : current;
 }
