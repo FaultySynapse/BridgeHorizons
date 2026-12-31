@@ -37,7 +37,7 @@ What works now, as a placeholder:
 - While stress or strain is shown, all members come to the front, so that the one [closer to its limit](testing.md) is seen where they overlap. The far side is a little darker.
 - Timber is glued from boards that follow its bends, concrete shows the marks of its boards, and steel is painted. The sun throws shadows. The road is asphalt with a white line on both sides.
 - Stress and strain are shown without light or shadow, so that colours match the legend.
-- The bridge stands in one of nine [places](#places). Each scenario names one, and any of them fits around any ground. In the last three, the land behind goes on as the ground under the bridge does. Nothing can be built on it or run into it. The player looks at a cut through the ground, which goes on down to the bottom of the view. The water, road or apron at the bottom of the gap carries on forward past the player, only as wide as the gap, so no car or boat is cut through. In the last three places the water ends at the cut for now. Traffic fades before it gets so close to the player that it fills the view, and in front of the bridge while stress is shown. What is built below it shows through.
+- The bridge stands in one of nine [places](#places). Each scenario names one, and any of them fits around any ground. In the last three, the land behind goes on as the ground under the bridge does. Nothing can be built on it or run into it. The player looks at a cut through the ground, which goes on down to the bottom of the view. The water, road or apron at the bottom of the gap carries on forward past the player, only as wide as the gap, so no car or boat is cut through. In the last three places it is as wide as the water is at the cut, and the ground that is built on shows through it. While stress is shown that water is gone in front of the ground, so that it does not change the colours. Traffic fades before it gets so close to the player that it fills the view, and in front of the bridge while stress is shown. What is built below it shows through.
 - While stress or strain is shown, the surroundings turn pale, so that they do not compete with it.
 - The grid shows only where the player can build, so not in Test.
 - The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. Some scenarios have a car instead.
@@ -58,7 +58,7 @@ What we made of v's list, for v to react to:
 | Estuary | Wide, shallow water over mud | Low meadows with single trees |
 | Gorge | A river far below | Bare rock on both sides, firs on top, high hills |
 
-v wants to see through water to the bed, and to build supports on it. The last three places do that: the ground is cut open at the front with the water on it. Building on the bed may be ruled out in some scenarios, and other water may be very deep, like the Golden Gate, the Bay Bridge or a viaduct.
+v wants to see through water to the bed, and to build supports on it. The last three places do that: the ground is cut open at the front, with the water on it. Building on the bed may be ruled out in some scenarios, and other water may be very deep, like the Golden Gate, the Bay Bridge or a viaduct.
 
 v: "ships and planes should be used to explain build limits." So a scenario can have areas that the bridge must [keep clear](scenarios.md), and the place shows why: a ship or a boat in the water, an airliner coming in to land, or the traffic on the road. How deep the gap looks has no other effect on the rules.
 
