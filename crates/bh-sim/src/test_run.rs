@@ -8,9 +8,9 @@ use crate::SimError;
 use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
 use crate::results::{
-    AnalysisMesh, AnalysisResult, PilingState, Share, Stretch, TRIANGLES, can_ground_break,
-    member_triangles, node_count, piling_nodes, pilings, read_pilings, read_soil, share_of_limit,
-    soil_states,
+    AnalysisMesh, AnalysisResult, PilingState, Share, SoilState, Stretch, TRIANGLES,
+    can_ground_break, member_triangles, node_count, piling_nodes, pilings, read_pilings, read_soil,
+    share_of_limit, soil,
 };
 use crate::surface::Ways;
 
@@ -306,9 +306,10 @@ impl TestRun {
     fn result(&self) -> AnalysisResult {
         let mut stress = vec![Share::default(); self.motion.displacements().len()];
         let of_members = self.parts.members().last().map_or(0, |m| m.elements.end);
-        let averages = (self.motion).average_stresses_of(|i| {
-            i < of_members || pilings(&self.parts).any(|part| part.elements.contains(&i))
-        });
+        let is_shown_ground = |i: usize| {
+            (soil(&self.parts).chain(pilings(&self.parts))).any(|part| part.elements.contains(&i))
+        };
+        let averages = (self.motion).average_stresses_of(|i| i < of_members || is_shown_ground(i));
         let strain: Vec<Stretch> = (self
             .motion
             .average_strains_of(|i| i < of_members)
@@ -335,9 +336,15 @@ impl TestRun {
                 &self.motion.pushes(),
             ),
             bonds: (self.parts).bonds(self.motion.model(), &self.motion.bonds_used()),
-            soil: soil_states(&self.parts, self.motion.displacements(), |node| {
-                slides[node]
-            }),
+            soil: soil(&self.parts)
+                .flat_map(|part| {
+                    part.nodes.clone().map(|node| SoilState {
+                        displacement: self.motion.displacements()[node],
+                        slid: slides[node],
+                        stress: share_of_limit(&averages[node], &part.material),
+                    })
+                })
+                .collect(),
             pilings: (self.shown.pilings.iter())
                 .map(|&node| PilingState {
                     displacement: self.motion.displacements()[node],

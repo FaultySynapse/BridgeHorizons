@@ -510,9 +510,10 @@ export class Viewport {
    * one that is being drawn.
    */
   private showAnalysis(): void {
+    const { stress, exaggeration } = this.layers;
     if (this.result) {
-      this.soil.move(this.result, this.layers.exaggeration);
-      this.piling.move(this.result, this.layers.exaggeration);
+      this.soil.move(this.result, exaggeration, stress);
+      this.piling.move(this.result, exaggeration);
     }
     this.stillSoil.visible = !this.soil.object.visible;
     const isMoved = this.ghost && this.layers.exaggeration > 0;

@@ -9,6 +9,8 @@ const mesh: AnalysisMesh = {
   soilNodes: new Float64Array([0, 0, 1, 0, 0, 1]),
   soilTriangles: new Uint32Array([0, 1, 2]),
 };
+/** What one node has when nothing happens. */
+const STILL = [0, 0, 0, 0, 0];
 const moved = (soil: number[]): AnalysisResult => ({
   stress: new Float32Array(),
   strain: new Float32Array(),
@@ -37,7 +39,7 @@ test('shows only when there is soil', () => {
 test('moves front, back and sides with the soil, and darkens where it slid', () => {
   const view = new SoilView(4);
   view.setMesh(mesh);
-  view.move(moved([0, 0, 0, 0.1, -0.2, 1, 0, 0, 0]), 2);
+  view.move(moved([...STILL, 0.1, -0.2, 1, 0, 0, ...STILL]), 2, false);
   const position = attribute(view, 'position');
   const colour = attribute(view, 'color');
   expect(position.count).toBe(12);
@@ -52,10 +54,32 @@ test('moves front, back and sides with the soil, and darkens where it slid', () 
   }
 });
 
+test('shows how much of its strength it uses in colours, while these are on', () => {
+  const view = new SoilView(4);
+  view.setMesh(mesh);
+  const result = moved([...STILL, 0.1, -0.2, 0, 0.25, 0.75, ...STILL]);
+  view.move(result, 2, true);
+  const [plain, coloured] = view.object.children as [Mesh, Mesh];
+  expect([plain.visible, coloured.visible]).toEqual([false, true]);
+  const shares = coloured.geometry.getAttribute('shares');
+  const position = coloured.geometry.getAttribute('position');
+  for (let vertex = 1; vertex < shares.count; vertex += 3) {
+    expect([shares.getX(vertex), shares.getY(vertex)]).toEqual([0.25, 0.75]);
+    expect(position.getX(vertex)).toBeCloseTo(1.2);
+    expect(shares.getY(vertex - 1)).toBe(0);
+  }
+  view.move(result, 2, false);
+  expect([plain.visible, coloured.visible]).toEqual([true, false]);
+  // The colours of one mesh never stay on the next.
+  view.move(result, 2, true);
+  view.setMesh(mesh);
+  expect([plain.visible, coloured.visible]).toEqual([true, false]);
+});
+
 test('refuses the soil of another mesh', () => {
   const view = new SoilView(4);
   view.setMesh(mesh);
-  expect(() => view.move(moved([0, 0, 0]), 1)).toThrow();
+  expect(() => view.move(moved(STILL), 1, false)).toThrow();
   const { soil: _, ...without } = moved([]);
-  expect(() => view.move(without, 1)).toThrow();
+  expect(() => view.move(without, 1, false)).toThrow();
 });

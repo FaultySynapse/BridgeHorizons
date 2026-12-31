@@ -218,6 +218,19 @@ fn a_recording_shows_where_soil_moves_and_slides() {
             assert!(state.slid < 0.01 && state.displacement[1].abs() < 0.05);
         }
     }
+    // Some of it slides, and takes what it can. None takes more than what sliding has added.
+    let used = |state: &bh_sim::SoilState| state.stress.worst();
+    for state in states(60) {
+        assert!(used(state) < 1.05 + 5.0 * state.slid, "{state:?}");
+    }
+    assert!(states(60).iter().any(|state| used(state) >= 1.0));
     let at_rest = still.under_own_weight().soil;
+    // Under the edge of the deck the still picture is close to sliding, and at the back it is not.
+    let most_used = |far: bool| {
+        let nodes = soil.nodes.iter().zip(&at_rest);
+        (nodes.filter(|([x, _], _)| (x.abs() > 16.0) == far))
+            .fold(0.0, |most: f64, (_, state)| most.max(used(state)))
+    };
+    assert!(most_used(false) > 2.0 * most_used(true));
     assert!(at_rest.iter().all(|state| state.slid == 0.0));
 }
