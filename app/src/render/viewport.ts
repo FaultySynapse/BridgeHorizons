@@ -21,6 +21,7 @@ import type {
   Point,
   VehicleState,
 } from '../engine';
+import type { VehicleLook } from '../vehicle-look';
 import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
 import { castShadows, Daylight, evenLight, skyLight } from './daylight';
@@ -111,7 +112,7 @@ export class Viewport {
   /** The road of that mesh before it moves, once needed. */
   private builtRoad: RoadLine | null = null;
   private readonly loads: LoadView;
-  private readonly vehicle = new VehicleView();
+  private readonly vehicle: VehicleView;
   private readonly forces = new ForceView();
   /** What the arrows show, or null while there is nothing to show. */
   private result: AnalysisResult | null = null;
@@ -154,7 +155,8 @@ export class Viewport {
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
    * `site` is what to show when there is nothing to frame, and `surroundings` whether to draw what
-   * is around the bridge, its shadows, and what it reflects. `onReading` is told what is read out
+   * is around the bridge, its shadows, and what it reflects. `look` is that of the vehicle in a
+   * test. `onReading` is told what is read out
    * whenever a frame is drawn.
    */
   constructor(
@@ -163,9 +165,11 @@ export class Viewport {
     gridStep: number,
     site: Bounds,
     surroundings: boolean,
+    look: VehicleLook,
     onReading: (reading: SpotReading | null) => void,
   ) {
     this.onReading = onReading;
+    this.vehicle = new VehicleView(look);
     this.site = site;
     const width = 2 * room.front;
     this.width = width;

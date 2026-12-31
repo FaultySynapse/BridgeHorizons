@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, screenshot, showStress, toggleTool } from './drawing';
+import {
+  drawStrongBridge,
+  openWithTruck,
+  press,
+  screenshot,
+  showStress,
+  toggleTool,
+} from './drawing';
 
 /** Below the top of the bridge, and above the buttons, as shares of the view. */
 const BELOW: readonly [number, number] = [0.48, 0.6];
@@ -63,8 +70,7 @@ test('the forces layer shows weight and the ground, also in Test', async ({ page
 
 /** The arrow of a weight hangs below the deck, so any above it belongs to what stands there. */
 test('each load and each wheel presses with an arrow of its own', async ({ page }) => {
-  await page.goto('./');
-  await expect(page.getByText('Cost $0')).toBeVisible();
+  await openWithTruck(page);
   await drawStrongBridge(page);
   await page.keyboard.press('Escape');
   await toggleTool(page, 'Loads');
