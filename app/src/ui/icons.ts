@@ -31,6 +31,9 @@ const ICONS = {
     '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/><path d="m16.5 12 3.5 0"/>',
   /** The end of a rolled beam. */
   steel: '<path d="M6 5h12v3h-4.5v8H18v3H6v-3h4.5V8H6z" fill="currentColor"/>',
+  /** The end of a rope: one strand with six around it. */
+  cable:
+    '<circle cx="12" cy="12" r="2.6"/><circle cx="17.2" cy="12" r="2.6"/><circle cx="6.8" cy="12" r="2.6"/><circle cx="14.6" cy="7.5" r="2.6"/><circle cx="9.4" cy="7.5" r="2.6"/><circle cx="14.6" cy="16.5" r="2.6"/><circle cx="9.4" cy="16.5" r="2.6"/>',
   concrete: '<path d="M4 8.5 12 5l8 3.5v7L12 19l-8-3.5zM4 8.5l8 3.5 8-3.5M12 12v7"/>',
   /** A bolt, struck through. */
   joints: '<path d="M12 5.5 17.6 8.75v6.5L12 18.5l-5.6-3.25v-6.5z"/><path d="M4 20 20 4"/>',

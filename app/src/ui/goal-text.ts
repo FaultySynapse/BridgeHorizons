@@ -8,6 +8,7 @@ const MATERIALS: Record<MaterialId, string> = {
   steel: 'steel',
   concrete: 'concrete',
   timber: 'timber',
+  cable: 'cable',
 };
 
 const WITHOUT_JOINTS: Record<JointType['type'], string> = {

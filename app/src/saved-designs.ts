@@ -87,6 +87,7 @@ const MATERIALS: Record<Structure['members'][number]['material'], true> = {
   steel: true,
   concrete: true,
   timber: true,
+  cable: true,
 };
 const CURVES: Record<Structure['members'][number]['curve'], true> = {
   straight: true,

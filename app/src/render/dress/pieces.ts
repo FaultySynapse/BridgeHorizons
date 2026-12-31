@@ -1,10 +1,10 @@
-import type { MemberArea, Point } from '../../engine';
+import type { MaterialId, MemberArea, Point } from '../../engine';
 import type { Grain } from '../grain';
 
 /** What surrounds something in the design plane. */
 export type Box = readonly [left: number, low: number, right: number, high: number];
 
-export type Surface = 'timber' | 'steel' | 'concrete' | 'plate' | 'iron' | 'weld' | 'gap' | 'glue';
+export type Surface = MaterialId | 'plate' | 'iron' | 'weld' | 'gap' | 'glue';
 
 /** A flat part of a bridge, on the near side. The far side has its mirror image. */
 export interface Piece {

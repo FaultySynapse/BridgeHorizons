@@ -53,7 +53,7 @@ What v has said of trial pictures so far:
 
 What we made of it, for v to react to:
 
-- **Wood** is a beam of glued boards. **Steel** is a girder with flanges and ribs. **Concrete** is solid and the thickest, and steel is the thinnest.
+- **Wood** is a beam of glued boards. **Steel** is a girder with flanges and ribs. **Concrete** is solid and the thickest, and steel is the thinnest. A **cable** is a rope of wound strands. A road on cables has wooden planks.
 - The member that ends at a joint goes into the one that runs on. If neither or both end there, a member does as it does at its other joints, so that a bridge looks regular. After that, the more slender one goes in.
 - Where several meet, each ends at the next, and joints that are close share a plate.
 
@@ -62,8 +62,10 @@ What we made of it, for v to react to:
 | Wood and wood | Glued with fingers | Iron straps along each member |
 | Steel and steel | Cut and welded, with rounded corners | A plate over both, with bolts |
 | Steel in wood | | An opening with an iron plate around it |
-| Wood that ends at steel | | A steel plate over both, with bolts |
+| Wood that ends at steel or a cable | | A steel plate over both, with bolts |
 | Concrete | One piece | The other goes into it, with a steel collar |
+| Cable, with steel or another cable | A plate over both, with bolts | The same |
+| Cable in wood | | It goes into the wood |
 
 - A glued joint shows a thin line of glue, and a sliding one a gap.
 - A member that is trimmed ends where the cut is, and is joined as if it had been drawn that way.

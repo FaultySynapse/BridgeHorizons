@@ -1,6 +1,14 @@
 import type { CircleSteps, Design, Editor } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { JointShape, Member, MemberPart, MemberShape, Point, Trim } from '../engine';
+import type {
+  JointShape,
+  MaterialId,
+  Member,
+  MemberPart,
+  MemberShape,
+  Point,
+  Trim,
+} from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 
 /** What the player can work with. `modify` is what is left when no tool is picked. */
@@ -39,8 +47,8 @@ export interface ToolOptions {
   editor: Editor;
   camera: Camera;
   gridStep: number;
-  /** Height of a new point. */
-  height: number;
+  /** Height of a new member of this material. */
+  heightOf(material: MaterialId): number;
   /** For circles: the diameter of a new one, its steps and the least, and the grid for centres. */
   circle: CircleSizes;
   /** How far from the side of a circle the dot that changes its size is, in metres. */
