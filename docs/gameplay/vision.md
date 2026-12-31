@@ -37,7 +37,7 @@ What works now, as a placeholder:
 - While stress or strain is shown, all members come to the front, so that the one [closer to its limit](testing.md) is seen where they overlap. The far side is a little darker.
 - Timber is glued from boards that follow its bends, concrete shows the marks of its boards, and steel is painted. The sun throws shadows. The road is asphalt with a white line on both sides.
 - Stress and strain are shown without light or shadow, so that colours match the legend.
-- The bridge stands in one of six [places](#places). Each scenario names one, and any of them fits around any ground. Nothing can be built on it or run into it, and nothing in it moves. What is under water still shows a little.
+- The bridge stands in one of six [places](#places). Each scenario names one, and any of them fits around any ground. Nothing can be built on it or run into it, and nothing in it moves. What is under water, or below a road or an apron at the bottom of the gap, still shows a little.
 - While stress or strain is shown, the surroundings turn pale, so that they do not compete with it.
 - The grid shows only where the player can build, so not in Test.
 - The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. Some scenarios have a car instead.
@@ -55,7 +55,7 @@ What we made of v's list, for v to react to:
 | Canyon | A river 34 m below the ground that can be built on | Cliffs with ledges, desert, rocks with flat tops |
 | Airport | A road to the apron | Airliners at a glass terminal, a control tower, and the city behind |
 
-How deep the gap looks has no effect yet: ships, traffic and aircraft do not limit where the player builds.
+How deep the gap looks has no effect on the rules yet: ships, traffic and aircraft do not limit where the player builds.
 
 ## Joints and members
 

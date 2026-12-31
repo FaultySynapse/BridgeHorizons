@@ -12,6 +12,7 @@ test('the outermost ground belongs to the banks, and a pier does not', () => {
     { side: -1, inner: -10, outer: -14, top: 0 },
     { side: 1, inner: 10, outer: 14, top: 2 },
   ]);
+  expect(land?.gap).toEqual({ left: -10, right: 10, middle: 0 });
   // Just above the foot of the pier, which reaches down to -7.
   expect(land?.floor).toBeGreaterThan(-7);
   expect(land?.floor).toBeLessThan(-6);
@@ -22,7 +23,8 @@ test('the outermost ground belongs to the banks, and a pier does not', () => {
   ]);
 });
 
-test('one part of ground has one bank, and none has no land', () => {
+test('one part of ground has one bank beside an open gap, and none has no land', () => {
+  expect(landAround([block(36, 40)], 0)?.gap).toEqual({ left: 40, right: 70, middle: 55 });
   expect(landAround([block(-4, 0)], 0)?.banks).toHaveLength(1);
   expect(landAround([], 0)).toBeNull();
 });

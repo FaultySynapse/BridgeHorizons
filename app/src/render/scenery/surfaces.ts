@@ -3,6 +3,7 @@ import {
   type Material,
   MeshLambertMaterial,
   type MeshLambertMaterialParameters,
+  type Texture,
 } from 'three';
 import { hazy } from '../haze';
 import type { Room } from '../layout';
@@ -45,6 +46,10 @@ function hills(colour: Rgb, seed: number): Material {
   return lit({ map });
 }
 
+/** The bottom of the gap. What is built below it still shows a little, and so does the grid. */
+const floor = (map: Texture, opacity: number) =>
+  lit({ map, opacity, transparent: true, depthWrite: false });
+
 /** The crests catch the sky. Real reflections would take phones too long over so much of the view. */
 function water([r, g, b]: Rgb): Material {
   const waves = noise(53, [10, 10], 4);
@@ -53,12 +58,11 @@ function water([r, g, b]: Rgb): Material {
     return [r + 50 * crest, g + 52 * crest, b + 56 * crest];
   });
   map.anisotropy = 2;
-  // What is built under water still shows a little.
-  return lit({ map, transparent: true, opacity: 0.88, depthWrite: false });
+  return floor(map, 0.88);
 }
 
 /** Slabs with joints between them, in metres. */
-function slabs(colour: Rgb, size: number, joint: number): Material {
+function slabs(colour: Rgb, size: number, joint: number): Texture {
   const stains = noise(59, [5, 5], 5);
   const metres = 2 * size;
   const map = texture([metres, metres], 'colours', (pixel, x, y) => {
@@ -66,7 +70,7 @@ function slabs(colour: Rgb, size: number, joint: number): Material {
     const tone = (0.86 + 0.28 * (stains[pixel] ?? 0)) * (isJoint ? joint : 1);
     return [colour[0] * tone, colour[1] * tone, colour[2] * tone];
   });
-  return lit({ map });
+  return map;
 }
 
 /** Blocks of stone in rows, each shifted by half a block. */
@@ -144,8 +148,9 @@ const MAKE = {
   sand: () => lit({ map: grain(cloud(), [188, 142, 104], 0.75, 0.5) }),
   earth: () => lit({ map: grain(cloud(), [116, 101, 82], 0.65, 0.6) }),
   paving: () => lit({ map: grain(blades(), [132, 130, 124], 0.85, 0.3) }),
-  slabs: () => slabs([140, 140, 136], 6, 0.8),
-  tarmac: () => lit({ map: grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4) }),
+  slabs: () => lit({ map: slabs([140, 140, 136], 6, 0.8) }),
+  apron: () => floor(slabs([140, 140, 136], 6, 0.8), 0.92),
+  tarmac: () => floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92),
   masonry,
   strata,
   river: () => water([48, 72, 82]),
@@ -160,6 +165,8 @@ const MAKE = {
   curtain: () => facade(curtain, [118, 152, 176], 110),
   /** For small things, with colours of their own. */
   plain: () => lit({ vertexColors: true }),
+  /** For what is painted on the bottom of the gap, which must not hide more than that does. */
+  paint: () => lit({ vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false }),
   shadeOnGrass: () => lit({ color: 0x2f3a22, side: DoubleSide }),
   shadeOnStone: () => lit({ color: 0x4a4d52, side: DoubleSide }),
 } satisfies Record<string, () => Material>;

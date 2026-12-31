@@ -9,7 +9,7 @@ import {
   Vector3,
 } from 'three';
 import type { Bank } from './land';
-import { byPlace, inMetres, loft, wall } from './shapes';
+import { type Batch, byPlace, inMetres, loft, wall } from './shapes';
 import type { SurfaceName } from './surfaces';
 import type { Place } from './template';
 
@@ -80,11 +80,11 @@ export function plain(
   place: Place,
   { land, far }: { land: SurfaceName; far: number },
 ): Mesh[] {
-  const { side, top } = bank;
+  const { side, outer, top } = bank;
   const rim = rimOf(bank, course, place);
   const rows = rowsTo(far, place.room.front).map((z) => [
     new Vector3(rim(z), top, z),
-    new Vector3(side * (WIDE - z), top, z),
+    new Vector3(outer + side * (WIDE - z), top, z),
   ]);
   return shaded([new Mesh(loft(rows, side < 0), place.surfaces(land))]);
 }
@@ -134,15 +134,26 @@ export function embankment(bank: Bank, place: Place, crest: number): Mesh[] {
   return shaded([new Mesh(slope, [surfaces('earth'), surfaces('grass')])]);
 }
 
-/** Level water, or whatever else is at the bottom of the gap. */
+/**
+ * Level water, or whatever else is at the bottom of the gap. The player may build below it, so it has
+ * to be one of the surfaces that let that show.
+ */
 export function floorOf({ floor, surfaces }: Place, surface: SurfaceName): Mesh[] {
   const [width, depth] = [1600, 900];
   const plane = new PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
   inMetres(plane, width, depth);
   const mesh = new Mesh(plane.translate(0, floor, -depth / 2 + 200), surfaces(surface));
   // Before the grid and everything else that is see-through.
-  if (mesh.material.transparent) mesh.renderOrder = -1;
+  mesh.renderOrder = -1;
   return shaded([mesh]);
+}
+
+/** Flat things on the floor. Those that were added later lie on top. */
+export function painted(marks: Batch, { surfaces }: Place): Mesh[] {
+  const meshes = marks.meshes(surfaces('paint'));
+  // After the floor, and before the grid.
+  for (const mesh of meshes) mesh.renderOrder = -0.5;
+  return shaded(meshes);
 }
 
 /** What the ground that the player builds on stands on, where it ends above the floor. */

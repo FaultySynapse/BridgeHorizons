@@ -27,7 +27,7 @@ export const shippingChannel: Template = (place) => {
   const next = random(137);
   const city = new City();
   const ships = new Batch();
-  skyline(city, next, { x: -90, y: floor, z: -600, count: 28, tallest: 26 });
+  skyline(city, next, { x: place.gap.middle - 90, y: floor, z: -600, count: 28, tallest: 26 });
   return [
     ...banks.flatMap((bank) => {
       const { side, top: y } = bank;

@@ -49,7 +49,7 @@ export const cityRiver: Template = (place) => {
       street.box([0.5, 1, 9.2], [(edge + rim(z - 9)) / 2 + side * 0.3, y, z - 4.5], STONE, -turn);
     }
   });
-  skyline(far, next, { x: 60, y: floor, z: -540, count: 28, tallest: 27 });
+  skyline(far, next, { x: place.gap.middle + 60, y: floor, z: -540, count: 28, tallest: 27 });
 
   const [left, right] = banks;
   if (left && right) {

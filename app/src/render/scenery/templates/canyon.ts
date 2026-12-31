@@ -29,6 +29,8 @@ const COURSE: Course = {
   widen: (d) => 5 * Math.min(1, d / 30) + 0.06 * d + 2.5 * Math.sin(d / 9) * Math.min(1, d / 20),
 };
 
+/** The most that a cliff reaches in, in metres. */
+const DEEPEST = 22;
 /** Cliffs with ledges, which come and go along the canyon. */
 function cliff(behind: number): Step[] {
   const wave = (seed: number) => 0.5 + 0.5 * Math.sin(behind / (7 + seed) + 2.4 * seed);
@@ -46,7 +48,10 @@ function cliff(behind: number): Step[] {
 
 /** A deep canyon in the desert, with a river at the bottom and flat-topped rocks beyond. */
 export const canyon: Template = (place) => {
-  const { banks, surfaces } = place;
+  const { banks, gap, surfaces } = place;
+  // Leaves room for the river, also where the gap is narrow.
+  const reach = Math.min(1, (0.35 * (gap.right - gap.left)) / DEEPEST);
+  const steps = (behind: number) => cliff(behind).map(([into, down]): Step => [reach * into, down]);
   const next = random(113);
   const rocks = new Batch();
   const bushes: Planted[] = [];
@@ -68,7 +73,7 @@ export const canyon: Template = (place) => {
     ...banks.flatMap((bank) => [
       ...cutBank(bank, place, { land: 'sand', cut: 'strata' }),
       ...plain(bank, COURSE, place, { land: 'sand', far: FAR }),
-      ...sideOfGap(bank, COURSE, place, { face: 'strata', far: FAR, steps: cliff }),
+      ...sideOfGap(bank, COURSE, place, { face: 'strata', far: FAR, steps }),
     ]),
     ...footings(place, 'strata'),
     ...floorOf(place, 'mud'),
@@ -77,7 +82,7 @@ export const canyon: Template = (place) => {
     ...hills(place, { surface: 'sandHills', from: 640, rise: 34 }),
     ...MESAS.map(([x, behind, width, height]) => {
       const rock = mesa(next, {
-        x,
+        x: gap.middle + x,
         y: Math.min(...banks.map(({ top }) => top)),
         z: -behind,
         width,

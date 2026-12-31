@@ -5,6 +5,7 @@ import {
   cutBank,
   floorOf,
   footings,
+  painted,
   plain,
   rimOf,
   shaded,
@@ -31,6 +32,7 @@ export const cityRoad: Template = (place) => {
   const far = new City();
   const cities = banks.map(() => new City());
   const street = new Batch();
+  const marks = new Batch();
   const traffic = new Batch();
   const trees: Planted[] = [];
   banks.forEach((bank, i) => {
@@ -53,11 +55,7 @@ export const cityRoad: Template = (place) => {
     }
   });
 
-  const [left, right] = [
-    banks.find(({ side }) => side < 0)?.inner ?? -15,
-    banks.find(({ side }) => side > 0)?.inner ?? 15,
-  ];
-  const middle = (left + right) / 2;
+  const { left, right, middle } = place.gap;
   const lanes = Math.max(1, Math.min(4, Math.floor(((right - left) / 2 - 2.5) / LANE)));
   const length = FRONT + 500;
   const along = (FRONT - 500) / 2;
@@ -65,11 +63,11 @@ export const cityRoad: Template = (place) => {
   for (const side of [-1, 1] as const) {
     const edge = middle + side * (MEDIAN / 2 + lanes * LANE);
     for (const x of [middle + (side * MEDIAN) / 2, edge]) {
-      street.box([0.16, 0.03, length], [x, floor, along], PAINT);
+      marks.box([0.16, 0.03, length], [x, floor, along], PAINT);
     }
     for (let lane = 1; lane < lanes; lane++) {
       const x = middle + side * (MEDIAN / 2 + lane * LANE);
-      for (let z = 60; z > -300; z -= 9) street.box([0.14, 0.03, 3], [x, floor, z], PAINT);
+      for (let z = 60; z > -300; z -= 9) marks.box([0.14, 0.03, 3], [x, floor, z], PAINT);
     }
     for (let lane = 0; lane < lanes; lane++) {
       const x = middle + side * (MEDIAN / 2 + (lane + 0.5) * LANE);
@@ -100,6 +98,7 @@ export const cityRoad: Template = (place) => {
     ...footings(place, 'footing'),
     ...floorOf(place, 'tarmac'),
     ...[far, ...cities].flatMap((city) => city.meshes(surfaces)),
+    ...painted(marks, place),
     ...shaded(street.meshes(surfaces('plain'))),
     ...traffic.meshes(surfaces('plain')),
     ...traffic.shadows(floor, surfaces('shadeOnStone')),

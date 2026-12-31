@@ -12,6 +12,8 @@ export interface Bank {
 
 export interface Land {
   readonly banks: readonly Bank[];
+  /** Between the banks. */
+  readonly gap: { readonly left: number; readonly right: number; readonly middle: number };
   /** What ends above the floor, and needs something to stand on. */
   readonly footings: readonly Footing[];
   /** The height of the water, or of whatever else is at the bottom of the gap. */
@@ -24,6 +26,9 @@ export interface Footing {
   /** Where the ground that the player builds on ends. */
   readonly top: number;
 }
+
+/** How wide the gap is where it has only one bank, in metres. */
+const OPEN = 30;
 
 /**
  * What lies around the ground that the player builds on. Its outermost parts belong to the banks,
@@ -52,9 +57,12 @@ export function landAround(ground: readonly MemberArea[], below: number): Land |
   if (rightmost !== leftmost) {
     banks.push({ side: 1, inner: rightmost.left, outer: rightmost.right, top: rightmost.top });
   }
+  const left = leftmost.right;
+  const right = rightmost === leftmost ? left + OPEN : rightmost.left;
+  const gap = { left, right, middle: (left + right) / 2 };
   const floor = Math.min(...parts.map(({ bottom }) => bottom)) - below;
   const footings = parts
     .filter(({ bottom }) => bottom > floor)
     .map(({ left, right, bottom }) => ({ left, right, top: bottom }));
-  return { banks, footings, floor };
+  return { banks, gap, footings, floor };
 }

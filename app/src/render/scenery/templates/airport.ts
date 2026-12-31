@@ -2,7 +2,7 @@ import { BoxGeometry, CylinderGeometry, Euler, Matrix4, Quaternion, Vector3 } fr
 import { random } from '../../textures';
 import { airliner } from '../aircraft';
 import { City, skyline } from '../buildings';
-import { cutBank, embankment, floorOf, footings, shaded } from '../ground';
+import { cutBank, embankment, floorOf, footings, painted } from '../ground';
 import { Batch } from '../shapes';
 import type { Template } from '../template';
 import { car, lamp, lorry } from '../traffic';
@@ -26,17 +26,17 @@ export const airport: Template = (place) => {
   const field = new Batch();
   const marks = new Batch();
   const city = new City();
-  const middle = banks.reduce((sum, { inner }) => sum + inner, 0) / Math.max(1, banks.length);
+  const { middle } = place.gap;
 
   marks.box([9.4, 0.02, 252], [middle, floor, 80], 0x55585b);
-  marks.box([900, 0.02, 8], [0, floor, -45], 0x55585b);
+  marks.box([900, 0.02, 8], [middle, floor, -45], 0x55585b);
   // The road under the bridge, and the lines that aircraft follow.
   for (const x of [-3.6, 3.6]) marks.box([0.16, 0.04, 252], [middle + x, floor, 80], 0xe6e5df);
   for (let z = 90; z > -46; z -= 9) marks.box([0.14, 0.04, 3], [middle, floor, z], 0xe6e5df);
-  for (const z of [-56, -57]) marks.box([900, 0.05, 0.3], [0, floor, z], YELLOW);
+  for (const z of [-56, -57]) marks.box([900, 0.05, 0.3], [middle, floor, z], YELLOW);
 
   LIVERIES.forEach((livery, i) => {
-    const x = -96 + 58 * i;
+    const x = middle - 96 + 58 * i;
     marks.box([0.3, 0.05, 66], [x, floor, -90], YELLOW);
     airliner(field, put(x, floor, -117, 0), livery);
     // Its bridge to the terminal, and what serves it.
@@ -54,11 +54,11 @@ export const airport: Template = (place) => {
   // The terminal: glass under a wide roof.
   const [hall, tall] = [252, 3];
   for (let x = -hall / 2; x < hall / 2; x += 42) {
-    const at = { x: x + 21, y: floor, z: TERMINAL, bays: 14, deep: 8 };
+    const at = { x: middle + x + 21, y: floor, z: TERMINAL, bays: 14, deep: 8 };
     city.add({ ...at, storeys: tall, style: 'curtain', tint: 0xc4d3da });
   }
   city.plain.add(
-    new BoxGeometry(hall + 14, 1.4, 38).translate(0, floor + 3.2 * tall + 2.6, TERMINAL + 3),
+    new BoxGeometry(hall + 14, 1.4, 38).translate(middle, floor + 3.2 * tall + 2.6, TERMINAL + 3),
     0xe4e5e2,
   );
   const tower = [middle + 70, floor, TERMINAL - 24] as const;
@@ -72,7 +72,7 @@ export const airport: Template = (place) => {
   round(5.2, 6, 3.2, 29.6, 0x2c3d48);
   round(6.4, 6.4, 0.7, 31.5, 0xe4e5e2);
   round(0.2, 0.1, 5, 34, 0x8c2f27);
-  skyline(city, next, { x: -110, y: floor, z: -560, count: 30, tallest: 28 });
+  skyline(city, next, { x: middle - 110, y: floor, z: -560, count: 30, tallest: 28 });
 
   for (const { side, inner } of banks) {
     for (let i = 0; i < 4; i++) {
@@ -85,8 +85,8 @@ export const airport: Template = (place) => {
       ...embankment(bank, place, 5),
     ]),
     ...footings(place, 'earth'),
-    ...floorOf(place, 'slabs'),
-    ...shaded(marks.meshes(surfaces('plain'))),
+    ...floorOf(place, 'apron'),
+    ...painted(marks, place),
     ...field.meshes(surfaces('plain')),
     ...field.shadows(floor + 0.03, surfaces('shadeOnStone')),
     ...sky.meshes(surfaces('plain')),
