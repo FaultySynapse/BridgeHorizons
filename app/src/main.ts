@@ -506,7 +506,7 @@ function switchLayers(choice: LayerChoice): void {
   if (switched) {
     const target = choice.movement && shownAnalysis?.possible ? exaggeration : 0;
     if (player.active || prefersStillness()) movement.set(target);
-    else if (target !== movement.value) movement.moveTo(target);
+    else if (target > 0 || movement.value > 0) movement.moveTo(target);
     // So that it is enlarged as suits the bridge when it is switched on again.
     if (!choice.movement) {
       movementScale.reset();
