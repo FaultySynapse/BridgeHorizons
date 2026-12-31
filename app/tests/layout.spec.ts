@@ -194,7 +194,7 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
     await expectRoom(page, tool, false);
   }
   await toggleTool(page, 'Select');
-  await page.mouse.click(0.5 * width, 0.5 * height);
+  await pressBridge(page, 0.5);
   await expect(page.getByRole('button', { name: 'Delete selected' })).toBeVisible();
   await expectRoomWithGoals(page, 'Select with one selected');
 });
@@ -319,6 +319,7 @@ test('Undo stays under the finger when it brings back a tool', async ({ page }) 
     [390, 664],
     [430, 740],
     [500, 740],
+    [600, 800],
     [568, 320],
     [667, 331],
     [852, 331],
