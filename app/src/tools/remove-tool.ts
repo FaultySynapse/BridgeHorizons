@@ -100,9 +100,14 @@ export class RemoveTool extends Tool {
     return this.ended.pop() !== undefined;
   }
 
+  /** A drag that ended before the one under way still counts, such as when two fingers move the view. */
   override cancel(): void {
     this.place = null;
-    this.stroke = null;
+    if (this.stroke) this.stroke = null;
+    else this.ended = [];
+  }
+
+  override putDown(): void {
     this.ended = [];
   }
 
@@ -142,7 +147,10 @@ export class RemoveTool extends Tool {
 
   /** Removes what was pressed, or lets the player choose between those there. */
   private removePressed(at: ScreenPoint): void {
-    this.chooser.offer(at, this.choicesAt(at), (choice) => {
+    const choices = this.choicesAt(at);
+    // A list would be in the way of what the player went on to since.
+    if (choices.length > 1 && (this.stroke || this.ended.length > 0)) return;
+    this.chooser.offer(at, choices, (choice) => {
       this.chooser.close();
       if (choice.kind === 'member') this.remove([choice.member]);
     });
@@ -153,6 +161,6 @@ export class RemoveTool extends Tool {
   }
 
   private choicesAt(at: ScreenPoint | null): Choice[] {
-    return at && this.targets.upToDate ? this.targets.choicesAt(at) : [];
+    return at && this.targets.upToDate ? this.targets.choicesAsBuilt(at) : [];
   }
 }

@@ -340,7 +340,8 @@ export class Toolbox implements PointerInputHandlers {
 
   /** Call when the finished members have been drawn. */
   membersDrawn(): void {
-    this.tool.membersDrawn();
+    // A press that waits is no edit while the design cannot change.
+    if (this.options.canEdit()) this.tool.membersDrawn();
   }
 
   get subject(): Subject {

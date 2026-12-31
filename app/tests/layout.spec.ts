@@ -474,7 +474,7 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
 test('the tools are large enough to press on phones', async ({ page }) => {
   // What fits: fingers want 44 px, but there are ten in a row.
   for (const [width, least] of [
-    [320, 26],
+    [320, 27],
     [360, 28],
     [390, 33],
     [412, 35],

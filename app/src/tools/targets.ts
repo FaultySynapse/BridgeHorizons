@@ -62,21 +62,28 @@ export class Targets {
    * asks for them itself.
    */
   choicesAt(at: ScreenPoint): Choice[] {
+    return this.circlesThenMembers(at, this.options.camera.movedMemberAt(at));
+  }
+
+  /** The same where the bridge is as built, also while it is shown bent out of place. */
+  choicesAsBuilt(at: ScreenPoint): Choice[] {
+    return this.circlesThenMembers(at, null);
+  }
+
+  private circlesThenMembers(at: ScreenPoint, moved: number | null): Choice[] {
     const circles = this.circlesAt(at);
     const nearby = circles.length === 0 ? this.options.drawn().shapes : [];
-    const members = this.membersAt(at, this.outlinesBut(isCircle), nearby);
-    return [
-      ...circles.map((member): Choice => ({ kind: 'member', member })),
-      ...members
-        .filter((member) => !circles.includes(member))
-        .map((member): Choice => ({ kind: 'member', member })),
-    ];
+    const members = this.membersAt(at, this.outlinesBut(isCircle), nearby, moved);
+    return [...circles, ...members.filter((member) => !circles.includes(member))].map(
+      (member): Choice => ({ kind: 'member', member }),
+    );
   }
 
   /** The members that a press could mean, as if circles and preset shapes were not there. */
   pathsAt(at: ScreenPoint): Choice[] {
     const paths = this.outlinesBut(isShape);
-    return this.membersAt(at, paths, paths).map((member) => ({ kind: 'member', member }));
+    const moved = this.options.camera.movedMemberAt(at);
+    return this.membersAt(at, paths, paths, moved).map((member) => ({ kind: 'member', member }));
   }
 
   /** The drawn joints under a pixel, or the nearest within reach if there are none. */
@@ -111,14 +118,18 @@ export class Targets {
   }
 
   /**
-   * The indices of those of `around` under a pixel. While the bridge is bent out of place, the one
-   * that is seen there. If there are none, the one of `nearby` with another visible face there, and
+   * The indices of those of `around` under a pixel. While the bridge is bent out of place, `moved` is
+   * the one that is seen there. If there are none, the one of `nearby` with another visible face there, and
    * else those of `nearby` that are nearly under it.
    */
-  private membersAt(at: ScreenPoint, around: Outline[], nearby: Outline[]): number[] {
+  private membersAt(
+    at: ScreenPoint,
+    around: Outline[],
+    nearby: Outline[],
+    moved: number | null,
+  ): number[] {
     const { camera } = this.options;
     const under = this.nearest(around, at, 0);
-    const moved = camera.movedMemberAt(at);
     if (moved !== null && around[moved] !== NOWHERE && !under.includes(moved)) return [moved];
     if (under.length > 0) return under;
     const face = camera.memberAt(at);

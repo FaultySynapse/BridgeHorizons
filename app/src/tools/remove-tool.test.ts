@@ -155,3 +155,54 @@ test('a drag does not cross what is between two views', () => {
   tools.drop(pixel(0.5, 1.2), true);
   expect(left()).toEqual([3, 6, 9]);
 });
+
+test('a drag that waits still counts when a later one is stopped, but not with another tool', () => {
+  const { tools, drag, left, draw } = start();
+  drag([5, -1], [5, 1]);
+  drag([5, 5], [5, 7]);
+  tools.grab(pixel(5, 9));
+  tools.cancel();
+  draw();
+  expect(left()).toEqual([3, 9]);
+  // This waits as well, because the last edit is not drawn yet.
+  drag([5, 2], [5, 4]);
+  tools.toggle('trim');
+  draw();
+  tools.toggle('remove');
+  draw();
+  expect(left()).toEqual([3, 9]);
+});
+
+test('nothing goes during a test', () => {
+  const { tools, mode, drag, left, draw } = start();
+  drag([5, -1], [5, 1]);
+  drag([5, 5], [5, 7]);
+  tools.grab(pixel(5, 9));
+  mode.canEdit = false;
+  tools.cancel();
+  draw();
+  expect(left()).toEqual([3, 6, 9]);
+});
+
+test('a press that waits opens no list once the player went on', () => {
+  const { tools, press, drag, left, draw } = start(level(0, 0.4, 6, 9));
+  drag([5, 8], [5, 10]);
+  press(5, 0.2);
+  tools.grab(pixel(5, 5));
+  tools.move(pixel(5, 6), true);
+  draw();
+  expect(offered(tools)).toBeNull();
+  tools.drop(pixel(5, 6), true);
+  expect(left()).toEqual([0, 0.4]);
+});
+
+test('presses and drags take the bridge as built, also while it is shown bent', () => {
+  const { tools, mode, press, drag, left, draw } = start();
+  mode.moved = 3;
+  tools.hover(pixel(5, 4.5));
+  expect(tools.pointed.among).not.toContainEqual({ kind: 'member', member: 3 });
+  press(5, 3);
+  draw();
+  drag([5, -1], [5, 1]);
+  expect(left()).toEqual([6, 9]);
+});
