@@ -5,7 +5,7 @@ The player should feel they are shaping material, not assembling sticks.
 ## Stated
 
 - Overlapping members create a joining region that the player can select and configure. What happens there is one of five things:
-  - **Merged**: similar materials become one solid. This is the default for them.
+  - **Merged**: similar materials become one solid. This is the default for them. For wood with wood it is strictly better than bolted, so v doubts that both should be offered.
   - **Bolted**: both are kept and held together. This is the default for different materials. The player never deals with single bolts. We assume a reasonable size and spacing, so stress does not gather around them. What holds the two has properties of its own, as glue does.
   - **Glued**: one of the two is kept where they overlap, and the player picks which. The bond between them has a strength. Embedding, like steel in concrete, is a glued joint.
   - **Sliding**: the same as glued, without the bond. The two push on each other and can lift off. There is no version that holds them down.
@@ -158,8 +158,8 @@ Cables, as a placeholder. They are in the material menu wherever steel is, and [
 
 Joints so far, as a placeholder:
 
-- Every overlap is joined, between members and with the ground. It starts out **merged** if both are of the same material, and **bolted** if not. Only the same material counts as similar.
-- The player can choose **bolted**, **glued**, **sliding** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default.
+- Every overlap is joined, between members and with the ground. It starts out **merged** if both are of the same material, and **bolted** if not. Only the same material counts as similar. Merged wood is as strong as solid wood and costs as much as any joint, [which is open](https://github.com/FaultySynapse/BridgeHorizons/issues/226).
+- The player can choose **bolted** (not for wood with wood), **glued**, **sliding** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default, but bolts between wood become merged.
 - In a **glued** or **sliding** joint a button changes which of the two keeps the space. The edge between them is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - **Glue** is as strong on every material. It outlasts concrete, holds half of what timber takes, and is far weaker than steel. Pressing glued parts together does it no harm. Where it has let go, they are as in a sliding joint.
 - **Bolts** between members hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
@@ -183,6 +183,7 @@ Joints so far, as a placeholder:
 - [What if an arched profile on three or more points has none near the middle?](https://github.com/FaultySynapse/BridgeHorizons/issues/29)
 - [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
+- [How strong should a joint between wood and wood be?](https://github.com/FaultySynapse/BridgeHorizons/issues/226)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
 - [How should a bridge be joined to its pilings?](https://github.com/FaultySynapse/BridgeHorizons/issues/219)
 - [Is what the player trims free?](https://github.com/FaultySynapse/BridgeHorizons/issues/165)
