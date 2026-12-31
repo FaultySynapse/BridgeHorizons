@@ -10,9 +10,9 @@ export default defineConfig({
   // Also the tests within a file, so that CI can split them into parts of about the same size.
   fullyParallel: true,
   workers: 2,
-  // Well above the defaults, because machines without a graphics card draw slowly. The longest tests try
-  // every size of phone, which takes over a minute on a slow one.
-  timeout: 120_000,
+  // Well above the defaults, because machines without a graphics card draw slowly. Several tests take 20
+  // to 30 s on a usual one, and some machines of CI are 2.5 times slower.
+  timeout: 90_000,
   expect: { timeout: 10_000 },
   use: {
     baseURL: url,

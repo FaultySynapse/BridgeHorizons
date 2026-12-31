@@ -100,8 +100,11 @@ jobs:
       # Usually under a minute. A slow package mirror has taken over ten, so give up and re-run.
       - run: npx playwright install ${{ matrix.install }}
         timeout-minutes: 3
-      # When ten fail, they mostly share a cause.
-      - run: npm run test:e2e -- --project ${{ matrix.project }} --shard ${{ matrix.part }} --max-failures 10
+      # When ten fail, they mostly share a cause. The list names each test as it ends, also if the job is
+      # cut short.
+      - run: >-
+          npm run test:e2e -- --project ${{ matrix.project }} --shard ${{ matrix.part }}
+          --max-failures 10 --reporter list
 
   publish:
     name: Publish the playable build
