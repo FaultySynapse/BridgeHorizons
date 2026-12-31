@@ -22,7 +22,7 @@ export const SOFT_BANKS: Scenario = {
   },
   vehicleLook: 'car',
   achievements: {
-    thrifty: { type: 'costsAtMost', cost: 1400 },
+    thrifty: { type: 'costsAtMost', cost: 1300 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     steel: { type: 'madeOnlyOf', materials: ['steel'] },

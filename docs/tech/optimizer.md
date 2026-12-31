@@ -34,13 +34,13 @@ What a search with `--looks 300` found, which the budgets and cost targets are s
 
 | Scenario | Plain beam | Cheapest | 10% clear | One material | Budget | Targets |
 | --- | --- | --- | --- | --- | --- | --- |
-| First crossing | $905 | $414 | $429 | $831 timber | $9,000 | $1,000, $500 |
+| First crossing | $905 | $414 | $429 | $831 timber | $9,000 | $850, $500 |
 | Heavy load | $7,830 | $3,619 | $3,981 | $3,619 timber, $3,713 concrete | $6,000 | $5,000, $4,200 |
 | Middle pier | $23,155 | $6,174 | $9,062 | $8,394 timber | $10,500 | $8,500, $7,000 |
 | Long gap | none | $7,681 | $9,738 | $8,373 timber, $7,681 concrete | $13,000 | $10,500, $8,800 |
 | Step up | $4,473 | $1,922 | $2,158 | $2,138 timber | $3,500 | $2,700, $2,200 |
-| Soft banks | $1,357 | $925 | $952 | $925 timber, $2,260 steel | $3,000 | $1,400, $1,100 |
+| Soft banks | $1,357 | $925 | $952 | $925 timber, $2,260 steel | $3,000 | $1,300, $1,100 |
 
 - **Budget:** about 1.7 times the cheapest, and more than every achievement takes. First crossing is generous on purpose. Soft banks leaves room for steel.
-- **First cost target:** about 1.4 times the cheapest. **Second:** 1.15 to 1.2 times, because the search may have missed something but a player does not have to find the very same bridge.
+- **First cost target:** about 1.4 times the cheapest, and less than any plain beam that holds. In First crossing it is twice the cheapest, as this is where players start. **Second:** 1.15 to 1.2 times, because the search may have missed something but a player does not have to find the very same bridge.
 - [`tree.test.ts`](../../app/src/scenarios/tree.test.ts) has a bridge for every achievement, some of them from this search.
