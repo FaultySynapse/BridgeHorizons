@@ -1,6 +1,7 @@
 import {
   BoxGeometry,
   ExtrudeGeometry,
+  type Material,
   Mesh,
   type Object3D,
   PlaneGeometry,
@@ -9,6 +10,8 @@ import {
   Vector3,
 } from 'three';
 import type { Bank } from './land';
+import { drift } from './motion';
+import { DRAWN, FACE } from './section';
 import { type Batch, byPlace, inMetres, loft, wall } from './shapes';
 import type { SurfaceName } from './surfaces';
 import type { Place } from './template';
@@ -49,28 +52,31 @@ function rowsTo(far: number, front: number): number[] {
   return [...STEPS.filter((step) => step < far), far].map((step) => -front - step);
 }
 
+/** How far parts of the cut reach over each other, or the sky shines through between them. In metres. */
+const LAP = 0.02;
+
 /** What is cut through at the front, and the road on it. */
 export function cutBank(
   { side, outer, top }: Bank,
   { floor, room, surfaces }: Place,
   { land, cut }: { land: SurfaceName; cut: SurfaceName },
 ): Mesh[] {
-  const height = top - floor + 1;
-  // A little behind the front of the bridge, so that members show where they reach into it.
-  const face = 0.998 * room.front;
+  // From the floor down it is one with the rest of the section.
+  const height = top - floor + LAP;
+  const face = FACE * room.front;
   const depth = face + room.front;
-  const box = new BoxGeometry(WIDE, height, depth);
-  box.translate(outer + (side * WIDE) / 2, top - height / 2, face - depth / 2);
+  const box = new BoxGeometry(WIDE + LAP, height, depth);
+  box.translate(outer + (side * (WIDE - LAP)) / 2, top - height / 2, face - depth / 2);
   byPlace(box);
   const [on, inside] = [surfaces(land), surfaces(cut)];
 
   const strip = new PlaneGeometry(WIDE, 2 * room.inner).rotateX(-Math.PI / 2);
   inMetres(strip, WIDE, 2 * room.inner);
   strip.translate(outer + (side * WIDE) / 2, top + 0.03, 0);
-  return shaded([
-    new Mesh(box, [inside, inside, on, inside, inside, inside]),
-    new Mesh(strip, surfaces('road')),
-  ]);
+  const block = new Mesh(box, [inside, inside, on, inside, inside, inside]);
+  // One with the rest of the cut, so that what is buried shows on both.
+  block.renderOrder = DRAWN.face;
+  return shaded([block, new Mesh(strip, surfaces('road'))]);
 }
 
 /** Level land behind the bridge, up to the gap. */
@@ -134,18 +140,67 @@ export function embankment(bank: Bank, place: Place, crest: number): Mesh[] {
   return shaded([new Mesh(slope, [surfaces('earth'), surfaces('grass')])]);
 }
 
+type Ends = readonly [from: number, to: number];
+
+/** How far the floor comes forward from the cut through the ground, past the camera. In metres. */
+export const FORWARD = 1000;
+
 /**
- * Level water, or whatever else is at the bottom of the gap. The player may build below it, so it has
- * to be one of the surfaces that let that show.
+ * Level water, or whatever else is at the bottom of the gap. In front of the cut it goes on past the
+ * camera, but only as wide as the gap. Water drifts towards the player at this `speed`, in metres a
+ * second. The player may build below it, so it has to be one of the surfaces that let that show. In
+ * front there can be a `lane` of another surface along the middle.
  */
-export function floorOf({ floor, surfaces }: Place, surface: SurfaceName): Mesh[] {
-  const [width, depth] = [1600, 900];
-  const plane = new PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
-  inMetres(plane, width, depth);
-  const mesh = new Mesh(plane.translate(0, floor, -depth / 2 + 200), surfaces(surface));
-  // Before the grid and everything else that is see-through.
-  mesh.renderOrder = -1;
-  return shaded([mesh]);
+export function floorOf(
+  { floor, gap, motion, room, surfaces }: Place,
+  surface: SurfaceName,
+  { speed = 0, lane }: { speed?: number; lane?: { surface: SurfaceName; width: number } } = {},
+): Mesh[] {
+  if (speed > 0) drift(motion, surfaces(surface), speed);
+  const front = FACE * room.front;
+  const level = (name: SurfaceName, [left, right]: Ends, [far, near]: Ends) => {
+    const plane = new PlaneGeometry(right - left, near - far).rotateX(-Math.PI / 2);
+    byPlace(plane.translate((left + right) / 2, floor, (far + near) / 2));
+    const mesh = new Mesh(plane, surfaces(name));
+    // Before the grid and everything else that is see-through.
+    mesh.renderOrder = -1;
+    return [mesh, solidBelow(mesh, surfaces(name, true))];
+  };
+  const ahead: Ends = [front, front + FORWARD];
+  const { left, right, middle } = gap;
+  const half = (lane?.width ?? 0) / 2;
+  return shaded([
+    ...level(surface, [middle - 800, middle + 800], [front - 700, front]),
+    // Side by side, as two on top of each other would hide more.
+    ...level(surface, [left, middle - half], ahead),
+    ...(lane ? level(lane.surface, [middle - half, middle + half], ahead) : []),
+    ...level(surface, [middle + half, right], ahead),
+  ]);
+}
+
+/**
+ * What hides the cut through the ground and the sky, but not what is built. So only the bridge shows
+ * through the bottom of the gap, which looks alike in front of the bridge and behind it.
+ */
+function solidBelow({ geometry }: Mesh, material: Material, above = 0): Mesh {
+  const mesh = new Mesh(geometry.clone(), material);
+  mesh.renderOrder = DRAWN.ahead + above;
+  return mesh;
+}
+
+/** How long one piece of a painted line may be, in metres. */
+const PIECE = 60;
+
+/**
+ * A line painted on the floor, from this `far` behind the bridge to past the camera. It is in pieces, as
+ * graphics cards work out the depth of a long thin one so roughly that it shows through the ground.
+ */
+export function painting(marks: Batch, x: number, y: number, far: number, colour: number): void {
+  const count = Math.ceil((far + FORWARD) / PIECE);
+  const length = (far + FORWARD) / count;
+  for (let i = 0; i < count; i++) {
+    marks.box([0.16, 0.03, length], [x, y, (i + 0.5) * length - far], colour);
+  }
 }
 
 /** Flat things on the floor. Those that were added later lie on top. */
@@ -153,18 +208,23 @@ export function painted(marks: Batch, { surfaces }: Place): Mesh[] {
   const meshes = marks.meshes(surfaces('paint'));
   // After the floor, and before the grid.
   for (const mesh of meshes) mesh.renderOrder = -0.5;
-  return shaded(meshes);
+  const solid = surfaces('paint', true);
+  return shaded([...meshes, ...meshes.map((mesh) => solidBelow(mesh, solid, 0.1))]);
 }
 
-/** What the ground that the player builds on stands on, where it ends above the floor. */
+/**
+ * What the ground that the player builds on stands on, where it ends above the floor.
+ */
 export function footings({ footings, floor, room, surfaces }: Place, surface: SurfaceName): Mesh[] {
   return shaded(
     footings.map(({ left, right, top }) => {
       const height = top - floor + 1;
-      const block = new BoxGeometry(right - left, height, 1.99 * room.front);
+      const block = new BoxGeometry(right - left, height, 2 * FACE * room.front);
       block.translate((left + right) / 2, top - height / 2, 0);
       byPlace(block);
-      return new Mesh(block, surfaces(surface));
+      const mesh = new Mesh(block, surfaces(surface));
+      mesh.renderOrder = DRAWN.footing;
+      return mesh;
     }),
   );
 }

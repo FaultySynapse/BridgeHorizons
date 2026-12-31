@@ -1,6 +1,6 @@
 {
   "use": "Large wooden beams glued from boards",
-  "order": 7,
+  "order": 8,
   "metres": 1.2,
   "maps": ["colour", "height"],
   "moves": [1, 0],

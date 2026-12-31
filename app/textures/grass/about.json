@@ -1,6 +1,6 @@
 {
   "use": "Banks and land in the forest and at the airport",
-  "order": 4,
+  "order": 1,
   "metres": 5,
   "maps": ["colour", "height"],
   "moves": [1, 1],

@@ -1,6 +1,6 @@
 {
-  "use": "Deep layers of the cut face, gorges, and rock to build on",
-  "order": 2,
+  "use": "Rock to build on, and later deep layers of the cut face",
+  "order": 5,
   "metres": 6,
   "maps": ["colour", "height"],
   "moves": [1, 1],

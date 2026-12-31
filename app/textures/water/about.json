@@ -1,6 +1,6 @@
 {
   "use": "Rivers and the sea",
-  "order": 8,
+  "order": 3,
   "metres": 8,
   "maps": ["colour", "height"],
   "moves": [1, 1],

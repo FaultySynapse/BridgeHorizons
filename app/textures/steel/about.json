@@ -1,6 +1,6 @@
 {
   "use": "Steel members and plates",
-  "order": 6,
+  "order": 7,
   "metres": 3,
   "maps": ["colour", "roughness"],
   "moves": [1, 1],

@@ -7,7 +7,8 @@ import { clearancesOf, TREE } from '../src/scenarios';
 
 // Shows any backdrop around the ground of any scenario, with a plain deck across:
 // `/trials/backdrops.html?backdrop=canyon&scenario=middle-pier`. Without a backdrop, it is that of
-// the scenario. `distance` is how far away the camera is.
+// the scenario. `distance` is how far away the camera is, and `x` and `y` are what it
+// looks at. `seconds` is for how long things have moved.
 const asked = new URLSearchParams(location.search);
 const scenario = (TREE.find(({ scenario: { id } }) => id === asked.get('scenario')) ?? TREE[0])
   .scenario;
@@ -55,12 +56,16 @@ viewport.fitView();
 const inside = viewport as unknown as {
   setView(view: unknown): void;
   draw(): void;
-  view: { target: unknown; distance: number };
+  scenery: { pass(seconds: number): void } | null;
+  view: { target: { x: number; y: number }; distance: number };
   camera: PerspectiveCamera;
   renderer: WebGLRenderer;
 };
 const distance = Number(asked.get('distance')) || inside.view.distance;
-inside.setView({ target: inside.view.target, distance });
+const { x, y } = inside.view.target;
+const target = { x: Number(asked.get('x') ?? x), y: Number(asked.get('y') ?? y) };
+inside.setView({ target, distance });
+inside.scenery?.pass(Number(asked.get('seconds') ?? 0));
 inside.draw();
 const { triangles, calls } = inside.renderer.info.render;
 document.title = `ready: ${triangles} triangles, ${calls} calls, ${Math.round(built)} ms, ${Math.round(distance)} m away`;

@@ -1,6 +1,6 @@
 {
   "use": "Concrete members and the blocks a bridge stands on",
-  "order": 5,
+  "order": 6,
   "metres": 3,
   "maps": ["colour", "height"],
   "moves": [1, 1],

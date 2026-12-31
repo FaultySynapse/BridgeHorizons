@@ -1,5 +1,6 @@
 import { random } from '../../textures';
 import { City, row, skyline } from '../buildings';
+import { ANCHOR, type Buried, bury, CHEST, DUCK, SHIPWRECK } from '../buried';
 import {
   type Course,
   cutBank,
@@ -11,10 +12,14 @@ import {
   rimOf,
   sideOfGap,
 } from '../ground';
-import { containerShip, crane, stack } from '../harbour';
+import { containerShip, crane, riverBoat, stack, trolley } from '../harbour';
+import { afloat, birds, shuttle, sway } from '../motion';
+import { section } from '../section';
 import { Batch } from '../shapes';
 import type { Template } from '../template';
 import { lorry } from '../traffic';
+
+const BURIED: Buried = { left: [ANCHOR, SHIPWRECK], right: [DUCK, CHEST] };
 
 const FAR = 420;
 /** Opens into a harbour behind the bridge. */
@@ -23,20 +28,26 @@ const CRANES = [0xb8492f, 0x2f6a94, 0xb8492f];
 
 /** A deep channel into a harbour with container ships. */
 export const shippingChannel: Template = (place) => {
-  const { banks, floor, surfaces } = place;
+  const { banks, floor, gap, motion, surfaces } = place;
   const next = random(137);
   const city = new City();
   const ships = new Batch();
-  skyline(city, next, { x: place.gap.middle - 90, y: floor, z: -600, count: 28, tallest: 26 });
+  skyline(city, next, { x: gap.middle - 90, y: floor, z: -600, count: 28, tallest: 26 });
+  // Between the harbour and the sea. It turns around well before the bridge.
+  const ferry = new Batch();
+  riverBoat(ferry, { x: 0, y: 0, z: 0 });
+  const flock = { x: gap.middle, y: floor + 30, z: -105, radius: 30, count: 6, span: 1.8 };
   return [
     ...banks.flatMap((bank) => {
       const { side, top: y } = bank;
       const rim = rimOf(bank, COURSE, place);
       const yard = new Batch();
+      const trolleys = new Batch();
       for (const [i, colour] of CRANES.entries()) {
         const z = -105 - 75 * i;
         const inward = side < 0 ? 1 : -1;
         crane(yard, { x: rim(z) + side * 14, y, z }, inward, colour);
+        trolley(trolleys, { x: rim(z) + side * 14, y, z }, inward);
       }
       // Blocks of containers, with lanes between them.
       for (const z of [-40, -57, -84, -101, -128, -145, -172]) {
@@ -67,16 +78,28 @@ export const shippingChannel: Template = (place) => {
       const [bow, middle] = side < 0 ? [-105, -190] : [-215, -300];
       containerShip(ships, { x: rim(bow) - side * 17, y: floor, z: middle }, next);
       return [
-        ...cutBank(bank, place, { land: 'slabs', cut: 'footing' }),
+        ...cutBank(bank, place, { land: 'slabs', cut: 'coast' }),
         ...plain(bank, COURSE, place, { land: 'slabs', far: FAR }),
         ...sideOfGap(bank, COURSE, place, { face: 'footing', far: FAR, steps: () => [[0.4, 1]] }),
         ...yard.meshes(surfaces('plain')),
+        // From over the quay to over the ship and back.
+        ...motion.add(trolleys.meshes(surfaces('plain')), (object, seconds) => {
+          object.position.x = 11 * sway(seconds, 44, side / 8);
+        }),
         ...yard.shadows(y, surfaces('shadeOnStone'), limitTo(side, rim)),
       ];
     }),
-    ...footings(place, 'footing'),
-    ...floorOf(place, 'sea'),
-    ...ships.meshes(surfaces('plain')),
+    ...footings(place, 'coast'),
+    ...section(place, 'coast'),
+    ...bury(place, BURIED),
+    ...floorOf(place, 'sea', { speed: 0.3 }),
+    ...motion.add(ships.meshes(surfaces('plain')), afloat(0.12, 9)),
+    ...motion.add(ferry.meshes(surfaces('plain')), (object, seconds) => {
+      const { share, turn } = shuttle(seconds, 250, 4, 12);
+      object.position.set(gap.middle + 13, floor, -115 - 250 * share);
+      object.rotation.y = Math.PI + turn;
+    }),
+    ...birds(motion, surfaces, { ...flock, colour: 0xf2f2ee, round: 34, beat: 0.6 }),
     ...city.meshes(surfaces),
   ];
 };

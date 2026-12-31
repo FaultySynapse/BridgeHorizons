@@ -6,14 +6,14 @@ Textures that pictures can replace, the most valuable first. The game makes up t
 
 | Texture | Now | Status | Rounds | Use | Covers | Pictures |
 | --- | --- | --- | --- | --- | --- | --- |
-| [clay](clay) | none yet | needs generation run | 0 | Cut face of the ground, and clay banks to build on | 4 m | colour, height |
-| [rock](rock) | none yet | needs generation run | 0 | Deep layers of the cut face, gorges, and rock to build on | 6 m | colour, height |
-| [plank](plank) | none yet | needs generation run | 0 | Wooden members | 1.2 m | colour, height, roughness |
 | [grass](grass) | none yet | needs generation run | 0 | Banks and land in the forest and at the airport | 5 m | colour, height |
+| [plank](plank) | none yet | needs generation run | 0 | Wooden members | 1.2 m | colour, height, roughness |
+| [water](water) | none yet | needs generation run | 0 | Rivers and the sea | 8 m | colour, height |
+| [clay](clay) | none yet | needs generation run | 0 | Clay banks to build on, and later the cut face of the ground | 4 m | colour, height |
+| [rock](rock) | none yet | needs generation run | 0 | Rock to build on, and later deep layers of the cut face | 6 m | colour, height |
 | [concrete](concrete) | none yet | needs generation run | 0 | Concrete members and the blocks a bridge stands on | 3 m | colour, height |
 | [steel](steel) | none yet | needs generation run | 0 | Steel members and plates | 3 m | colour, roughness |
 | [timber](timber) | none yet | needs generation run | 0 | Large wooden beams glued from boards | 1.2 m | colour, height |
-| [water](water) | none yet | needs generation run | 0 | Rivers and the sea | 8 m | colour, height |
 | [topsoil](topsoil) | none yet | needs generation run | 0 | Top layer of the cut face. Not in the game before the layers of the cut face | 3 m | colour, height |
 | [gravel](gravel) | none yet | needs generation run | 0 | A layer of the cut face. Not in the game before the layers of the cut face | 3 m | colour, height |
 | [silt](silt) | none yet | needs generation run | 0 | Soft wet ground to build on | 4 m | colour, height, roughness |
@@ -47,6 +47,30 @@ Turn the picture you just made into a roughness map with exactly the same layout
 
 ## Prompts to run
 
+### grass
+
+Round 1. Hand back `grass.png`, `grass-height.png`.
+
+```text
+Seamless tileable texture, square, 2048 x 2048. Photorealistic natural meadow grass seen from directly above, covering 5 metres across. Short, dense, slightly dry grass in muted olive green with small patches of lighter and darker blades and a little clover. Even density everywhere, no flowers, no bare soil, no paths, no feature that stands out. Flat, even, overcast light with no shadows. No perspective, no horizon, no objects, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
+```
+
+### plank
+
+Round 1. Hand back `plank.png`, `plank-height.png`, `plank-roughness.png`.
+
+```text
+Seamless tileable texture, square, 2048 x 2048. Photorealistic surface of planed structural spruce wood, seen straight on, covering 1.2 metres across. One continuous wood surface with the grain running exactly horizontally from left to right, fine fibres, soft growth rings and a few very small pale knots. Light honey brown, slightly weathered. No gaps between boards, no nails, no large knots, no feature that stands out. Flat, even light with no shadows or glare. No perspective, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
+```
+
+### water
+
+Round 1. Hand back `water.png`, `water-height.png`.
+
+```text
+Seamless tileable texture, square, 2048 x 2048. Photorealistic surface of a calm river seen from directly above, covering 8 metres across. Small irregular wind ripples of many sizes in muted slate blue-green, opaque, low contrast. No foam, no sun glints, no reflections of the sky or of trees, no visible riverbed, no feature that stands out. Flat, even, overcast light. No perspective, no horizon, no objects, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
+```
+
 ### clay
 
 Round 1. Hand back `clay.png`, `clay-height.png`.
@@ -61,22 +85,6 @@ Round 1. Hand back `rock.png`, `rock-height.png`.
 
 ```text
 Seamless tileable texture, square, 2048 x 2048. Photorealistic natural rock face of grey limestone bedrock, seen straight on, covering 6 metres across. Broken surface with fine cracks, small ledges and rough fracture planes at many sizes, in neutral mid grey with slight warm and cool variation. Even density everywhere, no plants, no large single crack and no feature that stands out. Flat, even, overcast light with no deep shadows. No perspective, no sky, no objects, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
-```
-
-### plank
-
-Round 1. Hand back `plank.png`, `plank-height.png`, `plank-roughness.png`.
-
-```text
-Seamless tileable texture, square, 2048 x 2048. Photorealistic surface of planed structural spruce wood, seen straight on, covering 1.2 metres across. One continuous wood surface with the grain running exactly horizontally from left to right, fine fibres, soft growth rings and a few very small pale knots. Light honey brown, slightly weathered. No gaps between boards, no nails, no large knots, no feature that stands out. Flat, even light with no shadows or glare. No perspective, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
-```
-
-### grass
-
-Round 1. Hand back `grass.png`, `grass-height.png`.
-
-```text
-Seamless tileable texture, square, 2048 x 2048. Photorealistic natural meadow grass seen from directly above, covering 5 metres across. Short, dense, slightly dry grass in muted olive green with small patches of lighter and darker blades and a little clover. Even density everywhere, no flowers, no bare soil, no paths, no feature that stands out. Flat, even, overcast light with no shadows. No perspective, no horizon, no objects, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
 ```
 
 ### concrete
@@ -101,14 +109,6 @@ Round 1. Hand back `timber.png`, `timber-height.png`. Its rows have to meet at t
 
 ```text
 Seamless tileable texture, square, 2048 x 2048. Photorealistic side of a glued laminated timber beam, seen straight on, covering 1.2 metres across. Exactly eight horizontal boards of equal height stacked from top to bottom with thin, tight glue lines between them, each board with its own slightly different honey-brown tone and horizontal grain. The first glue line lies exactly on the top edge. Very small knots only, no nails, no feature that stands out. Flat, even light with no shadows or glare. No perspective, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
-```
-
-### water
-
-Round 1. Hand back `water.png`, `water-height.png`.
-
-```text
-Seamless tileable texture, square, 2048 x 2048. Photorealistic surface of a calm river seen from directly above, covering 8 metres across. Small irregular wind ripples of many sizes in muted slate blue-green, opaque, low contrast. No foam, no sun glints, no reflections of the sky or of trees, no visible riverbed, no feature that stands out. Flat, even, overcast light. No perspective, no horizon, no objects, no text, no border. The left edge continues into the right edge and the top edge into the bottom edge.
 ```
 
 ### topsoil

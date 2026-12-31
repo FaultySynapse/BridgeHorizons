@@ -1,6 +1,6 @@
 {
   "use": "Wooden members",
-  "order": 3,
+  "order": 2,
   "metres": 1.2,
   "maps": ["colour", "height", "roughness"],
   "moves": [1, 1],

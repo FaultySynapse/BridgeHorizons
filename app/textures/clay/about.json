@@ -1,6 +1,6 @@
 {
-  "use": "Cut face of the ground, and clay banks to build on",
-  "order": 1,
+  "use": "Clay banks to build on, and later the cut face of the ground",
+  "order": 4,
   "metres": 4,
   "maps": ["colour", "height"],
   "moves": [1, 1],
