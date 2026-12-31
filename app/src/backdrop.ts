@@ -35,5 +35,5 @@ export const SETTINGS: Readonly<Record<Backdrop, Setting>> = {
   // These three follow the ground, which goes on from bank to bank.
   valley: { floor: 'water', below: 2, stream: 1, horizon: 'hills' },
   estuary: { floor: 'water', below: 2, stream: 1.5, horizon: 'hills' },
-  gorge: { floor: 'water', below: 2, stream: 2, horizon: 'rocks' },
+  gorge: { floor: 'water', below: 2, stream: 2, horizon: 'hills' },
 };
