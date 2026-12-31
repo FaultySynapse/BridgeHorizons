@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Spot};
+use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Spot, Vec2};
 use bh_model::{
     Joint, JointType, Material, Member, ModelError, Outline, PartError, PartId, Site, Structure,
     displaced, joints, trimmed,
 };
 
 use crate::SimError;
+use crate::cables::{cable, hang, split_at_joints};
 use crate::carve::{Cut, area, carve, share_inside};
 use crate::contact::{Edge, Touching, touch};
 use crate::join::{Body, bolt, close, fuse, merge};
@@ -18,7 +19,7 @@ use crate::results::BondState;
 use crate::road::{paved, surfacing};
 use crate::round::mesh_shape;
 use crate::surface::{Side, Ways};
-use crate::sweep::{ACROSS, Swept};
+use crate::sweep::{ACROSS, Swept, is_cable};
 
 /// m/s²
 pub(crate) const GRAVITY: f64 = 9.81;
@@ -53,6 +54,8 @@ pub(crate) struct Parts {
     paved: Vec<Side>,
     /// For each of the model's bonds, its joint, counted as [`joints`] does, and its spots as built.
     bonded: Vec<(usize, usize)>,
+    /// How many of the model's cables hang free between joints. They come first.
+    free_cables: usize,
 }
 
 /// `width` is the out-of-plane size of the structure in metres.
@@ -140,7 +143,7 @@ pub(crate) fn build(
         });
         bodies.push(body);
     }
-    drop_offcuts(&model, &parts, member_count, &sizes, &mut kept);
+    drop_offcuts(&model, &parts, &bodies, member_count, &sizes, &mut kept);
     for (joint, edge) in edges(&model, &bodies, &joints, member_count, &kept, width) {
         model.contacts.extend(edge.contacts);
         if let Some(bond) = edge.bond {
@@ -153,6 +156,7 @@ pub(crate) fn build(
     let mut has_spots = model.bonds.iter().map(|bond| !bond.spots.is_empty());
     bonded.retain(|_| has_spots.next().expect("one for each bond"));
     model.bonds.retain(|bond| !bond.spots.is_empty());
+    let free_cables = split_at_joints(&mut model);
     let index = |part: PartId| match part {
         PartId::Member(member) => member,
         PartId::Anchor(anchor) => member_count + anchor,
@@ -164,6 +168,7 @@ pub(crate) fn build(
         member_count,
         overlaps,
         paved,
+        free_cables,
         bonded: (bonded.into_iter())
             .zip(model.bonds.iter().map(|bond| bond.spots.len()))
             .collect(),
@@ -221,6 +226,7 @@ fn edges(
 fn drop_offcuts(
     model: &Model,
     parts: &[Part],
+    bodies: &[Body],
     member_count: usize,
     sizes: &[f64],
     kept: &mut [bool],
@@ -245,7 +251,13 @@ fn drop_offcuts(
             let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
             let stays = if index < member_count {
                 let before: f64 = piece.iter().map(|&e| sizes[e]).sum();
-                let square = (ACROSS * ACROSS) as f64 * before / piece.len() as f64;
+                let square = if bodies[index].across == ACROSS {
+                    (ACROSS * ACROSS) as f64 * before / piece.len() as f64
+                } else {
+                    // The elements of a cable are as high as it is deep, and of any length.
+                    (piece.iter().map(|&e| height(&model.mesh, e).powi(2)))
+                        .fold(f64::INFINITY, f64::min)
+                };
                 size(&piece) >= square.max(THIN * before).min(largest)
             } else {
                 // One node alone would let it turn.
@@ -259,8 +271,15 @@ fn drop_offcuts(
     }
 }
 
+/// How high a swept element is, from its right edge to its left.
+fn height(mesh: &Mesh, element: usize) -> f64 {
+    let [a, b, c, d] = [0, 1, 2, 3].map(|corner| mesh.nodes[mesh.elements[element].nodes[corner]]);
+    let length = |a: Vec2, b: Vec2| (b[0] - a[0]).hypot(b[1] - a[1]);
+    f64::midpoint(length(a, d), length(b, c))
+}
+
 /// Elements in groups that share sides.
-fn pieces(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Vec<Vec<usize>> {
+pub(crate) fn pieces(mesh: &Mesh, elements: impl Iterator<Item = usize>) -> Vec<Vec<usize>> {
     let mut left: BTreeSet<usize> = elements.collect();
     let mut at_node: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let sides = |e: usize| -> [usize; 4] {
@@ -360,6 +379,12 @@ fn remove_elements(model: &mut Model, parts: &mut [Part], paved: &mut Vec<Side>,
             *element = new_element[*element];
         }
     }
+    for cable in &mut model.cables {
+        cable.elements.retain(|&(element, _)| kept[element]);
+        for (element, _) in &mut cable.elements {
+            *element = new_element[*element];
+        }
+    }
     for part in parts {
         part.nodes = new_node[part.nodes.start]..new_node[part.nodes.end];
         part.elements = new_element[part.elements.start]..new_element[part.elements.end];
@@ -449,6 +474,27 @@ impl Parts {
         weight
     }
 
+    /// The same, but for the weight of cables, which is where they are held. For when large movement
+    /// does not count.
+    pub fn weight_as_held(&self, model: &Model) -> Loads {
+        let densities = self.section_densities();
+        let density = |e: usize| densities[model.mesh.elements[e].section];
+        let cables = model.cables[..self.free_cables].iter();
+        let hanging: BTreeSet<usize> = cables.flat_map(|c| &c.elements).map(|&(e, _)| e).collect();
+        let mut weight = Loads::new(model);
+        let own = |e| {
+            if hanging.contains(&e) {
+                0.0
+            } else {
+                density(e)
+            }
+        };
+        (weight.body(model, |e| [0.0, -own(e) * GRAVITY]))
+            .expect("densities are finite and the loads belong to this model");
+        hang(model, self.free_cables, density, &mut weight);
+        weight
+    }
+
     /// Says which member the solver's complaint is about.
     pub fn explain(&self, error: FeaError) -> SimError {
         let (index, on_member): (_, fn(usize) -> SimError) = match error {
@@ -506,6 +552,8 @@ fn mesh_body(
     let material = shape.material.properties();
     let Swept {
         mut mesh,
+        across,
+        grid_nodes,
         laps,
         ends_touch,
         right,
@@ -523,6 +571,7 @@ fn mesh_body(
     let mut body = Body {
         shares: vec![1.0; mesh.elements.len()],
         mesh,
+        across,
         first_element,
         material,
     };
@@ -562,6 +611,12 @@ fn mesh_body(
             thickness: width * share,
         }));
     model.mesh.append(&body.mesh);
+    if is_cable(shape) {
+        // Finer elements around a circle stay solid, like the fitting at the eye of a real cable.
+        let is_in_grid = |e: &usize| body.mesh.elements[*e].nodes.iter().all(|&n| n < grid_nodes);
+        let elements = (0..body.mesh.elements.len()).filter(is_in_grid);
+        (model.cables).push(cable(&model.mesh, elements.map(|e| first_element + e)));
+    }
     Ok(Meshed {
         body,
         laps,
@@ -582,10 +637,10 @@ fn blame(PartError { part, reason }: PartError) -> SimError {
 
 #[cfg(test)]
 mod tests {
-    use crate::sweep::sweep;
-    use bh_model::{CurveType, MaterialId, Point, Station};
+    use bh_model::{CurveType, JointSetting, MaterialId, Point, Station};
 
     use super::*;
+    use crate::sweep::sweep;
 
     #[test]
     fn material_a_member_shares_with_itself_weighs_once() {
@@ -619,7 +674,7 @@ mod tests {
             shape(Smooth, 1.0, &coil),
         ] {
             let mut model = Model::default();
-            let swept = sweep(&member, 0).unwrap();
+            let swept = sweep(&member, 0, &[]).unwrap();
             let cut = Cut::default();
             let meshed = mesh_body(&member, swept, &[], &cut, &mut model, 2.0).unwrap();
             assert!(meshed.laps);
@@ -636,5 +691,44 @@ mod tests {
                 "{volume} != {expected}"
             );
         }
+    }
+    #[test]
+    fn cables_keep_their_elements_when_others_are_cut_away() {
+        let straight = |material, points: [(f64, f64); 2], height| Member {
+            road: false,
+            material,
+            curve: CurveType::Straight,
+            stations: (points.into_iter())
+                .map(|(x, y)| Station {
+                    position: Point { x, y },
+                    height,
+                })
+                .collect(),
+        };
+        // The steel cuts a hole along the timber, and the cable is cut where it meets the steel.
+        let members = vec![
+            straight(MaterialId::Timber, [(-5.0, 0.0), (5.0, 0.0)], 1.0),
+            straight(MaterialId::Steel, [(-8.0, 0.0), (3.0, 0.0)], 0.4),
+            straight(MaterialId::Cable, [(-7.0, 0.0), (-7.0, 6.0)], 0.1),
+        ];
+        let mut structure = Structure::from(members);
+        for (between, x) in [([0, 1], 0.0), ([1, 2], -7.0)] {
+            structure.joints.push(JointSetting {
+                between: between.map(PartId::Member),
+                near: Point { x, y: 0.0 },
+                joint: JointType::Glued { kept: None },
+            });
+        }
+        let whole: usize = (structure.members.iter())
+            .map(|member| sweep(member, 0, &[]).unwrap().mesh.elements.len())
+            .sum();
+        let (model, parts) = build(&structure, &Site::default(), 4.0).unwrap();
+        assert!(model.mesh.elements.len() < whole - 5);
+        let mut elements: Vec<usize> = (model.cables.iter())
+            .flat_map(|cable| cable.elements.iter().map(|&(element, _)| element))
+            .collect();
+        elements.sort_unstable();
+        let expected: Vec<usize> = parts.all[2].elements.clone().collect();
+        assert_eq!(elements, expected);
     }
 }

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, drawStrongBridge, press, showStress } from './drawing';
+import { dragMouse, draw, drawStrongBridge, press, showStress } from './drawing';
 
 const PHONES = [
   [320, 460],
@@ -148,6 +148,10 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
     await press(page, tool);
     await expectRoom(page, tool, false);
   }
+  await press(page, 'Build');
+  await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  await expectRoomWithGoals(page, 'Build with a new member');
 });
 
 test('the controls for a level bridge leave its points in view on upright phones', async ({
@@ -173,6 +177,9 @@ test('the controls for a level bridge leave its points in view on upright phones
   await expectInView('selected');
   await press(page, 'Build');
   await expectInView('building');
+  await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  await expectInView('drawn');
 });
 
 test('the controls for a load leave the sagging bridge in view on upright phones', async ({
@@ -225,7 +232,7 @@ test('the row of controls that scrolls shows the one in focus, and starts at the
   for (const width of [320, 375, 412]) {
     await page.setViewportSize({ width, height: 667 });
     await row.getByRole('button', { name: 'Lower' }).focus();
-    for (const name of ['Higher', 'Road', 'Height profile', 'Curve', 'Material', 'Delete member']) {
+    for (const name of ['Higher', 'Road', 'Height profile', 'Delete member']) {
       await page.keyboard.press('Tab');
       const control = row.getByLabel(name).or(row.getByRole('button', { name, exact: true }));
       await expect(control).toBeFocused();
@@ -241,7 +248,7 @@ test('the row of controls that scrolls shows the one in focus, and starts at the
   expect(await row.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
   await press(page, 'Undo');
   await expect(row).toBeHidden();
-  await press(page, 'Done');
+  await press(page, 'Redo');
   await expect(row).toBeVisible();
   expect(await row.evaluate((element) => element.scrollLeft)).toBe(0);
 });

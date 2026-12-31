@@ -108,17 +108,16 @@ test('a height profile still being worked out does not land during a test', asyn
   await expect(cost(page)).toHaveText(before);
 });
 
-test('an unfinished member waits while the player looks at a test', async ({ page }) => {
+test('the start of a member waits while the player looks at a test', async ({ page }) => {
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
   await button(page, 'Build').click();
   await click(page, 0.2, 0.5);
-  await click(page, 0.8, 0.5);
-  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   await mode(page, 'Test').click();
-  await expect(cost(page)).toHaveText('Cost $0');
+  await click(page, 0.8, 0.5);
   await mode(page, 'Design').click();
-  await button(page, 'Done').click();
+  await expect(cost(page)).toHaveText('Cost $0');
+  await click(page, 0.8, 0.5);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
 });
 

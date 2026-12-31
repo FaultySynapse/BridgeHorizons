@@ -31,7 +31,7 @@ const WOBBLE = 8;
 /**
  * Turns presses into gestures, the same way for mouse, pen and touch.
  *
- * PLACEHOLDER: one finger draws while drawing, and otherwise selects, moves points or pans. Two
+ * PLACEHOLDER: one finger draws with the build tool, and otherwise selects, shapes the selected member or pans. Two
  * fingers always move the view (#27).
  */
 export class Gestures {

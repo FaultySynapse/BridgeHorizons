@@ -26,34 +26,39 @@ export function random(seed: number): () => number {
  * Smooth noise from 0 to 1, about 0.5 on average, for every pixel. It has no seams when repeated.
  * `cells` are how many bumps there are across and down, and each octave adds finer ones.
  */
-export function noise(seed: number, cells: readonly [number, number], octaves: number) {
+export function noise(
+  seed: number,
+  cells: readonly [number, number],
+  octaves: number,
+  size = SIZE,
+) {
   const next = random(seed);
-  const values = new Float32Array(SIZE * SIZE);
+  const values = new Float32Array(size * size);
   let [across, down] = cells;
   let strength = 1;
   let total = 0;
   for (let octave = 0; octave < octaves; octave++) {
     const grid = Float32Array.from({ length: across * down }, next);
-    for (let y = 0; y < SIZE; y++) {
-      const v = (y / SIZE) * down;
+    for (let y = 0; y < size; y++) {
+      const v = (y / size) * down;
       const row = Math.floor(v);
       const below = ((row + 1) % down) * across;
       const b = ease(v - row);
-      for (let x = 0; x < SIZE; x++) {
-        const u = (x / SIZE) * across;
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * across;
         const column = Math.floor(u);
         const right = (column + 1) % across;
         const a = ease(u - column);
         const upper = mix(grid[row * across + column], grid[row * across + right], a);
         const lower = mix(grid[below + column], grid[below + right], a);
-        const pixel = y * SIZE + x;
+        const pixel = y * size + x;
         values[pixel] = (values[pixel] ?? 0) + strength * mix(upper, lower, b);
       }
     }
     total += strength;
     strength *= 0.55;
-    across = Math.min(SIZE, 2 * across);
-    down = Math.min(SIZE, 2 * down);
+    across = Math.min(size, 2 * across);
+    down = Math.min(size, 2 * down);
   }
   return values.map((value) => value / total);
 }
@@ -69,13 +74,14 @@ export function texture(
   metres: readonly [number, number],
   use: 'colours' | 'values',
   paint: (pixel: number, x: number, y: number) => Rgb,
+  size = SIZE,
 ): DataTexture {
-  const data = new Uint8ClampedArray(4 * SIZE * SIZE);
-  for (let pixel = 0; pixel < SIZE * SIZE; pixel++) {
-    data.set(paint(pixel, pixel % SIZE, Math.floor(pixel / SIZE)), 4 * pixel);
+  const data = new Uint8ClampedArray(4 * size * size);
+  for (let pixel = 0; pixel < size * size; pixel++) {
+    data.set(paint(pixel, pixel % size, Math.floor(pixel / size)), 4 * pixel);
     data[4 * pixel + 3] = 255;
   }
-  const made = new DataTexture(new Uint8Array(data.buffer), SIZE, SIZE);
+  const made = new DataTexture(new Uint8Array(data.buffer), size, size);
   const space: ColorSpace = use === 'colours' ? SRGBColorSpace : NoColorSpace;
   made.colorSpace = space;
   made.wrapS = RepeatWrapping;

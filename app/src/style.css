@@ -70,6 +70,17 @@ body {
   transform: translate(-50%, 0.75rem);
 }
 
+/* Clear of the finger that is there. */
+@media (pointer: coarse) {
+  .reading.held {
+    transform: translate(-50%, calc(-100% - 3rem));
+  }
+
+  .reading.held.below {
+    transform: translate(-50%, 3rem);
+  }
+}
+
 .reading[hidden] {
   display: none;
 }
@@ -78,6 +89,7 @@ body {
   grid-row: -2;
   margin: -4px -1rem;
   /* For the edges of the plates in it. */
+  box-sizing: border-box;
   padding: 4px 0;
   display: flex;
   flex-direction: column;
@@ -740,8 +752,11 @@ body {
   }
 }
 
-/* A load can bend a bridge far down the view, so on short upright phones the controls stay low. */
-@media (max-width: 34.99rem) and (max-height: 45rem) {
+/*
+ * Where height is scarce, the controls stay low. A load can bend a bridge far down the view of an
+ * upright phone.
+ */
+@media (max-width: 34.99rem) and (max-height: 45rem), (min-width: 35rem) and (max-height: 30rem) {
   .toolbar {
     padding-block: 0.25rem;
   }

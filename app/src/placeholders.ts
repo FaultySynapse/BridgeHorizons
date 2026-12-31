@@ -9,9 +9,9 @@ export const STRUCTURE_WIDTH = 4;
 
 /**
  * PLACEHOLDER: how far the front of the bridge and the sides of the roadway are drawn from the
- * middle, and how thick a layer is, in metres. Only for looks (#15). The truck is 2.7 m wide.
+ * middle, and how deep the layer of members is, in metres. Only for looks (#15). The truck is 2.7 m wide.
  */
-export const DRAWN_ROOM: Room = { front: 2.9, inner: 1.9, thickness: 0.42 };
+export const DRAWN_ROOM: Room = { front: 2.9, inner: 1.9, thickness: 0.8 };
 
 /** PLACEHOLDER: points snap to a grid of this many metres (#25). */
 export const GRID_STEP = 1;
@@ -29,9 +29,8 @@ export const LOWEST_HEIGHT = 0.25;
  */
 export const CIRCLE: CircleSizes = { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 };
 
-/** PLACEHOLDER: how far past an end of a member the dot to extend it is, in metres (#93). The one
- * that changes the size of a circle is as far from its side. */
-export const EXTENSION = 2;
+/** PLACEHOLDER: how far from the side of a circle the dot that changes its size is, in metres (#120). */
+export const SIZE_HANDLE = 2;
 
 /** PLACEHOLDER: the slender part of a tapered or arched profile, as a share of the deep part. */
 export const SLENDER_SHARE = 0.5;

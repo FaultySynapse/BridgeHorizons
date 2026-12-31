@@ -1,20 +1,17 @@
 import { mapOf, newlyOpen, scenarioAt } from './campaign';
 import { DesignTest } from './design-test';
 import {
-  canFinish,
   canRemovePoint,
   changeHeight,
   chosen,
   Editor,
   EMPTY_DESIGN,
-  finishMember,
   isCircle,
   notKept,
   removeMember,
   removePoint,
   removeSelected,
   resizeCircle,
-  restyle,
   select,
   selectedHeights,
   selectedMember,
@@ -40,7 +37,6 @@ import {
   CIRCLE,
   DEFAULT_HEIGHT,
   DRAWN_ROOM,
-  EXTENSION,
   FIRST_CURVE,
   FIRST_LOAD,
   GRID_STEP,
@@ -49,6 +45,7 @@ import {
   LOAD_MASSES,
   LOWEST_HEIGHT,
   SHOWN_MOVEMENT,
+  SIZE_HANDLE,
   SLENDER_SHARE,
   SPACE_AROUND_ROAD,
   STRUCTURE_WIDTH,
@@ -76,9 +73,9 @@ import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { LayersPanel } from './ui/layers-panel';
 import { ModeSwitch } from './ui/mode-switch';
+import { describeReading, describeSpan, PlaceLabel } from './ui/place-label';
 import { PlaybackPanel } from './ui/playback-panel';
 import { listenToPointer } from './ui/pointer-input';
-import { ReadingLabel } from './ui/reading-label';
 import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
 import { Toolbar } from './ui/toolbar';
@@ -104,14 +101,15 @@ const { site } = scenario;
 
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
-const label = new ReadingLabel(ui);
+const label = new PlaceLabel(ui);
+const spanLabel = new PlaceLabel(ui, true);
 const viewport = new Viewport(
   canvas,
   DRAWN_ROOM,
   GRID_STEP,
   spaceAround(challenge.route, SPACE_AROUND_ROAD),
   showsSurroundings(() => window.localStorage),
-  (reading) => label.show(reading),
+  (reading) => label.show(reading && { at: reading.at, text: describeReading(reading) }),
 );
 const header = document.createElement('header');
 ui.append(header);
@@ -194,7 +192,7 @@ const tools = new Toolbox({
   gridStep: GRID_STEP,
   height: DEFAULT_HEIGHT,
   circle: CIRCLE,
-  extension: EXTENSION,
+  sizeHandle: SIZE_HANDLE,
   style: { material: scenario.materials[0], curve: FIRST_CURVE },
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
@@ -210,7 +208,7 @@ const tools = new Toolbox({
     if (tool === 'load') modes.check(true);
   },
   onMarks: () => {
-    showParts();
+    showHandles();
     showToolbar();
   },
   // The press also selects the member, where that is allowed.
@@ -245,7 +243,7 @@ const layers = new LayersPanel(
   },
   () => {
     // The tool is of no use without results.
-    if (tools.active === 'load') tools.leave();
+    if (tools.active === 'load') tools.pick('modify');
     modes.check(false);
   },
 );
@@ -290,9 +288,12 @@ const designTest = new DesignTest(
 );
 
 const commands = {
-  finish: () => editor.apply(finishMember),
+  finish: () => {
+    // It counts as done once it is not selected.
+    if (editor.design.selection) editor.apply((design) => select(design, null), false);
+  },
   cancel: () => {
-    if (tools.active !== 'modify') tools.leave();
+    if (tools.active !== 'modify') tools.back();
     else editor.apply((design) => select(design, null), false);
   },
   remove: () => {
@@ -313,9 +314,7 @@ const commands = {
 const toolbar = new Toolbar(dock, scenario.materials, {
   ...commands,
   toggleTool: (tool) => tools.toggle(tool),
-  leaveTool: () => tools.leave(),
-  restyleNew: (style) => tools.restyle(style),
-  restyle: (style) => editor.apply((design) => restyle(design, style)),
+  restyle: (style) => tools.restyle(style),
   changeHeight: (direction) =>
     editor.apply((design) => {
       const member = selectedMember(design);
@@ -544,6 +543,8 @@ function show(): void {
 function showHandles(): void {
   const { points, current, additions } = tools.handles;
   viewport.setPoints(points, current, additions);
+  const { span } = tools;
+  spanLabel.show(span && { at: viewport.pixelAt(span.to), text: describeSpan(span.from, span.to) });
   showJoints();
   showParts();
 }
@@ -595,11 +596,8 @@ function showToolbar(): void {
     editing: modes.rules.edit,
     tool: tools.active,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
-    build: {
-      style: tools.style,
-      pointsPlaced: design.draft?.stations.length ?? 0,
-      canFinish: canFinish(design),
-    },
+    newStyle: tools.style,
+    started: design.draft !== null,
     selected: selectedState(),
     joint: jointState(),
     hasJoints: drawn.joints.length > 0,
@@ -644,5 +642,6 @@ function selectedState(): SelectedState | null {
     profile: profiles.current,
     point: typeof tools.dragged.selection?.point === 'number',
     canRemovePoint: canRemovePoint(design),
+    isNew: design.isNew,
   };
 }

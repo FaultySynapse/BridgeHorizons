@@ -74,9 +74,19 @@ test('loads stay when the tool is put down, but only the tool can take hold of t
   const { tools, loads, positions } = setUp();
   tools.grab(pixel(5, 6));
   tools.drop(pixel(5, 6), false);
-  tools.leave();
+  tools.back();
   expect(loads.selected).toBeNull();
   expect(positions()).toEqual([at(5, 6)]);
   expect(tools.grab(pixel(5, 6))).toBe(false);
   expect(loads.selected).toBeNull();
+});
+
+test('going back during a press takes only that load, and keeps the tool', () => {
+  const { tools, positions } = setUp();
+  tools.grab(pixel(5, 6));
+  tools.back();
+  expect(positions()).toEqual([]);
+  expect(tools.active).toBe('load');
+  tools.back();
+  expect(tools.active).toBe('modify');
 });
