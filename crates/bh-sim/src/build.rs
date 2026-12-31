@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use bh_fea::{Axis, FeaError, IsotropicElastic, Loads, Mesh, Model, Section, Spot, Vec2};
 use bh_model::{
-    Joint, JointType, Material, Member, ModelError, Outline, PartError, PartId, Site, Structure,
-    displaced, joints, trimmed,
+    End, Joint, JointType, Material, Member, ModelError, Outline, PartError, PartId, Site,
+    Structure, displaced, joints, trimmed,
 };
 
 use crate::SimError;
@@ -127,6 +127,11 @@ pub(crate) fn build(
             let first = nodes - body.mesh.nodes.len();
             let held = right.iter().map(|node| first + node);
             (model.supports).extend(held.flat_map(|node| [(node, Axis::X), (node, Axis::Y)]));
+            if let Some(end) = site.anchors[index - member_count].goes_on {
+                let under: BTreeSet<usize> = right.iter().copied().collect();
+                let back = end_nodes(&body, end).filter(|node| !under.contains(node));
+                (model.supports).extend(back.map(|node| (first + node, Axis::X)));
+            }
         } else if shape.as_circle().is_some()
             && !body.mesh.elements.is_empty()
             && is_free_to_turn(part, &joints)
@@ -174,6 +179,19 @@ pub(crate) fn build(
             .collect(),
     };
     Ok((model, parts))
+}
+
+/// The nodes along one end of a swept body.
+fn end_nodes(body: &Body, end: End) -> impl Iterator<Item = usize> {
+    let elements = &body.mesh.elements;
+    let (first, corners) = match end {
+        End::Start => (0, [3, 7, 0]),
+        End::End => (elements.len() - body.across, [1, 5, 2]),
+    };
+    let nodes = elements[first..first + body.across]
+        .iter()
+        .flat_map(|element| corners.map(|corner| element.nodes[corner]));
+    nodes.collect::<BTreeSet<usize>>().into_iter()
 }
 
 /// Whether nothing holds a circle to what it goes through.
@@ -602,7 +620,13 @@ fn mesh_body(
         });
         body.mesh.elements[e].section = first_section + section;
     }
-    let elastic = IsotropicElastic::new(material.youngs_modulus, material.poisson_ratio)
+    // More ground on both sides keeps soil from getting thicker.
+    let elastic = if material.slides_at.is_some() {
+        IsotropicElastic::in_plane_strain
+    } else {
+        IsotropicElastic::new
+    };
+    let elastic = elastic(material.youngs_modulus, material.poisson_ratio)
         .expect("every material has usable constants");
     model
         .sections

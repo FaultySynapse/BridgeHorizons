@@ -784,6 +784,7 @@ mod tests {
         let site = Site {
             anchors: vec![Anchor {
                 body: straight(&[(-5.0, 0.0), (2.0, 0.0)]),
+                goes_on: None,
             }],
         };
         let mut structure = Structure::from(vec![beam()]);

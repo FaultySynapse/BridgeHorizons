@@ -1,0 +1,188 @@
+//! Bridges that stand on soil, which slides under what is too heavy for it.
+
+use bh_fea::{MaterialPoint, Motion};
+use bh_model::{
+    Anchor, CurveType, End, MaterialId, Member, Placement, Point, Site, Station, Structure,
+};
+use bh_sim::{Analysis, Force, LoadCase, OwnWeightOnly, TestRun};
+
+const WIDTH: f64 = 4.0;
+
+fn straight(material: MaterialId, points: [(f64, f64); 2], height: f64) -> Member {
+    let stations = points.map(|(x, y)| Station {
+        position: Point { x, y },
+        height,
+    });
+    Member {
+        road: false,
+        placement: Placement::default(),
+        material,
+        curve: CurveType::Straight,
+        stations: stations.into(),
+    }
+}
+
+/// Soil 4 m deep, with its top at y = 0.
+fn soil(from: f64, to: f64, goes_on: Option<End>) -> Anchor {
+    Anchor {
+        body: straight(MaterialId::Soil, [(from, -2.0), (to, -2.0)], 4.0),
+        goes_on,
+    }
+}
+
+/// Two banks with a 20 m gap between them.
+fn banks() -> Site {
+    Site {
+        anchors: vec![
+            soil(-18.0, -10.0, Some(End::Start)),
+            soil(10.0, 18.0, Some(End::End)),
+        ],
+    }
+}
+
+/// A timber deck that rests on this much of each bank.
+fn deck(rests_on: f64) -> Member {
+    let end = 10.0 + rests_on;
+    straight(MaterialId::Timber, [(-end, 0.0), (end, 0.0)], 1.0)
+}
+
+/// A force that comes on over a second.
+struct Press {
+    at: MaterialPoint,
+    newtons: f64,
+}
+
+impl LoadCase for Press {
+    fn forces(&mut self, _: &Motion, time: f64) -> Vec<Force> {
+        let newtons = [0.0, -self.newtons * time.min(1.0)];
+        vec![Force {
+            at: self.at,
+            newtons,
+        }]
+    }
+}
+
+fn point(run: &TestRun, at: [f64; 2]) -> MaterialPoint {
+    let mesh = &run.structure().model().mesh;
+    (0..mesh.elements.len())
+        .find_map(|element| {
+            let local = mesh.locate(element, at)?;
+            Some(MaterialPoint { element, local })
+        })
+        .expect("something there")
+}
+
+/// How far a place sinks within two seconds of a press on another.
+fn sinks(members: Vec<Member>, site: &Site, newtons: f64, press: [f64; 2], look: [f64; 2]) -> f64 {
+    let mut run = TestRun::new(&Structure::from(members), site, WIDTH).unwrap();
+    let look = point(&run, look);
+    let before = run.structure().displacement_at(look)[1];
+    let mut load = Press {
+        at: point(&run, press),
+        newtons,
+    };
+    run.record(60, &mut load);
+    assert!(!run.is_stuck());
+    before - run.structure().displacement_at(look)[1]
+}
+
+#[test]
+fn a_block_on_level_soil_sinks_past_prandtls_load() {
+    // 2 + π times the strength on its foot, 2 m wide. It is let in by 0.1 m, and held at its sides over
+    // that, which adds a few percent. The ends of the soil are far enough away not to matter: at 6 m they
+    // already take a fifth of the load off.
+    let site = Site {
+        anchors: vec![soil(-14.0, 14.0, None)],
+    };
+    let strength = MaterialId::Soil.properties().slides_at.unwrap();
+    let expected = (2.0 + std::f64::consts::PI) * strength * 2.0 * WIDTH;
+    let block = || straight(MaterialId::Timber, [(-1.0, 0.4), (1.0, 0.4)], 1.0);
+    let at = [0.01, 0.89];
+    let [holds, gives] =
+        [0.9, 1.3].map(|share| sinks(vec![block()], &site, share * expected, at, at));
+    assert!(holds < 0.04, "{holds}");
+    assert!(gives > 0.12, "{gives}");
+}
+
+#[test]
+fn a_deck_holds_better_on_more_soil_and_on_piles() {
+    let sinks = |members| sinks(members, &banks(), 8e5, [0.01, 0.49], [-10.2, 0.49]);
+    let pile = |x: f64| straight(MaterialId::Timber, [(x, 0.0), (x, -3.2)], 0.6);
+    let short = sinks(vec![deck(1.0)]);
+    let long = sinks(vec![deck(4.0)]);
+    let on_piles = sinks(vec![deck(2.0), pile(-11.0), pile(11.0)]);
+    assert!(short > 0.3, "{short}");
+    assert!(long < 0.06, "{long}");
+    assert!(on_piles < 0.5 * long, "{on_piles}");
+}
+
+#[test]
+fn soil_carries_all_of_the_weight_and_moves_little_under_it() {
+    let structure = Structure::from(vec![deck(2.0)]);
+    let still = Analysis::new(&structure, &banks(), WIDTH)
+        .unwrap()
+        .under_own_weight();
+    let mut run = TestRun::new(&structure, &banks(), WIDTH).unwrap();
+    let recording = run.record(30, &mut OwnWeightOnly);
+    let moving = &recording.frames.last().unwrap().result;
+    for result in [&still, moving] {
+        let up: f64 = result.ground.iter().map(|force| force.newtons[1]).sum();
+        let weight: f64 = result.weights.iter().map(|force| force.newtons[1]).sum();
+        assert!((up / weight + 1.0).abs() < 0.01, "{up} {weight}");
+        assert_eq!(result.ground.len(), 2);
+    }
+}
+
+#[test]
+fn soil_that_goes_on_is_held_at_that_end_only() {
+    for (goes_on, held) in [
+        (None, None),
+        (Some(End::Start), Some(-6.0)),
+        (Some(End::End), Some(6.0)),
+    ] {
+        let site = Site {
+            anchors: vec![soil(-6.0, 6.0, goes_on)],
+        };
+        let block = straight(MaterialId::Timber, [(-1.0, 0.4), (1.0, 0.4)], 1.0);
+        let run = TestRun::new(&Structure::from(vec![block]), &site, WIDTH).unwrap();
+        for x in [-6.0, 6.0] {
+            let moved = run.structure().displacement_at(point(&run, [x, -1.0]))[0];
+            assert_eq!(moved.abs() < 1e-12, held == Some(x), "{goes_on:?} {x}");
+        }
+    }
+}
+
+#[test]
+fn a_recording_shows_where_soil_moves_and_slides() {
+    let structure = Structure::from(vec![deck(1.0)]);
+    let still = Analysis::new(&structure, &banks(), WIDTH).unwrap();
+    let mut run = TestRun::new(&structure, &banks(), WIDTH).unwrap();
+    let mut load = Press {
+        at: point(&run, [0.01, 0.49]),
+        newtons: 8e5,
+    };
+    let recording = run.record(60, &mut load);
+    let soil = &recording.meshes[0].soil;
+    assert_eq!(soil, &still.mesh().soil);
+    assert!(soil.nodes.iter().all(|[x, y]| x.abs() >= 9.9 && *y <= 0.0));
+    let most = soil.triangles.iter().flatten().max();
+    assert_eq!(most, Some(&(soil.nodes.len() - 1)));
+
+    let states = |frame: usize| &recording.frames[frame].result.soil;
+    let most_slid = |frame: usize| {
+        states(frame)
+            .iter()
+            .fold(0.0, |most: f64, s| most.max(s.slid))
+    };
+    assert_eq!(states(0).len(), soil.nodes.len());
+    assert!(most_slid(0) < 0.01, "{}", most_slid(0));
+    assert!(most_slid(60) > 0.2, "{}", most_slid(60));
+    // It slides at the edge, under the deck, and not at the back.
+    for (node, state) in soil.nodes.iter().zip(states(60)) {
+        if node[0].abs() > 16.0 {
+            assert!(state.slid < 0.01 && state.displacement[1].abs() < 0.05);
+        }
+    }
+    let at_rest = still.under_own_weight().soil;
+    assert!(at_rest.iter().all(|state| state.slid == 0.0));
+}

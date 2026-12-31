@@ -32,6 +32,7 @@ fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
 fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
     Anchor {
         body: straight(MaterialId::Steel, &[(from, y, height), (to, y, height)]),
+        goes_on: None,
     }
 }
 
@@ -409,6 +410,7 @@ fn the_ground_never_breaks() {
     // Weaker than the timber built into it.
     let weak = |from, to| Anchor {
         body: straight(MaterialId::Concrete, &[(from, 0.0, 3.0), (to, 0.0, 3.0)]),
+        goes_on: None,
     };
     let site = Site {
         anchors: vec![weak(-16.0, -10.0), weak(10.0, 16.0)],
@@ -863,7 +865,10 @@ fn a_bolted_plate_is_pulled_off_a_wall() {
     // It laps over a bank of concrete by half a metre along all of its length.
     let concrete = straight(MaterialId::Concrete, &[(-4.0, 3.0, 2.0), (4.0, 3.0, 2.0)]);
     let site = Site {
-        anchors: vec![Anchor { body: concrete }],
+        anchors: vec![Anchor {
+            body: concrete,
+            goes_on: None,
+        }],
     };
     let plate = Structure {
         members: vec![straight(

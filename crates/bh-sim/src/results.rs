@@ -23,6 +23,25 @@ pub struct AnalysisMesh {
     /// The nodes along every road surface, in pairs that lie next to each other. Each piece of a broken
     /// road keeps its own.
     pub road: Vec<[usize; 2]>,
+    /// The ground that moves. It never breaks, so it is the same on every mesh of a test.
+    pub soil: SoilMesh,
+}
+
+/// Anchors of soil as triangles, with nodes of their own.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SoilMesh {
+    pub nodes: Vec<Vec2>,
+    /// Anticlockwise.
+    pub triangles: Vec<[usize; 3]>,
+}
+
+/// What a node of a [`SoilMesh`] does.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct SoilState {
+    /// Metres.
+    pub displacement: Vec2,
+    /// How much the soil there has sheared for good. 0 in a still picture.
+    pub slid: f64,
 }
 
 /// Stress, strain and movement have one value per node of the [`AnalysisMesh`].
@@ -40,6 +59,8 @@ pub struct AnalysisResult {
     pub ground: Vec<OutsideForce>,
     /// How each joint fares that can give way. The number of these never changes.
     pub bonds: Vec<BondState>,
+    /// One for each node of the [`SoilMesh`].
+    pub soil: Vec<SoilState>,
 }
 
 /// How the bolts or the glue of one joint are doing.
@@ -135,6 +156,7 @@ pub(crate) fn read_mesh(mesh: &Mesh, parts: &Parts) -> AnalysisMesh {
         members: members.iter().map(|m| m.nodes.clone()).collect(),
         member_triangles: member_triangles(members),
         road: parts.along_road(mesh),
+        soil: read_soil(mesh, parts),
     }
 }
 
@@ -180,7 +202,40 @@ pub(crate) fn read_result(
             &solver.pushes(solution),
         ),
         bonds: parts.bonds(model, &solver.bonds_used(solution)),
+        soil: soil_states(parts, &solution.displacements, |_| 0.0),
     }
+}
+
+/// The anchors of soil. A break leaves their nodes and elements as they are.
+fn soil(parts: &Parts) -> impl Iterator<Item = &Part> {
+    let anchors = &parts.all()[parts.members().len()..];
+    (anchors.iter()).filter(|part| part.material.slides_at.is_some())
+}
+
+pub(crate) fn read_soil(mesh: &Mesh, parts: &Parts) -> SoilMesh {
+    let mut read = SoilMesh::default();
+    for part in soil(parts) {
+        let first = read.nodes.len();
+        let number = |node: usize| node - part.nodes.start + first;
+        let triangles = (mesh.elements[part.elements.clone()].iter())
+            .flat_map(|e| TRIANGLES.map(|t| t.map(|i| number(e.nodes[i]))));
+        read.triangles.extend(triangles);
+        read.nodes.extend(&mesh.nodes[part.nodes.clone()]);
+    }
+    read
+}
+
+pub(crate) fn soil_states(
+    parts: &Parts,
+    displacements: &[Vec2],
+    slid: impl Fn(usize) -> f64,
+) -> Vec<SoilState> {
+    (soil(parts).flat_map(|part| part.nodes.clone()))
+        .map(|node| SoilState {
+            displacement: displacements[node],
+            slid: slid(node),
+        })
+        .collect()
 }
 
 pub(crate) fn node_count(members: &[Part]) -> usize {
