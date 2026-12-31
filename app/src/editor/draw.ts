@@ -1,7 +1,7 @@
 import type { MaterialId, Member, Point } from '../engine';
 import { removeMember, restyle } from './adjust';
 import { type Design, type MemberStyle, samePoint } from './design';
-import { placementOn } from './sides';
+import { placementOn, sideOf } from './sides';
 
 // Edits for drawing a new member.
 
@@ -26,7 +26,7 @@ export function memberBetween(
 
 /** Adds a new member and selects it, so that the player can shape it before going on. */
 export function addNewMember(design: Design, member: Member): Design {
-  return { ...addMember(design, member), isNew: true };
+  return { ...addMember(design, member), isNew: true, pickedSide: sideOf(member) };
 }
 
 /** Adds a member that needs nothing more, and selects it. */
@@ -61,7 +61,11 @@ export function restyleNew(
   heightOf: (material: MaterialId) => number,
 ): Design {
   const { draft, isNew } = design;
-  if (isNew) return restyle(design, style, heightOf);
+  if (isNew) {
+    const restyled = restyle(design, style, heightOf);
+    if (!style.side || style.side === restyled.pickedSide) return restyled;
+    return { ...restyled, pickedSide: style.side };
+  }
   if (!draft) return design;
   const { material, curve, side } = { ...draft, ...style };
   if (draft.material === material && draft.curve === curve && draft.side === side) return design;

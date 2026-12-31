@@ -272,6 +272,27 @@ describe('build tool', () => {
     expect(drawn().map((m) => m.placement)).toEqual(['right']);
   });
 
+  test('undo after turning a new member over goes back to the side picked then', () => {
+    const steps: ((world: World) => void)[] = [
+      ({ tools }) => tools.restyle({ side: 'middle' }),
+      ({ tools }) => tools.back(),
+      (world) => drag(world, [8, 6], [4, 6]),
+    ];
+    for (const step of steps) {
+      const world = setup();
+      const { editor, tools } = world;
+      tools.toggle('build');
+      tools.restyle({ side: 'above' });
+      drag(world, [2, 2], [4, 2]);
+      drag(world, [4, 2], [0, 2]);
+      step(world);
+      for (const _ of ['the step', 'the turn']) {
+        editor.undo();
+        expect(tools.style.side).toBe('above');
+      }
+    }
+  });
+
   test('draws a cable thinner than others, also when it becomes one later', () => {
     const world = setup();
     const { editor, tools } = world;
