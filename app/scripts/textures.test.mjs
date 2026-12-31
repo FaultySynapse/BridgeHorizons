@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { evened, joinAcross, normalsOf, turned } from './picture-maths.mjs';
+import { KEPT } from '../src/render/pictures';
+import { evened, joinAcross, normalsOf, SPARE, turned } from './picture-maths.mjs';
 import { listOf, problemsOf, ROOT, sorted, textures } from './texture-tree.mjs';
 
 /** A grey picture. */
@@ -76,6 +77,10 @@ test('a slope repeats without a seam, across and up', () => {
   const up = turned(joinAcross(turned(picture(4, 80, (_, y) => y)), 64));
   expect([up.width, up.height]).toEqual([4, 64]);
   expect(at(up, 0, 0)).toBe(62);
+});
+
+test('the game knows how much of a picture the import keeps', () => {
+  expect(KEPT * SPARE).toBeCloseTo(1, 12);
 });
 
 test('evens out light but keeps detail and the average', () => {

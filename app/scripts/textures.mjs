@@ -12,7 +12,6 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { SPARE } from './picture-maths.mjs';
 import {
   IN_USE,
   KINDS,
@@ -113,16 +112,16 @@ function file({ name, pending: _, files: old, ...about }, pictures) {
   }
   const next = {
     ...about,
-    // Less than was generated, because the edges now lie over each other.
-    span: about.moves.map((moves) => (moves ? about.metres / SPARE : about.metres)),
     status: about.waitsFor ? WAITS : IN_USE,
     rounds: [...about.rounds, { round, added: new Date().toISOString().slice(0, 10) }],
   };
   writeFileSync(join(home, 'about.json'), `${JSON.stringify(next, null, 2)}\n`);
 }
 
-const [command, folder, option] = process.argv.slice(2);
-if (command === 'add' && folder) await add(folder, option === '--partial');
+const given = process.argv.slice(2);
+const partial = given.includes('--partial');
+const [command, folder, ...more] = given.filter((word) => word !== '--partial');
+if (command === 'add' && folder && more.length === 0) await add(folder, partial);
 else if (command) throw new Error('Use `npm run textures` or `npm run textures -- add <folder>`');
 const all = textures();
 const wrong = all.flatMap(problemsOf);

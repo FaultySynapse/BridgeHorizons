@@ -9,7 +9,7 @@ const KINDS: Record<string, readonly string[]> = {
 };
 const shelf: Shelf = {
   file: (name, kind) => (KINDS[name]?.includes(kind) ? `${name}/${kind}` : undefined),
-  about: (name) => (KINDS[name] ? { span: [4, 2], moves: [1, 0] } : undefined),
+  about: (name) => (KINDS[name] ? { metres: 4, moves: [1, 0] } : undefined),
 };
 const shelved = (load = async (url: string) => Object.assign(new Texture(), { name: url })) =>
   new Pictures(shelf, load);
@@ -20,7 +20,7 @@ test('files take the place of everything that is made up', async () => {
   const before = material.version;
   await shelved().put(material, 'clay');
   expect(material.map?.name).toBe('clay/colour');
-  expect(material.map?.repeat.toArray()).toEqual([0.25, 0.5]);
+  expect(material.map?.repeat.toArray()).toEqual([1 / 3.5, 0.25]);
   expect(material.map?.colorSpace).toBe(SRGBColorSpace);
   expect(material.normalMap?.name).toBe('clay/normal');
   expect(material.normalMap?.colorSpace).toBe('');

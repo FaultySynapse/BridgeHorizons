@@ -16,19 +16,22 @@ import type { Variation } from './unrepeated';
  */
 type Kind = 'colour' | 'normal' | 'roughness';
 interface About {
-  /** Metres that one picture covers, across and up. Only known once there is one. */
-  readonly span?: readonly [number, number];
+  /** What a picture covers as it was generated. */
+  readonly metres: number;
   readonly moves: readonly [0 | 1, 0 | 1];
 }
+
+/** How much is left of a side of a picture whose edges the import has laid over each other. */
+export const KEPT = 7 / 8;
 
 const FILES: Record<string, string> = import.meta.glob('../../textures/*/*.webp', {
   eager: true,
   query: '?url',
   import: 'default',
 });
-const SPANS: Record<string, About['span']> = import.meta.glob('../../textures/*/about.json', {
+const METRES: Record<string, About['metres']> = import.meta.glob('../../textures/*/about.json', {
   eager: true,
-  import: 'span',
+  import: 'metres',
 });
 const MOVES: Record<string, About['moves']> = import.meta.glob('../../textures/*/about.json', {
   eager: true,
@@ -45,8 +48,8 @@ const SHELF: Shelf = {
   file: (name, kind) => FILES[`../../textures/${name}/${kind}.webp`],
   about(name) {
     const path = `../../textures/${name}/about.json`;
-    const [span, moves] = [SPANS[path], MOVES[path]];
-    return moves && { span, moves };
+    const [metres, moves] = [METRES[path], MOVES[path]];
+    return metres && moves ? { metres, moves } : undefined;
   },
 };
 
@@ -113,7 +116,7 @@ export class Pictures {
     }
   }
 
-  private async get(name: string, kind: Kind, { span = [1, 1] }: About): Promise<Texture | null> {
+  private async get(name: string, kind: Kind, { metres, moves }: About): Promise<Texture | null> {
     const url = this.shelf.file(name, kind);
     if (!url) return null;
     const known = this.loaded.get(url) ?? this.load(url);
@@ -126,7 +129,8 @@ export class Pictures {
     texture.colorSpace = kind === 'colour' ? SRGBColorSpace : NoColorSpace;
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
-    texture.repeat.set(1 / span[0], 1 / span[1]);
+    const [across, up] = moves.map((moves) => metres * (moves ? KEPT : 1)) as [number, number];
+    texture.repeat.set(1 / across, 1 / up);
     texture.anisotropy = 4;
     return texture;
   }
