@@ -17,10 +17,10 @@ export const MIDDLE_PIER: Scenario = {
   },
   vehicleLook: 'truck',
   achievements: {
-    thrifty: { type: 'costsAtMost', cost: 12_000 },
+    thrifty: { type: 'costsAtMost', cost: 9000 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     boltless: { type: 'withoutJoints', joint: { type: 'bolted' } },
-    shoestring: { type: 'costsAtMost', cost: 9000 },
+    shoestring: { type: 'costsAtMost', cost: 7000 },
   },
 };

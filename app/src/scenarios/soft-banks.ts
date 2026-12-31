@@ -18,7 +18,7 @@ export const SOFT_BANKS: Scenario = {
   vehicleLook: 'car',
   // Concrete arches push outwards, which soil hardly holds, so none of these ask for one.
   achievements: {
-    thrifty: { type: 'costsAtMost', cost: 3500 },
+    thrifty: { type: 'costsAtMost', cost: 3000 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     steel: { type: 'madeOnlyOf', materials: ['steel'] },

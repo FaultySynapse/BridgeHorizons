@@ -2,7 +2,6 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   coloursDown,
   dragMouse,
-  draw,
   drawThickBridge,
   press,
   settledCost,

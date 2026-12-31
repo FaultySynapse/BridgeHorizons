@@ -21,6 +21,6 @@ export const LONG_GAP: Scenario = {
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     concrete: { type: 'madeOnlyOf', materials: ['concrete'] },
-    shoestring: { type: 'costsAtMost', cost: 9800 },
+    shoestring: { type: 'costsAtMost', cost: 9200 },
   },
 };

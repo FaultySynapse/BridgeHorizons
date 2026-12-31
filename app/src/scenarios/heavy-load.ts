@@ -17,10 +17,10 @@ export const HEAVY_LOAD: Scenario = {
   },
   vehicleLook: 'truck',
   achievements: {
-    thrifty: { type: 'costsAtMost', cost: 6500 },
+    thrifty: { type: 'costsAtMost', cost: 5500 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     concrete: { type: 'madeOnlyOf', materials: ['concrete'] },
-    shoestring: { type: 'costsAtMost', cost: 5000 },
+    shoestring: { type: 'costsAtMost', cost: 4300 },
   },
 };
