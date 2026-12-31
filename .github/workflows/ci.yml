@@ -66,14 +66,18 @@ jobs:
           retention-days: 14
 
   browser:
-    name: Browser tests (${{ matrix.project }})
+    name: Browser tests (${{ matrix.project }}, ${{ matrix.part }})
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       # Each shows its own faults.
       fail-fast: false
+      # In parts that run side by side, because all of a project's tests take over a quarter of an hour on
+      # one of these machines.
       matrix:
+        project: [desktop-chromium, phone-chromium, phone-webkit]
+        part: [1/3, 2/3, 3/3]
         include:
           - { project: desktop-chromium, install: --only-shell chromium }
           - { project: phone-chromium, install: --only-shell chromium }
@@ -96,8 +100,11 @@ jobs:
       # Usually under a minute. A slow package mirror has taken over ten, so give up and re-run.
       - run: npx playwright install ${{ matrix.install }}
         timeout-minutes: 3
-      # When ten fail, they mostly share a cause.
-      - run: npm run test:e2e -- --project ${{ matrix.project }} --max-failures 10
+      # When ten fail, they mostly share a cause. The list names each test as it ends, also if the job is
+      # cut short.
+      - run: >-
+          npm run test:e2e -- --project ${{ matrix.project }} --shard ${{ matrix.part }}
+          --max-failures 10 --reporter list
 
   publish:
     name: Publish the playable build

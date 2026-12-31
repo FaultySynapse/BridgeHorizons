@@ -13,8 +13,8 @@ const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 
 async function openMap(page: Page): Promise<void> {
-  if (!(await page.locator('.goals').isVisible())) await press(page, 'Goals');
-  await press(page, 'Scenarios');
+  if (!(await page.locator('.goals').isVisible())) await press(page, 'Scenario');
+  await press(page, 'All scenarios');
   await expect(map(page)).toBeVisible();
 }
 
@@ -35,7 +35,7 @@ test('passing the first scenario opens the next, but not what costs points', asy
   );
   await page.keyboard.press('Escape');
   await expect(map(page)).toBeHidden();
-  await press(page, 'Goals');
+  await press(page, 'Scenario');
 
   await drawStrongBridge(page);
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
@@ -43,7 +43,7 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await expect(timeline(page)).toBeVisible();
   const end = await wholeTest(page);
   await timeline(page).fill(end);
-  await expect(page.locator('.hint')).toHaveText('New under Goals, Scenarios: Heavy load');
+  await expect(page.locator('.hint')).toHaveText('New scenario: Heavy load');
 
   await openMap(page);
   await expect(map(page)).toContainText('1 achievement point to spend');
@@ -57,9 +57,13 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await map(page).getByRole('link', { name: 'Heavy load' }).click();
   await expect(page).toHaveURL(/scenario=heavy-load$/);
   await expect(page.getByText('Cost $0')).toBeVisible();
-  await press(page, 'Goals');
-  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('Heavy load');
-  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('Use only concrete');
+  await press(page, 'Scenario');
+  await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText(
+    'Heavy load',
+  );
+  await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText(
+    'Use only concrete',
+  );
 });
 
 test('points pay for a branch, which has its own ground and materials', async ({ page }) => {
@@ -95,8 +99,10 @@ test('each scenario keeps its design, and the game goes on where the player was'
   await open(page, 'heavy-load');
   // Without a scenario in the address.
   await open(page);
-  await press(page, 'Goals');
-  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('Heavy load');
+  await press(page, 'Scenario');
+  await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText(
+    'Heavy load',
+  );
   await page.goto('./?scenario=first-crossing');
   await expect(cost).toHaveText(before);
   await press(page, 'Undo');
@@ -164,8 +170,10 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   expect(await progress()).toBe(before);
   // It was played last, but is locked again.
   await open(page);
-  await press(page, 'Goals');
-  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('First crossing');
+  await press(page, 'Scenario');
+  await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText(
+    'First crossing',
+  );
 });
 
 test('clearing progress asks first, then starts again and keeps the bridges', async ({ page }) => {
@@ -202,7 +210,9 @@ test('clearing progress asks first, then starts again and keeps the bridges', as
   await expect(map(page).getByRole('link')).toHaveCount(0);
   await press(page, 'Close');
   await expect(timeline(page)).toBeHidden();
-  await expect(page.getByRole('region', { name: 'Goals' }).getByText('Earned')).toHaveCount(0);
+  await expect(
+    page.getByRole('region', { name: 'Scenario', exact: true }).getByText('Earned'),
+  ).toHaveCount(0);
 
   await page.goto('./');
   await expect(cost).toBeVisible();
@@ -212,18 +222,20 @@ test('clearing progress asks first, then starts again and keeps the bridges', as
 
 test('the address of a locked scenario leads to the first', async ({ page }) => {
   await open(page, 'step-up');
-  await press(page, 'Goals');
-  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('First crossing');
+  await press(page, 'Scenario');
+  await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText(
+    'First crossing',
+  );
 });
 
 test('a level says what is not as usual, and does not offer what it lacks', async ({ page }) => {
   await startWith(page, { 'middle-pier': [] });
   await open(page, 'long-gap');
-  await press(page, 'Goals');
-  const goals = page.getByRole('region', { name: 'Goals' });
+  await press(page, 'Scenario');
+  const goals = page.getByRole('region', { name: 'Scenario', exact: true });
   await expect(goals).toContainText('Cable: 50% off');
   await expect(goals).toContainText('No glued joints');
-  await press(page, 'Goals');
+  await press(page, 'Scenario');
   // The manual agrees.
   await press(page, 'Manual');
   const manual = page.getByRole('dialog', { name: 'Manual' });
