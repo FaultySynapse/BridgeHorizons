@@ -1,6 +1,7 @@
-import type { MeshStandardMaterialParameters, Texture } from 'three';
+import { MeshStandardMaterial, type MeshStandardMaterialParameters, type Texture } from 'three';
 import type { MaterialId } from '../engine';
 import { noise, random, SIZE, texture } from './textures';
+import { unrepeated, type Variation } from './unrepeated';
 
 /**
  * PLACEHOLDER (#17): materials made up from noise, tuned by eye. Their pictures are in metres, so
@@ -190,7 +191,10 @@ const SOFT: ReadonlySet<MaterialId> = new Set<MaterialId>(['soil', 'silt']);
 /** Whether it is ground that slides, so that it moves in a test. */
 export const isSoft = (material: MaterialId) => SOFT.has(material);
 
-const MAKERS: Record<MaterialId | 'plank', () => Look> = {
+/** What can cover a solid. */
+export type Substance = MaterialId | 'plank';
+
+const MAKERS: Record<Substance, () => Look> = {
   concrete,
   timber,
   plank,
@@ -200,13 +204,34 @@ const MAKERS: Record<MaterialId | 'plank', () => Look> = {
   silt,
   rock,
 };
-const made = new Map<MaterialId | 'plank', Look>();
+const made = new Map<Substance, Look>();
 
-/** What a material looks like, for one of the renderer's own materials. Made when first needed. */
-export function lookOf(material: MaterialId | 'plank'): Look {
+/** Wood only varies along its grain, and the strands of a cable have to line up. */
+const VARIATIONS: Partial<Record<Substance, Variation>> = {
+  concrete: { shade: 0.1 },
+  timber: { shift: [1, 0], shade: 0.08 },
+  plank: { shift: [1, 0], shade: 0.08 },
+  steel: { shift: [1, 1], shade: 0.08 },
+  soil: { shift: [1, 1], shade: 0.14 },
+  silt: { shift: [1, 1], shade: 0.1 },
+  rock: { shift: [1, 1], shade: 0.14 },
+};
+
+/** Pictures of a material, for one of the renderer's own materials. Made when first needed. */
+export function lookOf(material: Substance): Look {
   const look = made.get(material) ?? MAKERS[material]();
   made.set(material, look);
   return look;
+}
+
+/** A new material for the renderer, which looks like this one wherever `more` does not differ. */
+export function solidMaterial(
+  material: Substance,
+  more: MeshStandardMaterialParameters = {},
+): MeshStandardMaterial {
+  const solid = new MeshStandardMaterial({ ...lookOf(material), ...more });
+  const variation = VARIATIONS[material];
+  return variation ? unrepeated(solid, variation) : solid;
 }
 
 const laid = new Map<number, Texture>();

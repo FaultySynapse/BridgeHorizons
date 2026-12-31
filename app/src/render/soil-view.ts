@@ -1,8 +1,15 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Group,
+  Mesh,
+  type MeshStandardMaterial,
+} from 'three';
 import type { AnalysisMesh, AnalysisResult, MaterialId } from '../engine';
 import { boundaryEdges } from './boundary';
 import { castShadows } from './daylight';
-import { isSoft, lookOf } from './materials';
+import { isSoft, solidMaterial } from './materials';
 import { StressMaterial } from './stress-material';
 import { colourSolid, solid } from './stress-solid';
 
@@ -60,8 +67,7 @@ export class SoilView {
   private surfaceOf(material: MaterialId): MeshStandardMaterial {
     const look =
       this.looks.get(material) ??
-      new MeshStandardMaterial({
-        ...lookOf(material),
+      solidMaterial(material, {
         vertexColors: true,
         // Its sides share corners, which would look round.
         flatShading: true,
