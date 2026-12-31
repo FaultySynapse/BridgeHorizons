@@ -3,7 +3,7 @@ import { TRUCK } from './vehicles';
 
 /**
  * A lesson: the deck that is there breaks and cannot be made thicker. Another member below holds it up,
- * straight or bent.
+ * straight or bent. A beam laid right under it, with a finer touch than drawing has, does too.
  *
  * PLACEHOLDER: none of its numbers are tuned (#132).
  */

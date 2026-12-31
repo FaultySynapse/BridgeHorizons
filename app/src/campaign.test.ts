@@ -123,8 +123,13 @@ test('those who are past a new lesson have learned it', () => {
   ]);
   const bought = { passed: {}, bought: { hill: 2 } };
   expect(Object.keys(withLessons(taught, bought).passed).sort()).toEqual(['bend', 'draw']);
-  const first = passedAll('gap');
-  expect(Object.keys(withLessons(taught, first).passed).sort()).toEqual(['draw', 'gap']);
+  // From before there were lessons, when the river was open after the gap.
+  const old = withLessons(taught, passedAll('gap'));
+  expect(Object.keys(old.passed).sort()).toEqual(['bend', 'draw', 'gap']);
+  expect(scenarioAt('', 'river', taught, old).id).toBe('river');
+  // Those who had the lessons before it still have the next to do.
+  const learning = passedAll('draw', 'gap');
+  expect(withLessons(taught, learning)).toBe(learning);
   // Nothing new, so nothing to save. One that is no longer in the game changes nothing.
   const complete = passedAll('draw', 'gap', 'gone');
   expect(withLessons(taught, complete)).toBe(complete);

@@ -44,15 +44,25 @@ export function newlyOpen(
 /**
  * Progress in which every lesson before what the player has passed or bought counts as passed. So a new
  * lesson never holds up those who are past it.
+ *
+ * Who passed something without the lessons before it played before there were any, or in dev mode. What
+ * came after it was open to them, so the lessons that are there now count too.
  */
 export function withLessons(tree: Tree, progress: Progress): Progress {
   const passed = { ...progress.passed };
   const stageOf = (id: string | null) => tree.find(({ scenario }) => scenario.id === id);
   for (const id of [...Object.keys(passed), ...Object.keys(progress.bought)]) {
     let before = stageOf(stageOf(id)?.after ?? null);
+    let skipped = false;
     for (; before; before = stageOf(before.after)) {
       const { scenario } = before;
-      if (scenario.lesson) passed[scenario.id] ??= { achievements: [] };
+      if (!scenario.lesson || passed[scenario.id]) continue;
+      passed[scenario.id] = { achievements: [] };
+      skipped = true;
+    }
+    if (!skipped || !progress.passed[id]) continue;
+    for (const { scenario, after } of tree) {
+      if (after === id && scenario.lesson) passed[scenario.id] ??= { achievements: [] };
     }
   }
   const isSame = Object.keys(passed).length === Object.keys(progress.passed).length;

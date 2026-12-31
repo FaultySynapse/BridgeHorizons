@@ -54,6 +54,7 @@ export class ToolBar {
   private readonly active = document.createElement('span');
   private readonly undo: HTMLButtonElement;
   private readonly redo: HTMLButtonElement;
+  private readonly fit: HTMLButtonElement;
   private shown: ButtonId | null = null;
   /** The tool that was used last. */
   private last: ButtonId | null = null;
@@ -69,6 +70,7 @@ export class ToolBar {
     this.active.className = 'active-tool';
     this.undo = iconButton('undo', 'Undo', actions.undo);
     this.redo = iconButton('redo', 'Redo', actions.redo);
+    this.fit = iconButton('fit', 'Fit', actions.fitView);
     this.row.classList.add('tools');
     this.row.append(
       this.back,
@@ -79,7 +81,7 @@ export class ToolBar {
       // Always at the end of the row, so that pressing Undo again never means something else.
       this.undo,
       this.redo,
-      iconButton('fit', 'Fit', actions.fitView),
+      this.fit,
     );
     root.append(this.row);
   }
@@ -88,12 +90,14 @@ export class ToolBar {
     return this.row.contains(document.activeElement);
   }
 
-  /** Moves the keys to the way back, or else to the tool that was used last. */
+  /** Moves the keys to the way back, or else to the tool that was used last, or what is always there. */
   focus(): void {
     const { back, done, tools, last } = this;
     const tool = tools.find(([id]) => id === last);
     const others = tools.map(([, element]) => element);
-    [done, back, tool?.[1], ...others].find((element) => element && !element.hidden)?.focus();
+    [done, back, tool?.[1], ...others, this.fit]
+      .find((element) => element && !element.hidden)
+      ?.focus();
   }
 
   update({ editing, tool, offer, hasInHand, canUndo, canRedo }: ToolBarState): void {

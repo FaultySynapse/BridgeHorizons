@@ -63,9 +63,9 @@ export class ScenarioMap {
   private readonly onSkip: (id: string) => void;
 
   /**
-   * `onBuy` is called when the player pays to open a scenario, `onSkip` when they skip a lesson, `onDev` when they change dev mode,
-   * `onOfferAll` when they want all tools where they are, and `onClear` once they are sure that they want to lose all progress. Show the outcome with
-   * `update`.
+   * `onBuy` is called when the player pays to open a scenario, `onSkip` when they skip a lesson,
+   * `onDev` when they change dev mode, `onOfferAll` when they want all tools where they are, and
+   * `onClear` once they are sure that they want to lose all progress. Show the outcome with `update`.
    */
   constructor(
     root: HTMLElement,

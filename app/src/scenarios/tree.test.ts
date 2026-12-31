@@ -147,9 +147,10 @@ test('the third lesson takes something under the deck', { timeout: 120_000 }, as
   const start = PROP_IT_UP.lesson?.start ?? [];
   expect(await verdictOf(PROP_IT_UP, [...start])).toBe('failed');
   const { usual } = heightsOf('timber');
-  // A new deck, as thick as it comes, is no way around it.
+  // Neither is a new deck, as thick as it comes, nor one along the old one, a way around it.
   const beam = member('timber', 'straight', [-13, 0, usual], [13, 0, usual]);
   expect(await verdictOf(PROP_IT_UP, [beam])).toBe('failed');
+  expect(await verdictOf(PROP_IT_UP, [...start, beam])).toBe('failed');
   const arch = member('timber', 'smooth', [-13, -3, usual], [0, 0, usual], [13, -3, usual]);
   expect(await verdictOf(PROP_IT_UP, [...start, arch])).toBe('passed');
   const props = [-1, 1].map((side) =>

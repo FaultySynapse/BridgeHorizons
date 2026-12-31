@@ -389,6 +389,8 @@ const commands = {
   cancel: () => tools.back(),
   remove: () => {
     if (loads.selected !== null) loads.remove();
+    // Also from the keys, which do not show whether it is on offer.
+    else if (!offer.has('remove')) return;
     else if (editor.design.group.length > 0) tools.removeGroup();
     else if (editor.design.pattern || editor.design.copies) tools.removePattern();
     else editor.apply(removeSelected);
@@ -640,6 +642,7 @@ function showMap(): void {
 function buyScenario(id: string): void {
   const stage = TREE.find(({ scenario }) => scenario.id === id);
   if (stage) progress.buy(id, stage);
+  showScore();
   updateMap();
   showToolbar();
 }
@@ -648,6 +651,7 @@ function buyScenario(id: string): void {
 function skipLesson(id: string): void {
   progress.addPass(id, []);
   showKept();
+  showScore();
   offerMore(offerIn(scenario, TREE, progress.all, dev.unlocksAll));
 }
 
@@ -662,6 +666,7 @@ function offerMore(more: Offer): void {
 
 function switchDev(state: DevState): void {
   dev.set(state);
+  showScore();
   offerMore(offerIn(scenario, TREE, progress.all, dev.unlocksAll));
 }
 

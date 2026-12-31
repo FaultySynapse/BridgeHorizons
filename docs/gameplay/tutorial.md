@@ -26,12 +26,12 @@ What works now, as a placeholder:
 | Stiffer plank | Height | A thin plank over 16 m, already selected, breaks under a truck |
 | Prop it up | Drawing in timber, bending, deleting | A thin deck over 24 m breaks, and cannot be made thicker. An arch or props below it hold |
 
-- First crossing comes after Stiffer plank. On a first visit it has only timber, drawing and height, which is enough. Prop it up follows, and then the rest of the [tree](scenarios.md). For now it also brings everything that has no lesson yet ([#264](https://github.com/FaultySynapse/BridgeHorizons/issues/264)).
+- First crossing comes after Stiffer plank. On a first visit it has only timber, drawing, deleting and height, which is enough. Prop it up follows, and then the rest of the [tree](scenarios.md). For now it also brings everything that has no lesson yet ([#264](https://github.com/FaultySynapse/BridgeHorizons/issues/264)).
 - What is not on offer does not show. With one material there is no material to pick, and a member that cannot be bent yet can still be made longer.
 - A pass leads straight to the next level, with a button beside the verdict. It does so after challenges too.
 - A lesson starts afresh each time, and undo stops at what was there.
 - **Skip**, on the scenario screen, passes a lesson without playing it. The player gets what it teaches.
-- Lessons before a level that the player has passed or bought count as passed, so nobody is sent back when a new one is added.
+- Lessons before a level that the player has passed or bought count as passed, and so do those right after one that was passed before there were lessons. So nobody is sent back.
 - In [dev mode](scenarios.md), **Unlock all** also gives every tool and material in challenges. Lessons stay as they are, so that they can be tried, until **All tools here** gives everything there too. Neither is taken away again before the player leaves the level.
 
 ## Open

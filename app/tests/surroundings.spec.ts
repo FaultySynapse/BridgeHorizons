@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, screenshot, showStress, watchForProblems } from './drawing';
+import {
+  drawStrongBridge,
+  press,
+  screenshot,
+  showStress,
+  startWith,
+  watchForProblems,
+} from './drawing';
 
 // The other tests leave out the surroundings, shadows and reflections, because they take long to
 // draw without a graphics card.
@@ -32,7 +39,8 @@ const grass = async (page: Page) => {
 test('shows the land, which turns pale while stress is shown', async ({ page }) => {
   test.slow();
   const problems = watchForProblems(page);
-  await page.goto('./');
+  await startWith(page, {});
+  await page.goto('./?scenario=first-crossing');
   await slowly.poll(() => grass(page)).toBeGreaterThan(30);
   await drawStrongBridge(page);
   await showStress(page);
