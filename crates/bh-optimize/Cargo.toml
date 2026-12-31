@@ -1,0 +1,15 @@
+[package]
+name = "bh-optimize"
+description = "Development tool: looks for the cheapest designs that pass a scenario. Not part of the game."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+bh-model.workspace = true
+bh-sim.workspace = true
+serde.workspace = true
+serde_json = "1"
+
+[lints]
+workspace = true
