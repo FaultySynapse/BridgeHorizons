@@ -164,3 +164,16 @@ test('rejects frames that do not fit', () => {
   expect(add(frame(0.5, 0))).toThrow('time order');
   expect(add(frame(Number.NaN, 0))).toThrow('time order');
 });
+
+test('blends how soil moves, for as long as there is any', () => {
+  const recording = new Recording(PLENTY);
+  const soil = (value: number) => ({ soil: new Float32Array(3).fill(value) });
+  recording.add({
+    meshes: [triangle],
+    frames: [
+      { ...frame(0, 0), ...soil(0) },
+      { ...frame(1, 0), ...soil(2) },
+    ],
+  });
+  expect(recording.at(0.5)?.result.soil).toEqual(new Float32Array([1, 1, 1]));
+});

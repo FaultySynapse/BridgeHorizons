@@ -1,4 +1,4 @@
-import { meshArrays } from './mesh-arrays';
+import { meshArrays, resultArrays } from './mesh-arrays';
 import { nextPartSize } from './part-size';
 import init, { AnalysisProblem, RecordedTest } from './pkg/bh_wasm.js';
 import type { TestMessage, TestRecording, TestReport, TestRequest } from './types';
@@ -47,8 +47,6 @@ function send(message: TestMessage, transfer: Transferable[] = []): void {
 function buffers({ meshes, frames }: TestRecording): Transferable[] {
   return [
     ...meshes.flatMap((mesh) => meshArrays(mesh).map(({ buffer }) => buffer)),
-    ...frames.flatMap(({ stress, strain, displacements, weights, ground, loose }) =>
-      [stress, strain, displacements, weights, ground, loose].map(({ buffer }) => buffer),
-    ),
+    ...frames.flatMap((frame) => [...resultArrays(frame), frame.loose].map(({ buffer }) => buffer)),
   ];
 }
