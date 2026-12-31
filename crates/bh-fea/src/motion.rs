@@ -18,8 +18,8 @@ use crate::ldl::{Ldl, UpperColumns};
 use crate::solver::{number_equations, tie_weights, weighted};
 use crate::stability::{bodies_by_element, find_loose_node, unsupported_nodes};
 use crate::{
-    Axis, FeaError, Loads, MaterialPoint, Mesh, Model, Shearing, Stiffness, Strain, Stress, Tie,
-    Vec2, Yielding,
+    Axis, Contact, FeaError, Loads, MaterialPoint, Mesh, Model, Shearing, Spot, Stiffness, Strain,
+    Stress, Tie, Vec2, Yielding,
 };
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
@@ -802,7 +802,7 @@ impl Motion {
                 // What comes to rest on something is suddenly far stiffer, and the other way round.
                 let before = std::mem::replace(&mut self.pressing, pressing);
                 last_size = None;
-                self.factor = if self.only_ground_changed(&before) {
+                self.factor = if self.only_gentle_changed(&before) {
                     // Counts as a new one, so that it cannot go to and fro forever.
                     factors_left = factors_left.checked_sub(1)?;
                     (self.factor.take()).and_then(|f| self.press_again(f, &before, &u))
@@ -1025,16 +1025,21 @@ impl Motion {
         unbalanced
     }
 
-    /// Whether all followers that press differently than `before` rest on ground, or are part of it. It
-    /// is soft and gives way slowly, so points on it come and go often and hardly matter. Anything
-    /// harder that lands is stopped so suddenly that only a new factorisation finds the right balance.
-    fn only_ground_changed(&self, before: &[usize]) -> bool {
+    /// Whether all followers that press differently than `before` rest on ground that slides, or are part
+    /// of it, or are at a bond that still holds. Such ground is soft and gives way slowly, and a bond
+    /// keeps its parts from hitting each other, so points there come and go often and hardly matter.
+    /// Anything else that lands is stopped so suddenly that only a new factorisation finds the right
+    /// balance.
+    fn only_gentle_changed(&self, before: &[usize]) -> bool {
         let is_ground = |element: usize| self.elements[element].shearing.is_some();
         (self.followers.iter().zip(&self.pressing).zip(before))
             .filter(|((_, now), before)| now != before)
             .all(|((follower, _), _)| {
                 let contact = &self.model.contacts[follower.contact];
-                is_ground(contact.points[follower.point].element) || is_ground(contact.line[0].0)
+                let point = contact.points[follower.point].element;
+                is_ground(point)
+                    || is_ground(contact.line[0].0)
+                    || is_bonded(&self.model, point, contact)
             })
     }
 
@@ -1163,6 +1168,23 @@ impl Motion {
             .map(|f| f.touches(&self.model, u).filter(presses).count())
             .collect()
     }
+}
+
+/// Whether a bond still holds an element to the part whose line a contact follows.
+fn is_bonded(model: &Model, element: usize, contact: &Contact) -> bool {
+    (model.bonds.iter().flat_map(|bond| &bond.spots)).any(
+        |Spot {
+             tie: Tie { a, b, .. },
+             ..
+         }| {
+            let other = match element {
+                _ if a.element == element => b.element,
+                _ if b.element == element => a.element,
+                _ => return false,
+            };
+            contact.line.iter().any(|&(e, _)| e == other)
+        },
+    )
 }
 
 /// Counts what only just touches, so that a part at rest on another is held from the start.

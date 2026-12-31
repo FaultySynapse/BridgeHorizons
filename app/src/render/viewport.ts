@@ -41,7 +41,7 @@ import type { Room } from './layout';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { look } from './marks';
-import { lookOf } from './materials';
+import { isSoft, lookOf } from './materials';
 import { slabGeometry } from './member-geometry';
 import { PartView } from './part-view';
 import { Railings } from './railings';
@@ -283,12 +283,13 @@ export class Viewport {
       child.material.dispose();
     }
     this.stillSoil.clear();
-    for (const anchor of anchors.filter(({ material }) => material === 'soil')) {
+    for (const anchor of anchors.filter(({ material }) => isSoft(material))) {
       const surface = new MeshStandardMaterial(lookOf(anchor.material));
       const block = slabGeometry(anchor, -this.width / 2, this.width / 2);
       this.stillSoil.add(new Mesh(block, surface));
     }
     this.stillSoil.traverse(castShadows);
+    this.soil.setMaterials(anchors.map(({ material }) => material));
     this.bridge.setGround(anchors);
     this.piling.set(this.bridge.groundPieces);
     this.scenery?.set(anchors.flatMap(({ areas }) => areas));

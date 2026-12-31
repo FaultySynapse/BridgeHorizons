@@ -48,6 +48,8 @@ const HEIGHTS: Record<MaterialId, Heights> = {
   cable: { usual: 0.2, step: 0.05, lowest: 0.05 },
   // Only the ground is made of it, so nobody picks these.
   soil: { usual: 1, step: 0.25, lowest: 0.25 },
+  silt: { usual: 1, step: 0.25, lowest: 0.25 },
+  rock: { usual: 1, step: 0.25, lowest: 0.25 },
 };
 
 export const heightsOf = (material: MaterialId): Heights => HEIGHTS[material];

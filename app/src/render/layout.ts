@@ -23,6 +23,8 @@ const DEPTH: Record<MaterialId, number> = {
   steel: 0.36,
   cable: 0.36,
   soil: 1,
+  silt: 1,
+  rock: 1,
 };
 /** Of its share of the layer, for a member that passes others, so that they do not touch. */
 const SLIM = 0.92;
