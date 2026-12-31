@@ -1,9 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-<<<<<<< HEAD
-import { press, screenshot, showStress, startDrag, toggleTool } from './drawing';
-=======
-import { press, screenshot, showStress, startDrag, wholeTest } from './drawing';
->>>>>>> origin/main
+import { press, screenshot, showStress, startDrag, toggleTool, wholeTest } from './drawing';
 
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 

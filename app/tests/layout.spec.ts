@@ -1,9 +1,14 @@
 import { expect, type Page, test } from '@playwright/test';
-<<<<<<< HEAD
-import { dragMouse, draw, drawn, drawStrongBridge, press, showStress, toggleTool } from './drawing';
-=======
-import { dragMouse, draw, drawn, drawStrongBridge, press, showStress, wholeTest } from './drawing';
->>>>>>> origin/main
+import {
+  dragMouse,
+  draw,
+  drawn,
+  drawStrongBridge,
+  press,
+  showStress,
+  toggleTool,
+  wholeTest,
+} from './drawing';
 
 const PHONES = [
   [320, 460],

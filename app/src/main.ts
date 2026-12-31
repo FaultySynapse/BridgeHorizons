@@ -1,6 +1,7 @@
 import { mapOf, newlyOpen, scenarioAt } from './campaign';
 import { DesignTest } from './design-test';
 import {
+  canMovePattern,
   canRemovePoint,
   changeHeight,
   changePattern,
@@ -847,6 +848,7 @@ function patternStateOf(design: Design): PatternState['made'] {
     canHaveFewer: tools.withCount(design, -1) !== design,
     canBeThicker: canSize(1),
     canBeThinner: canSize(-1),
+    canMove: canMovePattern(design),
   };
 }
 

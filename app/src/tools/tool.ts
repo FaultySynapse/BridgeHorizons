@@ -18,7 +18,6 @@ import type {
 } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import { NOTHING, type Pointed } from './choices';
-import type { Shaping } from './shaping';
 
 /**
  * What the player can work with. `modify` is what is left when no tool is picked. `copy` has no button
@@ -37,7 +36,22 @@ export type Pull =
   /** Only the selected point. */
   | 'point-thickness'
   /** The place of that, finer than a drag of the point itself. */
-  | 'nudge';
+  | 'nudge'
+  /** The place of the pattern that was just made, just as finely. */
+  | 'pattern';
+
+/** What a tool changes while the player drags from a button, or presses an arrow key on it. */
+export interface Pullable {
+  /** What the button that is held changes, or null. */
+  readonly pulls: Pull | null;
+  /** The button was pressed. Returns whether there is something to change. */
+  hold(pull: Pull): boolean;
+  /** The pointer that holds the button went from one pixel to another. */
+  pull(from: ScreenPoint, to: ScreenPoint): void;
+  release(): void;
+  /** Does what a drag of one step would. */
+  step(pull: Pull, across: number, up: number): void;
+}
 
 /** The parts of the viewport that the tools need. */
 export interface Camera {
@@ -126,8 +140,8 @@ export interface Span {
  */
 export abstract class Tool {
   protected readonly options: ToolOptions;
-  /** How it shapes the selected member, or null if it does not. */
-  readonly shaping: Shaping | null = null;
+  /** How it changes what is in hand from buttons, or null if it does not. */
+  readonly shaping: Pullable | null = null;
 
   constructor(options: ToolOptions) {
     this.options = options;

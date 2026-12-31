@@ -64,9 +64,39 @@ test('fills the space between two members, and keeps that', async ({ page, hasTo
   await pressAt(page, hasTouch, 0.6, 0.35);
   await expect(page.getByRole('button', { name: 'More' })).toBeVisible();
   await expect.poll(async () => dollars(await settledCost(page))).toBeGreaterThan(before);
+  // It can end before the members do.
+  const full = dollars(await settledCost(page));
+  const end = await startDrag(page, hasTouch, 0.9, 0.5);
+  await end.to(0.6, 0.5);
+  await end.lift();
+  await press(page, 'Fewer');
+  await expect.poll(async () => dollars(await settledCost(page))).toBeLessThan(full);
   const filled = await settledCost(page);
   await page.reload();
   await expect(page.getByText(/^Cost /)).toHaveText(filled);
+});
+
+test('a new truss is adjusted at a corner, and moved with a button', async ({ page, hasTouch }) => {
+  await page.goto('./');
+  await press(page, 'Pattern');
+  await dragMouse(page, [0.2, 0.5], [0.8, 0.35]);
+  await expect(hint(page)).toHaveText(/^Drag its corners/);
+  const first = dollars(await settledCost(page));
+  // Lower at one end takes less material.
+  const corner = await startDrag(page, hasTouch, 0.8, 0.35);
+  await corner.to(0.8, 0.43);
+  await corner.lift();
+  await expect.poll(async () => dollars(await settledCost(page))).toBeLessThan(first);
+  const lower = await settledCost(page);
+  const move = page.getByRole('button', { name: 'Move pattern' });
+  await move.press('ArrowUp');
+  await expect(hint(page)).toHaveText(/^Drag its corners/);
+  expect(await settledCost(page)).toBe(lower);
+  await press(page, 'Undo');
+  await press(page, 'Undo');
+  await expect.poll(async () => dollars(await settledCost(page))).toBe(first);
+  await press(page, 'Done');
+  await expect(move).toBeHidden();
 });
 
 test('copies a post along the bridge', async ({ page, hasTouch }) => {
