@@ -2,7 +2,7 @@ import type { MemberArea, MemberShape, Point } from '../../engine';
 import type { Place } from '../layout';
 import { boxFrom, boxOf, grown, shared, without } from './areas';
 import type { Meeting, Role } from './meetings';
-import { grouped, type Piece } from './pieces';
+import { type Box, grouped, type Piece } from './pieces';
 import {
   add,
   areaOf,
@@ -60,12 +60,13 @@ const isCrossing = ({ craft }: Pick<Meeting, 'craft'>) =>
  * Makes pairs of planks of all small wood. Those that meet are offset by a quarter of the depth, so
  * that they pass each other. Where that is not possible, as in a triangle, each is notched to half of
  * its thickness. Larger wood has a chunk cut out for them. Returns the pegs that hold them together.
- * Comes after all that cuts a member short.
+ * Comes after all that cuts a member short, and stays clear of `plates`.
  */
 export function plank(
   workpieces: readonly Workpiece[],
   meetings: readonly Meeting[],
   roads: ReadonlySet<number>,
+  plates: readonly Piece[],
 ): Piece[] {
   const small = workpieces.flatMap(({ shape }, i) => (isSmall(shape) && !roads.has(i) ? [i] : []));
   const crossings = meetings
@@ -89,7 +90,7 @@ export function plank(
     interlock(a, b, grown(areas, ROOM));
     places.push({ members, areas });
   }
-  return pegsAt(places, workpieces);
+  return pegsAt(places, workpieces, plates);
 }
 
 /** Whether small wood is part of it, so that `plank` makes the joint. */
@@ -232,7 +233,6 @@ function overhangsOf(
     const part = partOf(member, meeting);
     return part ? [{ ...part, craft: meeting.craft }] : [];
   });
-  const linked = new Set(links.flatMap(({ members }) => (members.includes(member) ? members : [])));
   // A member that is trimmed has several stretches, with two ends each.
   const stretches = grouped(
     parts.filter(({ role }) => role.ends !== 0),
@@ -265,11 +265,19 @@ function overhangsOf(
         const isIn = own.planks && beam && !beam.planks && isCrossing({ craft });
         return isIn ? grown(beam.areas, -EDGE) : [];
       });
-      const others = workpieces.flatMap(({ shape, areas, overhangs }, i) =>
-        linked.has(i) && shape.material === 'timber'
-          ? []
-          : grown([...areas, ...overhangs.map(({ area }) => area)], ROOM),
+      const linked = new Set(
+        links.flatMap(({ members, at: around }) =>
+          members.includes(member) && isWithin(at, around, AROUND_JOINT - reach) ? members : [],
+        ),
       );
+      const bounds = boxOf(whole);
+      const others = workpieces.flatMap(({ shape, areas, overhangs }, i) => {
+        if (linked.has(i) && shape.material === 'timber') return [];
+        const near = [...areas, ...overhangs.map(({ area }) => area)].filter((area) =>
+          isTouching(boxOf(area), bounds),
+        );
+        return grown(near, ROOM);
+      });
       const areas = without(larger.length > 0 ? shared([whole], larger) : [whole], [
         ...others,
         ...own.areas,
@@ -284,6 +292,15 @@ function overhangsOf(
       return areas.map((area) => ({ area, heldAt }));
     }),
   );
+}
+
+const isTouching = (a: Box, b: Box) =>
+  a[0] < b[2] + ROOM && b[0] < a[2] + ROOM && a[1] < b[3] + ROOM && b[1] < a[3] + ROOM;
+
+/** Whether a place is at most this far from an area, in either direction. */
+function isWithin({ x, y }: Point, area: MemberArea, by: number): boolean {
+  const [left, low, right, high] = boxOf(area);
+  return x > left - by && x < right + by && y > low - by && y < high + by;
 }
 
 /** How far past a place it has to go, for this much of it to be all the way across another. */
@@ -331,7 +348,11 @@ interface Crossing {
 }
 
 /** A peg through all that cross in one place. */
-function pegsAt(crossings: readonly Crossing[], workpieces: readonly Workpiece[]): Piece[] {
+function pegsAt(
+  crossings: readonly Crossing[],
+  workpieces: readonly Workpiece[],
+  plates: readonly Piece[],
+): Piece[] {
   const groups: { at: Point; all: Crossing[] }[] = [];
   for (const crossing of crossings) {
     const at = centreOf(pointsOf(crossing.areas[0]?.outline ?? []));
@@ -339,9 +360,10 @@ function pegsAt(crossings: readonly Crossing[], workpieces: readonly Workpiece[]
     if (group) group.all.push(crossing);
     else groups.push({ at, all: [crossing] });
   }
-  const solids = workpieces.flatMap(({ shape }) =>
-    shape.material === 'timber' ? [] : shape.areas,
-  );
+  const solids = [
+    ...workpieces.flatMap(({ shape }) => (shape.material === 'timber' ? [] : shape.areas)),
+    ...plates.map(({ area }) => area),
+  ];
   return groups.flatMap(({ all }) => {
     // Where as many as possible are.
     const [area] = all.slice(1).reduce((areas, crossing) => {
@@ -360,7 +382,7 @@ function pegsAt(crossings: readonly Crossing[], workpieces: readonly Workpiece[]
     const heights = through.flatMap(({ shape }) => shape.axis.map(({ height }) => height));
     const radius = Math.min(PEG.most, PEG.share * Math.min(...heights));
     const outline = disc(at, radius, 14);
-    // Steel is not drilled for it, and has plates that hold the wood.
+    // Steel and plates are not drilled for it, and hold the wood already.
     if (shared([{ outline, holes: [] }], solids).length > 0) return [];
     const parts = through.flatMap(({ planks, place }) => planks ?? [place]);
     // On one that is there as designed, if there is any.

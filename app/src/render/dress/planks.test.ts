@@ -298,3 +298,29 @@ test('a large beam goes on just far enough for the planks at its end', () => {
     }
   }
 });
+
+test('no peg sticks out through an iron strap', () => {
+  const made = dressed([
+    bar(p(0, 2), p(5, 3), 0.25),
+    bar(p(2, 3), p(6, 1), 1),
+    bar(p(1, 4), p(6, 0), 1),
+  ]);
+  const iron = made.pieces.filter(({ surface }) => surface === 'iron');
+  expect(iron.length).toBeGreaterThan(0);
+  const both = shared(
+    pegsIn(made).map(({ area }) => area),
+    iron.map(({ area }) => area),
+  );
+  expect(both).toEqual([]);
+});
+
+test('a trimmed beam does not go on inside of a plank that it only meets elsewhere', () => {
+  const beam = bar(p(0, 0), p(4, 0), 1);
+  const made = dressed([
+    { ...beam, areas: [boxFrom(0, -0.5, 1, 0.5), boxFrom(3.5, -0.5, 4, 0.5)] },
+    bar(p(1.05, 0), p(6, 0), 0.5),
+    // Which the first one goes across where it ends.
+    bar(p(1, -2), p(1, 2), 0.4),
+  ]);
+  expectApart(made, [0.5, -1, 2, 1]);
+});

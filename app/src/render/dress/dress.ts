@@ -74,7 +74,6 @@ export function dress(
   for (const { meeting, host, guest, seams } of glued) {
     pieces.push(...interlock(meeting, host, guest, seams));
   }
-  pieces.push(...plank(workpieces, meetings, roads));
   // Inside wood or concrete there is nothing to see of a plate.
   const plated = (by.get('plated') ?? []).filter(({ joint, guest }) => {
     const middle = centreOf(pointsOf(joint.region.outline));
@@ -87,7 +86,8 @@ export function dress(
     ...strapsOn(by.get('strapped') ?? [], workpieces),
     ...pocketsIn(by.get('housed') ?? [], workpieces),
   ];
-  pieces.push(...fixtures.flatMap((fixture) => fixture.pieces));
+  const plates = fixtures.flatMap((fixture) => fixture.pieces);
+  pieces.push(...plates, ...plank(workpieces, meetings, roads, plates));
   // Last, because all of the above may cut them.
   workpieces.forEach((one, i) => {
     if (roads.has(i)) pieces.push(...deck(one));
