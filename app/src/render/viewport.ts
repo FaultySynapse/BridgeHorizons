@@ -11,6 +11,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import type { Backdrop } from '../backdrop';
 import type {
   AnalysisMesh,
   AnalysisResult,
@@ -52,7 +53,7 @@ import {
   topsOf,
 } from './road-line';
 import { PICKED_OPACITY, RoadView } from './road-view';
-import { Scenery } from './scenery';
+import { Scenery } from './scenery/scenery';
 import { SoilView } from './soil-view';
 import type { Spot } from './spot';
 import { VehicleView } from './vehicle-view';
@@ -161,17 +162,16 @@ export class Viewport {
 
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
-   * `site` is what to show when there is nothing to frame, and `surroundings` whether to draw what
-   * is around the bridge, its shadows, and what it reflects. `look` is that of the vehicle in a
-   * test. `onReading` is told what is read out
-   * whenever a frame is drawn.
+   * `site` is what to show when there is nothing to frame, and `surroundings` what kind of place to
+   * draw around the bridge, with shadows and reflections, or null for none of them. `look` is that of
+   * the vehicle in a test. `onReading` is told what is read out whenever a frame is drawn.
    */
   constructor(
     canvas: HTMLCanvasElement,
     room: Room,
     gridStep: number,
     site: Bounds,
-    surroundings: boolean,
+    surroundings: Backdrop | null,
     look: VehicleLook,
     onReading: (reading: SpotReading | null) => void,
   ) {
@@ -184,7 +184,7 @@ export class Viewport {
     this.plane = new Plane(new Vector3(0, 0, 1), -width / 2);
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.scene.background = AIR;
-    this.scenery = surroundings ? new Scenery(room) : null;
+    this.scenery = surroundings ? new Scenery(room, surroundings) : null;
     if (surroundings) {
       this.scene.environment = skyLight();
       this.scene.environmentIntensity = 0.75;
@@ -192,7 +192,7 @@ export class Viewport {
       this.scene.add(evenLight());
     }
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.shadowMap.enabled = surroundings;
+    this.renderer.shadowMap.enabled = surroundings !== null;
     // Shadows stay while only the view moves.
     this.renderer.shadowMap.autoUpdate = false;
     this.analysis = new AnalysisView(width);

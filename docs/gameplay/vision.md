@@ -11,6 +11,7 @@ A next-generation bridge-building game where players sculpt structures and see t
 - Bridges are worth a screenshot. Members and joints look natural for their type, shape and material, with a preference for symmetry. This takes much trying out.
 - Members lie in one layer. This reverses v's earlier idea of separate layers.
 - v's ideas to try for this: Wood joins wood with cut joints and pegs. Metal has plates and bolts, and enters wood as if the wood was shaped around it. Long wooden members are joined from pieces, and long metal ones have a profile such as a box.
+- There are reusable backgrounds for scenarios: a forest river, a city river, a city over a road, a shipping channel, a canyon, and city buildings at an airport.
 - Menus have a look of their own, not a generic one. ([#162](https://github.com/FaultySynapse/BridgeHorizons/issues/162))
 - Stress is made visible, to help players understand the mechanics at play.
 - Flexibility is balanced against complexity.
@@ -36,10 +37,25 @@ What works now, as a placeholder:
 - While stress or strain is shown, all members come to the front, so that the one [closer to its limit](testing.md) is seen where they overlap. The far side is a little darker.
 - Timber is glued from boards that follow its bends, concrete shows the marks of its boards, and steel is painted. The sun throws shadows. The road is asphalt with a white line on both sides.
 - Stress and strain are shown without light or shadow, so that colours match the legend.
-- The bridge stands over a river between two grassy banks, with a road, trees and hills. It is the same for every scenario, and nothing can be built on it or run into it. What is under water still shows a little.
+- The bridge stands in one of six [places](#places). Each scenario names one, and any of them fits around any ground. Nothing can be built on it or run into it, and nothing in it moves. What is under water, or below a road or an apron at the bottom of the gap, still shows a little.
 - While stress or strain is shown, the surroundings turn pale, so that they do not compete with it.
 - The grid shows only where the player can build, so not in Test.
 - The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. Some scenarios have a car instead.
+
+## Places
+
+What we made of v's list, for v to react to:
+
+| Place | Under the bridge | Around it |
+| --- | --- | --- |
+| Forest river | A river that winds away | Grassy banks, bushes, a forest of firs and broad trees, hills |
+| City river | A river between stone quays, with boats and an old stone bridge | Rows of trees and old houses, towers far off |
+| City over a road | A main road in a cutting, with traffic | Trees, offices, towers far off |
+| Shipping channel | Deep water that opens into a harbour | Container ships, cranes and stacks of containers |
+| Canyon | A river 34 m below the ground that can be built on | Cliffs with ledges, desert, rocks with flat tops |
+| Airport | A road to the apron | Airliners at a glass terminal, a control tower, and the city behind |
+
+How deep the gap looks has no effect on the rules yet: ships, traffic and aircraft do not limit where the player builds.
 
 ## Joints and members
 
@@ -92,9 +108,10 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 
 ## Open
 
+- [Do these places look right, and should what is in them limit the bridge?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
 - [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)
 
 - [How should members look that pass each other in one layer?](https://github.com/FaultySynapse/BridgeHorizons/issues/167)
 
-Code: [`scenery.ts`](../../app/src/render/scenery.ts) for the surroundings, [`materials.ts`](../../app/src/render/materials.ts) and [`daylight.ts`](../../app/src/render/daylight.ts) for the look, [`layout.ts`](../../app/src/render/layout.ts) for what lies where across the bridge, [`dress/`](../../app/src/render/dress/dress.ts) for joints and profiles, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), [`railings.ts`](../../app/src/render/railings.ts), [`truck.ts`](../../app/src/render/truck.ts) and [`car.ts`](../../app/src/render/car.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them. [`analysis-view.ts`](../../app/src/render/analysis-view.ts) and [`moving-bracing.ts`](../../app/src/render/moving-bracing.ts) do so while stress shows and in Test.
+Code: [`scenery/templates/`](../../app/src/render/scenery/templates/index.ts) for the places, [`materials.ts`](../../app/src/render/materials.ts) and [`daylight.ts`](../../app/src/render/daylight.ts) for the look, [`layout.ts`](../../app/src/render/layout.ts) for what lies where across the bridge, [`dress/`](../../app/src/render/dress/dress.ts) for joints and profiles, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), [`railings.ts`](../../app/src/render/railings.ts), [`truck.ts`](../../app/src/render/truck.ts) and [`car.ts`](../../app/src/render/car.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them. [`analysis-view.ts`](../../app/src/render/analysis-view.ts) and [`moving-bracing.ts`](../../app/src/render/moving-bracing.ts) do so while stress shows and in Test.

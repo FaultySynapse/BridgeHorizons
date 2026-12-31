@@ -292,6 +292,22 @@
   fill: #8fab72;
 }
 
+.map .far {
+  fill: #b3c3cd;
+}
+
+.map .near {
+  fill: #93a3ab;
+}
+
+.map .rocks {
+  fill: #dcb59c;
+}
+
+.map .sand {
+  fill: #cf9f76;
+}
+
 .map .water {
   fill: #4f7f9c;
 }

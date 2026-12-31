@@ -1,13 +1,17 @@
+import { type Backdrop, SETTINGS, type Setting } from '../backdrop';
 import type { Point, Route, Site, Vehicle } from '../engine';
 import type { VehicleLook } from '../vehicle-look';
 
 /** Reaches past the edges of any picture. */
 const FAR = 300;
+/** The most that the gap is drawn deeper than usual, in metres. The picture is small. */
+const DEEPER = 3;
 /** Room for the vehicle and some sky, in metres. */
 const ABOVE = 5;
 const WHEEL = 0.55;
 const CAR_WHEEL = 0.36;
 
+const HORIZONS: Record<Setting['horizon'], (foot: number) => string> = { hills, buildings, rocks };
 const DRAW: Record<VehicleLook, typeof truck> = { car, truck };
 
 /**
@@ -21,7 +25,9 @@ export function sketchSite(
   { from, to }: Route,
   vehicle: Vehicle,
   look: VehicleLook,
+  backdrop: Backdrop,
 ): string {
+  const { floor, below, horizon } = SETTINGS[backdrop];
   const outlines = anchors.map(({ body }) => outline(body.stations));
   const xs = outlines.flat().map(({ x }) => x);
   const tops = outlines.map((points) => Math.max(...points.map(({ y }) => y)));
@@ -34,13 +40,14 @@ export function sketchSite(
   const right = Math.max(...xs);
   const top = Math.max(from.y, to.y) + ABOVE;
   const bank = Math.min(from.y, to.y);
-  const bottom = Math.min(bank - 6, ...tops.map((y) => y - 1.5));
   // Low enough to see everything that can be built on.
-  const water = Math.min(bank - 2.6, ...tops.map((y) => y - 0.6));
+  const foot =
+    Math.min(bank - 2.6, ...tops.map((y) => y - 0.6)) - Math.min(DEEPER, Math.max(0, below));
+  const bottom = Math.min(bank - 6, foot - 0.9);
 
   const parts = [
-    hills(bank),
-    box('water', -FAR, FAR, water, -FAR),
+    HORIZONS[horizon](bank),
+    box(floor, -FAR, FAR, foot, -FAR),
     box('earth', -FAR, near, from.y, -FAR),
     box('earth', far, FAR, to.y, -FAR),
     ...outlines.map((points, i) => shape(anchors[i]?.body.material ?? 'concrete', points)),
@@ -84,6 +91,29 @@ function hills(foot: number): string {
     return `<path class="${kind}" d="M${start - FAR} ${-foot - height / 2}${waves}V${FAR}H${-FAR}Z"/>`;
   };
   return row('hills', 3, 34, 3.2) + row('trees', 0, 13, 1.1);
+}
+
+function buildings(foot: number): string {
+  const row = (kind: string, width: number, heights: readonly number[]) => {
+    const count = Math.ceil((2 * FAR) / width);
+    const tops = Array.from({ length: count }, (_, i) => {
+      const top = foot + (heights[i % heights.length] ?? 0);
+      return `V${-top}h${width}`;
+    });
+    return `<path class="${kind}" d="M${-FAR} ${FAR}${tops.join('')}V${FAR}Z"/>`;
+  };
+  return row('far', 3.1, [3.4, 4.6, 2.8, 3.9, 2.2]) + row('near', 4.3, [1.7, 2.6, 1.2, 2.1]);
+}
+
+/** Flat on top, with steep sides. */
+function rocks(foot: number): string {
+  const row = (kind: string, start: number, width: number, height: number) => {
+    const count = Math.ceil((2 * FAR) / width);
+    const [flat, side] = [0.4 * width, 0.1 * width];
+    const rock = `h${flat}l${side} ${-height}h${flat}l${side} ${height}`.repeat(count);
+    return `<path class="${kind}" d="M${start - FAR} ${-foot}${rock}V${FAR}H${-FAR}Z"/>`;
+  };
+  return row('rocks', 5, 26, 3.4) + row('sand', 0, 15, 0.7);
 }
 
 /** Its cab is above the first axle, and what it carries above the others. */

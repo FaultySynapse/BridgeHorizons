@@ -141,7 +141,7 @@ const viewport = new Viewport(
   DRAWN_ROOM,
   GRID_STEP,
   spaceAround(challenge.route, SPACE_AROUND_ROAD),
-  showsSurroundings(() => window.localStorage),
+  showsSurroundings(() => window.localStorage) ? scenario.backdrop : null,
   scenario.vehicleLook,
   (reading) => label.show(reading && { at: reading.at, text: describeReading(reading) }),
 );
