@@ -156,6 +156,20 @@ describe('arch', () => {
     }
   });
 
+  test('comes down again past a thin point that is near the middle', () => {
+    const [member] = design([[0, 0.25]]).structure.members;
+    if (!member) throw new Error('No member');
+    const places = [at(0), at(8, 6), at(13, 1), at(30)];
+    const stations = places.map((position) => ({ position, height: 0.25 }));
+    const before = {
+      ...design([[0, 1]]),
+      structure: { members: [{ ...member, stations }], joints: [] },
+    };
+    for (const height of heights(arch(arch(before, 1, STEPS), -1, STEPS))) {
+      expect(height).toBeCloseTo(0.25, 5);
+    }
+  });
+
   test('what goes up comes down again', () => {
     const before = design([
       [0, 1],

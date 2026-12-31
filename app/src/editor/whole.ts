@@ -79,7 +79,7 @@ function addThickness(
   // As far as the thinnest goes, so that the shape is kept.
   const least = Math.max(...changing.map(({ height, share }) => (lowest - height) / share));
   // Rounded heights can seem to be in the way of what fits exactly.
-  const fits = wanted >= least - 1e-4;
+  const fits = changing.every(({ height, share }) => height + share * wanted > lowest - 1e-5);
   const added = rounded(fits ? wanted : Math.min(0, least));
   if (added === 0) return design;
   return changeSelected(design, {
