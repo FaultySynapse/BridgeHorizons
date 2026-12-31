@@ -224,7 +224,8 @@ export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
     const inset = 1e-6 * (right - left);
     const [from, to] = [relief.foot(left + inset), relief.foot(right - inset)];
     if (from === null || to === null) return;
-    const top = [new Vector2(left, from), new Vector2(right, to)];
+    // Up behind the ground, whose edge is bevelled, or one could look in between the two.
+    const top = [new Vector2(left, from + LAP), new Vector2(right, to + LAP)];
     const before = stretches.at(-1);
     if (before?.at(-1)?.x === left) before.push(...top);
     else stretches.push(top);

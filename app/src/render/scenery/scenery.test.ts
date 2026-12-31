@@ -241,6 +241,15 @@ test('what the ground stands on reaches the bottom of the gap, and a pier goes o
   }
 });
 
+test('what the ground stands on reaches up behind it, so that nothing shows in between', () => {
+  const feet = meshes('valley', 'rolling from bank to bank').filter(
+    ({ renderOrder }) => renderOrder === DRAWN.footing,
+  );
+  const tops = feet.map((foot) => new Box3().setFromObject(foot, true).max.y);
+  // The banks go down to -4.
+  expect(Math.max(...tops)).toBeCloseTo(-3.98, 5);
+});
+
 test.each(BACKDROPS)('what moves in %s never gets to where the bridge goes', (backdrop) => {
   const [[left = 0, right = 0] = []] = GAPS.level;
   const floor = LOWEST.level - SETTINGS[backdrop].below;
