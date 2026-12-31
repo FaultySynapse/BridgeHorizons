@@ -241,7 +241,7 @@ const choiceList = new ChoiceList(
     choose: (index) => tools.choose(index),
   },
   // Once the controls for what was picked are there.
-  () => queueMicrotask(() => toolbar.focusSelected()),
+  () => queueMicrotask(() => pointMenu.focus() || toolbar.focusSelected()),
 );
 
 const profiles = new ProfileFiller(

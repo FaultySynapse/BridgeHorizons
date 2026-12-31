@@ -120,6 +120,12 @@ export class PointMenu {
     return this.menu.contains(document.activeElement);
   }
 
+  /** Moves the keys to it. Returns whether it is there. */
+  focus(): boolean {
+    if (!this.menu.hidden) this.height.focus();
+    return !this.menu.hidden;
+  }
+
   update(state: PointMenuState | null): void {
     const losesFocus = !state && this.hasFocus;
     this.menu.hidden = !state;

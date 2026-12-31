@@ -1,7 +1,14 @@
 import { type Design, isCircle, select, selectedMember, selectJoint } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type { ScreenPoint } from '../ui/gestures';
-import { type Choice, type Chooser, type Pointed, pointedAmong, sameChoices } from './choices';
+import {
+  type Choice,
+  type Chooser,
+  hasChoice,
+  type Pointed,
+  pointedAmong,
+  sameChoices,
+} from './choices';
 import { Shaping } from './shaping';
 import type { Targets } from './targets';
 import { type Handles, type Span, Tool, type ToolOptions } from './tool';
@@ -127,7 +134,9 @@ export class ModifyTool extends Tool {
     // A press can be a little beside the point, and still means what that lies on.
     const point = selectedMember(this.options.editor.design)?.stations[points[0]?.point ?? -1];
     const under = point ? this.targets.pixelNear(at, point.position) : at;
-    const others = this.targets.choicesAt(under);
+    const choices = this.targets.choicesAt(under);
+    const here = this.targets.choicesAt(at).filter((choice) => !hasChoice(choices, choice));
+    const others = [...choices, ...here];
     const isAlone = others.every(
       (choice) => choice.kind === 'member' && choice.member === selection.member,
     );

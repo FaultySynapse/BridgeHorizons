@@ -328,7 +328,7 @@ test('choices for joints follow a dragged member, which is shown after the other
 
 test('a point grabbed off its centre moves by as much as the pointer does', () => {
   const { tools, position } = setup(SELECTED);
-  tools.grab(pixel(10.45, 5));
+  tools.grab(pixel(10.5, 5));
   tools.move(pixel(10.6, 5), true);
   tools.drop(pixel(10.6, 5), true);
   expect(position(1)).toEqual(at(10, 5));
@@ -538,6 +538,17 @@ test('pressing a point of the selected member again offers what is under it', ()
   tools.tap(pixel(3, 5));
   for (let i = 0; i < 2; i++) press(10.5);
   expect(offered(tools)).toEqual(['point 1', 'joint 0', 'member 1']);
+});
+
+test('pressing a point again offers another member right there, though not under the point', () => {
+  const stations = [10.4, 14].map((x) => ({ position: at(x, 5), height: 1 }));
+  const members = [...DESIGN.structure.members, { ...LEVEL, curve: 'oval' as const, stations }];
+  const { tools } = setup({ ...SELECTED, structure: { members, joints: [] } });
+  for (let i = 0; i < 2; i++) {
+    tools.grab(pixel(10.5, 5));
+    tools.drop(pixel(10.5, 5), false);
+  }
+  expect(offered(tools)).toEqual(['point 1', 'member 1', 'member 2']);
 });
 
 test('pressing a point again changes nothing if only its member is there', () => {

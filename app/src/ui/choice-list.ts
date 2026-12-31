@@ -34,6 +34,9 @@ export interface ChoiceListActions {
 /** Keeps the list clear of the place that was pressed, in CSS pixels. */
 const CLEARANCE = 28;
 
+/** How far a finger may wobble before it slides, in CSS pixels. Browsers allow a little more. */
+const WOBBLE = 8;
+
 /** Within how many milliseconds a click can still come from a slide. */
 const SLIDE_CLICK = 100;
 
@@ -52,8 +55,13 @@ export class ChoiceList {
   private rows: readonly HTMLButtonElement[] = [];
   /** What the list is drawn from, to tell whether it has to be drawn again. */
   private shown = '';
-  /** The finger or button that went down on the list, and on which row. */
-  private press: { readonly pointer: number; readonly row: number | null } | null = null;
+  /** The finger or button that went down on the list, where, and whether it slid from there. */
+  private press: {
+    readonly pointer: number;
+    readonly row: number | null;
+    readonly from: ScreenPoint;
+    slid: boolean;
+  } | null = null;
   /** When a slide last picked a row. Some browsers let a short one end with a click too. */
   private slidAt = Number.NEGATIVE_INFINITY;
 
@@ -138,6 +146,7 @@ export class ChoiceList {
     const { list } = this;
     this.at = at;
     list.hidden = false;
+    const { scrollTop } = list;
     list.style.maxHeight = '';
     list.classList.remove('scrolls');
     const size = { width: list.offsetWidth, height: list.offsetHeight };
@@ -150,6 +159,8 @@ export class ChoiceList {
     list.style.left = `${place.left}px`;
     list.style.top = `${place.top}px`;
     list.style.maxHeight = `${place.height}px`;
+    // Measuring it took it back to the top.
+    list.scrollTop = scrollTop;
     // Then a finger has to move the list, so it cannot slide over it to pick.
     list.classList.toggle('scrolls', place.height < size.height);
   }
@@ -161,11 +172,20 @@ export class ChoiceList {
     list.addEventListener('contextmenu', (event) => event.preventDefault());
     list.addEventListener('pointerdown', (event) => {
       const row = this.rowAt(event);
-      this.press = { pointer: event.pointerId, row };
+      const from = { x: event.clientX, y: event.clientY };
+      this.press = { pointer: event.pointerId, row, from, slid: false };
       actions.light(row);
     });
     list.addEventListener('pointermove', (event) => {
-      if (!this.press || event.pointerId === this.press.pointer) actions.light(this.rowAt(event));
+      const { press } = this;
+      if (press && event.pointerId !== press.pointer) return;
+      const row = this.rowAt(event);
+      if (press) {
+        const { x, y } = press.from;
+        press.slid ||=
+          row !== press.row || Math.hypot(event.clientX - x, event.clientY - y) > WOBBLE;
+      }
+      actions.light(row);
     });
     list.addEventListener('pointerleave', () => {
       if (!this.press) actions.light(null);
@@ -177,8 +197,9 @@ export class ChoiceList {
       this.press = null;
       const row = this.rowAt(event);
       if (event.pointerType === 'touch' || row === null) actions.light(null);
-      // A press that stays on its row ends with a click.
-      if (row === null || row === press.row) return;
+      // One that stays in place ends with a click. So does a mouse that comes back to its row.
+      const isClick = event.pointerType === 'touch' ? !press.slid : row === press.row;
+      if (row === null || isClick) return;
       this.slidAt = event.timeStamp;
       this.choose(row);
     });

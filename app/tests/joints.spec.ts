@@ -103,7 +103,16 @@ test('a finger slides over the list and picks where it lifts', async ({ page, ha
   await finger.to(...(await middle(1)));
   await expect(rows.nth(1)).toHaveClass('lit');
   await expect(rows.nth(0)).not.toHaveClass('lit');
+  // Also when it comes back to where it began.
+  await finger.to(...(await middle(0)));
   await finger.lift();
+  await expect(type(page)).toBeVisible();
+  await expect(choices(page)).toBeHidden();
+  await page.waitForTimeout(500);
+  await pressLeftJoint(page, hasTouch);
+  const other = await startDrag(page, hasTouch, ...(await middle(0)));
+  await other.to(...(await middle(1)));
+  await other.lift();
   await expect(choices(page)).toBeHidden();
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   // The keys still work after that.

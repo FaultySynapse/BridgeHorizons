@@ -32,6 +32,10 @@ export function sameChoices(a: readonly Choice[], b: readonly Choice[]): boolean
   return a.length === b.length && a.every((choice, i) => sameChoice(choice, b[i]));
 }
 
+export function hasChoice(choices: readonly Choice[], choice: Choice): boolean {
+  return choices.some((other) => sameChoice(other, choice));
+}
+
 function sameChoice(a: Choice, b: Choice | undefined): boolean {
   switch (a.kind) {
     case 'point':
