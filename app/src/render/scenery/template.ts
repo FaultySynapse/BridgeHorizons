@@ -1,0 +1,16 @@
+import type { Object3D } from 'three';
+import type { Room } from '../layout';
+import type { Land } from './land';
+import type { Surfaces } from './surfaces';
+
+/** Where a template has to fit in. */
+export interface Place extends Land {
+  readonly room: Room;
+  readonly surfaces: Surfaces;
+}
+
+/**
+ * Builds everything around the ground of a scenario but the sky. It has to work for any ground, so
+ * it takes all places from the `Place`. All but the floor stays behind the front of the bridge.
+ */
+export type Template = (place: Place) => Object3D[];

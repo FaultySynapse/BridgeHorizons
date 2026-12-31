@@ -9,6 +9,7 @@ export const SOFT_BANKS: Scenario = {
   id: 'soft-banks',
   name: 'Soft banks',
   site: { anchors: [soil(-20, -10, 'start'), soil(10, 20, 'end')] },
+  backdrop: 'airport',
   materials: ['timber', 'concrete', 'steel', 'cable'],
   task: {
     vehicle: CAR,

@@ -42,20 +42,20 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 
 What works now, as a placeholder. The scenarios, their order and their numbers only serve to try out the tree:
 
-| Scenario | What is special | Budget | Opens after | Points |
-| --- | --- | --- | --- | --- |
-| First crossing | A car of 1.5 tonnes over 20 m | $9,000 | | |
-| Heavy load | A truck of 60 tonnes over 30 m | $6,500 | First crossing | |
-| Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway | $10,500 | Heavy load | 4 |
-| Long gap | The heavy truck over 50 m, with nothing to stand on | $15,000 | Middle pier | |
-| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, and there is no steel | $4,000 | First crossing | 2 |
-| Soft banks | The first gap and the car again, between banks of soil | $5,000 | Step up | |
+| Scenario | What is special | [Place](vision.md#places) | Budget | Opens after | Points |
+| --- | --- | --- | --- | --- | --- |
+| First crossing | A car of 1.5 tonnes over 20 m | Forest river | $9,000 | | |
+| Heavy load | A truck of 60 tonnes over 30 m | City over a road | $6,500 | First crossing | |
+| Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway | City river | $10,500 | Heavy load | 4 |
+| Long gap | The heavy truck over 50 m, with nothing to stand on | Shipping channel | $15,000 | Middle pier | |
+| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, and there is no steel | Canyon | $4,000 | First crossing | 2 |
+| Soft banks | The first gap and the car again, between banks of soil | Airport | $5,000 | Step up | |
 
 - The first idea of most players is a beam from bank to bank, as thick as it starts out. In timber or steel it carries the car. With the trucks it breaks, in any material. A thicker one can do it, but in Heavy load, Middle pier, Long gap and Step up it is over the budget in our tries. An arch or props do it for less.
 - A bridge also fails where it is held. A thin plate that hangs between the banks tears its bolts out of them.
 - Every achievement is worth one point, wherever it was earned. A scenario that costs points can be opened once the one before it is passed, and stays open. The prices are low enough that no choice leaves the player stuck.
 - **Scenarios**, in the list of goals, opens the scenario screen: a map that fills the view, with a road from each scenario to those it leads to. A road is only a dashed line until the scenario at its end is open. The map goes from left to right on wide screens and downwards on others, and starts at the scenario that the player is in.
-- Each scenario shows a picture of its gap and its vehicle to scale, its name on a road sign, and what a locked one still takes. The sign is green when passed, blue when open, yellow when only points are missing, and grey when locked, each with its own icon.
+- Each scenario shows a picture of its gap and its vehicle to scale, with a hint of the place around it, its name on a road sign, and what a locked one still takes. The sign is green when passed, blue when open, yellow when only points are missing, and grey when locked, each with its own icon.
 - Each achievement is a token with a word or two on what it asks. It is an empty place until earned, and a brass medal after. Locked scenarios show theirs too, so the player can see what is coming.
 - The points left to spend are at the top. They are spent with one press on a button that names the price.
 - v likes this screen's layout, theme and style. The other menus use the same road signs, in green, white and black, so that the blue and red of stress stand out ([#162](https://github.com/FaultySynapse/BridgeHorizons/issues/162)).

@@ -663,7 +663,7 @@ const viewport = new Viewport(
   DRAWN_ROOM,
   1,
   { min: { x: -x, y: -y, z: 0 }, max: { x, y, z: 0 } } as never,
-  true,
+  'forestRiver',
   'truck',
   () => {},
 );

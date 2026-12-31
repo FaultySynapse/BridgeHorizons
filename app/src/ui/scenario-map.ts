@@ -1,3 +1,4 @@
+import type { Backdrop } from '../backdrop';
 import type { DevState } from '../dev-mode';
 import type { Achievement, Route, Site, Vehicle } from '../engine';
 import type { Access } from '../progress';
@@ -24,6 +25,7 @@ export interface MapEntry {
   route: Route;
   vehicle: Vehicle;
   vehicleLook: VehicleLook;
+  backdrop: Backdrop;
   /** Whether the player is in it now. */
   current: boolean;
   /** Where a press on it goes. */
@@ -176,7 +178,8 @@ export class ScenarioMap {
 
     const picture = document.createElement('div');
     picture.className = 'picture';
-    picture.innerHTML = sketchSite(entry.site, entry.route, entry.vehicle, entry.vehicleLook);
+    const { site, route, vehicle, vehicleLook, backdrop } = entry;
+    picture.innerHTML = sketchSite(site, route, vehicle, vehicleLook, backdrop);
     if (current) {
       const here = document.createElement('span');
       here.className = 'here';
