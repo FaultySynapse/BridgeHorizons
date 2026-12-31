@@ -6,7 +6,7 @@ import { add, areaOf, axisOf, disc, isIn, left, pointsOf, stretches, strip, tidy
 import { carve, depthOf, middleOf, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. They say nothing about strength. */
-const CHAMFER = { timber: 0.022, concrete: 0.035, steel: 0.008, cable: 0.06 };
+const CHAMFER = { timber: 0.022, plank: 0.008, concrete: 0.035, steel: 0.008, cable: 0.06 };
 /** At most this share of the height. A rope is as good as round. */
 const CHAMFER_SHARE = { timber: 1 / 8, concrete: 1 / 8, steel: 1 / 8, cable: 1 / 3 };
 /** Thickness of a flange, and at most this share of the height of its member. */
@@ -24,7 +24,10 @@ export function solid(workpiece: Workpiece): Piece[] {
   const lowest = Math.min(...axis.map(({ height }) => height));
   const chamfer = Math.min(CHAMFER[material], CHAMFER_SHARE[material] * lowest);
   if (axis.length > 1 || material !== 'steel')
-    return carve(workpiece, { surface: material, chamfer });
+    return carve(workpiece, {
+      surface: workpiece.planks ? 'plank' : material,
+      chamfer: workpiece.planks ? CHAMFER.plank : chamfer,
+    });
   const body = carve(workpiece, { surface: 'plate', chamfer });
   const middle = axis[0]?.position ?? { x: 0, y: 0 };
   if (!areas.some((area) => isIn(middle, area))) return body;

@@ -35,6 +35,7 @@ function paramsOf(surface: Surface): MeshStandardMaterialParameters {
   if (surface === 'glue') return { color: 0xcfae6a, roughness: 0.5 };
   if (surface === 'plate') return { ...lookOf('steel'), color: 0xd8dcde };
   if (surface === 'iron') return { color: 0x4d5052, metalness: 0.45, roughness: 0.55 };
+  if (surface === 'peg') return { color: 0x6e4a2a, roughness: 0.75 };
   if (surface === 'weld') return { color: 0x93a3ab, metalness: 0.4, roughness: 0.5 };
   return lookOf(surface);
 }

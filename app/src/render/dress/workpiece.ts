@@ -1,4 +1,4 @@
-import type { MemberArea, MemberShape } from '../../engine';
+import type { MemberArea, MemberShape, Point } from '../../engine';
 import type { Grain } from '../grain';
 import type { Place } from '../layout';
 import { grown, joined, without } from './areas';
@@ -12,6 +12,21 @@ export interface Cut {
   readonly to: number;
 }
 
+/** Something taken out of a member on one of its faces only, or somewhere between them. */
+export interface Hole {
+  readonly areas: readonly MemberArea[];
+  /** Distances from the middle of the bridge, in metres. */
+  readonly back: number;
+  readonly front: number;
+}
+
+/** What a member has past its end, to reach across another one. */
+export interface Overhang {
+  readonly area: MemberArea;
+  /** A place on the member that it moves along with. */
+  readonly heldAt: Point;
+}
+
 /** A member that is being shaped to fit what it meets, before it is drawn. */
 export interface Workpiece {
   readonly shape: MemberShape;
@@ -23,6 +38,10 @@ export interface Workpiece {
   areas: readonly MemberArea[];
   /** Pockets and grooves. */
   readonly cuts: Cut[];
+  readonly holes: Hole[];
+  readonly overhangs: Overhang[];
+  /** The planks that it is made of, if it is not one solid. */
+  planks: readonly Place[] | null;
   /** Where it runs on into another without an edge that is broken off. */
   readonly smooth: MemberArea[];
 }
@@ -33,54 +52,101 @@ export const depthOf = ({ back, front }: Pick<Place, 'back' | 'front'>) => (fron
 /** Closer than this, two depths are the same, in metres. */
 const SAME = 1e-4;
 
+type Look = Pick<Piece, 'surface' | 'chamfer'>;
+
+/** The pieces that a member of solid material is left as. */
+export function carve(workpiece: Workpiece, look: Look): Piece[] {
+  const { place, areas, cuts, holes, overhangs, planks, grain, members, shape } = workpiece;
+  const middle = middleOf(place);
+  const common = { ...look, grain, members };
+  const body = { ...common, isBody: true, bends: shape.axis.length > 2 };
+  if (!planks && holes.length === 0 && overhangs.length === 0) {
+    const gone = cuts.map(({ areas, from, to }) => ({
+      areas,
+      back: middle + from,
+      front: middle + to,
+    }));
+    // One that reaches from side to side has its other half on the other side.
+    const half = { ...body, ...(middle !== 0 && { twinAbout: middle }) };
+    const from = { back: middle, front: place.front };
+    return layersOf(workpiece, areas, from, gone, half, true);
+  }
+  const gone = [
+    ...holes,
+    ...cuts.flatMap(({ areas, from, to }) => [
+      { areas, back: middle + from, front: middle + to },
+      { areas, back: middle - to, front: middle - from },
+    ]),
+  ];
+  return (planks ?? [place]).flatMap((part, i) => {
+    // Each is from another place in the tree.
+    const own: Grain = planks ? moved(grain, 2 * members[0] + i) : grain;
+    return [
+      ...layersOf(workpiece, areas, part, gone, { ...body, grain: own }),
+      ...overhangs.flatMap(({ area, heldAt }) =>
+        layersOf(workpiece, [area], part, gone, { ...common, grain: own, heldAt }),
+      ),
+    ];
+  });
+}
+
+const moved =
+  (grain: Grain, by: number): Grain =>
+  (at) => {
+    const [u, v] = grain(at);
+    return [u + 1.37 * by, v + 0.41 * by];
+  };
+
 /**
- * The pieces that a member of solid material is left as. It is a stack of layers, each with what is
- * cut out at that depth. Only what can be seen of a layer has a face.
+ * A stack of layers, each with what is cut out at that depth. Only what can be seen of a layer has a
+ * face. The first of them has none if `isHalf`, because the other half is behind it.
  */
-export function carve(
-  { place, areas, cuts, smooth, grain, members, shape }: Workpiece,
-  look: Pick<Piece, 'surface' | 'chamfer'>,
+function layersOf(
+  { smooth }: Pick<Workpiece, 'smooth'>,
+  areas: readonly MemberArea[],
+  { back: lowest, front: highest }: Place,
+  holes: readonly Hole[],
+  common: Omit<Piece, 'area' | 'back' | 'front'>,
+  isHalf = false,
 ): Piece[] {
-  const [middle, half] = [middleOf(place), depthOf(place)];
-  const depths = [0, half, ...cuts.flatMap(({ from, to }) => [from, to])]
-    .filter((depth) => depth >= 0 && depth <= half)
+  const depths = [lowest, highest, ...holes.flatMap(({ back, front }) => [back, front])]
+    .filter((z) => z >= lowest && z <= highest)
     .sort((a, b) => a - b)
-    .filter((depth, i, all) => i === 0 || depth - (all[i - 1] ?? 0) > SAME);
-  const layers = depths.slice(1).map((to, i) => {
-    const from = depths[i] ?? 0;
-    const gone = cuts.filter((cut) => cut.from < to - SAME && cut.to > from + SAME);
+    .filter((z, i, all) => i === 0 || z - (all[i - 1] ?? 0) > SAME);
+  const layers = depths.slice(1).map((front, i) => {
+    const back = depths[i] ?? 0;
+    const gone = holes.filter((hole) => hole.back < front - SAME && hole.front > back + SAME);
     return {
-      from,
-      to,
+      back,
+      front,
       left: without(
         areas,
-        gone.flatMap((cut) => cut.areas),
+        gone.flatMap((hole) => hole.areas),
       ),
     };
   });
   // Only edges of the member itself are broken off, not those of what is cut into its face.
-  const inFace = cuts.filter(({ to }) => to > half - SAME).flatMap((cut) => cut.areas);
+  const inFace = holes
+    .filter(({ back, front }) => front > highest - SAME && back < highest - SAME)
+    .flatMap((hole) => hole.areas);
   const flat = joined([...smooth, ...grown(inFace, 0.001)]);
-  return layers.flatMap(({ from, to, left }, i) => {
+  return layers.flatMap(({ back, front, left }, i) => {
     const [below, above] = [layers[i - 1], layers[i + 1]];
-    const front = above && without(left, above.left);
-    const back = below ? without(left, below.left) : [];
+    const inFront = above && without(left, above.left);
+    const behind = below ? without(left, below.left) : isHalf ? [] : null;
     return left.map(
       (area, k): Piece => ({
-        ...look,
+        ...common,
         area,
-        back: middle + from,
-        front: middle + to,
-        chamfer: above ? 0 : (look.chamfer ?? 0),
+        back,
+        front,
+        chamfer: above ? 0 : (common.chamfer ?? 0),
         smooth: above ? [] : flat,
-        grain,
-        bends: shape.axis.length > 2,
-        members,
-        isBody: true,
-        // One that reaches from side to side has its other half on the other side.
-        ...(middle !== 0 && { twinAbout: middle }),
         // Those of the whole layer, with the first of its areas.
-        shows: { ...(front && { front: k === 0 ? front : [] }), back: k === 0 ? back : [] },
+        shows: {
+          ...(inFront && { front: k === 0 ? inFront : [] }),
+          ...(behind && { back: k === 0 ? behind : [] }),
+        },
       }),
     );
   });
