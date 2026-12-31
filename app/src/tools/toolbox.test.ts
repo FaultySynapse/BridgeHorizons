@@ -35,10 +35,10 @@ const positions = ({ editor }: World, member: number) =>
 
 test('starts without a tool, or with the one that a member being drawn needs', () => {
   expect(setup().tools.active).toBe('modify');
-  const draft = { material: 'timber', curve: 'smooth', start: at(0) } as const;
+  const draft = { material: 'timber', curve: 'smooth', side: 'middle', start: at(0) } as const;
   const { tools } = setup({ ...EMPTY_DESIGN, draft });
   expect(tools.active).toBe('build');
-  expect(tools.style).toEqual({ material: 'timber', curve: 'smooth' });
+  expect(tools.style).toEqual({ material: 'timber', curve: 'smooth', side: 'middle' });
   expect(setup({ ...SELECTED, isNew: true }).tools.active).toBe('build');
 });
 
@@ -231,9 +231,25 @@ describe('build tool', () => {
     expect(drawn()).toMatchObject({ material: 'timber', curve: 'straight' });
     editor.undo();
     // The undone curve must not come back with the next change.
-    expect(tools.style).toEqual({ material: 'timber', curve: 'smooth' });
+    expect(tools.style).toEqual({ material: 'timber', curve: 'smooth', side: 'middle' });
     tools.restyle({ material: 'steel' });
     expect(drawn()).toMatchObject({ material: 'steel', curve: 'smooth' });
+  });
+
+  test('new members lie on the side that was picked, whichever way they are drawn', () => {
+    const world = setup();
+    const { editor, tools } = world;
+    tools.toggle('build');
+    tools.restyle({ side: 'above' });
+    drag(world, [0, 2], [4, 2]);
+    drag(world, [4, 6], [0, 6]);
+    const placements = () => editor.design.structure.members.slice(2).map((m) => m.placement);
+    expect(placements()).toEqual(['left', 'right']);
+    tools.restyle({ side: 'below' });
+    expect(placements()).toEqual(['left', 'left']);
+    editor.undo();
+    expect(placements()).toEqual(['left', 'right']);
+    expect(tools.style.side).toBe('above');
   });
 
   test('draws a cable thinner than others, also when it becomes one later', () => {

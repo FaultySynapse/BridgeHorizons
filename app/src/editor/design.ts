@@ -7,6 +7,7 @@ import type {
   PresetShape,
   Structure,
 } from '../engine';
+import type { Side } from './sides';
 
 /** The member the player is adjusting, and perhaps one of its points. Both are indices. */
 export interface Selection {
@@ -23,6 +24,8 @@ export interface JointPlace {
 export interface MemberStyle {
   readonly material: MaterialId;
   readonly curve: CurveType;
+  /** Where its thickness lies. A ready-made shape has no sides, and ignores it. */
+  readonly side: Side;
 }
 
 export interface Draft extends MemberStyle {

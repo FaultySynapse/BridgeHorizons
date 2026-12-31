@@ -115,7 +115,7 @@ test('only one of a joint and a member is selected', () => {
   const drawing = {
     ...DESIGN,
     selection: null,
-    draft: { material: 'steel', curve: 'straight', start: at(5) },
+    draft: { material: 'steel', curve: 'straight', side: 'middle', start: at(5) },
   } as const;
   expect(selectJoint(drawing, place)).toBe(drawing);
 });

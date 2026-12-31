@@ -8,6 +8,7 @@ export * from './draw';
 export * from './joints';
 export * from './path';
 export * from './shapes';
+export * from './sides';
 export * from './trims';
 
 /** Holds the design and its undo history, and reports every change. */

@@ -1,9 +1,11 @@
+import type { Slope } from '../../editor';
 import type { HeightProfile } from '../../engine';
 import { button, picker, row } from '../elements';
 import { formatHeights } from '../format';
 import { isPath, type Style } from './style-pickers';
 
 export interface SelectedState extends Style {
+  slope: Slope;
   /** Lowest and highest height in metres, of the selected point or of the whole member. */
   heights: [number, number];
   /** Whether it is marked as road. */

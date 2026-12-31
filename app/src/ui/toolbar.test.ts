@@ -17,7 +17,7 @@ const STATE: ToolbarState = {
   editing: true,
   tool: 'modify',
   note: 'A note',
-  newStyle: { material: 'steel', curve: 'straight' },
+  newStyle: { material: 'steel', curve: 'straight', side: 'middle' },
   newShape: 'circle',
   started: false,
   selected: null,
@@ -37,6 +37,7 @@ test('says what the active tool is waiting for', () => {
   expect(hintFor({ ...STATE, tool: 'build', started: true })).toBe('Press where it ends');
   const selected = {
     ...STATE.newStyle,
+    slope: 'level' as const,
     heights: [1, 1] as [number, number],
     road: false,
     point: false,

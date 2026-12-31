@@ -49,7 +49,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     },
     gridStep: 1,
     heightOf: (material) => (material === 'cable' ? 0.2 : 1),
-    style: { material: 'steel', curve: 'straight' },
+    style: { material: 'steel', curve: 'straight', side: 'middle' },
     shape: 'circle',
     shapes: { circle: 0.5, length: 2, sizeStep: 0.1, least: 0.1, gridStep: 0.25, handle: 2 },
     drawn: () => ({

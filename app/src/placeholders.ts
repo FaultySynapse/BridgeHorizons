@@ -1,3 +1,4 @@
+import type { Side } from './editor';
 import type { CurveType, MaterialId, ShapeType } from './engine';
 import type { Room } from './render/layout';
 import type { ShapeSizes } from './tools';
@@ -51,6 +52,9 @@ export const SLENDER_SHARE = 0.5;
 
 /** PLACEHOLDER: the curve selected at the start. The scenario chooses the material. */
 export const FIRST_CURVE: CurveType = 'straight';
+
+/** PLACEHOLDER: where the thickness of a new member lies at the start (#170). */
+export const FIRST_SIDE: Side = 'middle';
 
 /** PLACEHOLDER: the shape picked at the start. */
 export const FIRST_SHAPE: ShapeType = 'circle';

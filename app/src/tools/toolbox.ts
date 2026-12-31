@@ -8,6 +8,7 @@ import {
   restyleNew,
   select,
   selectedMember,
+  sideOf,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type { JointShape, MemberPart, ShapeType } from '../engine';
@@ -270,8 +271,10 @@ export class Toolbox implements PointerInputHandlers {
 
 /** The style of what is being drawn, or null. */
 function styleInHand(design: Design): MemberStyle | null {
-  const drawing = design.isNew ? selectedMember(design) : design.draft;
-  return drawing && { material: drawing.material, curve: drawing.curve };
+  const { draft, isNew } = design;
+  const member = isNew ? selectedMember(design) : null;
+  if (member) return { material: member.material, curve: member.curve, side: sideOf(member) };
+  return draft && { material: draft.material, curve: draft.curve, side: draft.side };
 }
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */

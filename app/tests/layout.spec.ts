@@ -73,10 +73,11 @@ const unreachable = (page: Page) =>
       .map((control) => control.textContent || control.getAttribute('aria-label')),
   );
 
-/** Tools that run past the sides of the screen, or whose names do not fit. */
+/** Tools and buttons beside pickers that run past the sides of the screen, or whose names do not fit. */
 const squeezed = (page: Page) =>
-  page.locator('.toolbar.tools button').evaluateAll((buttons) =>
+  page.locator('.toolbar:is(.tools, .fitted) button:not([hidden])').evaluateAll((buttons) =>
     buttons
+      .filter((b) => b.getClientRects().length > 0)
       .filter((b) => {
         const { left, right } = b.getBoundingClientRect();
         return left < 0 || right > window.innerWidth || b.scrollWidth > b.clientWidth;

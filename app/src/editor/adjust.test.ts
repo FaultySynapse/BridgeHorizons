@@ -152,7 +152,11 @@ test('selecting leaves no undo step, and undo restores what was selected', () =>
 });
 
 test('nothing can be selected while drawing, or where there is no member', () => {
-  const drawing = startMember(design(null), { material: 'steel', curve: 'smooth' }, at(3));
+  const drawing = startMember(
+    design(null),
+    { material: 'steel', curve: 'smooth', side: 'middle' },
+    at(3),
+  );
   expect(drawing.selection).toBeNull();
   expect(select(drawing, { member: 0, point: null })).toBe(drawing);
   const before = design(null);

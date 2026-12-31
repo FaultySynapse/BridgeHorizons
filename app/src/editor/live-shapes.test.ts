@@ -15,7 +15,7 @@ import { LiveShapes, type Shapes } from './live-shapes';
 const at = (x: number) => ({ x, y: 0 });
 const ROUTE: Route = { from: at(0), to: at(9) };
 const WOOD: Achievement = { type: 'madeOnlyOf', materials: ['timber'] };
-const STEEL = { material: 'steel', curve: 'straight' } as const;
+const STEEL = { material: 'steel', curve: 'straight', side: 'middle' } as const;
 /** The fake engine finds any member that reaches this point impossible. */
 const IMPOSSIBLE = at(99);
 
