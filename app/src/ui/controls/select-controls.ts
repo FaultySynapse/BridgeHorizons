@@ -1,6 +1,7 @@
 import type { MaterialId } from '../../engine';
-import { button, row } from '../elements';
-import { materialPicker } from './style-pickers';
+import { group, signButton } from '../elements';
+import type { PickButton } from '../pick-button';
+import { MIXED, materialPicker } from './style-pickers';
 
 export interface GroupState {
   /** What each of the selected members is made of. */
@@ -20,34 +21,25 @@ export interface GroupActions {
   selectNone(): void;
 }
 
-/** What the picker is at while the selected members differ. No material has this value. */
-const MIXED = '';
-
 /** Changes all the members that are selected together. */
 export class SelectControls {
-  private readonly row = row();
-  private readonly material: HTMLSelectElement;
-  private readonly mixed = new Option('Several materials', MIXED);
+  private readonly group = group();
+  private readonly material: PickButton;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: GroupActions) {
-    this.material = materialPicker(materials, actions.setMaterial);
-    this.mixed.hidden = this.mixed.disabled = true;
-    this.material.prepend(this.mixed);
-    this.row.classList.add('one-line');
-    this.row.append(
-      this.material,
-      button('Delete', actions.removeGroup, 'Delete selected'),
-      button('None', actions.selectNone, 'Select none'),
+    this.material = materialPicker(materials, actions.setMaterial, 'Several');
+    const [mixed] = this.material.select.options;
+    if (mixed) mixed.hidden = mixed.disabled = true;
+    this.group.append(
+      this.material.element,
+      signButton('bin', 'Delete', actions.removeGroup, 'Delete selected'),
+      signButton('close', 'None', actions.selectNone, 'Select none'),
     );
-    root.append(this.row);
+    root.append(this.group);
   }
 
   get shown(): boolean {
-    return !this.row.hidden;
-  }
-
-  get hasFocus(): boolean {
-    return this.row.contains(document.activeElement);
+    return !this.group.hidden;
   }
 
   focus(): void {
@@ -56,10 +48,10 @@ export class SelectControls {
 
   /** Null while no members are selected together. */
   update(state: GroupState | null): void {
-    this.row.hidden = !state;
+    this.group.hidden = !state;
     if (!state) return;
     const [only, ...others] = new Set(state.materials);
-    this.material.value = only && others.length === 0 ? only : MIXED;
+    this.material.show(only && others.length === 0 ? only : MIXED);
   }
 }
 

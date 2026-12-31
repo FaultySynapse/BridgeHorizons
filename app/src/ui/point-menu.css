@@ -38,15 +38,9 @@
   }
 }
 
-/*
- * Where there is little height, all but the tools wait until the menu closes. What matters now is still
- * said.
- */
+/* Where there is little height, the menu needs the room more. What matters now is still said. */
 @media (max-height: 30rem) {
-  #ui:has(> .point-menu:not([hidden])) > .dock {
-    > .toolbar:not(:last-child),
-    > .hint:not([data-urgent="true"]) {
-      display: none;
-    }
+  #ui:has(> .point-menu:not([hidden])) > .dock > .hint:not([data-urgent="true"]) {
+    display: none;
   }
 }

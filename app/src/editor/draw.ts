@@ -1,7 +1,6 @@
-import type { MaterialId, Member, Point } from '../engine';
-import { removeMember, restyle, type Thickness } from './adjust';
+import type { Member, Point } from '../engine';
 import { type Design, type MemberStyle, NOTHING_IN_HAND, samePoint } from './design';
-import { placementOn, sideOf } from './sides';
+import { placementOn } from './sides';
 
 // Edits for drawing a new member.
 
@@ -24,12 +23,7 @@ export function memberBetween(
   return { material, curve, stations, placement: placementOn(side, start, end) };
 }
 
-/** Adds a new member and selects it, so that the player can shape it before going on. */
-export function addNewMember(design: Design, member: Member): Design {
-  return { ...addMember(design, member), isNew: true, pickedSide: sideOf(member) };
-}
-
-/** Adds a member that needs nothing more, and selects it. */
+/** Adds a member and selects it, so that the player can shape it. */
 export function addMember({ structure }: Design, member: Member): Design {
   return {
     ...NOTHING_IN_HAND,
@@ -38,32 +32,14 @@ export function addMember({ structure }: Design, member: Member): Design {
   };
 }
 
-/** The player is done with drawing the new member. It stays selected. */
-export function confirmMember(design: Design): Design {
-  return design.isNew ? { ...design, isNew: false } : design;
-}
-
-/** Takes back the new member, or the start of one. */
-export function dropMember(design: Design): Design {
-  return design.isNew ? removeMember(design) : dropDraft(design);
-}
-
+/** Takes back the start of a new member. */
 export function dropDraft(design: Design): Design {
   return design.draft ? { ...design, draft: null } : design;
 }
 
 /** Changes what is being drawn. */
-export function restyleNew(
-  design: Design,
-  style: Partial<MemberStyle>,
-  thicknessOf: (material: MaterialId) => Thickness,
-): Design {
-  const { draft, isNew } = design;
-  if (isNew) {
-    const restyled = restyle(design, style, thicknessOf);
-    if (!style.side || style.side === restyled.pickedSide) return restyled;
-    return { ...restyled, pickedSide: style.side };
-  }
+export function restyleDraft(design: Design, style: Partial<MemberStyle>): Design {
+  const { draft } = design;
   if (!draft) return design;
   const { material, curve, side } = { ...draft, ...style };
   if (draft.material === material && draft.curve === curve && draft.side === side) return design;

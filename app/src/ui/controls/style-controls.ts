@@ -1,6 +1,7 @@
 import type { Slope } from '../../editor';
 import type { MaterialId } from '../../engine';
-import { button, row } from '../elements';
+import { group } from '../elements';
+import type { PickButton } from '../pick-button';
 import {
   curvePicker,
   isPath,
@@ -15,50 +16,43 @@ export interface StyleState {
   style: Style;
   /** How that member runs, or level while there is none. */
   slope: Slope;
-  /** Whether to offer to be done with the member here. With a tool, the row of the tool does. */
-  canFinish: boolean;
 }
 
 export interface StyleActions {
   restyle(style: Partial<Style>): void;
-  finish(): void;
 }
 
 /**
- * The curve type, material and side of the line, always at the same place, from before a member is
- * drawn until the player is done with it, and again when it is selected later.
+ * The curve type, material and side of the line, always at the same place, both before a member is
+ * drawn and while one is selected.
  */
 export class StyleControls {
-  private readonly row = row();
-  private readonly curve: HTMLSelectElement;
+  private readonly group = group();
+  private readonly curve: PickButton;
   /** In the place of the curve, for a shape. */
-  private readonly shape: HTMLSelectElement;
-  private readonly material: HTMLSelectElement;
+  private readonly shape: PickButton;
+  private readonly material: PickButton;
   private readonly side: SidePicker;
-  private readonly finish: HTMLButtonElement;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: StyleActions) {
     this.curve = curvePicker((curve) => actions.restyle({ curve }));
     this.shape = shapePicker('two-ended', (curve) => actions.restyle({ curve }));
     this.material = materialPicker(materials, (material) => actions.restyle({ material }));
     this.side = new SidePicker((side) => actions.restyle({ side }));
-    this.finish = button('Done', actions.finish);
-    this.finish.classList.add('primary');
-    this.row.classList.add('fitted');
-    this.row.append(this.curve, this.shape, this.material, this.side.element, this.finish);
-    root.append(this.row);
+    for (const { element } of [this.curve, this.shape, this.material, this.side])
+      this.group.append(element);
+    root.append(this.group);
   }
 
   update(state: StyleState | null): void {
-    this.row.hidden = !state;
+    this.group.hidden = !state;
     if (!state) return;
-    const { style, slope, canFinish } = state;
+    const { style, slope } = state;
     const picker = isPath(style.curve) ? this.curve : style.curve === 'circle' ? null : this.shape;
-    for (const element of [this.curve, this.shape]) element.hidden = element !== picker;
-    if (picker) picker.value = style.curve;
-    this.material.value = style.material;
-    this.side.element.hidden = !isPath(style.curve);
-    this.side.show(style.side, slope);
-    this.finish.hidden = !canFinish;
+    for (const each of [this.curve, this.shape]) each.hidden = each !== picker;
+    picker?.show(style.curve);
+    this.material.show(style.material);
+    this.side.hidden = !isPath(style.curve);
+    this.side.showSide(style.side, slope);
   }
 }

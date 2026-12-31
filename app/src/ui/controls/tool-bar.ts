@@ -1,28 +1,23 @@
 import type { ToolId } from '../../tools';
-import { button, row } from '../elements';
+import { group, iconButton, row, signButton } from '../elements';
 import { type IconName, icon } from '../icons';
 
 export interface ToolBarState {
   /** Whether the design can be changed. If not, only the controls for the view are offered. */
   editing: boolean;
   tool: ToolId;
+  /** Whether a member or new pattern is in hand, to change or be done with. */
+  hasInHand: boolean;
   canUndo: boolean;
   canRedo: boolean;
-  /** Whether there is something new to drop. */
-  canCancel: boolean;
-  /** Whether there is something new to be done with. */
-  canFinish: boolean;
 }
 
 export interface ToolBarActions {
-  /** Picks up a tool, or puts it down if it is active. */
-  toggleTool(tool: ToolId): void;
+  pickTool(tool: ToolId): void;
+  /** Goes back to all of the tools. What was made stays. */
+  leave(): void;
   undo(): void;
   redo(): void;
-  /** Drops what is new. */
-  cancel(): void;
-  /** Keeps what is new, and goes on with the tool. */
-  finish(): void;
   fitView(): void;
 }
 
@@ -30,66 +25,54 @@ export interface ToolBarActions {
 type ButtonId = Exclude<ToolId, 'modify' | 'copy'>;
 
 /** In the order they are shown. With none of them active, the player modifies what is there. */
-const TOOL_NAMES: Record<ButtonId, string> = {
-  build: 'Build',
-  joint: 'Joint',
-  shape: 'Shape',
-  pattern: 'Pattern',
-  trim: 'Trim',
-  select: 'Select',
-  load: 'Loads',
+export const TOOLS: Record<ButtonId, { name: string; icon: IconName }> = {
+  build: { name: 'Build', icon: 'build' },
+  joint: { name: 'Joint', icon: 'joint' },
+  shape: { name: 'Shape', icon: 'shape' },
+  pattern: { name: 'Pattern', icon: 'pattern' },
+  trim: { name: 'Trim', icon: 'trim' },
+  select: { name: 'Select', icon: 'select' },
+  load: { name: 'Loads', icon: 'load' },
 };
-
-const TOOL_ICONS: Record<ButtonId, IconName> = {
-  build: 'build',
-  joint: 'joint',
-  shape: 'shape',
-  pattern: 'pattern',
-  trim: 'trim',
-  select: 'select',
-  load: 'load',
-};
-
-/** The tools that make something new, which the player can drop or be done with. */
-const MAKERS: readonly ButtonId[] = ['build', 'pattern'];
 
 /**
- * The row that is always there. Without a tool it has all of them. With one, it has the way back to
- * them instead, and what drops or keeps what is new. What works with any tool stays.
+ * The one bar with all controls. It has all of the tools, until the player picks one or has something in
+ * hand. Then the way back takes the first place, and the controls for that the place of the tools. What
+ * always works stays at the end.
  */
 export class ToolBar {
   private readonly row = row();
+  /** Where the controls of the tools go. */
+  readonly middle = group();
   private readonly tools: [ButtonId, HTMLButtonElement][];
   private readonly back: HTMLButtonElement;
+  private readonly done: HTMLButtonElement;
   /** Says which tool is active. */
   private readonly active = document.createElement('span');
   private readonly undo: HTMLButtonElement;
   private readonly redo: HTMLButtonElement;
-  private readonly cancel: HTMLButtonElement;
-  private readonly finish: HTMLButtonElement;
   private shown: ButtonId | null = null;
+  /** The tool that was used last. */
+  private last: ButtonId | null = null;
 
   constructor(root: HTMLElement, actions: ToolBarActions) {
-    this.tools = (Object.keys(TOOL_NAMES) as ButtonId[]).map((id) => [
+    this.tools = (Object.keys(TOOLS) as ButtonId[]).map((id) => [
       id,
-      namedButton(TOOL_ICONS[id], TOOL_NAMES[id], () => actions.toggleTool(id)),
+      signButton(TOOLS[id].icon, TOOLS[id].name, () => actions.pickTool(id)),
     ]);
-    this.back = namedButton('back', 'Tools', () => {
-      if (this.shown) actions.toggleTool(this.shown);
-    });
+    this.back = signButton('back', 'Back', actions.leave);
+    this.done = signButton('check', 'Done', actions.leave);
+    this.done.classList.add('primary');
     this.active.className = 'active-tool';
     this.undo = iconButton('undo', 'Undo', actions.undo);
     this.redo = iconButton('redo', 'Redo', actions.redo);
-    this.cancel = namedButton('close', 'Cancel', actions.cancel);
-    this.finish = namedButton('check', 'Done', actions.finish);
-    this.finish.classList.add('primary');
     this.row.classList.add('tools');
     this.row.append(
       this.back,
+      this.done,
       this.active,
       ...this.tools.map(([, element]) => element),
-      this.cancel,
-      this.finish,
+      this.middle,
       // Always at the end of the row, so that pressing Undo again never means something else.
       this.undo,
       this.redo,
@@ -98,36 +81,34 @@ export class ToolBar {
     root.append(this.row);
   }
 
-  /** Moves the keys to the way out of the active tool, or else to the first tool. */
-  focus(): void {
-    (this.shown ? this.back : this.tools[0]?.[1])?.focus();
+  get hasFocus(): boolean {
+    return this.row.contains(document.activeElement);
   }
 
-  update({ editing, tool, canUndo, canRedo, canCancel, canFinish }: ToolBarState): void {
+  /** Moves the keys to the way back, or else to the tool that was used last. */
+  focus(): void {
+    const { back, done, tools, last } = this;
+    const tool = tools.find(([id]) => id === last) ?? tools[0];
+    [done, back, tool?.[1]].find((element) => element && !element.hidden)?.focus();
+  }
+
+  update({ editing, tool, hasInHand, canUndo, canRedo }: ToolBarState): void {
     const before = this.shown;
-    const focused = this.row.querySelector<HTMLButtonElement>('button:focus');
     const shown = editing ? buttonOf(tool) : null;
+    const showsTools = editing && !shown && !hasInHand;
     this.shown = shown;
-    this.row.classList.toggle('all', editing && !shown);
-    this.row.classList.toggle('one', shown !== null);
-    for (const [, element] of this.tools) element.hidden = !editing || shown !== null;
-    this.back.hidden = this.active.hidden = !shown;
+    this.last = shown ?? this.last;
+    this.row.classList.toggle('view-only', !editing);
+    for (const [, element] of this.tools) element.hidden = !showsTools;
+    this.done.hidden = !editing || !hasInHand;
+    this.back.hidden = !shown || hasInHand;
+    // What is in hand has more controls, and shows by itself what they are for.
+    this.active.hidden = !shown || hasInHand;
     if (shown && shown !== before)
-      this.active.replaceChildren(icon(TOOL_ICONS[shown]), TOOL_NAMES[shown]);
+      this.active.replaceChildren(icon(TOOLS[shown].icon), TOOLS[shown].name);
     for (const element of [this.undo, this.redo]) element.hidden = !editing;
     this.undo.disabled = !canUndo;
     this.redo.disabled = !canRedo;
-    // They wait where they will be, so that nothing moves once there is something new.
-    const makes = shown !== null && MAKERS.includes(shown);
-    for (const element of [this.cancel, this.finish]) element.hidden = !makes;
-    this.cancel.disabled = !canCancel;
-    this.finish.disabled = !canFinish;
-    // The button with the keys has gone or does nothing now, so they go to what took its place.
-    if (editing && (focused?.hidden || focused?.disabled)) {
-      const left = this.tools.find(([id]) => id === before)?.[1];
-      if (!shown && left) left.focus();
-      else this.focus();
-    }
   }
 }
 
@@ -135,20 +116,4 @@ export class ToolBar {
 function buttonOf(tool: ToolId): ButtonId | null {
   if (tool === 'modify') return null;
   return tool === 'copy' ? 'pattern' : tool;
-}
-
-/** With its name under the picture. */
-function namedButton(sign: IconName, name: string, onClick: () => void): HTMLButtonElement {
-  const element = button(name, onClick);
-  element.prepend(icon(sign));
-  return element;
-}
-
-/** Its name is only spoken, or shown while a mouse is over it. */
-function iconButton(sign: IconName, name: string, onClick: () => void): HTMLButtonElement {
-  const element = button('', onClick, name);
-  element.className = 'icon-only';
-  element.title = name;
-  element.append(icon(sign));
-  return element;
 }
