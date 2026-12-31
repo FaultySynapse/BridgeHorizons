@@ -503,6 +503,27 @@ const typesFor = <T extends JointType['type']>(a: string, b: string, types: read
   types.filter((type) => type !== 'bolted' || a !== 'timber' || b !== 'timber');
 
 const SCENES: Record<string, () => Structure> = {
+  /** Held by one bank only, and too heavy for it. */
+  pilingTorn: () => ({
+    members: [
+      m(
+        'steel',
+        1,
+        [
+          [-12.5, -1],
+          [9, -1],
+        ],
+        road,
+      ),
+    ],
+    joints: [
+      {
+        between: [{ member: 0 }, { anchor: 0 }],
+        near: { x: -12, y: -1 },
+        joint: { type: 'glued', kept: null },
+      },
+    ],
+  }),
   /** Level with the banks. */
   pilingFlush: () => ({
     members: [

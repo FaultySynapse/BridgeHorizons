@@ -181,8 +181,8 @@ impl Joint {
 
     /// Whether the two only push on each other, and are only held, along an edge. A member that is
     /// bolted to the ground sits in it like that, so that the ground still bears it when the bolts have
-    /// failed. The ground never breaks, so nothing has to be cut out of it for that, and whatever else
-    /// rests on it there still does.
+    /// failed. Nothing is cut out of the ground for that, and whatever else rests on it there still
+    /// does. PLACEHOLDER: so ground that can break is as strong there as if it were whole.
     pub fn meets_along_edge(&self) -> bool {
         self.cuts_back() || self.is_seated()
     }
