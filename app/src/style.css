@@ -936,34 +936,8 @@ body {
   }
 }
 
-/* On most phones, this keeps the tools of Design in one line, and the controls of playback. */
-@media (max-width: 26rem) {
-  .toolbar {
-    gap: 0.25rem;
-  }
-
-  .toolbar button {
-    padding: 0 0.3rem;
-  }
-
-  /* Keeps the controls to one line. */
-  .playback .controls {
-    gap: 0.25rem;
-  }
-
-  .playback button {
-    width: 4.5rem;
-    padding: 0;
-  }
-
-  .playback .icon {
-    display: none;
-  }
-
-  .playback select {
-    padding: 0 0.25rem;
-  }
-
+/* On an upright phone, this keeps the tools in one line. */
+@media (max-width: 34.99rem) {
   .toolbar.tools {
     gap: 0.125rem;
     padding-inline: 0.125rem;
@@ -992,6 +966,35 @@ body {
     /* Equal, but a long name takes the room that it needs. */
     flex: 1 1 0;
     min-width: min-content;
+  }
+}
+
+/* On most phones, this keeps the other controls in one line. */
+@media (max-width: 26rem) {
+  .toolbar {
+    gap: 0.25rem;
+  }
+
+  .toolbar button {
+    padding: 0 0.3rem;
+  }
+
+  /* Keeps the controls to one line. */
+  .playback .controls {
+    gap: 0.25rem;
+  }
+
+  .playback button {
+    width: 4.5rem;
+    padding: 0;
+  }
+
+  .playback .icon {
+    display: none;
+  }
+
+  .playback select {
+    padding: 0 0.25rem;
   }
 
   /* No room for a line inside. */

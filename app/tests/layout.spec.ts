@@ -9,6 +9,7 @@ const PHONES = [
   [375, 553],
   [375, 667],
   [412, 839],
+  [430, 740],
   [568, 320],
   [600, 440],
   [640, 360],
@@ -303,6 +304,8 @@ test('Undo stays under the finger when it brings back a tool', async ({ page }) 
   for (const [width, height] of [
     [320, 568],
     [390, 664],
+    [430, 740],
+    [500, 740],
     [568, 320],
     [667, 331],
     [852, 331],
