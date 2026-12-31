@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import type { HeightProfile, Member } from '../engine';
+import type { HeightProfile, MaterialId, Member } from '../engine';
 import { changeHeight, type Design, Editor, EMPTY_DESIGN, removeMember, select } from '.';
 import { ProfileFiller } from './profile-filler';
 
@@ -12,6 +12,11 @@ const DESIGN: Design = {
   ...EMPTY_DESIGN,
   structure: { members: [MEMBER, structuredClone(MEMBER)], joints: [] },
   selection: { member: 0, point: null },
+};
+
+const LIMITS = {
+  slenderShare: 0.5,
+  lowestOf: (material: MaterialId) => (material === 'cable' ? 0.05 : 0.25),
 };
 
 /** Sets every height to one number that tells the profiles apart. */
@@ -35,8 +40,7 @@ function setup() {
   };
   const editor: Editor = new Editor(DESIGN, () => filler.designChanged());
   const onProblem = vi.fn();
-  const limits = { slenderShare: 0.5, lowest: 0.25 };
-  const filler: ProfileFiller = new ProfileFiller(engine, editor, limits, onProblem);
+  const filler: ProfileFiller = new ProfileFiller(engine, editor, LIMITS, onProblem);
   const next = async (how: 'answer' | 'fail' = 'answer') => {
     waiting.shift()?.[how]();
     await new Promise((done) => setTimeout(done));
@@ -109,6 +113,21 @@ test("a waiting profile does not go to the member that takes a deleted one's num
   await next();
   expect(height()).toBe(2);
   expect(filler.current).toBeNull();
+});
+
+test('the slender part of a cable can be thinner than that of others', async () => {
+  const thinned = async (material: MaterialId) => {
+    const thin = MEMBER.stations.map((station) => ({ ...station, height: 0.2 }));
+    const members = [{ ...MEMBER, material, stations: thin }];
+    const editor = new Editor({ ...DESIGN, structure: { members, joints: [] } }, () => {});
+    const withHeightProfile = vi.fn(async () => null);
+    const filler = new ProfileFiller({ withHeightProfile }, editor, LIMITS, () => {});
+    await filler.fill('tapered');
+    return withHeightProfile.mock.calls;
+  };
+  const taper = (end: number) => [[expect.anything(), { type: 'tapered', start: 0.2, end }]];
+  expect(await thinned('cable')).toEqual(taper(0.1));
+  expect(await thinned('steel')).toEqual(taper(0.25));
 });
 
 test('a failure is reported', async () => {

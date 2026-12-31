@@ -1,4 +1,4 @@
-import type { Member, Point } from '../engine';
+import type { MaterialId, Member, Point } from '../engine';
 import { removeMember, restyle } from './adjust';
 import { type Design, type MemberStyle, samePoint } from './design';
 
@@ -53,9 +53,13 @@ export function dropDraft(design: Design): Design {
 }
 
 /** Changes what is being drawn. */
-export function restyleNew(design: Design, { material, curve }: MemberStyle): Design {
+export function restyleNew(
+  design: Design,
+  { material, curve }: MemberStyle,
+  heightOf: (material: MaterialId) => number,
+): Design {
   const { draft, isNew } = design;
-  if (isNew) return restyle(design, { material, curve });
+  if (isNew) return restyle(design, { material, curve }, heightOf);
   if (!draft || (draft.material === material && draft.curve === curve)) return design;
   return { ...design, draft: { ...draft, material, curve } };
 }

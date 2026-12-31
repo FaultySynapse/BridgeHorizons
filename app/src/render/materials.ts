@@ -96,7 +96,23 @@ function steel(): Look {
   return { map, roughnessMap, roughness: 0.8, metalness: 0.5 };
 }
 
-const MAKERS: Record<MaterialId, () => Look> = { concrete, timber, steel };
+/** Strands of a rope, which wind around it. */
+function cable(): Look {
+  const metres = [0.8, 0.8] as const;
+  /** From 0 at the edge of a strand to 1 at its middle. */
+  const round = (x: number, y: number) => {
+    const strand = SIZE / 8;
+    return Math.sin((Math.PI * ((x + y) % strand)) / strand);
+  };
+  const map = texture(metres, 'colours', (_, x, y) => {
+    const tone = 0.45 + 0.55 * round(x, y);
+    return [150 * tone, 153 * tone, 158 * tone];
+  });
+  const bumpMap = texture(metres, 'values', (_, x, y) => grey(255 * round(x, y)));
+  return { map, bumpMap, bumpScale: 1, roughness: 0.55, metalness: 0.5 };
+}
+
+const MAKERS: Record<MaterialId, () => Look> = { concrete, timber, steel, cable };
 const made = new Map<MaterialId, Look>();
 
 /** What a material looks like, for one of the renderer's own materials. Made when first needed. */
