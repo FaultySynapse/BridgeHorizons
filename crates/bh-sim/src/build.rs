@@ -131,10 +131,14 @@ pub(crate) fn build(
             if let Some(end) = site.anchors[index - member_count].goes_on {
                 let [start, last] = &ends;
                 let back = match end {
-                    End::Start => start,
-                    End::End => last,
+                    End::Start => [&start[..], &[]],
+                    End::End => [&[], &last[..]],
+                    End::Both => [&start[..], &last[..]],
                 };
-                let back = back.iter().filter(|node| !right.contains(node));
+                let back = back
+                    .into_iter()
+                    .flatten()
+                    .filter(|node| !right.contains(node));
                 (model.supports).extend(back.map(|node| (first + node, Axis::X)));
             }
         } else if shape.as_circle().is_some()

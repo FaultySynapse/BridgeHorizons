@@ -10,8 +10,10 @@ export interface Station {
   height: number;
 }
 
-/** Only the ground is made of soil. */
-export type MaterialId = 'steel' | 'concrete' | 'timber' | 'cable' | 'soil';
+/** What only the ground is made of. Soil is firm clay, and silt soft mud. */
+export type GroundMaterial = 'soil' | 'silt' | 'rock';
+
+export type MaterialId = 'steel' | 'concrete' | 'timber' | 'cable' | GroundMaterial;
 
 /** Runs through its points. */
 export type PathType = 'straight' | 'smooth';
@@ -25,7 +27,11 @@ export type PresetShape = 'oval' | 'triangle' | 'hexagon' | 'octagon';
 /** A circle has one point, its centre, and its height is its diameter. */
 export type ShapeType = 'circle' | PresetShape;
 
-export type CurveType = PathType | ShapeType;
+/**
+ * Only the ground can be a layer. It is straight between its points, which go from left to right, and
+ * the height at each is measured straight up.
+ */
+export type CurveType = PathType | ShapeType | 'layer';
 
 /**
  * Where a member's height goes, seen along the line from its first point to its last. For one that
@@ -120,8 +126,8 @@ export interface Structure {
 /** A part of the ground that members can be built into. */
 export interface Anchor {
   body: Member;
-  /** The end where more of the same ground follows, which keeps it from moving that way. */
-  goesOn?: 'start' | 'end';
+  /** Where more ground follows, which keeps it from moving that way. */
+  goesOn?: 'start' | 'end' | 'both';
 }
 
 /** What is there before the player builds. */
@@ -335,6 +341,8 @@ export interface AnalysisMesh {
   /** The ground that slides, laid out like the nodes and triangles, with nodes of its own. */
   soilNodes?: Float64Array<ArrayBuffer>;
   soilTriangles?: Uint32Array<ArrayBuffer>;
+  /** For each anchor of the site, how many triangles there are up to its last. */
+  soilAnchors?: Uint32Array<ArrayBuffer>;
   /** The ground that can break, in the same way. */
   pilingNodes?: Float64Array<ArrayBuffer>;
   pilingTriangles?: Uint32Array<ArrayBuffer>;
@@ -473,7 +481,10 @@ export interface MaterialEntry {
 
 /** The numbers behind materials and joints, to look up. Mirrors `bh-model`, which explains each. */
 export interface Handbook {
+  /** What can be built with. */
   materials: MaterialEntry[];
+  /** What only the ground is made of. */
+  ground: MaterialEntry[];
   joints: { joint: JointType; costPerVolume: number }[];
   /** Pa */
   glueStrength: number;

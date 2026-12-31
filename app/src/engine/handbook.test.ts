@@ -6,13 +6,17 @@ import type { Handbook } from './types';
 test('the core gives the numbers of the handbook under the names that the app reads', async () => {
   await init({ module_or_path: wasm });
   const book: Handbook = handbook();
-  const { materials, joints, ...bonds } = book;
-  expect(materials.map(({ id }) => id)).toEqual(['steel', 'concrete', 'timber', 'cable', 'soil']);
+  const { materials, ground, joints, ...bonds } = book;
+  expect(materials.map(({ id }) => id)).toEqual(['steel', 'concrete', 'timber', 'cable']);
+  expect(ground.map(({ id, slidesAt }) => [id, slidesAt !== null])).toEqual([
+    ['soil', true],
+    ['silt', true],
+    ['rock', false],
+  ]);
   for (const { id, onlyPulls, slidesAt, costPerVolume, ...numbers } of materials) {
     expect(onlyPulls).toBe(id === 'cable');
-    if (id === 'soil') expect(slidesAt).toBeGreaterThan(0);
-    else expect(slidesAt).toBeNull();
-    expect(costPerVolume > 0).toBe(id !== 'soil');
+    expect(slidesAt).toBeNull();
+    expect(costPerVolume).toBeGreaterThan(0);
     const { density, youngsModulus, tensileStrength, compressiveStrength, ductility } = numbers;
     for (const number of [density, youngsModulus, tensileStrength, compressiveStrength])
       expect(number).toBeGreaterThan(0);

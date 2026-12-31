@@ -85,7 +85,9 @@ const MATERIAL_TEXTS: Record<MaterialId, string> = {
   timber: 'Light, and as strong pulled as pushed. It bends the most, and snaps at once.',
   cable:
     'Holds the most when it is pulled. It goes slack when it is pushed, unless it is a circle or another shape. It snaps at once.',
-  soil: 'Soft ground, such as some banks. It cannot be built with.',
+  soil: 'Firm, wet clay.',
+  silt: 'Soft mud, as rivers leave it. A heavy pier needs a wide foot on it, or has to reach through it.',
+  rock: 'Stronger than concrete in every way.',
 };
 
 export interface MaterialText {
@@ -99,6 +101,20 @@ const describeMaterial = ({ id }: MaterialEntry): MaterialText => ({
   name: MATERIAL_NAMES[id],
   text: MATERIAL_TEXTS[id],
 });
+
+function describeGround({
+  id,
+  slidesAt,
+  density,
+  tensileStrength,
+  compressiveStrength,
+}: MaterialEntry) {
+  const limit =
+    slidesAt === null
+      ? `It takes ${mega(tensileStrength)} MPa when it is pulled and ${mega(compressiveStrength)} MPa when it is pushed`
+      : `It slides along itself at ${mega(slidesAt)} MPa, which is about ${tenths(tonnesPerSquareMetre(slidesAt))} tonnes on each square metre`;
+  return `${MATERIAL_TEXTS[id]} ${limit}, and weighs ${formatNumber(density)} kg/m³.`;
+}
 
 /** One line of the table that compares materials. */
 export interface Property {
@@ -114,22 +130,21 @@ export interface MaterialsText {
   /** What can be built with. */
   materials: MaterialText[];
   properties: Property[];
-  ground: string;
+  /** What only the ground is made of. */
+  ground: MaterialText[];
 }
 
 /** `width` is that of the structure in metres. */
-export function describeMaterials({ materials }: Handbook, width: number): MaterialsText {
-  const isGround = ({ slidesAt }: MaterialEntry) => slidesAt !== null;
-  const built = materials.filter((material) => !isGround(material));
+export function describeMaterials({ materials, ground }: Handbook, width: number): MaterialsText {
   const row = (
     name: string,
     unit: string,
     meaning: string,
     value: (material: MaterialEntry) => string,
-  ) => ({ name, unit, meaning, values: built.map(value) });
+  ) => ({ name, unit, meaning, values: materials.map(value) });
   const beam = formatNumber(10 * 0.5 * width);
   return {
-    materials: built.map(describeMaterial),
+    materials: materials.map(describeMaterial),
     properties: [
       row(
         'Price',
@@ -168,13 +183,10 @@ export function describeMaterials({ materials }: Handbook, width: number): Mater
         ({ ductility }) => (ductility > 0 ? formatNumber(100 * ductility) : 'None'),
       ),
     ],
-    ground: materials
-      .filter(isGround)
-      .map(
-        ({ id, slidesAt, density }) =>
-          `${MATERIAL_TEXTS[id]} It slides along itself at ${mega(slidesAt ?? 0)} MPa, which is about ${tonnesPerSquareMetre(slidesAt ?? 0)} tonnes on each square metre, and weighs ${formatNumber(density)} kg/m³.`,
-      )
-      .join(' '),
+    ground: ground.map((material) => ({
+      ...describeMaterial(material),
+      text: describeGround(material),
+    })),
   };
 }
 
@@ -260,11 +272,13 @@ export function describeJoints(book: Handbook, width: number): JointText[] {
 export function describeGroundJoints({ anchorBoltStrength }: Handbook): string[] {
   return [
     `On hard ground, such as a piling, a bolted member lies in a seat that bears any push. Anchor bolts keep it from lifting off and sliding, with ${mega(anchorBoltStrength)} MPa along the seat. That is about ${formatNumber(Math.round(tonnesPerSquareMetre(anchorBoltStrength) / 100))} tonnes for each patch of 10 cm by 10 cm. A larger seat holds more.`,
-    'Nothing can be bolted to soil. A member in it starts out glued, which holds as much as the soil itself.',
+    'Nothing can be bolted to soil or silt. A member in them starts out glued, which holds as much as the ground there can take itself.',
   ];
 }
 
 /** The mass whose weight presses as hard. */
-const tonnesPerSquareMetre = (pascal: number) => Math.round(pascal / 9810);
+const tonnesPerSquareMetre = (pascal: number) => pascal / 9810;
+
+const tenths = (value: number) => formatNumber(Math.round(10 * value) / 10);
 
 const mega = (pascal: number) => formatNumber(pascal / 1e6);

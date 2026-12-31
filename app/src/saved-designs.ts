@@ -1,4 +1,4 @@
-import type { MaterialId, Placement, Structure } from './engine';
+import type { CurveType, GroundMaterial, MaterialId, Placement, Structure } from './engine';
 
 /** The 1 is the version of what is saved. */
 const DESIGN = 'bridge-horizons.design.1.';
@@ -94,13 +94,13 @@ export function parseStructure(text: string | null): Structure | null {
   }
 }
 
-const MATERIALS: Record<Exclude<MaterialId, 'soil'>, true> = {
+const MATERIALS: Record<Exclude<MaterialId, GroundMaterial>, true> = {
   steel: true,
   concrete: true,
   timber: true,
   cable: true,
 };
-const CURVES: Record<Structure['members'][number]['curve'], true> = {
+const CURVES: Record<Exclude<CurveType, 'layer'>, true> = {
   straight: true,
   smooth: true,
   circle: true,

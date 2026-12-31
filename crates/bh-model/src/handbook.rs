@@ -7,9 +7,12 @@ use crate::{Bond, JointType, Material, MaterialId};
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Handbook {
+    /// What can be built with.
     pub materials: Vec<MaterialEntry>,
+    /// What only the ground is made of.
+    pub ground: Vec<MaterialEntry>,
     pub joints: Vec<JointEntry>,
-    /// How much each square metre of glued edge holds, but for soil, which only holds as much as it
+    /// How much each square metre of glued edge holds, but for soft ground, which only holds as much as it
     /// can take itself. Pa
     pub glue_strength: f64,
     /// The same for the bolts between a member and the seat that it has in hard ground. Pa
@@ -36,13 +39,17 @@ pub struct JointEntry {
 
 impl Handbook {
     pub fn new() -> Self {
+        let entry = |id: MaterialId| MaterialEntry {
+            id,
+            properties: id.properties(),
+        };
         let materials = [
             MaterialId::Steel,
             MaterialId::Concrete,
             MaterialId::Timber,
             MaterialId::Cable,
-            MaterialId::Soil,
         ];
+        let ground = [MaterialId::Soil, MaterialId::Silt, MaterialId::Rock];
         let joints = [
             JointType::Merged,
             JointType::Bolted,
@@ -51,12 +58,8 @@ impl Handbook {
             JointType::Separate,
         ];
         Self {
-            materials: materials
-                .map(|id| MaterialEntry {
-                    id,
-                    properties: id.properties(),
-                })
-                .to_vec(),
+            materials: materials.map(entry).to_vec(),
+            ground: ground.map(entry).to_vec(),
             joints: joints
                 .map(|joint| JointEntry {
                     joint,
@@ -83,9 +86,10 @@ mod tests {
     #[test]
     fn what_it_says_of_bonds_holds_for_every_pair_of_materials() {
         let book = Handbook::new();
-        let built = (book.materials.iter()).filter(|entry| entry.properties.slides_at.is_none());
-        let built: Vec<Material> = built.map(|entry| entry.properties).collect();
-        assert_eq!(built.len(), 4);
+        let of = |entries: &[MaterialEntry]| -> Vec<Material> {
+            entries.iter().map(|entry| entry.properties).collect()
+        };
+        let (built, ground) = (of(&book.materials), of(&book.ground));
         for a in &built {
             for b in &built {
                 assert_eq!(Bond::glue(a, b).strength, book.glue_strength);
@@ -93,8 +97,10 @@ mod tests {
                 let held = Bond::bolts(a, b).strength * book.full_strength_overlap;
                 assert!((held / weaker - 1.0).abs() < 1e-12);
             }
-            let soil = MaterialId::Soil.properties();
-            assert_eq!(Some(Bond::glue(a, &soil).strength), soil.slides_at);
+            for under in &ground {
+                let held = under.slides_at.unwrap_or(book.glue_strength);
+                assert_eq!(Bond::glue(a, under).strength, held);
+            }
         }
     }
 }

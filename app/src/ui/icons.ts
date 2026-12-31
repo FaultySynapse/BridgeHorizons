@@ -58,6 +58,8 @@ const ICONS = {
   cable:
     '<circle cx="12" cy="12" r="2.6"/><circle cx="17.2" cy="12" r="2.6"/><circle cx="6.8" cy="12" r="2.6"/><circle cx="14.6" cy="7.5" r="2.6"/><circle cx="9.4" cy="7.5" r="2.6"/><circle cx="14.6" cy="16.5" r="2.6"/><circle cx="9.4" cy="16.5" r="2.6"/>',
   concrete: '<path d="M4 8.5 12 5l8 3.5v7L12 19l-8-3.5zM4 8.5l8 3.5 8-3.5M12 12v7"/>',
+  silt: '<path d="M4 8q4-2.5 8 0t8 0M4 13q4-2.5 8 0t8 0M4 18q4-2.5 8 0t8 0"/>',
+  rock: '<path d="M4 18l3-9 5-3 6 4 2 8zM7 9l5 4 6-3M12 13v5"/>',
   /** Layers of ground under grass. */
   soil: '<path d="M4 9h16M4 14q4-2.5 8 0t8 0M4 19q4-2.5 8 0t8 0M7 9V6M12 9V5M17 9V6"/>',
   /** A bolt, struck through. */

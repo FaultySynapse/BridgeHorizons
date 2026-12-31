@@ -12,6 +12,7 @@ mod geometry;
 mod handbook;
 mod height;
 mod joint;
+mod layer;
 mod load;
 mod material;
 mod member;

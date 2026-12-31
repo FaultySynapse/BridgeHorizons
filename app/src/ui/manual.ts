@@ -175,8 +175,8 @@ export class Manual {
       paragraph(`You can build with these here: ${listMaterials(this.subject.materials)}.`),
       table,
       list(materials.map(({ id, ...rest }) => ({ icon: MATERIAL_ICONS[id], ...rest }))),
-      heading('h3', 'Soil'),
-      paragraph(ground),
+      heading('h3', 'The ground'),
+      list(ground.map(({ id, ...rest }) => ({ icon: MATERIAL_ICONS[id], ...rest }))),
     ];
   }
 
