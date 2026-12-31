@@ -1,18 +1,19 @@
 import {
   achievementsWithinReach,
+  costBreakdown,
   goalBeforeTest,
   memberAxis,
   memberMiddles,
   memberOutlines,
   memberParts,
   memberPath,
-  structureCost,
   structureJoints,
   structureRamps,
   structureRoad,
 } from './pkg/bh_wasm.js';
 import { serve } from './serve';
 import type {
+  CostBreakdown,
   Evaluation,
   EvaluationRequest,
   JointShape,
@@ -27,7 +28,7 @@ type PlainPart = Omit<MemberPart, 'area'> & { rings: Rings };
 
 serve(
   ({ structure, site, width, goal, achievements, route, parts }: EvaluationRequest): Evaluation => {
-    const cost = structureCost(structure, site, width);
+    const { total: cost, lines } = costBreakdown(structure, site, width) as CostBreakdown;
     const outlines = memberOutlines(structure, site) as Rings[][];
     return {
       members: structure.members.map((member, index) => ({
@@ -45,6 +46,7 @@ serve(
         }),
       ),
       cost,
+      costLines: lines,
       goal: goalBeforeTest(goal, cost),
       achievements: achievementsWithinReach(achievements, structure, site, cost),
       road: route

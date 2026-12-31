@@ -1,4 +1,6 @@
 import type { Achievement, AchievementStanding, GoalPart, Outcome } from '../engine';
+import type { Drawers } from './drawers';
+import { button } from './elements';
 import { describeAchievement, describeFailure, describeGoal } from './goal-text';
 import { icon } from './icons';
 import { medal, setEarned } from './medal';
@@ -44,23 +46,23 @@ export class GoalPanel {
   private shown = '';
 
   /**
-   * The list goes in `root`, the button in `header`, and the verdict in `dock`. `name` is that of the
+   * The list goes in `root`, the button in `header`, and the verdict in `dock`. `drawers` opens it. `name` is that of the
    * scenario, and `onScenarios` is called when the player wants to see the others.
    */
   constructor(
     root: HTMLElement,
     header: HTMLElement,
     dock: HTMLElement,
+    drawers: Drawers,
     name: string,
     goal: readonly GoalPart[],
     achievements: readonly Achievement[],
     onScenarios: () => void,
   ) {
     const list = document.createElement('section');
-    list.className = 'goals panel';
+    list.className = 'goals';
     list.id = 'goals';
     list.setAttribute('aria-label', 'Goals');
-    list.hidden = true;
     this.goalParts = goal.map(describeGoal).map(item);
     this.achievements = achievements.map((what) => {
       const element = item(describeAchievement(what));
@@ -81,19 +83,10 @@ export class GoalPanel {
     list.append(title, heading, parts);
     if (achievements.length > 0) list.append(...group('Achievements', this.achievements));
 
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'goals-button panel';
-    button.textContent = 'Goals';
-    button.setAttribute('aria-controls', list.id);
-    button.setAttribute('aria-expanded', 'false');
-    button.addEventListener('click', () => {
-      list.hidden = !list.hidden;
-      button.setAttribute('aria-expanded', String(!list.hidden));
-    });
-    // A mouse press does not take focus, so that Enter still finishes a member afterwards.
-    button.addEventListener('mousedown', (event) => event.preventDefault());
-    header.append(button);
+    const open = button('Goals', () => {});
+    open.className = 'goals-button panel';
+    drawers.add(open, list);
+    header.append(open);
     root.append(list);
 
     this.verdict.className = 'verdict sign';

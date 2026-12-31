@@ -27,6 +27,8 @@ export type {
   AnalysisResult,
   Anchor,
   Challenge,
+  CostBreakdown,
+  CostLine,
   CurveType,
   Evaluation,
   FailureReason,
