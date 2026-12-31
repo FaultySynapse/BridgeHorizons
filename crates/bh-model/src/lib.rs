@@ -1,4 +1,4 @@
-//! The player's design (members, joints, materials), the place it stands in (anchors) and the rules that apply to it (cost, the main goal, achievements).
+//! The player's design (members, joints, materials), the place it stands in (anchors, supply) and the rules that apply to it (cost, the main goal, achievements).
 //!
 //! This crate must not depend on analysis, rendering or UI.
 //! Units are SI. The design plane is x right, y up.
@@ -20,6 +20,7 @@ mod rules;
 mod score;
 mod shape;
 mod site;
+mod supply;
 mod trim;
 mod vehicle;
 
@@ -40,5 +41,6 @@ pub use rules::{Judge, Moment, Outcome, PassRule, Progress, Reason, Verdict};
 pub use score::{Challenge, Decided, Report, Score};
 pub use shape::Shape;
 pub use site::{Anchor, End, Site};
+pub use supply::{Fastening, JointKind, Supply};
 pub use trim::{MemberPart, Trim, Trimmed, member_outlines, member_parts, toggle_trim, trimmed};
 pub use vehicle::{Axle, Route, Vehicle};

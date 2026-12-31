@@ -56,6 +56,7 @@ export type {
   Standing,
   Station,
   Structure,
+  Supply,
   TestFrame,
   TestLoad,
   TestMessage,

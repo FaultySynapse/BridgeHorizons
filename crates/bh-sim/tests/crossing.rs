@@ -57,6 +57,7 @@ fn banks() -> Site {
     };
     Site {
         anchors: vec![block(-14.0, -10.0), block(10.0, 14.0)],
+        ..Site::default()
     }
 }
 

@@ -4,7 +4,7 @@ import { formatCost, formatHeights, formatPercent, formatTime } from './format';
 // PLACEHOLDER: plain words until scenarios have their own.
 
 /** Named as in the toolbar. */
-const MATERIALS: Record<MaterialId, string> = {
+export const MATERIALS: Record<MaterialId, string> = {
   steel: 'steel',
   concrete: 'concrete',
   timber: 'timber',

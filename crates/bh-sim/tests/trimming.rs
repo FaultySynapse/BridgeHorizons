@@ -94,6 +94,7 @@ fn drop_of_tip(length: f64, depth: f64) -> f64 {
 fn a_beam_trimmed_at_a_post_bends_as_if_it_ended_there() {
     let site = Site {
         anchors: vec![block(-30.0, -20.0, 0.0, 3.0), block(-2.0, 4.0, -7.0, 2.0)],
+        ..Site::default()
     };
     let beam = straight(1.0, &[(-26.0, 0.0), (9.0, 0.0)]);
     // Off the lines between elements.
@@ -118,6 +119,7 @@ fn a_beam_trimmed_at_a_post_bends_as_if_it_ended_there() {
 fn a_beam_trimmed_along_its_length_is_as_deep_as_what_is_left() {
     let site = Site {
         anchors: vec![block(-30.0, -20.0, 0.0, 6.0)],
+        ..Site::default()
     };
     // A slender one covers the upper half of a deep one, from inside the bank to the tip.
     let deep = Member {
@@ -145,6 +147,7 @@ fn a_beam_trimmed_along_its_length_is_as_deep_as_what_is_left() {
 fn what_is_trimmed_away_entirely_is_not_there() {
     let site = Site {
         anchors: vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)],
+        ..Site::default()
     };
     let beam = straight(1.0, &[(-13.0, 0.0), (13.0, 0.0)]);
     let post = straight(1.0, &[(0.0, -4.0), (0.0, 4.0)]);
@@ -168,6 +171,7 @@ fn what_is_trimmed_away_entirely_is_not_there() {
 fn what_is_left_of_a_circle_lies_in_a_notch_and_not_in_a_hole() {
     let site = Site {
         anchors: vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)],
+        ..Site::default()
     };
     let beam = straight(1.0, &[(-13.0, 0.0), (13.0, 0.0)]);
     let circle = member(CurveType::Circle, 0.6, &[(3.0, 0.4)]);
@@ -185,6 +189,7 @@ fn what_is_left_of_a_circle_lies_in_a_notch_and_not_in_a_hole() {
 fn what_lies_in_the_bank_beyond_a_trimmed_part_keeps_its_shape() {
     let site = Site {
         anchors: vec![block(-6.0, 0.0, -1.0, 2.0), block(12.0, 18.0, -1.0, 2.0)],
+        ..Site::default()
     };
     let beam = straight(1.0, &[(-3.0, 0.0), (15.0, 0.0)]);
     let post = straight(1.0, &[(6.0, 3.0), (6.0, -2.0)]);
@@ -204,6 +209,7 @@ fn a_short_piece_beyond_a_trimmed_part_outlasts_a_cut_elsewhere() {
             block(12.0, 18.0, -1.0, 2.0),
             block(2.0, 10.0, -6.0, 2.0),
         ],
+        ..Site::default()
     };
     let beam = straight(1.0, &[(-3.0, 0.0), (9.2, 0.0)]);
     let post = |x: f64, width: f64| straight(width, &[(x, 3.0), (x, -6.0)]);
@@ -225,6 +231,7 @@ fn a_short_piece_beyond_a_trimmed_part_outlasts_a_cut_elsewhere() {
 fn an_arch_without_the_corners_below_a_beam_still_holds_it() {
     let site = Site {
         anchors: vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)],
+        ..Site::default()
     };
     let beam = straight(1.0, &[(-13.0, 0.0), (13.0, 0.0)]);
     let arch = member(

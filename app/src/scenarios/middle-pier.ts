@@ -2,13 +2,16 @@ import { block, type Scenario } from './scenario';
 import { HEAVY_TRUCK } from './vehicles';
 
 /**
- * PLACEHOLDER: a gap of 50 m with a block to stand on halfway, 3 m below the road. None of its
- * numbers are tuned (#132).
+ * PLACEHOLDER: a gap of 50 m with a block to stand on halfway, 3 m below the road, where steel is
+ * cheap. None of its numbers are tuned (#132).
  */
 export const MIDDLE_PIER: Scenario = {
   id: 'middle-pier',
   name: 'Middle pier',
-  site: { anchors: [block(-29, -25), block(-1, 1, -3), block(25, 29)] },
+  site: {
+    anchors: [block(-29, -25), block(-1, 1, -3), block(25, 29)],
+    supply: { materials: { steel: 0.5 } },
+  },
   backdrop: 'cityRiver',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {

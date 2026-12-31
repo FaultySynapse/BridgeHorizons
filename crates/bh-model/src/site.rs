@@ -1,11 +1,14 @@
 use serde::{Deserialize, Serialize};
 
-use crate::Member;
+use crate::{Member, Supply};
 
-/// What a scenario puts in place before the player builds. The player cannot change it.
+/// What a scenario puts in place before the player builds, and what can be had there. The player cannot
+/// change it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Site {
     pub anchors: Vec<Anchor>,
+    #[serde(default)]
+    pub supply: Supply,
 }
 
 /// A part of the ground that members can rest on or be built into.

@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, screenshot, startWith, toggleTool, wholeTest } from './drawing';
+import {
+  dragMouse,
+  drawStrongBridge,
+  press,
+  screenshot,
+  startWith,
+  toggleTool,
+  wholeTest,
+} from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
@@ -206,6 +214,24 @@ test('the address of a locked scenario leads to the first', async ({ page }) => 
   await open(page, 'step-up');
   await press(page, 'Goals');
   await expect(page.getByRole('region', { name: 'Goals' })).toContainText('First crossing');
+});
+
+test('a level says what is not as usual, and does not offer what it lacks', async ({ page }) => {
+  await startWith(page, { 'middle-pier': [] });
+  await open(page, 'long-gap');
+  await press(page, 'Goals');
+  const goals = page.getByRole('region', { name: 'Goals' });
+  await expect(goals).toContainText('Cable: 50% off');
+  await expect(goals).toContainText('No glued joints');
+  await press(page, 'Goals');
+  await drawStrongBridge(page);
+  await toggleTool(page, 'Joint');
+  await press(page, 'Paint select');
+  await dragMouse(page, [0.05, 0.5], [0.95, 0.5]);
+  const type = page.getByRole('combobox', { name: 'Joint type' });
+  await expect(type).toHaveValue('bolted');
+  await expect(type.locator('option[value=glued]')).toBeDisabled();
+  await expect(type.locator('option[value=slide]')).toBeEnabled();
 });
 
 test('all of the ground is in view before anything is built', async ({ page }) => {

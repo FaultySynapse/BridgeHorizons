@@ -37,6 +37,7 @@ fn banks() -> Site {
             soil(-18.0, -10.0, Some(End::Start)),
             soil(10.0, 18.0, Some(End::End)),
         ],
+        ..Site::default()
     }
 }
 
@@ -93,6 +94,7 @@ fn a_block_on_level_soil_sinks_past_prandtls_load() {
     // already take a fifth of the load off.
     let site = Site {
         anchors: vec![soil(-14.0, 14.0, None)],
+        ..Site::default()
     };
     let strength = MaterialId::Soil.properties().slides_at.unwrap();
     let expected = (2.0 + std::f64::consts::PI) * strength * 2.0 * WIDTH;
@@ -158,6 +160,7 @@ fn soil_that_goes_on_is_held_at_that_end_only() {
     ] {
         let site = Site {
             anchors: vec![soil(-6.0, 6.0, goes_on)],
+            ..Site::default()
         };
         let block = straight(MaterialId::Timber, [(-1.0, 0.4), (1.0, 0.4)], 1.0);
         let pin = |x: f64| Member {
