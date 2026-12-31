@@ -460,6 +460,10 @@ const triangle = (): Member[] => [
     [-0.45, 3.8],
   ]),
 ];
+/** Wood is never bolted to wood. */
+const typesFor = (a: string, b: string, types: JointType['type'][]) =>
+  types.filter((type) => type !== 'bolted' || a !== 'timber' || b !== 'timber');
+
 const SCENES: Record<string, () => Structure> = {
   planksWarren: () => all(warren(), { type: 'merged' }),
   planksWeak: () => all(kingpost(), { type: 'merged' }),
@@ -529,7 +533,7 @@ const SCENES: Record<string, () => Structure> = {
   pins: () => ({ members: pins(), joints: [] }),
   ...Object.fromEntries(
     (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
-      (['merged', 'bolted'] as const).map((type) => [
+      typesFor(material, material, ['merged', 'bolted']).map((type) => [
         `shapes-${material}-${type}`,
         () => all(shapes(material), { type }),
       ]),
@@ -537,7 +541,7 @@ const SCENES: Record<string, () => Structure> = {
   ),
   ...Object.fromEntries(
     (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
-      (['merged', 'bolted'] as const).map((type) => [
+      typesFor(material, material, ['merged', 'bolted']).map((type) => [
         `trimmed-${material}-${type}`,
         () => all(crossed(material), { type }),
       ]),
@@ -548,7 +552,7 @@ const SCENES: Record<string, () => Structure> = {
   ...Object.fromEntries(
     (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((host) =>
       (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((guest) =>
-        (['merged', 'bolted', 'glued', 'slide', 'separate'] as const).map((type) => [
+        typesFor(host, guest, ['merged', 'bolted', 'glued', 'slide', 'separate']).map((type) => [
           `${host}-${guest}-${type}`,
           () =>
             all(

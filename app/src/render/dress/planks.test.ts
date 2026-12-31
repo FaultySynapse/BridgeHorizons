@@ -298,6 +298,21 @@ test('a large beam goes on just far enough for the planks at its end', () => {
   }
 });
 
+test('no peg goes through the iron plate over a pocket', () => {
+  const pegsAt = (x: number) => {
+    const made = dressed([
+      bar(p(-4, 0), p(4, 0), 1),
+      bar(p(0, -3), p(0, 3), 0.3, 'steel'),
+      bar(p(x, 0), p(x + 0.5, 3), 0.3),
+    ]);
+    expect(made.pieces.some(({ surface }) => surface === 'iron')).toBe(true);
+    return pegsIn(made).length;
+  };
+  expect(pegsAt(0.4)).toBe(0);
+  // Beside the plate there is one.
+  expect(pegsAt(2)).toBe(1);
+});
+
 test('a trimmed beam does not go on inside of a plank that it only meets elsewhere', () => {
   const beam = bar(p(0, 0), p(4, 0), 1);
   const made = dressed([

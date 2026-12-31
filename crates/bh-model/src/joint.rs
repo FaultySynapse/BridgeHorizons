@@ -126,7 +126,7 @@ impl JointType {
 }
 
 /// A player's choice for one joint. Those without one are of the default type, and so are those
-/// whose choice does not suit their materials.
+/// whose choice does not suit their materials, but for bolts where there is only a merged joint.
 ///
 /// It applies to the overlap of the two parts nearest to `near`, however far that is. So it follows
 /// the only joint of two parts anywhere, but can jump between several (#79). It waits, without
