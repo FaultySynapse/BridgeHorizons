@@ -41,7 +41,7 @@ test('two open tabs do not undo what the other saved', () => {
   two.addPass('gap', ['timber']);
   two.addPass('river', []);
   expect(new ProgressStore(() => device).all.passed).toEqual({
-    gap: { achievements: ['timber', 'sturdy'] },
+    gap: { achievements: ['sturdy', 'timber'] },
     river: { achievements: [] },
   });
 });
@@ -91,6 +91,35 @@ test('paying for a scenario uses up points, also in another tab', () => {
   // A later pass does not lose it.
   one.addPass('gap', ['boltless']);
   expect(new ProgressStore(() => device).all.bought).toEqual({ hill: 2 });
+});
+
+test('clearing leaves nothing, and no other tab brings it back', () => {
+  const device = storage();
+  const [one, two] = [new ProgressStore(() => device), new ProgressStore(() => device)];
+  one.addPass('gap', ['sturdy', 'timber']);
+  one.buy('hill', { after: 'gap', price: 2 });
+  two.refresh();
+  one.clear();
+  expect(one.all).toMatchObject(NO_PROGRESS);
+  expect(new ProgressStore(() => device).all).toMatchObject(NO_PROGRESS);
+  // Something new that it passes from here on counts.
+  two.addPass('river', ['thrifty']);
+  const river = { river: { achievements: ['thrifty'] } };
+  expect(new ProgressStore(() => device).all).toMatchObject({ passed: river, bought: {} });
+  expect(new ProgressStore(() => device).of('gap')).toBeNull();
+  one.clear();
+  two.refresh();
+  expect(two.of('river')).toBeNull();
+});
+
+test('can be cleared without storage', () => {
+  const store = new ProgressStore(() => {
+    throw new Error('Blocked');
+  });
+  store.addPass('gap', ['sturdy']);
+  store.clear();
+  store.refresh();
+  expect(store.of('gap')).toBeNull();
 });
 
 test('damaged saves are skipped, and the rest is kept', () => {

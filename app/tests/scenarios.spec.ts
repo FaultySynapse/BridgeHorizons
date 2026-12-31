@@ -160,6 +160,48 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await expect(page.getByRole('region', { name: 'Goals' })).toContainText('First crossing');
 });
 
+test('clearing progress asks first, then starts again and keeps the bridges', async ({ page }) => {
+  await startWith(page, { 'first-crossing': ['thrifty'], 'heavy-load': ['timber'] });
+  await open(page);
+  await drawStrongBridge(page);
+  const cost = page.getByText(/^Cost \$[1-9]/);
+  await expect(cost).toBeVisible();
+  // A test that was passed is still on screen, and must not count again.
+  await press(page, 'Test');
+  await expect(timeline(page)).toBeVisible();
+  await timeline(page).fill(await wholeTest(page));
+  await openMap(page);
+  const clear = map(page).getByRole('button', { name: 'Clear progress' });
+  await expect(clear).toBeHidden();
+  await press(page, 'Dev mode');
+  await press(page, 'Unlock all');
+  const passes = map(page).getByText(/^Passed, with/);
+  await expect(passes).toHaveCount(2);
+  const question = page.getByRole('dialog', { name: 'Clear all progress?' });
+
+  await clear.click();
+  await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await clear.click();
+  await question.getByRole('button', { name: 'Keep it' }).click();
+  await expect(passes).toHaveCount(2);
+
+  await clear.click();
+  await question.getByRole('button', { name: 'Clear it all' }).click();
+  await expect(passes).toHaveCount(0);
+  await expect(map(page)).toContainText('0 achievement points to spend');
+  await expect(map(page).getByRole('link')).toHaveCount(0);
+  await press(page, 'Close');
+  await expect(timeline(page)).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Goals' }).getByText('Earned')).toHaveCount(0);
+
+  await page.goto('./');
+  await expect(cost).toBeVisible();
+  await openMap(page);
+  await expect(passes).toHaveCount(0);
+});
+
 test('the address of a locked scenario leads to the first', async ({ page }) => {
   await open(page, 'step-up');
   await press(page, 'Goals');
