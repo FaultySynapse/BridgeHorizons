@@ -7,8 +7,8 @@ import type { TestMessage, TestRecording, TestReport, TestRequest } from './type
  * enlarge movement from it, and weight can take that long to come on.
  */
 const FIRST_FRAMES = 30;
-/** Frames in each later message. More would make the player wait longer when a test runs slowly. */
-const FRAMES = 10;
+/** Frames in each later message. With more, playback would slow down sooner when a test runs slowly. */
+const FRAMES = 5;
 
 const ready = init();
 // The request reports a failed load. This stops it from also being reported as unhandled.

@@ -212,10 +212,10 @@ test('waits for the rest of a test that arrives in parts', () => {
   const { player, seen } = setup();
   const { meshes, frames } = recording;
   player.start({ meshes, frames: frames.slice(0, 31) }, false);
-  run(2);
-  expect(seen.time).toBeCloseTo(1);
+  run(8);
+  expect(seen.time).toBeCloseTo(1, 2);
   player.add({ meshes: [], frames: frames.slice(31) }, true);
-  run(1);
+  run(1.25);
   expect(seen.time).toBeCloseTo(2, 1);
 });
 
