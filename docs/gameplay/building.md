@@ -22,7 +22,7 @@ Asked for on 2026-12-30, and built in a first version:
 - **Tools** fit the controls to the task: build, joint, shape, pattern, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there, and the middle is marked and snaps. Curve type and material stay in view and can change at any moment. After the drag there is a button to confirm.
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
-- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
+- **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored. Drawing an arch through a beam, and then cutting off the corner that sticks out, is what it is for. When a member moves, the cut moves along for as long as the crossing it was made at is there. Cuts shape the bridge before a test starts, and its motion does not change them.
 - **Cables** are cheaper than steel, and cannot be pushed.
 - **Choosing**: where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved.
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
@@ -86,10 +86,10 @@ How we read v's shapes, to be tried out:
 
 How we read trimming, to be tried out:
 
-- Members and the ground split a member where they overlap it, whatever the joint is. Each overlap is a part of its own, and so is each stretch between two. Edges that only touch split nothing, and neither does a member that crosses itself.
+- Members and the ground split a member where they overlap it, whatever the joint is. Each overlap is a part of its own, and so is each stretch between two, or a corner of a few centimetres that sticks out. Edges that only touch split nothing, and neither does a member that crosses itself.
 - A trimmed part has no price, weight or joints. If the place that two members share is trimmed from one of them, they only touch there, so nothing holds them together.
 - Trimming one member never changes how it splits others.
-- When members move, a trimmed part stays with what it lies between. If that is gone, the part is back, and is trimmed again once it returns. A new member through a trimmed part does not bring it back. Deleting what it lies between brings it back for good.
+- While its crossing is gone, a trimmed part is back. It is trimmed again once the crossing returns. Other crossings make no difference to it. A part between two crossings needs both. A member that no longer goes all the way through has stopped crossing, and one that is turned end for end crosses anew. On a member that weaves through another, a long drag can still move the cut to the next crossing that looks the same ([#205](https://github.com/FaultySynapse/BridgeHorizons/issues/205)). If the crossing is dragged past another one, all up to it is trimmed. A new member through a trimmed part does not bring it back. Deleting what it lies between brings it back for good.
 
 How we read v's helpers, to be tried out. They are for players who want a truss or a row of posts, while [solid shapes](vision.md) stay at the heart of the game:
 
@@ -169,7 +169,7 @@ Joints so far, as a placeholder:
 - [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
-- [What should trimming do to price, and to later changes?](https://github.com/FaultySynapse/BridgeHorizons/issues/165)
+- [Is what the player trims free?](https://github.com/FaultySynapse/BridgeHorizons/issues/165)
 - [Which preset shapes should there be, and how far can they be changed?](https://github.com/FaultySynapse/BridgeHorizons/issues/185)
 - [How should cables behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/166)
 - [Which side is "above" on an upright post, and what stays in place when switching?](https://github.com/FaultySynapse/BridgeHorizons/issues/170)
