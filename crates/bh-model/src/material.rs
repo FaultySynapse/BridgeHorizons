@@ -12,7 +12,8 @@ pub enum MaterialId {
     Soil,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Material {
     /// kg/m³
     pub density: f64,

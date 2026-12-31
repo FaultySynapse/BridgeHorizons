@@ -463,6 +463,40 @@ export type TestMessage =
       member: number | null;
     };
 
+/** What a material can do. Mirrors `Material` in `bh-model`. */
+export interface MaterialEntry {
+  id: MaterialId;
+  /** kg/m³ */
+  density: number;
+  /** Pa */
+  youngsModulus: number;
+  poissonRatio: number;
+  /** Pa */
+  tensileStrength: number;
+  /** Pa */
+  compressiveStrength: number;
+  /** Whether it goes slack when it is pushed. */
+  onlyPulls: boolean;
+  /** How much it stretches for good before it breaks, as a share of its length. */
+  ductility: number;
+  /** The shear stress at which it slides along itself, if it is soil. Pa */
+  slidesAt: number | null;
+  /** Game currency per m³ */
+  costPerVolume: number;
+}
+
+/** The numbers behind materials and joints, to look up. Mirrors `bh-model`, which explains each. */
+export interface Handbook {
+  materials: MaterialEntry[];
+  joints: { joint: JointType; costPerVolume: number }[];
+  /** Pa */
+  glueStrength: number;
+  /** Pa */
+  anchorBoltStrength: number;
+  /** Metres. */
+  fullStrengthOverlap: number;
+}
+
 /** Something heavy that the player puts on the structure. Mirrors `bh-model`. */
 export interface TestLoad {
   /** Tells loads apart while they change. Only the app uses it. */

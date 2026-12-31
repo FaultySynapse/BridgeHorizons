@@ -17,7 +17,7 @@ export const MATERIAL_NAMES: Record<MaterialId, string> = {
   soil: 'Soil',
 };
 
-const MATERIAL_ICONS: Record<MaterialId, IconName> = {
+export const MATERIAL_ICONS: Record<MaterialId, IconName> = {
   steel: 'steel',
   concrete: 'concrete',
   timber: 'timber',
