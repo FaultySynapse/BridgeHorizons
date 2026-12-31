@@ -55,7 +55,7 @@ impl Score {
         loads: usize,
         design: Design,
     ) -> Option<Self> {
-        let judge = Judge::new(goal, vehicles, loads, design.cost)?;
+        let judge = Judge::new(goal, vehicles, loads, &design)?;
         let start = |achievement: &Achievement| {
             let standing = achievement.standing(&design, None);
             (

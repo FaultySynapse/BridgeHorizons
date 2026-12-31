@@ -21,7 +21,10 @@ export interface Setting {
   readonly horizon: 'hills' | 'buildings' | 'rocks';
 }
 
-/** PLACEHOLDER (#248): only for looks. Nothing stops a bridge from reaching down to the floor. */
+/**
+ * PLACEHOLDER (#248). Nothing stops a bridge from reaching down to the floor, but `below` has to leave
+ * room for the ships and boats of the scenarios that `keepClear` for them.
+ */
 export const SETTINGS: Readonly<Record<Backdrop, Setting>> = {
   // A little above the foot of the ground, so that it stands in the water.
   forestRiver: { floor: 'water', below: -0.4, horizon: 'hills' },

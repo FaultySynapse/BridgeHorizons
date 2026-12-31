@@ -8,9 +8,11 @@ import {
   type Vector3 as Vector,
 } from 'three';
 import { type Backdrop, SETTINGS } from '../../backdrop';
+import type { Clearance } from '../../engine';
 import { hazeUniforms, setFade } from '../haze';
 import type { Room } from '../layout';
 import { type Ground, landAround } from './land';
+import { thatPass } from './passing';
 import { makeSurfaces, type Surfaces } from './surfaces';
 import { TEMPLATES } from './templates';
 
@@ -36,8 +38,8 @@ export class Scenery {
     this.object.add(this.sky, this.surroundings);
   }
 
-  /** Builds the place around the ground that the player builds on. */
-  set(ground: readonly Ground[]): void {
+  /** Builds the place around the ground that the player builds on, with what gets past the bridge. */
+  set(ground: readonly Ground[], passing: readonly Clearance[] = []): void {
     this.surroundings.traverse((object) => {
       if (object instanceof InstancedMesh) object.dispose();
       if (object instanceof Mesh) object.geometry.dispose();
@@ -46,7 +48,9 @@ export class Scenery {
     const { room, surfaces, backdrop } = this;
     const { below, stream = 0 } = SETTINGS[backdrop];
     const land = landAround(ground, below);
-    if (land) this.surroundings.add(...TEMPLATES[backdrop]({ ...land, room, surfaces, stream }));
+    if (!land) return;
+    const place = { ...land, room, surfaces, stream };
+    this.surroundings.add(...TEMPLATES[backdrop](place), ...thatPass(place, passing));
   }
 
   /** Makes it pale, so that it does not compete with colours that stand for values. */

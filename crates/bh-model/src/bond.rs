@@ -12,7 +12,7 @@ pub struct Bond {
 
 impl Bond {
     /// PLACEHOLDER: a common structural glue, in a layer 2 mm thick. The same for every material.
-    const GLUE: Self = Self {
+    pub(crate) const GLUE: Self = Self {
         strength: 10e6,
         stiffness: 0.5e12,
     };
@@ -30,14 +30,16 @@ impl Bond {
         })
     }
 
+    /// PLACEHOLDER: each metre along the overlap of two bolted beams holds this many times what the weaker
+    /// one can take when it is pushed.
+    pub(crate) const BOLTS_PER_METRE: f64 = 2.0;
+
     /// Bolts bear on the material around them, so the softer one decides how much they hold.
     ///
-    /// PLACEHOLDER: each metre along the overlap of two beams holds twice what the weaker one can
-    /// take when it is pushed, and the two shift by 1 mm before the bolts fail.
+    /// PLACEHOLDER: the two shift by 1 mm before the bolts fail.
     pub(crate) fn bolts(a: &Material, b: &Material) -> Self {
-        const PER_METRE: f64 = 2.0;
         const SHIFT: f64 = 1e-3;
-        let strength = PER_METRE * a.compressive_strength.min(b.compressive_strength);
+        let strength = Self::BOLTS_PER_METRE * a.compressive_strength.min(b.compressive_strength);
         Self {
             strength,
             stiffness: strength / SHIFT,

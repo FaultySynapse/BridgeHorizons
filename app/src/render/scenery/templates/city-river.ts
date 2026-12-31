@@ -57,7 +57,7 @@ export const cityRiver: Template = (place) => {
     const ends = [rimOf(left, COURSE, place)(z), rimOf(right, COURSE, place)(z)] as const;
     street.add(archBridge(ends, floor, Math.min(left.top, right.top)).translate(0, 0, z), STONE);
     const x = ends[1] - 7;
-    riverBoat(street, { x: x - 6, y: floor, z: -52 });
+    riverBoat(street, { x: x - 6, y: floor, z: -64 });
     riverBoat(street, { x: ends[0] + 4, y: floor, z: -84 });
   }
   return [

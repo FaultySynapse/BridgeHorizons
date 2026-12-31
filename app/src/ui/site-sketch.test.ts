@@ -33,6 +33,15 @@ test('draws the gap between the banks, up to the height of the far one', () => {
   expect(sketch.match(/class="wheel"/g)).toHaveLength(3);
 });
 
+test('shows what has to stay clear', () => {
+  const site = { anchors: [block(-14, -10, 0), block(10, 14, 0)] };
+  const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
+  const clear = [{ left: -5, right: 7, bottom: -4, top: -1 }];
+  const sketch = sketchSite(site, route, vehicle, 'truck', 'forestRiver', clear);
+  expect(sketch).toMatch(/class="clear" x="-5" y="1" width="12" height="3"/);
+  expect(sketchSite(site, route, vehicle, 'truck', 'forestRiver')).not.toContain('class="clear"');
+});
+
 test('its frame holds the whole site and a vehicle longer than the bank', () => {
   const site = { anchors: [block(-14, -10, 0), block(10, 14, 2)] };
   const sketch = sketchSite(

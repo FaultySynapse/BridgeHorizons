@@ -33,6 +33,7 @@ const PANELS = [
   '.modes',
   '.hud',
   '.goals-button',
+  '.manual-button',
   '.goals',
   '.cost-panel',
   '.layers',

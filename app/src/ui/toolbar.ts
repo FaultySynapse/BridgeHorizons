@@ -28,6 +28,8 @@ import { PULL_HINTS } from './pull-button';
 export interface ToolbarState extends ToolBarState {
   /** What to say when there is nothing more pressing, or an empty string. */
   note: string;
+  /** What is wrong with the design that the player can do something about while adding to it, or empty. */
+  warning: string;
   /** What new members are made of, and their curve. */
   newStyle: Style;
   /** What the shape tool adds. */
@@ -151,7 +153,7 @@ const isPattern = (tool: ToolId) => tool === 'pattern' || tool === 'copy';
  * to begin a drag that nothing on screen suggests. What tools can do is for the manual and tutorial.
  */
 export function hintFor(state: ToolbarState): string {
-  const { editing, tool, note, selected, problem, ownWeightProblem } = state;
+  const { editing, tool, note, warning, selected, problem, ownWeightProblem } = state;
   // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
   if (!editing) return note;
@@ -159,6 +161,7 @@ export function hintFor(state: ToolbarState): string {
   if (isPattern(tool) && state.pattern.filling === 'no room') {
     return 'There is no room between those two';
   }
+  if (warning && (tool === 'build' || tool === 'shape')) return warning;
   // While something is added, what is wrong elsewhere can wait.
   if (tool === 'build' || tool === 'shape' || isPattern(tool)) return dragHint(state);
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
@@ -166,6 +169,7 @@ export function hintFor(state: ToolbarState): string {
     if (!state.loads.canAdd) return 'Build something first, to put loads on';
     return state.loads.hanging ? HANGING : '';
   }
+  if (warning && tool !== 'joint') return warning;
   if (tool === 'joint') return describeBonds(state.joints) || dragHint(state);
   if (tool === 'modify') return selected ? '' : note;
   return dragHint(state);

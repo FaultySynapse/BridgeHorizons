@@ -1,5 +1,5 @@
 import { type Backdrop, SETTINGS, type Setting } from '../backdrop';
-import type { Point, Route, Site, Vehicle } from '../engine';
+import type { Point, Rectangle, Route, Site, Vehicle } from '../engine';
 import type { VehicleLook } from '../vehicle-look';
 
 /** Reaches past the edges of any picture. */
@@ -28,6 +28,7 @@ export function sketchSite(
   vehicle: Vehicle,
   look: VehicleLook,
   backdrop: Backdrop,
+  clear: readonly Rectangle[] = [],
 ): string {
   const { floor, below, stream, horizon } = SETTINGS[backdrop];
   const outlines = anchors.map(({ body }) => outline(body.stations));
@@ -58,6 +59,7 @@ export function sketchSite(
     ...outlines.map((points, i) => shape(anchors[i]?.body.material ?? 'concrete', points)),
     box('road', -FAR, near, from.y + 0.25, from.y - 0.25),
     box('road', far, FAR, to.y + 0.25, to.y - 0.25),
+    ...clear.map(({ left, right, top, bottom }) => box('clear', left, right, top, bottom)),
     `<path class="gap" d="M${near} ${-from.y}L${far} ${-to.y}"/>`,
     DRAW[look](vehicle, front, from.y + 0.25, length),
   ];

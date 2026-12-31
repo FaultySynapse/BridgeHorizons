@@ -60,7 +60,7 @@ What we made of v's list, for v to react to:
 
 v wants to see through water to the bed, and to build supports on it. The last three places do that: the ground is cut open at the front with the water on it. Building on the bed may be ruled out in some scenarios, and other water may be very deep, like the Golden Gate, the Bay Bridge or a viaduct.
 
-How deep the gap looks has no effect on the rules yet: ships, traffic and aircraft do not limit where the player builds.
+v: "ships and planes should be used to explain build limits." So a scenario can have areas that the bridge must [keep clear](scenarios.md), and the place shows why: a ship or a boat in the water, an airliner coming in to land, or the traffic on the road. How deep the gap looks has no other effect on the rules.
 
 ## Joints and members
 
@@ -113,7 +113,7 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 
 ## Open
 
-- [Do these places look right, and should what is in them limit the bridge?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
+- [Where should ships, boats, traffic and planes limit the bridge, and how strictly?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
 - [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)
 
