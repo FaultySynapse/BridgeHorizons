@@ -231,7 +231,8 @@ let shownLayers: LayerChoice = { stress: false, strain: false, movement: false, 
 const movement = new Glide(MOVEMENT_SECONDS, () => {
   if (!player.active) showLayers();
 });
-const prefersStillness = window.matchMedia('(prefers-reduced-motion: reduce)');
+/** Asks each time, because a list that is kept can be behind when the player changes this. */
+const prefersStillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const layers = new LayersPanel(
   ui,
   { stress: stressSwatches(), forces: FORCE_COLOURS },
@@ -239,7 +240,7 @@ const layers = new LayersPanel(
     const switched = choice.movement !== shownLayers.movement;
     shownLayers = choice;
     const target = choice.movement ? exaggeration : 0;
-    if (!player.active && switched && !prefersStillness.matches) movement.moveTo(target);
+    if (!player.active && switched && !prefersStillness()) movement.moveTo(target);
     else movement.set(target);
     showLayers();
     // So that it is enlarged as suits the bridge when it is switched on again.

@@ -179,6 +179,9 @@ test('bends gently when movement is switched on, and at once for those who prefe
   expect(await frames()).toBeGreaterThan(3);
   expect(await frames()).toBeGreaterThan(3);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  const isStill = () =>
+    page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  await expect.poll(isStill).toBe(true);
   expect(await frames()).toBeLessThanOrEqual(2);
 });
 
