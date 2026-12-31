@@ -1,7 +1,9 @@
 import { Matrix4, type Mesh } from 'three';
 import { random } from '../../textures';
 import { City, row, skyline } from '../buildings';
-import { type Buried, bury, DUCK, METRO, MOLE, PHONE_BOX } from '../buried';
+import { type Buried, bury } from '../buried/buried';
+import { BASEMENT, CABLES, WATER_MAIN } from '../buried/finds';
+import { DUCK, METRO, MOLE, PHONE_BOX } from '../buried/jokes';
 import {
   type Course,
   cutBank,
@@ -23,7 +25,13 @@ import { TRAFFIC_ENDS } from '../surfaces';
 import type { Place, Template } from '../template';
 import { car, lamp, lorry } from '../traffic';
 
-const BURIED: Buried = { left: [PHONE_BOX, MOLE], right: [DUCK, METRO] };
+const BURIED: Buried = {
+  left: [
+    [BASEMENT, MOLE],
+    [CABLES, PHONE_BOX],
+  ],
+  right: [[WATER_MAIN], [CABLES, METRO], [DUCK]],
+};
 
 const FAR = 700;
 const COURSE: Course = {};

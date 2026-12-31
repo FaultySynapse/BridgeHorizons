@@ -7,7 +7,7 @@ import {
 import { expect, test } from 'vitest';
 import { hazy } from './haze';
 import { solidMaterial } from './materials';
-import { unrepeated, varied } from './unrepeated';
+import { hideRepeats, unrepeated, varied } from './unrepeated';
 
 const { lambert, physical } = ShaderLib;
 /** What the renderer would compile. */
@@ -62,4 +62,13 @@ test('materials only share a program if their shaders are the same', () => {
   expect(key(unrepeated(plain(), a))).not.toBe(key(unrepeated(plain(), b)));
   expect(key(unrepeated(plain(), a))).not.toBe(key(unrepeated(hazy(plain()), a)));
   expect(key(unrepeated(plain(), a))).not.toBe(key(plain()));
+});
+
+test('changes no shader for a slow device', () => {
+  const material = unrepeated(new MeshLambertMaterial(), { shift: [1, 1], shade: 0.1 });
+  hideRepeats(false);
+  expect(shaderOf(material)).toBe(lambert.fragmentShader);
+  expect(material.customProgramCacheKey()).toBe(new MeshLambertMaterial().customProgramCacheKey());
+  hideRepeats(true);
+  expect(shaderOf(material)).not.toBe(lambert.fragmentShader);
 });

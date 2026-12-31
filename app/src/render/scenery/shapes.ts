@@ -79,6 +79,7 @@ export function wall(rows: readonly (readonly Vector3[])[], flipped = false): Bu
 }
 
 type Triple = readonly [number, number, number];
+export type Spot = readonly [x: number, y: number];
 
 /** Swaps two corners of a level triangle that faces down. */
 function turnUp(position: BufferGeometry['attributes'][string], first: number): void {
