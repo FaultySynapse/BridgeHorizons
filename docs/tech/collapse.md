@@ -139,7 +139,7 @@ A [drawn steel beam](../../crates/bh-sim/tests/test_run.rs) built in at both end
 
 Nothing gives way in these. Stretching steel is not timed in WebAssembly yet. Natively, random steel designs took no longer than when steel snapped at once.
 
-So a test can play while it is still being computed until it breaks up, when a large one falls behind ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)). Pause, reverse and slow motion come from saved frames. Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
+So a test can play while it is still being computed until it breaks up, when a large one falls behind ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)). [`Playback`](../../app/src/playback/playback.ts) then slows down as what is ahead runs out, so that it hardly ever has to stop and wait. Pause, reverse and slow motion come from saved frames. Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
 
 ## Limits
 
