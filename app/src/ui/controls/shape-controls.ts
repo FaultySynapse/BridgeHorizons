@@ -1,5 +1,6 @@
 import type { MaterialId, ShapeType } from '../../engine';
-import { row } from '../elements';
+import { group } from '../elements';
+import type { PickButton } from '../pick-button';
 import { materialPicker, type Style, shapePicker } from './style-pickers';
 
 /** What new shapes are. */
@@ -15,24 +16,23 @@ export interface ShapeActions {
 
 /** What the shape tool offers. */
 export class ShapeControls {
-  private readonly row = row();
-  private readonly shape: HTMLSelectElement;
-  private readonly material: HTMLSelectElement;
+  private readonly group = group();
+  private readonly shape: PickButton;
+  private readonly material: PickButton;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: ShapeActions) {
     this.shape = shapePicker('all', actions.pickShape);
     this.material = materialPicker(materials, (material) => actions.restyle({ material }));
-    this.row.classList.add('fitted');
-    this.row.append(this.shape, this.material);
-    root.append(this.row);
+    this.group.append(this.shape.element, this.material.element);
+    root.append(this.group);
   }
 
   /** Null while the tool is not active. */
   update(state: ShapeState | null): void {
-    this.row.hidden = !state;
+    this.group.hidden = !state;
     if (!state) return;
-    this.shape.value = state.shape;
-    this.material.value = state.material;
+    this.shape.show(state.shape);
+    this.material.show(state.material);
   }
 }
 

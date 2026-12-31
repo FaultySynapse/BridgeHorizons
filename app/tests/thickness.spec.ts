@@ -67,9 +67,11 @@ test('the side is picked before drawing, and is left or right on a steep member'
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expect(thickness(page)).toHaveValue('above');
   expect(await names(page)).toEqual(['Above', 'Middle', 'Below']);
+  await toggleTool(page, 'Build');
   await dragMouse(page, [0.8, 0.45], [0.86, 0.2]);
   await expect.poll(() => names(page)).toEqual(['Left', 'Middle', 'Right']);
   await expect(thickness(page)).toHaveValue('above');
+  await toggleTool(page, 'Build');
   await dragMouse(page, [0.17, 0.2], [0.23, 0.45]);
   await expect.poll(() => names(page)).toEqual(['Right', 'Middle', 'Left']);
   await expect(thickness(page)).toHaveValue('above');
@@ -78,6 +80,6 @@ test('the side is picked before drawing, and is left or right on a steep member'
   await expect(thickness(page)).toBeHidden();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await page.mouse.click(0.5 * width, 0.25 * height);
-  await expect(page.getByText(/^Size /).or(page.getByText(/^Width /))).toBeVisible();
+  await expect(page.locator('output', { hasText: /^(Size|Width) / })).toBeVisible();
   await expect(thickness(page)).toBeHidden();
 });

@@ -188,6 +188,6 @@ test('a joint that is pulled too hard is marked while stress shows', async ({ pa
   // A member that is being drawn has joints too, and does not take the mark away.
   await toggleTool(page, 'Build');
   for (const y of [0.4, 0.6]) await page.mouse.click(0.45 * width, y * height);
-  await expect(hint(page)).toHaveText(/draw the next one/);
+  await expect(hint(page)).toHaveText(/to bend it$/);
   await expect.poll(() => isPurple(page)).toBe(true);
 });

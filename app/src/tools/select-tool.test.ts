@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { type Design, removeMembers, restyleGroup } from '../editor';
+import { type Design, restyleGroup } from '../editor';
 import type { Member } from '../engine';
 import { at, choose, DESIGN, nameOf, offered, pixel, setup } from './fixture';
 
@@ -21,7 +21,7 @@ const level = (...heights: number[]): Design => ({
 function start(design = level(0, 3, 6, 9)) {
   const world = setup(design);
   const { editor, tools } = world;
-  tools.toggle('select');
+  tools.pick('select');
   const heightAt = (index: number) =>
     editor.design.structure.members[index]?.stations[0]?.position.y;
   const selected = () => editor.design.group.map(heightAt).sort();
@@ -42,8 +42,7 @@ function start(design = level(0, 3, 6, 9)) {
       ...design,
       structure: { ...design.structure, members: [...design.structure.members] },
     }));
-  const remove = () => editor.apply((design) => removeMembers(design, design.group));
-  return { ...world, selected, left, lit, press, drag, touch, remove };
+  return { ...world, selected, left, lit, press, drag, touch };
 }
 
 test('a drag selects all that it crosses, however fast, and the next adds to them', () => {
@@ -125,14 +124,14 @@ test('where members overlap, a press lets the player choose one', () => {
 });
 
 test('all go as one edit, and undo brings them back selected', () => {
-  const { tools, drag, remove, left, lit, selected, draw } = start();
+  const { tools, drag, left, lit, selected, draw } = start();
   drag([5, 1.5], [5, 7.5]);
-  remove();
+  tools.removeGroup();
+  expect(tools.active).toBe('modify');
   expect(left()).toEqual([0, 9]);
   expect(selected()).toEqual([]);
   // The view still has the old indices.
   expect(lit()).toEqual([]);
-  expect(tools.active).toBe('select');
   draw();
   tools.undo();
   expect(left()).toEqual([0, 3, 6, 9]);
@@ -140,6 +139,10 @@ test('all go as one edit, and undo brings them back selected', () => {
   expect(lit()).toEqual([]);
   draw();
   expect(lit()).toEqual(['member 1', 'member 2']);
+  expect(tools.active).toBe('select');
+  tools.redo();
+  expect(left()).toEqual([0, 9]);
+  expect(tools.active).toBe('modify');
 });
 
 test('a new material is one edit, and keeps them selected and lit', () => {
@@ -169,15 +172,15 @@ test('a new material is one edit, and keeps them selected and lit', () => {
 });
 
 test('going back to the tools or to another lets go of them, and undo picks the tool up again', () => {
-  for (const id of ['select', 'trim'] as const) {
-    const { tools, drag, remove, selected } = start();
+  for (const id of ['modify', 'trim'] as const) {
+    const { tools, drag, selected } = start();
     drag([5, 1.5], [5, 7.5]);
-    tools.toggle(id);
+    tools.pick(id);
     expect(selected()).toEqual([]);
     tools.pick('select');
     drag([5, 1.5], [5, 7.5]);
-    remove();
-    tools.pick('modify');
+    tools.removeGroup();
+    expect(tools.active).toBe('modify');
     tools.undo();
     expect(tools.active).toBe('select');
     expect(selected()).toEqual([3, 6]);
@@ -211,8 +214,8 @@ test('a drag that waits still counts when a later one is stopped, but not with a
   touch();
   drag([5, 5], [5, 7]);
   tools.grab(pixel(5, 9));
-  tools.toggle('trim');
-  tools.toggle('select');
+  tools.pick('trim');
+  tools.pick('select');
   draw();
   expect(selected()).toEqual([]);
 });
