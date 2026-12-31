@@ -25,6 +25,22 @@ test('sums up several joints', () => {
   expect(typeLabel('merged', 5, 5)).toBe('Merged');
 });
 
+test('says how many members go when a drag ends, whatever else is wrong', () => {
+  const removing = { ...STATE, tool: 'remove' as const };
+  expect(hintFor(removing)).toMatch(/^Drag across members/);
+  expect(hintFor({ ...removing, remove: { hasMembers: false, swept: 0 } })).toMatch(
+    /^There is noth/,
+  );
+  const swept = (count: number) =>
+    hintFor({
+      ...removing,
+      ownWeightProblem: 'too thin',
+      remove: { hasMembers: true, swept: count },
+    });
+  expect(swept(1)).toBe('Let go to remove 1 member');
+  expect(swept(3)).toBe('Let go to remove 3 members');
+});
+
 test('offers only the materials of the scenario', () => {
   expect(offeredMaterials(['timber', 'steel'])).toEqual({ steel: 'Steel', timber: 'Timber' });
 });
@@ -44,6 +60,7 @@ const STATE: ToolbarState = {
   hasJoints: true,
   pattern: { kind: 'zigzag', material: 'steel', made: null, filling: 'first', picked: 0 },
   trim: { hasParts: true, overlapping: 0, choosing: false },
+  remove: { hasMembers: true, swept: 0 },
   choices: { count: 0, listed: false },
   problem: null,
   ownWeightProblem: null,

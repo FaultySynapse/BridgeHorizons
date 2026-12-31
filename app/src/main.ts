@@ -837,6 +837,7 @@ function showToolbar(): void {
       overlapping: tools.parts?.pointed.length ?? 0,
       choosing: tools.choosing !== null,
     },
+    remove: { hasMembers: design.structure.members.length > 0, swept: tools.sweptCount },
     choices: { count: tools.pointed.among.length, listed: tools.choosing !== null },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,

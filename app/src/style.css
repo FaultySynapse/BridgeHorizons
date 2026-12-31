@@ -468,7 +468,7 @@ body {
 /* As wide with one tool as with all, so that Undo stays in place. */
 .toolbar.tools.one {
   box-sizing: border-box;
-  width: min(33.5rem, 100% - 1rem);
+  width: min(37.25rem, 100% - 1rem);
   justify-content: flex-start;
 }
 
@@ -952,7 +952,7 @@ body {
 
   .toolbar.tools button {
     padding: 0;
-    /* Nine in a row, one of them with a long name. */
+    /* Ten in a row, one of them with a long name. */
     font-size: 0.6875rem;
   }
 
@@ -965,7 +965,7 @@ body {
   /* About as wide as with all tools, so that Undo is under the finger that pressed it before. */
   .toolbar.tools.one .icon-only {
     flex: 0 0 auto;
-    width: max(34px, (100% - 1rem) / 9);
+    width: max(34px, (100% - 1rem) / 10);
     min-width: 0;
   }
 

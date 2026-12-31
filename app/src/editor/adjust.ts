@@ -5,6 +5,7 @@ import {
   isPreset,
   isShape,
   type MemberStyle,
+  NOTHING_IN_HAND,
   samePoint,
   selectedMember,
 } from './design';
@@ -166,16 +167,22 @@ export function removePoint(design: Design): Design {
 }
 
 export function removeMember(design: Design): Design {
-  const { selection, structure } = design;
-  if (!selection || !selectedMember(design)) return design;
-  const members = structure.members.filter((_, index) => index !== selection.member);
-  const newIndex = (index: number) => {
-    if (index === selection.member) return null;
-    return index > selection.member ? index - 1 : index;
-  };
+  const { selection } = design;
+  return selection ? removeMembers(design, [selection.member]) : design;
+}
+
+/** Removes the members with these indices, and lets go of what is selected. */
+export function removeMembers(design: Design, indices: Iterable<number>): Design {
+  const { structure } = design;
+  const removed = new Set(indices);
+  const left = [...structure.members.keys()].filter((index) => !removed.has(index));
+  if (left.length === structure.members.length) return design;
+  const places = new Map(left.map((before, now) => [before, now]));
+  const newIndex = (index: number) => places.get(index) ?? null;
+  const members = structure.members.filter((_, index) => places.has(index));
   const joints = renumberJoints(structure.joints, newIndex);
   const trims = renumberTrims(structure.trims ?? [], newIndex);
-  return { ...design, structure: { members, joints, trims }, selection: null, isNew: false };
+  return { ...design, ...NOTHING_IN_HAND, structure: { members, joints, trims } };
 }
 
 /** Removes the selected point if it can go, or else the member. */

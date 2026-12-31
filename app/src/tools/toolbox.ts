@@ -32,6 +32,7 @@ import { JointTool } from './joint-tool';
 import { type LoadOptions, LoadTool } from './load-tool';
 import { ModifyTool } from './modify-tool';
 import { PatternTool } from './pattern-tool';
+import { RemoveTool } from './remove-tool';
 import { ShapeTool } from './shape-tool';
 import { Targets } from './targets';
 import {
@@ -75,6 +76,7 @@ export class Toolbox implements PointerInputHandlers {
   private readonly jointTool: JointTool;
   private readonly patternTool: PatternTool;
   private readonly copyTool: CopyTool;
+  private readonly removeTool: RemoveTool;
   private readonly tools: Record<ToolId, Tool>;
   private current: ToolId;
   private newStyle: MemberStyle;
@@ -96,6 +98,7 @@ export class Toolbox implements PointerInputHandlers {
       kind: this.newPattern,
       material: this.newStyle.material,
     }));
+    this.removeTool = new RemoveTool(options, this.targets, this.chooser);
     this.tools = {
       modify: new ModifyTool(options, this.targets, this.chooser),
       build: new BuildTool(options, this.targets, () => this.newStyle),
@@ -107,6 +110,7 @@ export class Toolbox implements PointerInputHandlers {
       pattern: this.patternTool,
       copy: this.copyTool,
       trim: new TrimTool(options, this.targets, this.chooser),
+      remove: this.removeTool,
       load: new LoadTool(options, options.loads),
     };
     this.current = toolFor(options.editor.design, 'modify');
@@ -380,6 +384,11 @@ export class Toolbox implements PointerInputHandlers {
     this.chooser.close();
     this.jointTool.togglePaint();
     this.options.onPreview();
+  }
+
+  /** How many members the remove tool takes away if the drag under way ends here. */
+  get sweptCount(): number {
+    return this.removeTool.sweptCount;
   }
 
   /** The parts of members that the trim tool shows, or null while it is not active. */

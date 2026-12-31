@@ -4,7 +4,7 @@ import { expect, type Page, type PageScreenshotOptions } from '@playwright/test'
 export const press = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
 
-type ToolName = 'Build' | 'Joint' | 'Shape' | 'Pattern' | 'Trim' | 'Loads';
+type ToolName = 'Build' | 'Joint' | 'Shape' | 'Pattern' | 'Trim' | 'Remove' | 'Loads';
 
 /** What says which tool is active. It is hidden while none is. */
 export const activeTool = (page: Page) => page.locator('.active-tool');

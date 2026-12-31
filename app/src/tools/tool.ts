@@ -23,7 +23,8 @@ import { NOTHING, type Pointed } from './choices';
  * What the player can work with. `modify` is what is left when no tool is picked. `copy` has no button
  * of its own, but is one of the types of pattern.
  */
-export type ToolId = 'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'copy' | 'trim' | 'load';
+export type ToolId =
+  'modify' | 'build' | 'joint' | 'shape' | 'pattern' | 'copy' | 'trim' | 'remove' | 'load';
 
 /** What a button changes about the selected member while the player drags from it. */
 export type Pull =

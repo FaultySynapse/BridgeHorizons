@@ -25,7 +25,7 @@ Asked for on 2026-12-31, and built in a first version:
 
 Asked for on 2026-12-30, and built in a first version:
 
-- **Tools** fit the controls to the task: build, joint, shape, pattern, trim and [test loads](testing.md). With none active, the player can select a member and change it.
+- **Tools** fit the controls to the task: build, joint, shape, pattern, trim, remove and [test loads](testing.md). With none active, the player can select a member and change it.
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there, and the middle is marked and snaps. Curve type and material stay in view and can change at any moment. After the drag there is a button to confirm.
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored. Drawing an arch through a beam, and then cutting off the corner that sticks out, is what it is for. When a member moves, the cut moves along for as long as the crossing it was made at is there. Cuts shape the bridge before a test starts, and its motion does not change them.
@@ -40,6 +40,7 @@ Asked for on 2026-12-31:
 
 - Joints can only be selected while the joint tool is in use.
 - There is a way to select all joints in a region and change them at once. v suggested a paint select button on the joint tool.
+- There is a tool for removing many members quickly.
 
 ## Current direction
 
@@ -126,6 +127,7 @@ What works now, as a placeholder:
 - **Paint select**, a button of the joint tool, is for changing many joints at once. While it is on, a drag selects every joint that it passes, and more drags add to them. A press adds a joint or takes it out, and two fingers still move the view. A new type then goes to all that are selected, as one step to undo. A type that only some can have says how many, and the others stay as they are.
 - The **shape tool** places a circle or a preset shape, of the shape and material picked. It is put down after each, and leaves the new one selected.
 - The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. Where members overlap, the list has the part of each. It stays open, so that the player can cut away several, or bring them back.
+- The **remove tool** takes away every member that a drag crosses, as one step to undo. They light up on the way and are counted, and go when the drag ends. A drag through a row of posts leaves the deck they stand on. Escape or a second finger stops it, and nothing goes. A press removes one, from a list where several overlap. The tool stays active, and two fingers move the view. Whether they should be selected first is [open](https://github.com/FaultySynapse/BridgeHorizons/issues/227).
 - The **pattern tool** picks only members that something can be built along, so joints, circles and preset shapes never get in the way. Where several members overlap, the player picks from the list of them. The first of the two stays lit. **Copies** can also be of circles and preset shapes. A drag that begins where several overlap asks when it ends which one to copy, unless one of them is already picked.
 - The **pointer** lights up what a press would select, and outlines the members involved. Where a press could mean several things, all of them are outlined.
 - Such a press opens a **list** beside the place. It names each thing there that the tool can pick, such as a circle and the member it is on, with a small picture. Pointing at one lights it up on the bridge. A finger can slide over the list, and picks where it lifts. Escape closes it, and so does a press elsewhere, which then means what is there. Things count as in the same place if they overlap, or if they are too close together to tell which was meant, which is further for a finger than for a mouse. When only one thing is meant, it is selected at once.
@@ -173,6 +175,7 @@ Joints so far, as a placeholder:
 
 ## Open
 
+- [How should players remove many members at once?](https://github.com/FaultySynapse/BridgeHorizons/issues/227)
 - [How precisely should players place points?](https://github.com/FaultySynapse/BridgeHorizons/issues/25)
 - [What should the view be while building?](https://github.com/FaultySynapse/BridgeHorizons/issues/26)
 - [How should drawing feel on a touch screen?](https://github.com/FaultySynapse/BridgeHorizons/issues/27)

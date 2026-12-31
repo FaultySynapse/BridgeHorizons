@@ -25,6 +25,7 @@ import {
   type PatternState,
   patternHint,
 } from './controls/pattern-controls';
+import { type RemoveState, removeHint } from './controls/remove-controls';
 import { type ShapeActions, ShapeControls, shapeHint } from './controls/shape-controls';
 import { type StyleActions, StyleControls } from './controls/style-controls';
 import type { Style } from './controls/style-pickers';
@@ -57,6 +58,7 @@ export interface ToolbarState extends ToolBarState {
   hasJoints: boolean;
   pattern: PatternState;
   trim: TrimState;
+  remove: RemoveState;
   /** How many things a press could mean where the pointer is, and whether they are in a list now. */
   choices: { count: number; listed: boolean };
   /** Why the latest shape is not possible, or null. */
@@ -162,12 +164,14 @@ export function hintFor(state: ToolbarState): string {
     const isUnclear = choices.count > 1 && (choices.listed || pattern.filling !== 'no room');
     return isUnclear ? choiceHint(choices) : patternHint(pattern);
   }
+  if (tool === 'remove' && state.remove.swept > 0) return removeHint(state.remove);
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool !== 'trim' && state.choices.count > 1) return choiceHint(state.choices);
   if (tool === 'joint') {
     return joints.length > 0 ? jointHint(joints) : jointToolHint(state.hasJoints, state.paints);
   }
   if (tool === 'trim') return trimHint(state.trim);
+  if (tool === 'remove') return removeHint(state.remove);
   if (tool === 'load') return loadHint(loads);
   return selected ? memberHint(selected) : note;
 }
