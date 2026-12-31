@@ -1,4 +1,5 @@
 import { mapOf, newlyOpen, scenarioAt } from './campaign';
+import { hinders, keptClear } from './clearances';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
 import {
@@ -78,7 +79,7 @@ import { stressSwatches } from './render/stress-scale';
 import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
 import { SavedDesigns } from './saved-designs';
-import { challengeOf, TREE } from './scenarios';
+import { challengeOf, clearancesOf, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { prefersStillness } from './stillness';
 import { TestLoads } from './test-loads';
@@ -94,6 +95,7 @@ import type { GroupState } from './ui/controls/select-controls';
 import { Drawers } from './ui/drawers';
 import type { ScreenPoint } from './ui/gestures';
 import { GoalPanel } from './ui/goal-panel';
+import { describeHindrance } from './ui/goal-text';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
 import { Manual } from './ui/manual';
@@ -229,6 +231,7 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   showHandles();
   showAnalysis();
   outcomesSoFar = latest.goal;
+  showClearances();
   withinReach = latest.achievements;
   hud.setCost(
     latest.cost,
@@ -477,6 +480,7 @@ for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
+showClearances();
 const left = designs.enter(scenario.id);
 // As an edit, so that it is taken back if it is no longer possible. This also shows it.
 // The level may have lost a material since.
@@ -490,7 +494,7 @@ async function showGround(): Promise<void> {
   const members = site.anchors.map(({ body }) => body);
   const nowhere = { anchors: [] };
   const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
-  if (ground) viewport.setGround(ground.members);
+  if (ground) viewport.setGround(ground.members, clearancesOf(challenge.goal));
 }
 
 /** The one place to start or stop what belongs to a mode, or to the results shown while building. */
@@ -498,6 +502,7 @@ function modeChanged(): void {
   modeSwitch.show(modes.current);
   viewport.soften();
   viewport.setGrid(modes.rules.edit);
+  showClearances();
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
   tools.cancel();
@@ -775,6 +780,10 @@ function testNote(): string {
   }
 }
 
+function showClearances(): void {
+  viewport.setClearances(keptClear(challenge.goal, outcomesSoFar, modes.rules.edit));
+}
+
 function show(): void {
   showAnalysis();
   showToolbar();
@@ -907,6 +916,7 @@ function showToolbar(): void {
     editing: modes.rules.edit,
     tool: tools.active,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
+    warning: hinders(outcomesSoFar).map(describeHindrance).join('. '),
     newStyle: tools.style,
     newShape: tools.shape,
     started: design.draft !== null,

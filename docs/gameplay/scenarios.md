@@ -11,6 +11,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
   - A stationary load may have a limit on how far it moves. For example, is the observation deck still in about the same position at a given time? (v wrote "make it across while stationary. The load might have a displacement limit". We read this as two rules: vehicles make it across, and stationary loads may have a limit.)
 - **It should be possible to fail.** Later levels need much higher loads, weaker materials or longer gaps. The first ones can be easy, perhaps with a car.
 - **Budget.** Every level has a budget that a bridge must keep to. ([#238](https://github.com/FaultySynapse/BridgeHorizons/issues/238))
+- **Ships and planes explain build limits.** ([#248](https://github.com/FaultySynapse/BridgeHorizons/issues/248))
 - **Achievements** are optional, and each scenario has its own list. They add replayability, variety and a difficulty that players choose, because no single design meets all of them. ([#13](https://github.com/FaultySynapse/BridgeHorizons/issues/13))
   - Earned achievements are kept.
   - Most scenarios start with a tighter cost target, and with nothing getting within about 10% of failure.
@@ -36,6 +37,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - What is not as usual in a level is listed with its goals, such as "Steel: 50% off" or "No glued joints". What is left out is not offered, and a joint that would start out as a missing type starts out as the next one that is there. Sliding is always there, so that anything can rest on the ground. How a level should tell the player is open.
 - The rules so far only try this out, and do not yet follow that order: Step up comes early but leaves out steel and cable, and First crossing leaves out nothing. A level cannot hold back tools yet.
 - A bridge from before a level lost a material comes back in the first material that the level has, as thick as suits that. A joint of a type that the level lost is again as if the player had not chosen.
+- **Areas to keep clear** are where something else gets past: ships, boats, traffic or planes. Stripes mark each while building, with the ship, boat or plane just behind it. Building there is not refused, so that nothing blocks a drag. The area turns orange at once and a line says what the bridge is in the way of. As with the budget, such a design can be tested but does not pass. Only the bridge as drawn counts, not how it bends or breaks. Nothing hits it.
 - A main goal can have several parts. All have to be met, and the player learns which were not and why.
 - Achievements only count in a test that meets the main goal. The player sees while building which ones the design already rules out, such as a cost target that it is over. Over budget none can be earned, which the cross at the budget says for all of them.
 - An achievement stays earned once any design has met it, so the player can collect them with several designs. The list of goals shows the same medals as the scenario screen for what they already have, and **Passed** beside its heading for the main goal. A mark beside each says how the present design is doing. It is saved on the device, at the moment playback shows it. There are no accounts, so it does not follow the player to another device.
@@ -50,14 +52,14 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 
 What works now, as a placeholder. The scenarios, their order and their numbers only serve to try out the tree:
 
-| Scenario | What is special | [Place](vision.md#places) | Budget | Opens after | Points |
-| --- | --- | --- | --- | --- | --- |
-| First crossing | A car of 1.5 tonnes over 20 m | Forest river | $9,000 | | |
-| Heavy load | A truck of 60 tonnes over 30 m | City over a road | $6,500 | First crossing | |
-| Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway. Steel is at half price | City river | $10,500 | Heavy load | 4 |
-| Long gap | The heavy truck over 50 m, with nothing to stand on. Cable is at half price, and there are no glued joints | Shipping channel | $15,000 | Middle pier | |
-| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, there is no steel or cable, and bolted joints cost three times as much | Canyon | $4,000 | First crossing | 2 |
-| Soft banks | The first gap and the car again, between banks of soil, without concrete | Airport | $5,000 | Step up | |
+| Scenario | What is special | [Place](vision.md#places) | Keep clear | Budget | Opens after | Points |
+| --- | --- | --- | --- | --- | --- | --- |
+| First crossing | A car of 1.5 tonnes over 20 m | Forest river | | $9,000 | | |
+| Heavy load | A truck of 60 tonnes over 30 m | City over a road | The traffic, from 1.6 m below the banks | $6,500 | First crossing | |
+| Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway. Steel is at half price | City river | Boats on the right, from 2 m below the banks | $10,500 | Heavy load | 4 |
+| Long gap | The heavy truck over 50 m, with nothing to stand on. Cable is at half price, and there are no glued joints | Shipping channel | Ships in the middle 28 m, from 1 m below the banks | $15,000 | Middle pier | |
+| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, there is no steel or cable, and bolted joints cost three times as much | Canyon | | $4,000 | First crossing | 2 |
+| Soft banks | The first gap and the car again, between banks of soil, without concrete | Airport | Planes, from 6 m above the banks | $5,000 | Step up | |
 
 - The first idea of most players is a beam from bank to bank, as thick as it starts out. In timber or steel it carries the car. With the trucks it breaks, in any material. A thicker one can do it, but in Heavy load, Middle pier, Long gap and Step up it is over the budget in our tries. An arch or props do it for less.
 - A bridge also fails where it is held. A thin plate that hangs between the banks tears its bolts out of them.
@@ -79,10 +81,11 @@ Unless a level says otherwise, joints of every type cost the same for the area t
 ## Open
 
 - [Which materials, joints and prices should each level have?](https://github.com/FaultySynapse/BridgeHorizons/issues/250)
+- [Where should ships, boats, traffic and planes limit the bridge, and how strictly?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
 - [How should players see that soil is weak, and what can they do about it?](https://github.com/FaultySynapse/BridgeHorizons/issues/221)
 - [Which scenarios should there be, and how do they branch?](https://github.com/FaultySynapse/BridgeHorizons/issues/132)
 - [Who should be able to reach dev mode once the game is released, and should passes in scenarios that only it opened count?](https://github.com/FaultySynapse/BridgeHorizons/issues/212)
 
-Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices, and [`supply.rs`](../../crates/bh-model/src/supply.rs) for what a level changes. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, as if on rock. Their material is concrete, rock, soil or silt. Vehicles and their routes are in [`vehicle.rs`](../../crates/bh-model/src/vehicle.rs). What a scenario asks for, and the judge of it, are in [`rules.rs`](../../crates/bh-model/src/rules.rs). Tests have no stationary loads yet ([#70](https://github.com/FaultySynapse/BridgeHorizons/issues/70)). Achievements are in [`achievements.rs`](../../crates/bh-model/src/achievements.rs), and [`score.rs`](../../crates/bh-model/src/score.rs) brings both together for one test. [`goal-panel.ts`](../../app/src/ui/goal-panel.ts) shows them, and [`cost-panel.ts`](../../app/src/ui/cost-panel.ts) the breakdown of the cost. The goals are in the words of [`goal-text.ts`](../../app/src/ui/goal-text.ts). What the player has passed and earned is kept by [`app/src/progress/`](../../app/src/progress/index.ts), and their designs by [`saved-designs.ts`](../../app/src/saved-designs.ts). Every target, distance and time comes from the scenario and is a placeholder until tuned.
+Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices, and [`supply.rs`](../../crates/bh-model/src/supply.rs) for what a level changes. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, as if on rock. Their material is concrete, rock, soil or silt. Vehicles and their routes are in [`vehicle.rs`](../../crates/bh-model/src/vehicle.rs). What a scenario asks for, and the judge of it, are in [`rules.rs`](../../crates/bh-model/src/rules.rs), with the areas to keep clear in [`clearance.rs`](../../crates/bh-model/src/clearance.rs). Tests have no stationary loads yet ([#70](https://github.com/FaultySynapse/BridgeHorizons/issues/70)). Achievements are in [`achievements.rs`](../../crates/bh-model/src/achievements.rs), and [`score.rs`](../../crates/bh-model/src/score.rs) brings both together for one test. [`goal-panel.ts`](../../app/src/ui/goal-panel.ts) shows them, and [`cost-panel.ts`](../../app/src/ui/cost-panel.ts) the breakdown of the cost. The goals are in the words of [`goal-text.ts`](../../app/src/ui/goal-text.ts). What the player has passed and earned is kept by [`app/src/progress/`](../../app/src/progress/index.ts), and their designs by [`saved-designs.ts`](../../app/src/saved-designs.ts). Every target, distance and time comes from the scenario and is a placeholder until tuned.
 
 The scenarios and their tree are in [`app/src/scenarios/`](../../app/src/scenarios/tree.ts), what opens them in [`unlock.ts`](../../app/src/progress/unlock.ts), and the map in [`scenario-map.ts`](../../app/src/ui/scenario-map.ts), with dev mode from [`dev-mode.ts`](../../app/src/dev-mode.ts) and pictures from [`site-sketch.ts`](../../app/src/ui/site-sketch.ts). [`tree.test.ts`](../../app/src/scenarios/tree.test.ts) has designs that pass each of them and earn every achievement.

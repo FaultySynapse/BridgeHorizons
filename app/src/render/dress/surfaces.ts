@@ -12,7 +12,7 @@ import {
 import type { Point } from '../../engine';
 import { GROUND_TINT } from '../colours';
 import { castShadows } from '../daylight';
-import { lookOf } from '../materials';
+import { type Substance, solidMaterial } from '../materials';
 import type { Stud, Surface } from './pieces';
 import { geometryOf, type Triangles } from './triangles';
 
@@ -31,19 +31,26 @@ export type Look = 'plain' | 'faulty' | 'draft' | 'draftInFront' | 'ghost' | 'mo
 /** In front of the bent bridge. Points are drawn later, at 1. */
 const ORDER: Partial<Record<Look, number>> = { ghost: 0.3, draftInFront: 0.6 };
 
-function paramsOf(surface: Surface): MeshStandardMaterialParameters {
-  if (surface === 'gap') return { color: 0x24170c, roughness: 1 };
-  if (surface === 'glue') return { color: 0xcfae6a, roughness: 0.5 };
-  if (surface === 'plate') return { ...lookOf('steel'), color: 0xd8dcde };
-  if (surface === 'iron') return { color: 0x4d5052, metalness: 0.45, roughness: 0.55 };
-  if (surface === 'peg') return { color: 0x6e4a2a, roughness: 0.75 };
-  if (surface === 'weld') return { color: 0x93a3ab, metalness: 0.4, roughness: 0.5 };
-  if (surface === 'ground') return { ...lookOf('concrete'), color: GROUND_TINT };
-  if (surface === 'grout') return { color: 0xd9d6cc, roughness: 0.95 };
-  if (surface === 'pad') return { color: 0x1d1f20, roughness: 0.9 };
-  if (surface === 'bolt') return { color: 0x8d979c, metalness: 0.7, roughness: 0.4 };
-  return lookOf(surface);
+/** A new material for a surface. `more` goes before its usual look. */
+function make(surface: Surface, more: MeshStandardMaterialParameters): MeshStandardMaterial {
+  if (surface === 'plate') return solidMaterial('steel', { color: 0xd8dcde, ...more });
+  if (surface === 'ground') return solidMaterial('concrete', { color: GROUND_TINT, ...more });
+  if (surface in PLAIN)
+    return new MeshStandardMaterial({ ...PLAIN[surface as keyof typeof PLAIN], ...more });
+  return solidMaterial(surface as Substance, more);
 }
+
+/** The look of what has no pictures. */
+const PLAIN = {
+  gap: { color: 0x24170c, roughness: 1 },
+  glue: { color: 0xcfae6a, roughness: 0.5 },
+  iron: { color: 0x4d5052, metalness: 0.45, roughness: 0.55 },
+  peg: { color: 0x6e4a2a, roughness: 0.75 },
+  weld: { color: 0x93a3ab, metalness: 0.4, roughness: 0.5 },
+  grout: { color: 0xd9d6cc, roughness: 0.95 },
+  pad: { color: 0x1d1f20, roughness: 0.9 },
+  bolt: { color: 0x8d979c, metalness: 0.7, roughness: 0.4 },
+} satisfies Partial<Record<Surface, MeshStandardMaterialParameters>>;
 
 /** Kept, because the renderer would have to build new ones from scratch at every change. */
 const made = new Map<string, MeshStandardMaterial>();
@@ -54,8 +61,7 @@ function materialOf(surface: Surface, look: Look): MeshStandardMaterial {
   const isInFront = look in ORDER;
   const material =
     made.get(key) ??
-    new MeshStandardMaterial({
-      ...paramsOf(surface),
+    make(surface, {
       emissive: look === 'faulty' ? FAULTY_COLOR : 0x000000,
       transparent: isDraft || look === 'ghost',
       opacity: isDraft ? DRAFT_OPACITY : 1,

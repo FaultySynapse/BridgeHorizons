@@ -32,6 +32,14 @@ test('says how far over budget a design is that holds', () => {
   );
 });
 
+test('says what a bridge that holds is in the way of', () => {
+  const reason = { type: 'inTheWay', of: 'ships' } as const;
+  const goal = [{ type: 'met', time: 8 } as const, { type: 'notMet', time: 0, reason } as const];
+  expect(describeVerdict({ verdict: 'failed', goal, achievements: [] })).toBe(
+    'Not passed: The bridge is in the way of ships',
+  );
+});
+
 test('describes achievements by their own numbers', () => {
   expect(describeAchievement({ type: 'costsAtMost', cost: 6000 })).toMatch(/at most \$6.?000/);
   expect(describeAchievement({ type: 'keepsClearOfFailure', margin: 0.1 })).toMatch(/90\s?%/);

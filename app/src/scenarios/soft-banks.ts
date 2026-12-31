@@ -1,4 +1,4 @@
-import { type Scenario, soil } from './scenario';
+import { keepClear, type Scenario, soil } from './scenario';
 import { CAR } from './vehicles';
 
 /**
@@ -17,6 +17,7 @@ export const SOFT_BANKS: Scenario = {
     goal: [
       { type: 'vehiclesCross', within: 40 },
       { type: 'costsAtMost', cost: 5000 },
+      keepClear('planes', { left: -30, right: 30, bottom: 6, top: 40 }),
     ],
   },
   vehicleLook: 'car',

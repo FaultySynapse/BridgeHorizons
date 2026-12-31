@@ -178,7 +178,29 @@ export type GoalPart =
   /** A stationary load is at most `limit` metres from where it began, `at` seconds into the test. */
   | { type: 'loadStays'; load: number; limit: number; at: number }
   /** A budget. Known before the test, but a design over it only fails once it would have passed. */
-  | { type: 'costsAtMost'; cost: number };
+  | { type: 'costsAtMost'; cost: number }
+  /**
+   * No member lies where something else has to get past. Known before the test too, and it fails a
+   * design in the same way.
+   */
+  | Clearance;
+
+/** What has to get past a structure. */
+export type Passing = 'ships' | 'boats' | 'traffic' | 'planes';
+
+export interface Clearance {
+  type: 'keepsClear';
+  of: Passing;
+  area: Rectangle;
+}
+
+/** Upright, in the design plane, in metres. */
+export interface Rectangle {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+}
 
 /** Something optional to aim for in a scenario. */
 export type Achievement =
@@ -211,7 +233,8 @@ export type FailureReason =
   | { type: 'vehicleTooLate'; vehicle: number }
   /** In metres from where it began. */
   | { type: 'loadMoved'; load: number; distance: number }
-  | { type: 'overBudget'; by: number };
+  | { type: 'overBudget'; by: number }
+  | { type: 'inTheWay'; of: Passing };
 
 /** The score of a test so far. Times are in seconds since the test began. */
 export interface TestReport {
@@ -315,7 +338,7 @@ export interface Evaluation {
   cost: number;
   /** What adds up to the cost. What is free or not used has no line. */
   costLines: CostLine[];
-  /** One for each part of the goal asked about. Before a test, only its cost can decide one. */
+  /** One for each part of the goal asked about. Before a test, only what the design alone shows can decide one. */
   goal: Outcome[];
   /** One for each achievement asked about. Before a test, none is earned. */
   achievements: AchievementStanding[];
