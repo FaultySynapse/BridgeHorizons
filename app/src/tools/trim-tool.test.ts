@@ -18,7 +18,7 @@ const part = (member: number, left: number, y: number, isTrimmed = false): Membe
 function trimming(parts: MemberPart[] | null = [part(1, 0, 5), part(1, 2, 5)]) {
   const world = setup();
   world.mode.parts = parts;
-  world.tools.toggle('trim');
+  world.tools.pick('trim');
   return world;
 }
 

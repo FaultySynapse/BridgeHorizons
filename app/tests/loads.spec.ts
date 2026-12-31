@@ -1,5 +1,14 @@
 import { expect, type Page, test } from '@playwright/test';
-import { activeTool, draw, drawBridge, press, screenshot, toggleTool } from './drawing';
+import {
+  activeTool,
+  draw,
+  drawBridge,
+  press,
+  results,
+  screenshot,
+  showStress,
+  toggleTool,
+} from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const layers = (page: Page) => page.getByRole('region', { name: 'Layers' });
@@ -82,6 +91,7 @@ test.beforeEach(async ({ page }) => {
 
 test('a load bends the bridge, more so when heavier, until it is removed', async ({ page }) => {
   await drawBridge(page);
+  await showStress(page);
   await toggleTool(page, 'Loads');
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   await expect.poll(() => sag(page)).toBeGreaterThan(0.45);
@@ -90,11 +100,11 @@ test('a load bends the bridge, more so when heavier, until it is removed', async
   const scale = await enlargement(page);
   const alone = await sag(page);
   await addLoad(page, 0.5, 0.45);
-  await expect(page.getByText('Load 10 t')).toBeVisible();
+  await expect(page.getByText('10 t', { exact: true })).toBeVisible();
   let last = alone;
   for (const mass of [20, 50]) {
     await press(page, 'Heavier');
-    await expect(page.getByText(`Load ${mass} t`)).toBeVisible();
+    await expect(page.getByText(`${mass} t`, { exact: true })).toBeVisible();
     const before = last;
     await expect.poll(() => sag(page)).toBeGreaterThan(before);
     // Drawn to the same scale, or a heavier load could look lighter.
@@ -115,7 +125,7 @@ test('says when a load has nothing under it', async ({ page }) => {
   await expect(hint(page)).toHaveText('Drag the load, or press to add another');
   await addLoad(page, 0.6, 0.4);
   await expect(hint(page)).toHaveText(/Nothing under a load/);
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+  await expect(results(page)).toBeVisible();
 });
 
 test('loads go with the stress, and are still there on return', async ({ page }) => {
@@ -125,11 +135,13 @@ test('loads go with the stress, and are still there on return', async ({ page })
   // Until the next frame, the points of the member are still drawn.
   await page.waitForTimeout(300);
   const built = await picture(page);
+  await showStress(page);
   await toggleTool(page, 'Loads');
   await addLoad(page, 0.5, 0.45);
   await expect(removeLoad(page)).toBeVisible();
-  await press(page, 'Close layers');
+  await toggleTool(page, 'Loads');
   await expect(removeLoad(page)).toBeHidden();
+  await layers(page).getByRole('button', { name: 'Stress' }).click();
   await expect.poll(async () => (await picture(page)).equals(built)).toBe(true);
   await toggleTool(page, 'Loads');
   await page.mouse.click(...place(page, 0.5, 0.47));
@@ -154,18 +166,19 @@ test('only one thing is selected at a time', async ({ page }) => {
 test('a load can be dragged along the bridge', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Playwright cannot drag by touch.');
   await drawBridge(page);
+  await showStress(page);
   await toggleTool(page, 'Loads');
   await layers(page).getByRole('button', { name: 'Movement' }).click();
   await addLoad(page, 0.5, 0.45);
   await press(page, 'Heavier');
-  await expect(page.getByText('Load 20 t')).toBeVisible();
+  await expect(page.getByText('20 t', { exact: true })).toBeVisible();
   await page.waitForTimeout(300);
   const middle = await sag(page);
   await page.mouse.move(...place(page, 0.5, 0.47));
   await page.mouse.down();
   // On the bank it hardly bends the bridge. Results stay on screen all the way.
   await page.mouse.move(...place(page, 0.1, 0.45), { steps: 8 });
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+  await expect(results(page)).toBeVisible();
   await expect.poll(() => sag(page)).toBeLessThan(middle - 0.01);
   await page.mouse.up();
   await expect(hint(page)).toHaveText('Drag the load, or press to add another');
@@ -173,6 +186,7 @@ test('a load can be dragged along the bridge', async ({ page, hasTouch }) => {
 
 test('a load is left with nothing under it when its member is deleted', async ({ page }) => {
   await drawBridge(page);
+  await showStress(page);
   await toggleTool(page, 'Loads');
   await addLoad(page, 0.5, 0.45);
   await toggleTool(page, 'Loads');
@@ -180,7 +194,7 @@ test('a load is left with nothing under it when its member is deleted', async ({
   await press(page, 'Delete member');
   await expect(hint(page)).toHaveText(/Nothing under a load/);
   await press(page, 'Undo');
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+  await expect(results(page)).toBeVisible();
   await expect(hint(page)).not.toHaveText(/Nothing under a load/);
 });
 
@@ -189,6 +203,7 @@ test('stress and deflection go down as a member gets thicker, with the load stil
 }) => {
   // The flow that v described.
   await drawBridge(page);
+  await showStress(page);
   await toggleTool(page, 'Loads');
   await addLoad(page, 0.5, 0.45);
   for (let i = 0; i < 2; i++) await press(page, 'Heavier');
@@ -207,7 +222,7 @@ test('stress and deflection go down as a member gets thicker, with the load stil
   await page.evaluate(() => {
     const panel = document.querySelector('.layers');
     const watch = () => {
-      if (panel?.matches('.empty, [hidden]')) document.body.dataset.gap = 'yes';
+      if (panel?.matches('[data-results="none"]')) document.body.dataset.gap = 'yes';
     };
     if (panel) new MutationObserver(watch).observe(panel, { attributes: true });
   });
@@ -264,13 +279,10 @@ test('asks for something to stand on before anything is built', async ({ page })
   await expect(hint(page)).toHaveText('Build something first, to put loads on');
   await addLoad(page, 0.5, 0.45);
   await expect(removeLoad(page)).toBeHidden();
-  // Results that are still to come can be put away too.
   await toggleTool(page, 'Loads');
-  await press(page, 'Close layers');
-  await expect(layers(page)).toBeHidden();
   await drawBridge(page);
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
-  await expect(layers(page)).toBeHidden();
+  await expect(results(page)).toBeHidden();
 });
 
 test('Delete removes the load, and Escape puts the tool down', async ({ page }) => {
@@ -283,5 +295,4 @@ test('Delete removes the load, and Escape puts the tool down', async ({ page }) 
   await expect(hint(page)).toHaveText('Press where a load should stand');
   await page.keyboard.press('Escape');
   await expect(activeTool(page)).toBeHidden();
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
 });

@@ -1,10 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
-  activeTool,
   drawBridge,
   drawStrongBridge,
   drawThickBridge,
   holdEngine,
+  results,
+  settledCost,
   showStress,
   toggleTool,
 } from './drawing';
@@ -28,32 +29,37 @@ test('starts in Design, and shows which mode is on', async ({ page }) => {
   await expect(mode(page, 'Design')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('results of a design show with the load tool, and stay until they are closed', async ({
-  page,
-}) => {
+test('the layers are always in view, and only the player switches them', async ({ page }) => {
+  const stress = layers(page).getByRole('button', { name: 'Stress' });
+  const expectStress = async (on: boolean) => {
+    await expect(stress).toBeVisible();
+    await expect(stress).toHaveAttribute('aria-pressed', String(on));
+  };
   await page.goto('./');
   await expect(cost(page)).toHaveText('Cost $0');
+  await expectStress(false);
   await drawBridge(page);
-  await expect(layers(page)).toBeHidden();
-  await toggleTool(page, 'Loads');
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
-  await toggleTool(page, 'Joint');
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+  for (const on of [false, true]) {
+    if (on) await stress.click();
+    for (const tool of ['Loads', 'Joint'] as const) {
+      await toggleTool(page, tool);
+      await expectStress(on);
+      await expect(results(page)).toBeVisible({ visible: on || tool === 'Loads' });
+    }
+    await mode(page, 'Test').click();
+    await expect(page.getByRole('region', { name: 'Playback' })).toBeVisible();
+    await expectStress(on);
+    await mode(page, 'Design').click();
+    await expectStress(on);
+    await toggleTool(page, 'Joint');
+  }
+  await expect(results(page)).toBeVisible();
+  // What the player switches during a test stays as well.
   await mode(page, 'Test').click();
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
-  // A test always has them.
-  await expect(button(page, 'Close layers')).toBeHidden();
+  await stress.click();
   await mode(page, 'Design').click();
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
-  await button(page, 'Close layers').click();
-  await expect(layers(page)).toBeHidden();
-  // Only that tool goes with them.
-  await expect(activeTool(page)).toHaveText('Joint');
-  await toggleTool(page, 'Loads');
-  await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
-  await button(page, 'Close layers').click();
-  await expect(activeTool(page)).toBeHidden();
-  await expect(layers(page)).toBeHidden();
+  await expectStress(false);
+  await expect(results(page)).toBeHidden();
 });
 
 test('a test gives way to own weight, and comes back', async ({ page }) => {
@@ -70,7 +76,7 @@ test('a test gives way to own weight, and comes back', async ({ page }) => {
     ['Design', false],
   ] as const) {
     await mode(page, name).click();
-    await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
+    await expect(results(page)).toBeVisible();
     await expect(playback).toBeVisible({ visible: plays });
   }
 });
@@ -80,7 +86,7 @@ test('a design cannot change during a test', async ({ page }) => {
   await expect(cost(page)).toHaveText('Cost $0');
   await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  const before = (await cost(page).textContent()) ?? '';
+  const before = await settledCost(page);
   await click(page, 0.5, 0.5);
   await expect(button(page, 'Delete member')).toBeVisible();
 
@@ -103,7 +109,7 @@ test('a height profile still being worked out does not land during a test', asyn
   await expect(cost(page)).toHaveText('Cost $0');
   await drawStrongBridge(page);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
-  const before = (await cost(page).textContent()) ?? '';
+  const before = await settledCost(page);
   await click(page, 0.5, 0.5);
   await engine.hold();
   await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');

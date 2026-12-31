@@ -1,11 +1,4 @@
-import {
-  addCopies,
-  confirmPattern,
-  type Design,
-  indicesOf,
-  samePoint,
-  snapToGrid,
-} from '../editor';
+import { addCopies, type Design, indicesOf, samePoint, snapToGrid } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type { Member, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
@@ -32,7 +25,8 @@ interface Drag {
 
 /**
  * Repeats members along a line. A press picks a member or lets go of it, and a drag shows where the
- * first copy of all that are picked goes. More copies follow at equal steps.
+ * first copy of all that are picked goes. More copies follow at equal steps. Until the player is done
+ * with those, they can only be changed.
  */
 export class CopyTool extends Tool {
   private readonly targets: Targets;
@@ -99,9 +93,9 @@ export class CopyTool extends Tool {
     if (!isSame || !sameChoices(before, this.pointedChoices(at))) this.options.onMarks();
   }
 
-  /** The place of the first copy goes before members. A drag that begins on another member copies only that. Without any, it moves the view. */
+  /** A drag that begins on another member copies only that. Without any, it moves the view. */
   override grab(at: ScreenPoint): boolean {
-    if (this.shaping.grab(at)) return true;
+    if (this.hasMade) return this.shaping.grab(at);
     const from = this.options.camera.pointAt(at);
     const under = this.membersAt(at);
     const isOther = under.length > 0 && !under.some((member) => this.picked.includes(member));
@@ -185,7 +179,7 @@ export class CopyTool extends Tool {
   override designChanged(): void {
     this.shaping.cancel();
     const { members } = this.options.editor.design.structure;
-    this.picked = this.picked.filter((member) => members.includes(member));
+    this.picked = this.hasMade ? [] : this.picked.filter((member) => members.includes(member));
     this.drag = null;
   }
 
@@ -194,6 +188,11 @@ export class CopyTool extends Tool {
     // A drag goes on from where it is.
     if (this.busy) this.place = null;
     else this.hover(null);
+  }
+
+  /** Whether there are copies that can still change. */
+  private get hasMade(): boolean {
+    return this.options.editor.design.copies !== null;
   }
 
   /** How far the drag went, in whole steps of the grid. */
@@ -222,8 +221,6 @@ export class CopyTool extends Tool {
     this.picked = this.picked.includes(member)
       ? this.picked.filter((other) => other !== member)
       : [...this.picked, member];
-    // What was copied before is done, because the player went on.
-    this.options.editor.apply(confirmPattern, false);
     this.options.onMarks();
   }
 
@@ -238,7 +235,7 @@ export class CopyTool extends Tool {
   }
 
   private pointedChoices(at: ScreenPoint | null): Choice[] {
-    return at && this.targets.upToDate ? this.choicesOf(this.membersAt(at)) : [];
+    return at && !this.hasMade && this.targets.upToDate ? this.choicesOf(this.membersAt(at)) : [];
   }
 
   private choicesOf(members: Member[]): Choice[] {

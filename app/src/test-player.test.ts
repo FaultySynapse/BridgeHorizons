@@ -137,6 +137,14 @@ const withVehicle = {
   })),
 };
 
+test('layers switched before a test show from its first moment, and not earlier', () => {
+  const { player, seen } = setup();
+  player.setLayers({ stress: false, strain: false, movement: false, forces: true });
+  expect(seen.layers).toBeNull();
+  player.start(sinking(0.1), true);
+  expect(seen.layers?.forces).toBe(true);
+});
+
 test('runs from the start, breaks, and stops asking for frames at the end', () => {
   const { player, seen } = setup();
   player.start(recording, true);

@@ -6,16 +6,22 @@ export const press = (page: Page, name: string) =>
 
 type ToolName = 'Build' | 'Joint' | 'Shape' | 'Pattern' | 'Trim' | 'Select' | 'Loads';
 
-/** What says which tool is active. It is hidden while none is. */
+/** What says which tool is active. It is hidden while none is, or while something is in hand. */
 export const activeTool = (page: Page) => page.locator('.active-tool');
 
-/** Picks up a tool, after putting down any other, or puts it down if it is the active one. */
+/** The button that leads back to all of the tools, whether something is in hand or not. */
+export const wayBack = (page: Page) => page.getByRole('button', { name: /^(Back|Done)$/ });
+
+/**
+ * Picks up a tool, after leaving any other and letting go of what is in hand, or puts it down if it is
+ * the active one.
+ */
 export async function toggleTool(page: Page, name: ToolName): Promise<void> {
   const active = activeTool(page);
   // The narrowest phones have no room for it, so whether it shows does not tell.
   const isActive = await active.evaluate((element) => !(element as HTMLElement).hidden);
   const before = isActive ? await active.textContent() : null;
-  if (before !== null) await press(page, 'Tools');
+  if (await wayBack(page).isVisible()) await wayBack(page).click();
   if (before !== name) await press(page, name);
 }
 
@@ -50,8 +56,7 @@ export function watchForProblems(page: Page): string[] {
 }
 
 /**
- * Draws a level member between two places, given as fractions of the view, and puts the tool down, which
- * leaves the member selected. Without a material, it is of the one picked last.
+ * Draws a level member between two places, given as fractions of the view, which leaves it selected. Without a material, it is of the one picked last.
  */
 export async function draw(
   page: Page,
@@ -63,7 +68,6 @@ export async function draw(
   await toggleTool(page, 'Build');
   if (material) await page.getByRole('combobox', { name: 'Material' }).selectOption(material);
   await dragMouse(page, [from, y], [to, y]);
-  await toggleTool(page, 'Build');
 }
 
 /** Drags the mouse from one place to another, given as fractions of the view. */
@@ -97,11 +101,15 @@ export async function thicken(page: Page): Promise<number> {
   return steps;
 }
 
+/** The panel of layers, once there are results on screen for them. It is always there without. */
+export const results = (page: Page) => page.locator('.layers[data-results="shown"]');
+
 /** Shows stress under own weight, and any test loads. Nothing is selected afterwards. */
 export async function showStress(page: Page): Promise<void> {
   await toggleTool(page, 'Loads');
-  // It stays when the tool is put down.
   await toggleTool(page, 'Loads');
+  const stress = page.getByRole('button', { name: 'Stress', exact: true });
+  if ((await stress.getAttribute('aria-pressed')) === 'false') await stress.click();
 }
 
 /**

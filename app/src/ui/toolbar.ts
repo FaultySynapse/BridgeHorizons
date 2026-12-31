@@ -104,15 +104,15 @@ export class Toolbar {
     this.hint.className = 'hint';
     this.hint.setAttribute('role', 'status');
     root.append(this.hint);
-    this.loads = new LoadControls(root, actions);
-    this.joint = new JointControls(root, actions);
-    this.member = new MemberControls(root, actions);
-    this.group = new SelectControls(root, materials, actions);
-    this.style = new StyleControls(root, materials, actions);
-    this.shape = new ShapeControls(root, materials, actions);
-    this.pattern = new PatternControls(root, materials, actions);
-    // Last, so that it stays in place when others come and go.
     this.bar = new ToolBar(root, actions);
+    const { middle } = this.bar;
+    this.loads = new LoadControls(middle, actions);
+    this.joint = new JointControls(middle, actions);
+    this.group = new SelectControls(middle, materials, actions);
+    this.style = new StyleControls(middle, materials, actions);
+    this.member = new MemberControls(middle, actions);
+    this.shape = new ShapeControls(middle, materials, actions);
+    this.pattern = new PatternControls(middle, materials, actions);
   }
 
   /** Moves the focus to the first thing to change about the selected member as a whole. */
@@ -125,24 +125,20 @@ export class Toolbar {
     if (this.joint.shown) this.joint.focus();
     else if (this.group.shown) this.group.focus();
     else if (this.member.shown) this.member.focus();
+    else if (this.pattern.shown) this.pattern.focus();
     else this.bar.focus();
   }
 
   update(state: ToolbarState): void {
     const { editing, tool, newStyle, newShape, joints, paints, selected, loads } = state;
-    const building = tool === 'build';
+    const focused = this.bar.hasFocus ? document.activeElement : null;
     this.loads.update(editing && tool === 'load' ? loads.selected : null);
     this.joint.update(editing && tool === 'joint' ? { joints, paints } : null);
-    const hadFocus = this.group.hasFocus;
     this.group.update(editing && tool === 'select' ? state.group : null);
     this.member.update(editing ? selected : null);
     this.style.update(
-      editing && (building || selected)
-        ? {
-            style: selected ?? newStyle,
-            slope: selected?.slope ?? 'level',
-            canFinish: !building,
-          }
+      editing && (tool === 'build' || selected)
+        ? { style: selected ?? newStyle, slope: selected?.slope ?? 'level' }
         : null,
     );
     this.shape.update(
@@ -150,8 +146,8 @@ export class Toolbar {
     );
     this.pattern.update(editing && isPattern(tool) ? state.pattern : null);
     this.bar.update(state);
-    // The button with the keys has gone, such as after Delete.
-    if (hadFocus && !this.group.shown) this.bar.focus();
+    // The control with the keys has gone or does nothing now, such as after Delete.
+    if (editing && focused && !canHaveFocus(focused)) this.bar.focus();
 
     const hint = hintFor(state);
     this.hint.hidden = hint === '';
@@ -159,6 +155,9 @@ export class Toolbar {
     this.hint.dataset.urgent = String(state.problem !== null || state.pulls !== null);
   }
 }
+
+const canHaveFocus = (element: Element) =>
+  !element.closest('[hidden]') && !element.matches(':disabled');
 
 const isPattern = (tool: ToolId) => tool === 'pattern' || tool === 'copy';
 
@@ -171,7 +170,6 @@ export function hintFor(state: ToolbarState): string {
   if (state.pulls) return state.moved ?? PULL_HINTS[state.pulls];
   // While something is added, what is wrong elsewhere can wait.
   if (tool === 'build') {
-    if (selected) return memberHint(selected);
     return state.started ? 'Press where it ends' : 'Drag from where the member starts to its end';
   }
   if (tool === 'shape') return shapeHint(state.newShape);

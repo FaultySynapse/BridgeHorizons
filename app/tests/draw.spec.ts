@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { activeTool, dragMouse, screenshot, settledCost, startDrag, toggleTool } from './drawing';
+import {
+  activeTool,
+  dragMouse,
+  screenshot,
+  settledCost,
+  startDrag,
+  toggleTool,
+  wayBack,
+} from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
 const hint = (page: Page) => page.locator('.hint');
@@ -73,13 +81,14 @@ test('a cable is offered, and is thinner and cheaper than steel', async ({ page 
 test('draws a member by its two ends, then undoes and redoes it', async ({ page, hasTouch }) => {
   const empty = await centreColour(page);
   await toggleTool(page, 'Build');
-  await expect(done(page)).toBeDisabled();
+  await expect(done(page)).toBeHidden();
   await tap(page, hasTouch, 0.2, 0.5);
   await expect(hint(page)).toHaveText('Press where it ends');
   await tap(page, hasTouch, 0.8, 0.5);
   await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
   await done(page).click();
-  await expect(done(page)).toBeDisabled();
+  await expect(done(page)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
   await expect.poll(() => centreColour(page)).not.toBe(empty);
   const finished = await settledCost(page);
 
@@ -89,7 +98,7 @@ test('draws a member by its two ends, then undoes and redoes it', async ({ page,
   await expect(cost(page)).toHaveText(finished);
 });
 
-test('one drag draws a member, a second bends it, and a third draws the next', async ({
+test('one drag draws a member, which is then changed like any other', async ({
   page,
   browserName,
   hasTouch,
@@ -119,13 +128,9 @@ test('one drag draws a member, a second bends it, and a third draws the next', a
   const next = await startDrag(page, hasTouch, 0.2, 0.25);
   await next.to(0.8, 0.25);
   await next.lift();
-  await expect(cost(page)).not.toHaveText(bent);
-  // Cancel takes back only the new one, and keeps the tool.
-  await press(page, 'Cancel');
+  // That moved the view. The next one takes the tool again.
   await expect(cost(page)).toHaveText(bent);
-  await expect(done(page)).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-  await press(page, 'Tools');
+  await done(page).click();
   await expect(done(page)).toBeHidden();
   await expect(cost(page)).toHaveText(bent);
 });
@@ -146,10 +151,12 @@ test('material and curve stay in view, and can change before, during and after d
   await material.selectOption('steel');
   await expect(cost(page)).not.toHaveText(timber);
   await done(page).click();
+  await expect(material).toBeHidden();
+  await toggleTool(page, 'Build');
   // The next one starts out the same.
   await expect(material).toHaveValue('steel');
   await expect(curve).toHaveValue('smooth');
-  await press(page, 'Tools');
+  await press(page, 'Back');
   await expect(material).toBeHidden();
   // Selecting it brings them back, and Done lets go of it.
   await tap(page, hasTouch, 0.5, 0.5);
@@ -164,7 +171,6 @@ test('dragging moves the view when not drawing', async ({ page, browserName, has
   await toggleTool(page, 'Build');
   await tap(page, hasTouch, 0.4, 0.5);
   await tap(page, hasTouch, 0.6, 0.5);
-  await toggleTool(page, 'Build');
   const drawn = await centreColour(page);
   const finished = await settledCost(page);
   // Away from the member, which would bend.
@@ -173,7 +179,6 @@ test('dragging moves the view when not drawing', async ({ page, browserName, has
   await drag.lift();
   await expect.poll(() => centreColour(page)).not.toBe(drawn);
   await expect(cost(page)).toHaveText(finished);
-  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
 });
 
 /** Draws a level member across the middle of the view, which leaves it selected. */
@@ -183,7 +188,6 @@ async function drawAcross(page: Page, hasTouch: boolean): Promise<void> {
   await toggleTool(page, 'Build');
   await tap(page, hasTouch, 0.2, 0.4);
   await tap(page, hasTouch, 0.8, 0.4);
-  await toggleTool(page, 'Build');
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
 }
 
@@ -237,7 +241,7 @@ test('the keyboard reaches every height profile', async ({ page, hasTouch }) => 
 
 test('selects a member again to restyle or delete it', async ({ page, hasTouch }) => {
   await drawAcross(page, hasTouch);
-  await tap(page, hasTouch, 0.5, 0.15);
+  await tap(page, hasTouch, 0.5, 0.25);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
   await tap(page, hasTouch, 0.5, 0.4);
   const concrete = await settledCost(page);
@@ -269,7 +273,6 @@ test('bends a selected member by the dot in its middle, and drags its end to mak
   // At first, 33.6 m fit across the middle of the view, and the ground is level with it.
   const across = (x: number) => 0.5 + x / 33.6;
   for (const x of [-8, 8]) await tap(page, hasTouch, across(x), 0.5);
-  await toggleTool(page, 'Build');
   await seeDot(page, across(0), 0.5);
   const remove = page.getByRole('button', { name: 'Delete point' });
   await expect(remove).toBeHidden();
@@ -337,8 +340,8 @@ test('enter is done with the member after a button was clicked', async ({ page, 
   await dragMouse(page, [0.3, 0.5], [0.7, 0.5]);
   await press(page, 'Higher');
   await page.keyboard.press('Enter');
-  await expect(done(page)).toBeDisabled();
-  await expect(hint(page)).toHaveText('Drag from where the member starts to its end');
+  await expect(done(page)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Build' })).toBeVisible();
 });
 
 test('a member can cross itself, and leaves a hole where it loops', async ({ page, hasTouch }) => {
@@ -352,7 +355,6 @@ test('a member can cross itself, and leaves a hole where it loops', async ({ pag
   await dragMouse(page, [0.15, 0.55], [0.8, 0.5]);
   await dragMouse(page, [0.5, 0.55], [0.8, 0.2]);
   await dragMouse(page, [0.5, 0.4], [0.2, 0.2]);
-  await toggleTool(page, 'Build');
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
   // The middle of the loop is open, so pressing there deselects.
   await expect.poll(middleColour).toBe(ground);
@@ -408,31 +410,63 @@ test('the row of tools gives way to the active one, and comes back', async ({ pa
     await expect(activeTool(page)).toHaveText(name);
     for (const other of ['Build', 'Joint', 'Loads']) await expect(button(other)).toBeHidden();
     await expect(button('Undo')).toBeVisible();
-    // Only these make something that the player can drop as a whole.
-    const makes = name === 'Build' || name === 'Pattern';
-    await expect(button('Cancel')).toBeVisible({ visible: makes });
-    await press(page, 'Tools');
+    // What the tool offers is in the same bar.
+    await expect(page.locator('.dock .toolbar:visible')).toHaveCount(1);
+    await press(page, 'Back');
     await expect(activeTool(page)).toBeHidden();
     await expect(button(name)).toBeVisible();
   }
 });
 
 test('the keys follow when the row of tools changes', async ({ page }) => {
+  const focused = (name: string) =>
+    expect(page.getByRole('button', { name, exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Trim' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Tools' })).toBeFocused();
+  await focused('Back');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Trim' })).toBeFocused();
-  // Undo can bring back a tool, and keeps the keys. Cancel then has nothing left to do.
-  await press(page, 'Build');
-  await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
-  await dragMouse(page, [0.2, 0.4], [0.8, 0.4]);
-  await press(page, 'Tools');
+  await focused('Trim');
+  // Undo keeps the keys, until there is nothing left to undo.
+  await press(page, 'Pattern');
+  await dragMouse(page, [0.2, 0.2], [0.8, 0.3]);
+  await press(page, 'Fewer');
+  await done(page).click();
   await page.getByRole('button', { name: 'Undo' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Tools' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
-  await page.getByRole('button', { name: 'Cancel' }).focus();
+  await expect(done(page)).toBeVisible();
+  await focused('Undo');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Tools' })).toBeFocused();
+  await focused('Pattern');
+  await press(page, 'Redo');
+  // What is removed takes its controls along.
+  await page.getByRole('button', { name: 'Delete pattern' }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Pattern');
+  await press(page, 'Build');
+  await dragMouse(page, [0.2, 0.3], [0.8, 0.3]);
+  await page.getByRole('button', { name: 'Delete member' }).focus();
+  await page.keyboard.press('Enter');
+  await focused('Build');
+});
+
+test('every tool is left the same way, also once it has made or removed something', async ({
+  page,
+}) => {
+  const tools = page.getByRole('button', { name: 'Build', exact: true });
+  await toggleTool(page, 'Pattern');
+  await dragMouse(page, [0.2, 0.3], [0.8, 0.4]);
+  await expect(wayBack(page)).toHaveText('Done');
+  await wayBack(page).click();
+  await expect(tools).toBeVisible();
+  await toggleTool(page, 'Select');
+  await dragMouse(page, [0.4, 0.27], [0.4, 0.45]);
+  await press(page, 'Delete selected');
+  await expect(tools).toBeVisible();
+  await toggleTool(page, 'Build');
+  await expect(wayBack(page)).toHaveText('Back');
+  await dragMouse(page, [0.2, 0.4], [0.8, 0.4]);
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  await expect(wayBack(page)).toHaveText('Done');
+  await press(page, 'Delete member');
+  await expect(tools).toBeVisible();
 });
