@@ -2,13 +2,16 @@ import { block, type Scenario } from './scenario';
 import { TRUCK } from './vehicles';
 
 /**
- * PLACEHOLDER: a gap of 24 m with the far bank 2 m higher, and no steel. None of its numbers are
- * tuned (#132).
+ * PLACEHOLDER: a gap of 24 m with the far bank 2 m higher, no steel or cable, and dear
+ * bolts. None of its numbers are tuned (#132).
  */
 export const STEP_UP: Scenario = {
   id: 'step-up',
   name: 'Step up',
-  site: { anchors: [block(-16, -12), block(12, 16, 2)] },
+  site: {
+    anchors: [block(-16, -12), block(12, 16, 2)],
+    supply: { joints: { bolted: 3 } },
+  },
   backdrop: 'canyon',
   materials: ['concrete', 'timber'],
   task: {

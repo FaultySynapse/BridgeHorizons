@@ -8,6 +8,7 @@ import {
   type Design,
   Editor,
   EMPTY_DESIGN,
+  keepToMaterials,
   movePoint,
   profileFor,
   removeSelected,
@@ -118,6 +119,16 @@ test('a converted thickness is on the steps of the new material, and not below i
   expect(convertThickness(0.35, steel, timber)).toBe(0.6);
   expect(convertThickness(0.7, timber, steel)).toBe(0.4);
   expect(convertThickness(0.05, thicknessOf('cable'), steel)).toBe(0.1);
+});
+
+test('what is not on offer is made of the first material that is, as thick as suits it', () => {
+  const steel = design(null);
+  const made = keepToMaterials(steel, ['timber', 'cable'], thicknessOf);
+  expect(made.structure.members.map(({ material }) => material)).toEqual(
+    steel.structure.members.map(() => 'timber'),
+  );
+  expect(heights(made)).toEqual(heights(restyle(design(1), { material: 'timber' }, thicknessOf)));
+  expect(keepToMaterials(made, ['cable', 'timber'], thicknessOf)).toBe(made);
 });
 
 test.each(['circle', 'oval'] as const)(

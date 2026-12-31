@@ -39,6 +39,7 @@ fn brief(achievements: Vec<Achievement>) -> Brief {
         name: "Small".to_owned(),
         site: Site {
             anchors: vec![bank(-7.0, -3.0), bank(3.0, 7.0)],
+            ..Site::default()
         },
         challenge: Challenge {
             vehicle: Vehicle {

@@ -40,6 +40,11 @@ export function formatHeights([lowest, highest]: [number, number]): string {
   return low === high ? `${low} m` : `${low} to ${high} m`;
 }
 
+/** How many times as much. */
+export function formatTimes(factor: number): string {
+  return `${number.format(factor)}×`;
+}
+
 const seconds = new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
