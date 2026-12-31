@@ -7,13 +7,16 @@ export interface PlaybackActions {
   /** Runs that way, or pauses if it already does. */
   toggle: (direction: Direction) => void;
   seek: (time: number) => void;
+  /** Whether the player has hold of the timeline. */
+  hold: (held: boolean) => void;
   setSpeed: (speed: number) => void;
 }
 
 export interface PlaybackState {
   /** Seconds since the test began. */
   time: number;
-  end: number;
+  /** How much time the timeline spans, in seconds. */
+  length: number;
   /** Null while paused. */
   direction: Direction | null;
 }
@@ -27,9 +30,8 @@ export class PlaybackPanel {
   private readonly time = document.createElement('output');
   private readonly backward: HTMLButtonElement;
   private readonly forward: HTMLButtonElement;
-  private end = 0;
-  private breaks: number[] = [];
-  private failures: number[] = [];
+  private length = 0;
+  private placed: { mark: HTMLElement; time: number }[] = [];
 
   /** `speeds` are in test seconds per real second. The first is chosen at the start. */
   constructor(root: HTMLElement, speeds: readonly number[], actions: PlaybackActions) {
@@ -43,6 +45,18 @@ export class PlaybackPanel {
     this.timeline.step = 'any';
     this.timeline.setAttribute('aria-label', 'Time');
     this.timeline.addEventListener('input', () => actions.seek(Number(this.timeline.value)));
+    this.timeline.addEventListener('pointerdown', () => {
+      actions.hold(true);
+      const gone = new AbortController();
+      const letGo = () => {
+        gone.abort();
+        actions.hold(false);
+      };
+      // Anywhere, because a drag can end beside the timeline.
+      for (const end of ['pointerup', 'pointercancel']) {
+        window.addEventListener(end, letGo, { signal: gone.signal });
+      }
+    });
     this.marks.className = 'marks';
     const track = document.createElement('div');
     track.className = 'track';
@@ -64,16 +78,23 @@ export class PlaybackPanel {
 
   /** Marks times on the timeline: when something broke, and when a joint began to give way. */
   setMarks(breaks: number[], failures: number[]): void {
-    this.breaks = breaks;
-    this.failures = failures;
-    this.placeMarks();
+    const place = (kind: string) => (time: number) => {
+      const mark = document.createElement('i');
+      mark.className = kind;
+      mark.style.setProperty('--time', String(time));
+      return { mark, time };
+    };
+    this.placed = [...breaks.map(place('break')), ...failures.map(place('joint'))];
+    this.marks.replaceChildren(...this.placed.map(({ mark }) => mark));
+    this.hideLaterMarks();
   }
 
-  update({ time, end, direction }: PlaybackState): void {
-    if (end !== this.end) {
-      this.end = end;
-      this.timeline.max = String(end);
-      this.placeMarks();
+  update({ time, length, direction }: PlaybackState): void {
+    if (length !== this.length) {
+      this.length = length;
+      this.timeline.max = String(length);
+      this.marks.style.setProperty('--length', String(length));
+      this.hideLaterMarks();
     }
     this.timeline.value = String(time);
     const text = formatTime(time);
@@ -87,17 +108,9 @@ export class PlaybackPanel {
     this.panel.hidden = !shown;
   }
 
-  private placeMarks(): void {
-    const place = (kind: string) => (time: number) => {
-      const mark = document.createElement('i');
-      mark.className = kind;
-      mark.style.setProperty('--at', String(this.end > 0 ? time / this.end : 0));
-      return mark;
-    };
-    this.marks.replaceChildren(
-      ...this.breaks.map(place('break')),
-      ...this.failures.map(place('joint')),
-    );
+  /** The timeline may not have grown to them yet. */
+  private hideLaterMarks(): void {
+    for (const { mark, time } of this.placed) mark.hidden = time > this.length;
   }
 }
 

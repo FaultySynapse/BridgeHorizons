@@ -95,6 +95,27 @@ export async function settledCost(page: Page): Promise<string> {
   return last;
 }
 
+/** Whether a test is still being worked out. */
+export const testing = (page: Page) => page.workers().some((w) => w.url().includes('test-worker'));
+
+/** Waits until all of a test has been worked out and the timeline shows it, and returns its end. */
+export async function wholeTest(page: Page): Promise<string> {
+  await expect.poll(() => testing(page), { timeout: 20_000 }).toBe(false);
+  const timeline = page.getByRole('slider', { name: 'Time' });
+  let end = '';
+  await expect
+    .poll(
+      async () => {
+        const before = end;
+        end = (await timeline.getAttribute('max')) ?? '';
+        return end !== '' && end === before;
+      },
+      { intervals: [200] },
+    )
+    .toBe(true);
+  return end;
+}
+
 /** Whether a pixel has the colour of joints that fail. */
 export async function isPurpleAt(page: Page, x: number, y: number): Promise<boolean> {
   const [red, green, blue] = await colourAt(page, x, y);

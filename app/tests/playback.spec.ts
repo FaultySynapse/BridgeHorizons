@@ -8,6 +8,8 @@ import {
   holdEngine,
   isPurpleAt,
   press as pressButton,
+  testing,
+  wholeTest,
 } from './drawing';
 
 const playback = (page: Page) => page.getByRole('region', { name: 'Playback' });
@@ -21,8 +23,6 @@ async function picture(page: Page) {
 }
 
 const hint = (page: Page) => page.locator('.hint');
-const testing = (page: Page) => page.workers().some((w) => w.url().includes('test-worker'));
-
 /** Opens Test and waits until the whole test has been worked out. */
 async function runTest(page: Page): Promise<void> {
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
@@ -30,7 +30,7 @@ async function runTest(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await pressButton(page, 'Test');
   await expect(playback(page)).toBeVisible();
-  await expect.poll(() => testing(page), { timeout: 20_000 }).toBe(false);
+  await wholeTest(page);
 }
 
 test.beforeEach(async ({ page }) => {
