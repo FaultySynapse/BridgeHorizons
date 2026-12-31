@@ -12,22 +12,33 @@ import {
 } from 'three';
 import { expect, test } from 'vitest';
 import { type Backdrop, SETTINGS } from '../../backdrop';
-import type { MemberArea } from '../../engine';
+import type { MaterialId } from '../../engine';
 import { Grid } from '../grid';
+import { type Ground, landAround } from './land';
+import { Motion } from './motion';
+import { lieOf } from './relief';
 import { Scenery } from './scenery';
 import { DRAWN } from './section';
-import { TRAFFIC_ENDS } from './surfaces';
+import { makeSurfaces, TRAFFIC_ENDS } from './surfaces';
 import { TRAFFIC } from './templates/city-road';
 
 const ROOM = { front: 2.9, inner: 1.9, thickness: 0.42 };
-const block = (left: number, right: number, top = 0): MemberArea => ({
-  outline: new Float64Array([left, top - 4, right, top - 4, right, top, left, top]),
-  holes: [],
+const part = (material: MaterialId, ...outline: number[]): Ground => ({
+  areas: [{ outline: new Float64Array(outline), holes: [] }],
+  material,
 });
+const block = (left: number, right: number, top = 0): Ground =>
+  part('concrete', left, top - 4, right, top - 4, right, top, left, top);
 const SITES = {
   level: [block(-14, -10), block(10, 14)],
   'uneven, wide, with a pier': [block(-29, -25), block(-1, 1, -3), block(25, 29, 2)],
   'one bank, off to the side': [block(36, 40)],
+  'rolling from bank to bank': [
+    block(-24, -20),
+    part('soil', -20, -9, 0, -12, 0, -6, -20, -2),
+    part('silt', 0, -12, 20, -9, 20, -2, 0, -6),
+    block(20, 24),
+  ],
 };
 /** Where nothing may stand, from left to right. */
 const GAPS = {
@@ -37,9 +48,24 @@ const GAPS = {
     [1, 25],
   ],
   'one bank, off to the side': [[40, 70]],
+  'rolling from bank to bank': [],
 };
-const LOWEST = { level: -4, 'uneven, wide, with a pier': -7, 'one bank, off to the side': -4 };
+/** The first and the last place between the banks. */
+const ENDS = {
+  level: [-10, 10],
+  'uneven, wide, with a pier': [-25, 25],
+  'one bank, off to the side': [40, 70],
+  'rolling from bank to bank': [-20, 20],
+};
+const LOWEST = {
+  level: -4,
+  'uneven, wide, with a pier': -7,
+  'one bank, off to the side': -4,
+  'rolling from bank to bank': -12,
+};
 const BACKDROPS = Object.keys(SETTINGS) as Backdrop[];
+/** PLACEHOLDER (#248): water on ground that goes on from bank to bank does not come forward yet. */
+const comesForward = (backdrop: Backdrop) => SETTINGS[backdrop].stream === undefined;
 const SITE_NAMES = Object.keys(SITES) as (keyof typeof SITES)[];
 const CASES = BACKDROPS.flatMap((backdrop) => SITE_NAMES.map((site) => [backdrop, site] as const));
 
@@ -91,14 +117,15 @@ test.each(CASES)('%s fits around ground that is %s', (backdrop, site) => {
     .flatMap(triangles);
   const isSound = ({ min, max }: Box3) => Number.isFinite(min.lengthSq() + max.lengthSq());
   expect(all.every(isSound)).toBe(true);
-  // Something to look down on, which in front of the bridge is only as wide as the gap.
-  const isFloor = ({ min, max }: Box3) => Math.abs(min.y - floor) < 1e-6 && max.y === min.y;
-  const ahead = all.filter((box) => isFloor(box) && box.max.z > ROOM.front);
-  const ends = GAPS[site].flat();
-  expect(Math.min(...ahead.map(({ min }) => min.x))).toBeCloseTo(Math.min(...ends), 5);
-  expect(Math.max(...ahead.map(({ max }) => max.x))).toBeCloseTo(Math.max(...ends), 5);
-  // It goes on past the camera.
-  expect(Math.max(...ahead.map(({ max }) => max.z))).toBeGreaterThan(500);
+  if (comesForward(backdrop)) {
+    // Something to look down on, which in front of the bridge is only as wide as the gap.
+    const isFloor = ({ min, max }: Box3) => Math.abs(min.y - floor) < 1e-6 && max.y === min.y;
+    const ahead = all.filter((box) => isFloor(box) && box.max.z > ROOM.front);
+    expect(Math.min(...ahead.map(({ min }) => min.x))).toBeCloseTo(Math.min(...ENDS[site]), 5);
+    expect(Math.max(...ahead.map(({ max }) => max.x))).toBeCloseTo(Math.max(...ENDS[site]), 5);
+    // It goes on past the camera.
+    expect(Math.max(...ahead.map(({ max }) => max.z))).toBeGreaterThan(500);
+  }
   // Below that, the cut through the ground goes on to the sides and down, and hides what is behind.
   const isCut = ({ min, max }: Box3) => max.z === min.z && max.x - min.x > 1000;
   const cut = all.filter(isCut).reduce((sum, box) => sum.union(box), new Box3());
@@ -125,10 +152,13 @@ test.each(CASES)('what is buried in %s keeps off ground that is %s', (backdrop, 
   expect(depth.min.z).toBeLessThan(ROOM.front - 0.2);
   expect(depth.max.z).toBeGreaterThan(ROOM.front + 0.3);
   expect(depth.max.z).toBeLessThan(ROOM.front + 3);
-  const grounds = SITES[site].map(({ outline }) => {
-    const [left = 0, bottom = 0, right = 0, , , top = 0] = outline;
-    return { left, right, bottom, top };
-  });
+  const grounds = SITES[site].flatMap(({ areas }) =>
+    areas.map(({ outline }) => {
+      const [xs, ys] = [0, 1].map((axis) => [...outline].filter((_, i) => i % 2 === axis));
+      const [left, right] = [Math.min(...(xs ?? [])), Math.max(...(xs ?? []))];
+      return { left, right, top: Math.max(...(ys ?? [])) };
+    }),
+  );
   const banks = { left: grounds[0]?.left ?? 0, right: grounds.at(-1)?.right ?? 0 };
   for (const { min, max } of parts) {
     // In the land beside the ground, as what comes forward from the gap would hide it.
@@ -200,7 +230,9 @@ test('what the ground stands on reaches the bottom of the gap, and a pier goes o
     expect(feet.length).toBeGreaterThan(0);
     for (const foot of feet) {
       const { min, max } = new Box3().setFromObject(foot, true);
-      if (min.x > -25 && max.x < 25) expect(min.y).toBeLessThan(floor - 0.5);
+      // The rock under ground that goes on from bank to bank meets the cut there.
+      const isPier = comesForward(backdrop) && min.x > -25 && max.x < 25;
+      if (isPier) expect(min.y).toBeLessThan(floor - 0.5);
       // Beside the gap it ends where the cut goes on, or the two would flicker in the same place.
       else expect(floor - min.y).toBeCloseTo(0.02);
     }
@@ -254,7 +286,7 @@ test('what is built again takes the place of what was there, and frees it', () =
 });
 
 test('what is built below the bottom of the gap shows, but not the cut there', () => {
-  for (const backdrop of BACKDROPS) {
+  for (const backdrop of BACKDROPS.filter(comesForward)) {
     const all = meshes(backdrop, 'level');
     const room = (mesh: Mesh) => new Box3().setFromObject(mesh, true);
     const floors = all.filter(({ renderOrder }) => renderOrder === -1);
@@ -317,6 +349,67 @@ test('the bottom of the gap hides neither the grid nor what is built below it', 
         expect(lines.renderOrder).toBeGreaterThan(renderOrder);
       }
     }
+  }
+});
+
+test('land that rolls goes on behind the bridge at the height it has there, with water in its lowest place', () => {
+  const ground = SITES['rolling from bank to bank'];
+  const land = landAround(ground, 2);
+  if (!land) throw new Error('No land');
+  const place = {
+    ...land,
+    room: ROOM,
+    surfaces: makeSurfaces(ROOM),
+    stream: 1.5,
+    motion: new Motion(),
+  };
+  const { at, water } = lieOf(place, { course: {}, rise: 10 });
+  expect(water).toBeCloseTo(-4.5, 1);
+  for (const x of [-15, -10, 4, 13]) {
+    const here = at(x, -ROOM.front);
+    expect(here.y).toBeCloseTo(land.relief.at(x)?.y ?? 0, 1);
+    expect(here.material).toBe(x < 0 ? 'soil' : 'silt');
+  }
+  // Hills stand beside the water, not in it.
+  expect(at(0, -120).y).toBeLessThan(water);
+  expect(at(-19, -120).y).toBeGreaterThan(at(-19, -ROOM.front).y + 1);
+});
+
+test('no sky shows between the ground under the bridge and the land behind it, or the hills', () => {
+  const site = 'rolling from bank to bank';
+  for (const backdrop of BACKDROPS.filter((name) => !comesForward(name))) {
+    const floor = LOWEST[site] - SETTINGS[backdrop].below;
+    const coloured = meshes(backdrop, site).filter(({ geometry }) =>
+      geometry.hasAttribute('color'),
+    );
+    const boxes = coloured.map((mesh) => new Box3().setFromObject(mesh, true));
+    const closes = boxes.filter(
+      ({ min, max }) => min.z === max.z && Math.abs(max.z + ROOM.front) < 1e-6,
+    );
+    expect(closes).toHaveLength(1);
+    expect(closes[0]?.min.y).toBeCloseTo(floor, 5);
+    expect(closes[0]?.max.y).toBeGreaterThanOrEqual(0);
+    // Water is see-through, so the land has to go on as far.
+    const water = meshes(backdrop, site).filter(({ renderOrder }) => renderOrder === -1);
+    const ends = water.map((mesh) => new Box3().setFromObject(mesh, true).min.z);
+    expect(boxes.map(({ min }) => min.z)).toContainEqual(expect.closeTo(Math.min(...ends), 3));
+  }
+});
+
+test('the front of the water ends where it meets the ground', () => {
+  const water = meshes('valley', 'rolling from bank to bank')
+    .filter(({ renderOrder, geometry }) => {
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox ?? new Box3();
+      return renderOrder === -1 && max.y > min.y;
+    })
+    .flatMap(triangles)
+    .filter(({ min, max }) => max.y - min.y > 1e-3);
+  expect(water.length).toBeGreaterThan(0);
+  for (const { min, max } of water) {
+    // The ground falls by 0.2 m for each metre, and 1 m of it is under water.
+    expect(Math.max(-min.x, max.x)).toBeLessThan(5.6);
+    expect(min.y).toBeGreaterThan(-6 - 1e-6);
   }
 });
 

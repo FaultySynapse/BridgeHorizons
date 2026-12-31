@@ -52,10 +52,19 @@ pub(crate) struct Parts {
     overlaps: Overlaps,
     /// The sides of members that a road surface lies on.
     paved: Vec<Side>,
-    /// For each of the model's bonds, its joint, counted as [`joints`] does, and its spots as built.
-    bonded: Vec<(usize, usize)>,
+    /// One for each of the model's bonds.
+    bonded: Vec<Bonded>,
     /// How many of the model's cables hang free between joints. They come first.
     free_cables: usize,
+}
+
+struct Bonded {
+    /// Its joint, counted as [`joints`] does.
+    joint: usize,
+    /// How many spots it had as built.
+    spots: usize,
+    /// Whether it is only how ground that slides clings to what is in it.
+    clings: bool,
 }
 
 /// `width` is the out-of-plane size of the structure in metres.
@@ -177,15 +186,21 @@ pub(crate) fn build(
     };
     let elements = parts.iter().map(|part| part.elements.clone()).collect();
     let overlaps = Overlaps::new(elements, &joints, |joint| joint.between.map(index));
+    let slides = |part: PartId| parts[index(part)].material.slides_at.is_some();
+    let bonded = (bonded.into_iter().zip(&model.bonds))
+        .map(|(joint, bond)| Bonded {
+            joint,
+            spots: bond.spots.len(),
+            clings: joints[joint].between.into_iter().any(slides),
+        })
+        .collect();
     let parts = Parts {
         all: parts,
         member_count,
         overlaps,
         paved,
         free_cables,
-        bonded: (bonded.into_iter())
-            .zip(model.bonds.iter().map(|bond| bond.spots.len()))
-            .collect(),
+        bonded,
     };
     Ok((model, parts))
 }
@@ -461,10 +476,11 @@ impl Parts {
         (self.bonded.iter())
             .zip(&model.bonds)
             .zip(used)
-            .map(|((&(joint, spots), bond), &used)| BondState {
-                joint,
+            .map(|((bonded, bond), &used)| BondState {
+                joint: bonded.joint,
                 used,
-                left: bond.spots.len() as f64 / spots as f64,
+                left: bond.spots.len() as f64 / bonded.spots as f64,
+                clings: bonded.clings,
             })
             .collect()
     }

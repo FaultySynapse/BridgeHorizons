@@ -102,6 +102,8 @@ pub struct BondState {
     pub used: f64,
     /// The share of it that still holds.
     pub left: f64,
+    /// Whether it is only how ground that slides clings to what is in it.
+    pub clings: bool,
 }
 
 impl BondState {

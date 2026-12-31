@@ -1,15 +1,14 @@
 import { Box3, MeshBasicMaterial } from 'three';
 import { expect, test } from 'vitest';
-import type { MemberArea } from '../../engine';
-import { landAround } from './land';
+import { type Ground, landAround } from './land';
 import { Motion } from './motion';
 import { thatPass } from './passing';
 import type { Place } from './template';
 
 const ROOM = { front: 2.9, inner: 1.9, thickness: 0.42 };
-const GROUND: MemberArea[] = [-20, 20].map((x) => ({
-  outline: new Float64Array([x - 4, -4, x + 4, -4, x + 4, 0, x - 4, 0]),
-  holes: [],
+const GROUND: Ground[] = [-20, 20].map((x) => ({
+  areas: [{ outline: new Float64Array([x - 4, -4, x + 4, -4, x + 4, 0, x - 4, 0]), holes: [] }],
+  material: 'concrete',
 }));
 const material = new MeshBasicMaterial();
 const motion = new Motion();
@@ -17,6 +16,7 @@ const place = {
   ...landAround(GROUND, 8),
   room: ROOM,
   surfaces: () => material,
+  stream: 0,
   motion,
 } as unknown as Place;
 

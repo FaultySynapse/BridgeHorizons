@@ -8,10 +8,10 @@ import {
   type Vector3 as Vector,
 } from 'three';
 import { type Backdrop, SETTINGS } from '../../backdrop';
-import type { Clearance, MemberArea } from '../../engine';
+import type { Clearance } from '../../engine';
 import { hazeUniforms, setFade } from '../haze';
 import type { Room } from '../layout';
-import { landAround } from './land';
+import { type Ground, landAround } from './land';
 import { Motion } from './motion';
 import { thatPass } from './passing';
 import { DRAWN } from './section';
@@ -43,7 +43,7 @@ export class Scenery {
   }
 
   /** Builds the place around the ground that the player builds on, with what gets past the bridge. */
-  set(ground: readonly MemberArea[], passing: readonly Clearance[] = []): void {
+  set(ground: readonly Ground[], passing: readonly Clearance[] = []): void {
     this.surroundings.traverse((object) => {
       if (object instanceof InstancedMesh) object.dispose();
       if (object instanceof Mesh) object.geometry.dispose();
@@ -51,9 +51,10 @@ export class Scenery {
     this.surroundings.clear();
     this.motion.clear();
     const { room, surfaces, motion, backdrop } = this;
-    const land = landAround(ground, SETTINGS[backdrop].below);
+    const { below, stream = 0 } = SETTINGS[backdrop];
+    const land = landAround(ground, below);
     if (!land) return;
-    const place = { ...land, room, surfaces, motion };
+    const place = { ...land, room, surfaces, stream, motion };
     this.surroundings.add(...TEMPLATES[backdrop](place), ...thatPass(place, passing));
     motion.at(this.seconds);
   }
