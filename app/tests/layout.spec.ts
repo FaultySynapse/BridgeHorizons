@@ -99,8 +99,8 @@ const cutOff = (page: Page) =>
 async function expectRoom(page: Page, state: string, goals: boolean): Promise<void> {
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
-    // What floats next to a point follows with the view.
-    await drawn(page);
+    // The menu at a point follows with the view. Waiting takes long without a graphics card.
+    if (await page.locator('.point-menu').isVisible()) await drawn(page);
     const at = `${state}, ${width}×${height}`;
     expect.soft(await clashes(page), at).toEqual([]);
     expect.soft(await unreachable(page), at).toEqual([]);
@@ -180,6 +180,11 @@ test('nothing covers anything else with a tool, at any phone size', async ({ pag
     await press(page, tool);
     await expectRoom(page, tool, false);
   }
+});
+
+test('nothing covers anything else with a new shape or member, at any phone size', async ({
+  page,
+}) => {
   await press(page, 'Shape');
   await page.getByRole('combobox', { name: 'Shape' }).selectOption('hexagon');
   await expectRoom(page, 'Shape with a hexagon', false);
