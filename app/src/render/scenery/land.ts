@@ -14,7 +14,7 @@ export interface Land {
   readonly banks: readonly Bank[];
   /** Between the banks. */
   readonly gap: { readonly left: number; readonly right: number; readonly middle: number };
-  /** What ends above the floor, and needs something to stand on. */
+  /** What each part stands on, unless it reaches deeper than anything that is seen. */
   readonly footings: readonly Footing[];
   /** The height of the water, or of whatever else is at the bottom of the gap. */
   readonly floor: number;
@@ -80,9 +80,7 @@ export function landAround(ground: readonly Ground[], below: number): Land | nul
   const right = rightmost === leftmost ? left + OPEN : rightmost.left;
   const gap = { left, right, middle: (left + right) / 2 };
   const floor = Math.min(...parts.map(({ bottom }) => bottom)) - below;
-  const footings = parts
-    .filter(({ bottom }) => bottom > floor)
-    .map(({ left, right, bottom }) => ({ left, right, top: bottom }));
+  const footings = parts.map(({ left, right, bottom }) => ({ left, right, top: bottom }));
   return { banks, gap, footings, floor, relief: reliefOf(ground) };
 }
 

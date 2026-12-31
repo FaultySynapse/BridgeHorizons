@@ -1,25 +1,29 @@
 import { random } from '../../textures';
 import { City, row, skyline } from '../buildings';
-import { ANCHOR, type Buried, bury, CHEST, DUCK, SHIPWRECK } from '../buried';
-import {
-  type Course,
-  cutBank,
-  floorOf,
-  footings,
-  limitTo,
-  plain,
-  ramp,
-  rimOf,
-  sideOfGap,
-} from '../ground';
+import { type Buried, bury } from '../buried/buried';
+import { ANCHOR, CABLES, WATER_MAIN } from '../buried/finds';
+import { CHEST, DUCK, SHIPWRECK } from '../buried/jokes';
+import { type Course, cutBank, footings, limitTo, plain, ramp, rimOf, sideOfGap } from '../ground';
 import { containerShip, crane, riverBoat, stack, trolley } from '../harbour';
 import { afloat, birds, shuttle, sway } from '../motion';
 import { section } from '../section';
 import { Batch } from '../shapes';
 import type { Template } from '../template';
 import { lorry } from '../traffic';
+import { bedAtCut, type River, river } from '../water';
 
-const BURIED: Buried = { left: [ANCHOR, SHIPWRECK], right: [DUCK, CHEST] };
+const WATER: River = {
+  surface: 'sea',
+  speed: 0.3,
+  depth: 7,
+  bed: 'silt',
+  stones: 30,
+  stone: 0x6d6a60,
+};
+const BURIED: Buried = {
+  left: [[CABLES, ANCHOR], [SHIPWRECK]],
+  right: [[WATER_MAIN], [DUCK, CHEST]],
+};
 
 const FAR = 420;
 /** Opens into a harbour behind the bridge. */
@@ -89,10 +93,10 @@ export const shippingChannel: Template = (place) => {
         ...yard.shadows(y, surfaces('shadeOnStone'), limitTo(side, rim)),
       ];
     }),
-    ...footings(place, 'coast'),
-    ...section(place, 'coast'),
+    ...footings(place, 'coast', WATER.depth),
+    ...section(place, 'coast', bedAtCut(place, WATER)),
     ...bury(place, BURIED),
-    ...floorOf(place, 'sea', { speed: 0.3 }),
+    ...river(place, COURSE, WATER),
     ...motion.add(ships.meshes(surfaces('plain')), afloat(0.12, 9)),
     ...motion.add(ferry.meshes(surfaces('plain')), (object, seconds) => {
       const { share, turn } = shuttle(seconds, 250, 4, 12);

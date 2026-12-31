@@ -1,19 +1,8 @@
 import { IcosahedronGeometry } from 'three';
 import { random } from '../../textures';
-import {
-  AMPHORA,
-  ANCHOR,
-  BURROW,
-  type Buried,
-  bury,
-  CHEST,
-  DUCK,
-  GNOME,
-  MINE_CART,
-  MOLE,
-  SAUCER,
-  SHIPWRECK,
-} from '../buried';
+import { type Buried, bury } from '../buried/buried';
+import { AMPHORA, ANCHOR, MINE_CART, ROOTS } from '../buried/finds';
+import { BURROW, CHEST, DUCK, GNOME, MOLE, SAUCER, SHIPWRECK } from '../buried/jokes';
 import { type Course, cutBank } from '../ground';
 import { hills } from '../horizon';
 import { birds } from '../motion';
@@ -104,7 +93,7 @@ export const valley = rolling({
   trees: { fir: 260, oak: 130, bush: 160 },
   boulders: 160,
   cut: 'meadow',
-  buried: { left: [MOLE, CHEST], right: [BURROW, GNOME] },
+  buried: { left: [[MOLE, CHEST], [ROOTS]], right: [[BURROW], [GNOME]] },
   birds: { colour: 0x3a3f42, count: 7, span: 2.2 },
   back: 30,
 });
@@ -118,7 +107,7 @@ export const estuary = rolling({
   trees: { oak: 90, bush: 260 },
   boulders: 0,
   cut: 'coast',
-  buried: { left: [ANCHOR, DUCK], right: [SHIPWRECK, AMPHORA] },
+  buried: { left: [[ANCHOR, DUCK]], right: [[SHIPWRECK], [AMPHORA]] },
   birds: { colour: 0xdfe3e4, count: 9, span: 1.6 },
   back: 9,
 });
@@ -132,7 +121,7 @@ export const gorge = rolling({
   trees: { fir: 200, bush: 120 },
   boulders: 300,
   cut: 'bedrock',
-  buried: { left: [MINE_CART], right: [SAUCER, CHEST] },
+  buried: { left: [[MINE_CART]], right: [[SAUCER], [CHEST]] },
   birds: { colour: 0x2f2824, count: 3, span: 3.6 },
   back: 48,
 });
