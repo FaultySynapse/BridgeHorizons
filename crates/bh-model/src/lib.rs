@@ -9,6 +9,7 @@ mod cost;
 mod curve;
 mod error;
 mod geometry;
+mod handbook;
 mod height;
 mod joint;
 mod layer;
@@ -30,6 +31,7 @@ pub use cost::{CostBreakdown, CostItem, CostLine, cost_breakdown, structure_cost
 pub use curve::CurveType;
 pub use error::ModelError;
 pub use geometry::Point;
+pub use handbook::{Handbook, JointEntry, MaterialEntry};
 pub use height::HeightProfile;
 pub use joint::{Joint, JointSetting, JointType, PartError, PartId, cut_back, displaced, joints};
 pub use load::TestLoad;

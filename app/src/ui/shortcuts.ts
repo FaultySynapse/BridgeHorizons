@@ -31,7 +31,8 @@ export function leftToControl(command: Command, control: 'button' | 'select' | n
 export function listenToShortcuts(run: (command: Command) => void): void {
   window.addEventListener('keydown', (event) => {
     const command = commandFor(event);
-    if (!command) return;
+    // What is open over the game has the keys, and must not change the bridge behind it.
+    if (!command || document.querySelector('dialog[open]')) return;
     const target = event.target instanceof Element ? event.target : null;
     const control = target?.closest('button')
       ? 'button'

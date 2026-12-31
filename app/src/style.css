@@ -3,6 +3,7 @@
 @import "./ui/scenario-map.css";
 @import "./ui/confirm-dialog.css";
 @import "./ui/point-menu.css";
+@import "./ui/manual.css";
 @import "./ui/cost-panel.css";
 
 :root {
@@ -200,6 +201,7 @@ body {
 .toolbar select,
 .modes button,
 .goals-button,
+.manual-button,
 .playback button,
 .playback select,
 .switches button {

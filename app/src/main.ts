@@ -95,6 +95,7 @@ import type { ScreenPoint } from './ui/gestures';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
+import { Manual } from './ui/manual';
 import { ModeSwitch } from './ui/mode-switch';
 import { describeReading, describeSpan, PlaceLabel } from './ui/place-label';
 import { PlaybackPanel } from './ui/playback-panel';
@@ -176,6 +177,11 @@ const goals = new GoalPanel(
 showKept();
 
 const engine = startEngine();
+new Manual(document.body, header, {
+  materials: scenario.materials,
+  width: STRUCTURE_WIDTH,
+  load: () => engine.handbook(),
+});
 const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
   profiles.designChanged();
