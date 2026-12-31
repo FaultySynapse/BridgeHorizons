@@ -101,6 +101,7 @@ export class Targets {
     if (moved !== null && around[moved] !== NOWHERE && !under.includes(moved)) return [moved];
     if (under.length > 0) return under;
     const face = camera.memberAt(at);
+    // Also when nothing nearby counts, because this is right under the pixel.
     if (face !== null && nearby[face] !== NOWHERE) return [face];
     return this.nearest(nearby, at, REACH);
   }
