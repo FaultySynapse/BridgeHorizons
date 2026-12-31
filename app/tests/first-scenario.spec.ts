@@ -1,5 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
+<<<<<<< HEAD
 import { press, screenshot, showStress, startDrag, toggleTool } from './drawing';
+=======
+import { press, screenshot, showStress, startDrag, wholeTest } from './drawing';
+>>>>>>> origin/main
 
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 
@@ -47,13 +51,12 @@ test('a curved bridge can be drawn, checked and tested', async ({
 
   await press(page, 'Test');
   await expect(timeline(page)).toBeVisible();
-  const testing = () => page.workers().some((worker) => worker.url().includes('test-worker'));
-  await expect.poll(testing, { timeout: 20_000 }).toBe(false);
+  const end = await wholeTest(page);
   await press(page, 'Pause');
   await timeline(page).fill('2');
   const early = await picture(page);
   await timeline(page).fill('4');
   await expect.poll(() => picture(page)).not.toBe(early);
-  await timeline(page).fill((await timeline(page).getAttribute('max')) ?? '');
+  await timeline(page).fill(end);
   await expect(page.locator('.verdict')).toHaveText(/^Passed/);
 });

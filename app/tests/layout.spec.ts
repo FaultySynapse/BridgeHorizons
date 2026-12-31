@@ -1,5 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
+<<<<<<< HEAD
 import { dragMouse, draw, drawn, drawStrongBridge, press, showStress, toggleTool } from './drawing';
+=======
+import { dragMouse, draw, drawn, drawStrongBridge, press, showStress, wholeTest } from './drawing';
+>>>>>>> origin/main
 
 const PHONES = [
   [320, 460],
@@ -453,9 +457,8 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   await press(page, 'Test');
   const timeline = page.getByRole('slider', { name: 'Time' });
   await expect(timeline).toBeVisible();
-  const testing = () => page.workers().some((w) => w.url().includes('test-worker'));
-  await expect.poll(testing, { timeout: 20_000 }).toBe(false);
-  await timeline.fill((await timeline.getAttribute('max')) ?? '');
+  const end = await wholeTest(page);
+  await timeline.fill(end);
   await expect(page.locator('.verdict')).toBeVisible();
   await expectRoomWithGoals(page, 'Test');
   await press(page, 'Movement');

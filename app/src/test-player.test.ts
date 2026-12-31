@@ -36,6 +36,8 @@ function setup() {
     vehicle: null as VehicleState | null,
     layers: null as Layers | null,
     time: 0,
+    length: 0,
+    drawn: 0,
     shown: false,
     fullForce: 0,
     fullStrain: 0,
@@ -55,6 +57,7 @@ function setup() {
       },
       setAnalysisResult: (result) => {
         seen.result = result;
+        seen.drawn++;
         redraw();
       },
       setVehicle: (vehicle) => {
@@ -79,8 +82,10 @@ function setup() {
       setMarks: (_, failures) => {
         seen.failures = failures;
       },
-      update: ({ time }) => {
+      update: ({ time, length }) => {
         seen.time = time;
+        seen.length = length;
+        expect(time).toBeLessThanOrEqual(length);
       },
     },
     memory: 1e9,
@@ -212,6 +217,51 @@ test('waits for the rest of a test that arrives in parts', () => {
   player.add({ meshes: [], frames: frames.slice(31) }, true);
   run(1);
   expect(seen.time).toBeCloseTo(2, 1);
+});
+
+test('the timeline grows smoothly to what has arrived, also while paused', () => {
+  const { player, seen } = setup();
+  const { meshes, frames } = recording;
+  player.start({ meshes, frames: frames.slice(0, 31) }, false);
+  player.playPause();
+  run(0.1);
+  expect(waiting).toBeNull();
+  const { drawn } = seen;
+  now += 60_000;
+  player.add({ meshes: [], frames: frames.slice(31) }, true);
+  expect(seen.length).toBeCloseTo(1);
+  run(0.1);
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen.length).toBeLessThan(2);
+  run(5);
+  expect(seen.length).toBeCloseTo(END);
+  expect(waiting).toBeNull();
+  // Only the timeline has changed.
+  expect(seen.drawn).toBe(drawn);
+});
+
+test('the timeline keeps its length while the player has hold of it', () => {
+  const { player, seen } = setup();
+  const { meshes, frames } = recording;
+  player.start({ meshes, frames: frames.slice(0, 31) }, false);
+  player.holdTimeline(true);
+  player.seek(0.5);
+  player.add({ meshes: [], frames: frames.slice(31) }, true);
+  run(1);
+  expect([seen.time, seen.length]).toEqual([0.5, 1]);
+  player.holdTimeline(false);
+  run(5);
+  expect(seen.length).toBeCloseTo(END);
+});
+
+test('shows a break that arrives while it is paused right there', () => {
+  const { player, seen } = setup();
+  const { meshes, frames } = recording;
+  const whole = frames.filter(({ mesh }) => mesh === 0);
+  player.start({ meshes: meshes.slice(0, 1), frames: whole }, false);
+  player.seek(BREAK_AT);
+  player.add({ meshes: meshes.slice(1), frames: frames.slice(whole.length) }, true);
+  expect(seen.mesh).toBe(meshes[1]);
 });
 
 test('enlarges a moment equally whatever arrives after it, and less once it moves far more', () => {

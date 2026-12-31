@@ -283,7 +283,7 @@ body {
   position: absolute;
   top: 4px;
   bottom: 4px;
-  left: calc(var(--at) * (100% - var(--thumb)) + var(--thumb) / 2 - 1.5px);
+  left: calc(var(--time) / var(--length) * (100% - var(--thumb)) + var(--thumb) / 2 - 1.5px);
   width: 3px;
   background: #c8362e;
 }

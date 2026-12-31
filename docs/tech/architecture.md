@@ -43,7 +43,7 @@ app/src/main.ts          wires the parts together
 | [`progress/`](../../app/src/progress/index.ts) | What the player has passed and earned, saving it, and what that opens | The editor, rendering, UI, WebAssembly |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
 | [`tools/`](../../app/src/tools/toolbox.ts) | The active tool, and what a press means to it | Rendering, WebAssembly |
-| [`playback/`](../../app/src/playback/index.ts) | Key frames of a test, time, direction, speed | The editor, rendering, UI, WebAssembly |
+| [`playback/`](../../app/src/playback/index.ts) | Key frames of a test, time, direction, speed, how long the timeline is | The editor, rendering, UI, WebAssembly |
 | [`render/`](../../app/src/render/viewport.ts) | Drawing, camera, what is under a pixel | The editor, UI, WebAssembly |
 | [`ui/`](../../app/src/ui/hud.ts) | Panels, input | Rendering, WebAssembly |
 
