@@ -9,6 +9,7 @@ import { hazy } from '../haze';
 import type { Room } from '../layout';
 import { asphalt, lookOf } from '../materials';
 import { noise, SIZE, texture } from '../textures';
+import { unrepeated, type Variation } from '../unrepeated';
 
 type Rgb = readonly [number, number, number];
 
@@ -31,6 +32,16 @@ const grain = (values: Float32Array, [r, g, b]: Rgb, least: number, more: number
 
 const lit = (look: MeshLambertMaterialParameters) => hazy(new MeshLambertMaterial(look));
 
+/** For large surfaces, where the player would see the picture repeat. */
+const wide = (look: MeshLambertMaterialParameters, variation: Variation = LOOSE) =>
+  unrepeated(lit(look), variation);
+/** Nothing in the picture has to line up. */
+const LOOSE: Variation = { shift: [1, 1], shade: 0.16 };
+/** It has lines in both directions. */
+const LINED: Variation = { shade: 0.16 };
+/** It has layers or rows, which stay level. */
+const LAYERED: Variation = { shift: [1, 0], shade: 0.12 };
+
 const blades = () => noise(41, [24, 24], 4);
 const cloud = () => noise(43, [6, 14], 6);
 
@@ -43,12 +54,12 @@ function foliage(): Material {
 function hills(colour: Rgb, seed: number): Material {
   const map = grain(noise(seed, [24, 24], 4), colour, 0.7, 0.55);
   map.repeat.set(30, 5);
-  return lit({ map });
+  return wide({ map });
 }
 
 /** The bottom of the gap. What is built below it still shows a little, and so does the grid. */
-const floor = (map: Texture, opacity: number) =>
-  lit({ map, opacity, transparent: true, depthWrite: false });
+const floor = (map: Texture, opacity: number, variation?: Variation) =>
+  wide({ map, opacity, transparent: true, depthWrite: false }, variation);
 
 /** The crests catch the sky. Real reflections would take phones too long over so much of the view. */
 function water([r, g, b]: Rgb): Material {
@@ -82,7 +93,7 @@ function masonry(): Material {
     const tone = (0.75 + 0.5 * (stains[pixel] ?? 0)) * (isJoint ? 0.72 : 1);
     return [150 * tone, 142 * tone, 128 * tone];
   });
-  return lit({ map });
+  return wide({ map }, LINED);
 }
 
 /** Layers of rock, each with its own colour, that waver a little. */
@@ -105,7 +116,7 @@ function strata(): Material {
     const tone = 0.68 + 0.6 * (grit[pixel] ?? 0);
     return [r * tone, g * tone, b * tone];
   });
-  return lit({ map });
+  return wide({ map }, LAYERED);
 }
 
 /** Whether a place in a cell of 32 pixels is glass, frame, or wall. */
@@ -144,19 +155,19 @@ const curtain: Window = (x, y) => (x < 1 || y < 1 ? 'frame' : y < 7 ? 'band' : '
 
 /** How everything around the bridge can look. PLACEHOLDER (#17): made up from noise, by eye. */
 const MAKE = {
-  grass: () => lit({ map: grain(blades(), [104, 112, 66], 0.75, 0.45) }),
-  sand: () => lit({ map: grain(cloud(), [188, 142, 104], 0.75, 0.5) }),
-  earth: () => lit({ map: grain(cloud(), [116, 101, 82], 0.65, 0.6) }),
-  paving: () => lit({ map: grain(blades(), [132, 130, 124], 0.85, 0.3) }),
-  slabs: () => lit({ map: slabs([140, 140, 136], 6, 0.8) }),
-  apron: () => floor(slabs([140, 140, 136], 6, 0.8), 0.92),
+  grass: () => wide({ map: grain(blades(), [104, 112, 66], 0.75, 0.45) }),
+  sand: () => wide({ map: grain(cloud(), [188, 142, 104], 0.75, 0.5) }),
+  earth: () => wide({ map: grain(cloud(), [116, 101, 82], 0.65, 0.6) }),
+  paving: () => wide({ map: grain(blades(), [132, 130, 124], 0.85, 0.3) }),
+  slabs: () => wide({ map: slabs([140, 140, 136], 6, 0.8) }, LINED),
+  apron: () => floor(slabs([140, 140, 136], 6, 0.8), 0.92, LINED),
   tarmac: () => floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92),
   masonry,
   strata,
   river: () => water([48, 72, 82]),
   sea: () => water([36, 66, 84]),
   mud: () => water([92, 88, 66]),
-  footing: () => lit({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }),
+  footing: () => wide({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }, LINED),
   foliage,
   hills: () => hills([84, 104, 62], 41),
   sandHills: () => hills([186, 138, 106], 43),
