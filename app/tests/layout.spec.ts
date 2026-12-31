@@ -5,6 +5,7 @@ import {
   drawn,
   drawStrongBridge,
   press,
+  results,
   showStress,
   toggleTool,
   wholeTest,
@@ -33,6 +34,7 @@ const PANELS = [
   '.hud',
   '.goals-button',
   '.goals',
+  '.cost-panel',
   '.layers',
   '.verdict',
   '.hint',
@@ -142,6 +144,38 @@ async function expectRoomWithGoals(page: Page, state: string): Promise<void> {
   await press(page, 'Goals');
 }
 
+/** Tries every phone with what the cost is made up of. */
+async function expectRoomWithCosts(page: Page, state: string): Promise<void> {
+  const button = page.getByRole('button', { name: /^Cost / });
+  const panel = page.locator('.cost-panel');
+  await button.click();
+  await expect(panel).toBeVisible();
+  await expectRoom(page, `${state} with costs`, false);
+  // Longer lines than the bridge here has.
+  await panel.locator('tbody').evaluate((rows) => {
+    const long = ['Concrete', '105.35 m³', '$100/m³', '$10,535'];
+    const steel = ['Steel', '12.35 m³', '$1,000/m³', '$12,345'];
+    [long, steel].forEach((texts, row) => {
+      texts.forEach((text, cell) => {
+        const at = rows.children[row]?.children[cell];
+        if (at) at.textContent = text;
+      });
+    });
+  });
+  for (const [width, height] of PHONES) {
+    await page.setViewportSize({ width, height });
+    const [cut, room] = await panel.evaluate((p) => [
+      p.scrollWidth - p.clientWidth,
+      p.clientHeight,
+    ]);
+    const at = `${state} with costs, ${width}×${height}`;
+    expect.soft(cut, at).toBeLessThanOrEqual(0);
+    expect.soft(room, at).toBeGreaterThan(60);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await button.click();
+}
+
 /** Presses the bridge at a place across the view, given as a fraction. */
 async function pressBridge(page: Page, x: number): Promise<void> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
@@ -160,6 +194,16 @@ test('nothing covers anything else in Build with a member selected, at any phone
 }) => {
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Build');
+  await expectRoomWithCosts(page, 'Build');
+});
+
+test('the thickness can change while the cost is open on an upright phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const cost = page.locator('.cost-panel tfoot td');
+  await page.getByRole('button', { name: /^Cost / }).click();
+  const before = (await cost.textContent()) ?? '';
+  await press(page, 'Higher');
+  await expect(cost).not.toHaveText(before);
 });
 
 test('the menu at a point covers nothing else, and not the point, at any phone size', async ({
@@ -175,7 +219,7 @@ test('the menu at a point covers nothing else, and not the point, at any phone s
   await page.mouse.click(0.5 * width, 0.5 * height);
   await expect(menu).toBeVisible();
   await expectRoom(page, 'A selected point with stress', false);
-  await press(page, 'Close layers');
+  await press(page, 'Stress');
   await expectRoomWithGoals(page, 'A selected point');
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
@@ -436,11 +480,10 @@ test('nothing covers anything else when there is no stress to show, at any phone
   page,
 }) => {
   await draw(page, 0.3, 0.7, 0.35);
-  await toggleTool(page, 'Loads');
-  await expect(page.locator('.layers')).toHaveText(/No stress to show yet/);
+  await showStress(page);
+  await expect(page.locator('.hint')).toHaveText(/Cannot show/);
   await expectRoomWithGoals(page, 'No stress');
-  await press(page, 'Close layers');
-  await expect(page.locator('.layers')).toBeHidden();
+  await press(page, 'Stress');
   await expect(page.locator('.hint')).not.toHaveText(/Cannot show/);
 });
 
@@ -450,7 +493,7 @@ test('nothing covers anything else with stress and a member selected, at any pho
   // It tries every phone seven times.
   test.slow();
   await showStress(page);
-  await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
+  await expect(results(page)).toBeVisible();
   await pressBridge(page, 0.3);
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Stress');
@@ -458,6 +501,7 @@ test('nothing covers anything else with stress and a member selected, at any pho
   await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
   await press(page, 'Forces');
   await expectRoomWithGoals(page, 'Stress with every layer');
+  await expectRoomWithCosts(page, 'Stress with every layer');
   await press(page, 'Strain');
   await expectRoom(page, 'Strain', false);
   await toggleTool(page, 'Loads');
@@ -483,9 +527,9 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   await timeline.fill(end);
   await expect(page.locator('.verdict')).toBeVisible();
   await expectRoomWithGoals(page, 'Test');
-  await press(page, 'Movement');
-  await press(page, 'Forces');
+  for (const layer of ['Stress', 'Movement', 'Forces']) await press(page, layer);
   await expectRoomWithGoals(page, 'Test with every layer');
+  await expectRoomWithCosts(page, 'Test with every layer');
 });
 
 test('the tools are large enough to press on phones', async ({ page }) => {

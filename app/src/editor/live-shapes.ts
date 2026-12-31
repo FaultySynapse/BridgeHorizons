@@ -1,6 +1,7 @@
 import type {
   AchievementStanding,
   Asked,
+  CostLine,
   Engine,
   JointSetting,
   JointShape,
@@ -40,6 +41,8 @@ export interface Shapes {
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   cost: number;
+  /** What adds up to the cost. */
+  costLines: CostLine[];
   /** One for each part of the goal: what the cost of what is shown decides already. */
   goal: Outcome[];
   /** One for each achievement: whether what is shown could still earn it. */
@@ -160,6 +163,7 @@ export class LiveShapes {
       joints: evaluation.joints,
       problem,
       cost: evaluation.cost,
+      costLines: evaluation.costLines,
       goal: evaluation.goal,
       achievements: evaluation.achievements,
       parts: evaluation.parts,

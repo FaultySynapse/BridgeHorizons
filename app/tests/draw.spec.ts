@@ -241,7 +241,7 @@ test('the keyboard reaches every height profile', async ({ page, hasTouch }) => 
 
 test('selects a member again to restyle or delete it', async ({ page, hasTouch }) => {
   await drawAcross(page, hasTouch);
-  await tap(page, hasTouch, 0.5, 0.15);
+  await tap(page, hasTouch, 0.5, 0.25);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
   await tap(page, hasTouch, 0.5, 0.4);
   const concrete = await settledCost(page);
@@ -454,12 +454,12 @@ test('every tool is left the same way, also once it has made or removed somethin
 }) => {
   const tools = page.getByRole('button', { name: 'Build', exact: true });
   await toggleTool(page, 'Pattern');
-  await dragMouse(page, [0.2, 0.2], [0.8, 0.3]);
+  await dragMouse(page, [0.2, 0.3], [0.8, 0.4]);
   await expect(wayBack(page)).toHaveText('Done');
   await wayBack(page).click();
   await expect(tools).toBeVisible();
   await toggleTool(page, 'Select');
-  await dragMouse(page, [0.4, 0.15], [0.4, 0.35]);
+  await dragMouse(page, [0.4, 0.27], [0.4, 0.45]);
   await press(page, 'Delete selected');
   await expect(tools).toBeVisible();
   await toggleTool(page, 'Build');

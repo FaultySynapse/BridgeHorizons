@@ -1,0 +1,73 @@
+/* Grows for long lines, but not with every small change. */
+.drawer.cost-panel {
+  width: max-content;
+  min-width: min(19rem, 100vw - 2rem);
+  max-width: calc(100vw - 2rem);
+  font-size: 0.875rem;
+}
+
+/* Beside the layers. */
+@media (min-width: 35rem) and (max-height: 30rem) {
+  .drawer.cost-panel {
+    min-width: min(19rem, 100% - 17.5rem);
+    max-width: calc(100% - 17.5rem);
+  }
+}
+
+.cost-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-panel :is(th, td) {
+  padding: 0.25rem 0 0.25rem 0.5rem;
+  text-align: right;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cost-panel :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.cost-panel thead th {
+  padding-top: 0;
+  font-size: 0.75rem;
+}
+
+.cost-panel tbody th,
+.cost-panel tbody td:last-child,
+.cost-panel tfoot :is(th, td) {
+  font-weight: 700;
+}
+
+.cost-panel tbody tr {
+  border-top: 1px solid var(--edge);
+}
+
+.cost-panel tfoot tr {
+  border-top: 2px solid var(--ink);
+}
+
+/* Beside the layers on the smallest phones held sideways there is even less room. */
+@media (min-width: 35rem) and (max-width: 40rem) and (max-height: 30rem) {
+  .drawer.cost-panel {
+    font-size: 0.75rem;
+  }
+
+  .cost-panel :is(th, td) {
+    padding-left: 0.25rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  .drawer.cost-panel {
+    font-size: 0.75rem;
+  }
+
+  .cost-panel :is(th, td) {
+    padding-left: 0.25rem;
+  }
+}

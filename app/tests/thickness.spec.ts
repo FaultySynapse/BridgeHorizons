@@ -78,7 +78,8 @@ test('the side is picked before drawing, and is left or right on a steep member'
   // A circle has no sides.
   await toggleTool(page, 'Shape');
   await expect(thickness(page)).toBeHidden();
-  await page.mouse.click(0.5 * (page.viewportSize()?.width ?? 0), 100);
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.click(0.5 * width, 0.25 * height);
   await expect(page.locator('output', { hasText: /^(Size|Width) / })).toBeVisible();
   await expect(thickness(page)).toBeHidden();
 });
