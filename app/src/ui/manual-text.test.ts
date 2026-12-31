@@ -48,7 +48,9 @@ test('compares what can be built with, and keeps soil apart', () => {
     'Lasting stretch before it breaks': ['7', 'None'],
   });
   expect(properties[0]?.meaning).toContain('0.5 m high is 10 of those');
-  expect(ground).toContain('slides along itself at 0.05 MPa, and weighs 2,000 kg/m³');
+  expect(ground).toContain(
+    'slides along itself at 0.05 MPa, which is about 5 tonnes on each square metre, and weighs 2,000 kg/m³',
+  );
 });
 
 test('gives the strength and the price of each joint, by the area seen from the side', () => {
@@ -68,7 +70,7 @@ test('gives the strength and the price of each joint, by the area seen from the 
     ['Glued', { Holds: '7 MPa along the edge', Price: '$200/m²' }],
     ['No interaction', { Price: 'Free' }],
   ]);
-  expect(describeGroundJoints(book)[0]).toContain('3 MPa');
+  expect(describeGroundJoints(book)[0]).toContain('3 MPa along the seat. That is about 3 tonnes');
 });
 
 test('lists materials in words', () => {

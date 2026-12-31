@@ -40,6 +40,7 @@ test('the manual explains every tool, material and joint, and fits any screen', 
   await expect(questions).toHaveCount(6);
   for (const question of await questions.all()) await question.click();
   await openPage(page, 'Joints');
+  await expect(questions.first()).toHaveAccessibleName('Price, Merged');
   for (const question of await questions.all()) await question.click();
   for (const joint of ['Merged', 'Bolted', 'Glued', 'Sliding', 'No interaction'])
     await expect(manual(page).getByText(joint, { exact: true })).toBeVisible();

@@ -74,7 +74,7 @@ export const MEMBER_ENTRIES: readonly ToolEntry[] = [
   {
     icon: 'shape',
     name: 'Circles and other shapes',
-    text: 'Drag one to move it, and its dot to change its size or width. The ends of a shape scale and turn it. Shapes have no curve, arch or profile, and a circle cannot be road.',
+    text: 'Drag a shape, or the centre of a circle, to move it, and its dot to change its size or width. The ends of a shape scale and turn it. Shapes have no curve, arch or profile, and a circle cannot be road.',
   },
 ];
 
@@ -146,19 +146,19 @@ export function describeMaterials({ materials }: Handbook, width: number): Mater
       row(
         'Strength when pulled',
         'MPa',
-        'How hard it can be pulled before it gives way. For each MPa, a bar 10 cm by 10 cm thick can hold up about 1 tonne, as much as a small car. The underside of a beam that sags is pulled.',
+        'How hard it can be pulled before it gives way. For each MPa, a bar 10 cm by 10 cm thick can hold up about 1 tonne. The underside of a beam that sags is pulled.',
         ({ tensileStrength }) => mega(tensileStrength),
       ),
       row(
         'Strength when pushed',
         'MPa',
-        'How hard it can be squeezed before it gives way. For each MPa, a post 10 cm by 10 cm thick can carry about 1 tonne. Arches and posts are pushed. Slack means that it only holds when pulled.',
+        'How hard it can be squeezed before it gives way. For each MPa, a short post 10 cm by 10 cm thick can carry about 1 tonne. A long, thin one bends aside and fails sooner. Arches and posts are pushed. Slack means that it only holds when pulled.',
         ({ onlyPulls, compressiveStrength }) => (onlyPulls ? 'Slack' : mega(compressiveStrength)),
       ),
       row(
         'Stiffness',
         'GPa',
-        'How little it gives under a load. With twice the number, the same beam sags half as far under the same load. It says nothing about when it breaks.',
+        'How little it gives under a load. With twice the number, the same beam sags half as far under the same load. Stiff is not the same as strong, but a stiff post can be longer before it bends aside.',
         ({ youngsModulus }) => formatNumber(youngsModulus / 1e9),
       ),
       row(
@@ -172,7 +172,7 @@ export function describeMaterials({ materials }: Handbook, width: number): Mater
       .filter(isGround)
       .map(
         ({ id, slidesAt, density }) =>
-          `${MATERIAL_TEXTS[id]} It slides along itself at ${mega(slidesAt ?? 0)} MPa, and weighs ${formatNumber(density)} kg/m³.`,
+          `${MATERIAL_TEXTS[id]} It slides along itself at ${mega(slidesAt ?? 0)} MPa, which is about ${tonnesPerSquareMetre(slidesAt ?? 0)} tonnes on each square metre, and weighs ${formatNumber(density)} kg/m³.`,
       )
       .join(' '),
   };
@@ -228,16 +228,16 @@ export function describeJoints(book: Handbook, width: number): JointText[] {
   const counted = cable ? `. A cable counts as ${mega(cable.compressiveStrength)} MPa` : '';
   const strengths: Record<JointId, string> = {
     merged: 'As strong as the material',
-    bolted: `With an overlap of ${overlap}, as much as the weaker of the two takes when pushed${counted}`,
+    bolted: `With an overlap of ${overlap}, about as much as the weaker of the two takes when pushed${counted}`,
     glued: `${mega(book.glueStrength)} MPa along the edge`,
     slide: 'Only pushes',
     separate: 'Nothing',
   };
   const meanings: Partial<Record<JointId, string>> = {
     bolted:
-      'There is a bolt for every bit of the overlap. So twice the overlap holds twice as much, and half of it half as much.',
+      'There are bolts all over the overlap, so a larger one holds more. Its ends take the most and let go first, so making a long one even longer helps less and less.',
     glued:
-      'For each MPa, a glued patch of 10 cm by 10 cm can hold about 1 tonne, as much as a small car. A longer edge holds more.',
+      'For each MPa, a glued patch of 10 cm by 10 cm can hold about 1 tonne. A longer edge holds more.',
   };
   return book.joints.map(({ joint: { type }, costPerVolume }) => ({
     name: JOINT_NAMES[type],
@@ -259,9 +259,12 @@ export function describeJoints(book: Handbook, width: number): JointText[] {
 /** How joints with the ground differ. */
 export function describeGroundJoints({ anchorBoltStrength }: Handbook): string[] {
   return [
-    `On hard ground, such as a piling, a bolted member lies in a seat that bears any push. Anchor bolts keep it from lifting off and sliding, with ${mega(anchorBoltStrength)} MPa along the seat. A larger seat holds more.`,
+    `On hard ground, such as a piling, a bolted member lies in a seat that bears any push. Anchor bolts keep it from lifting off and sliding, with ${mega(anchorBoltStrength)} MPa along the seat. That is about ${formatNumber(Math.round(tonnesPerSquareMetre(anchorBoltStrength) / 100))} tonnes for each patch of 10 cm by 10 cm. A larger seat holds more.`,
     'Nothing can be bolted to soil. A member in it starts out glued, which holds as much as the soil itself.',
   ];
 }
+
+/** The mass whose weight presses as hard. */
+const tonnesPerSquareMetre = (pascal: number) => Math.round(pascal / 9810);
 
 const mega = (pascal: number) => formatNumber(pascal / 1e6);

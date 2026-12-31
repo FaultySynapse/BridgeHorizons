@@ -25,7 +25,7 @@ type PageId = keyof typeof PAGES;
 
 /**
  * Explains the tools, materials and joints, over everything else. It opens where it was left.
- * Numbers are in SI units, and a question mark beside each says what it means.
+ * Numbers are in SI units, and a question mark beside those of the table and the joints says what it means.
  */
 export class Manual {
   private readonly dialog = document.createElement('dialog');
@@ -181,8 +181,8 @@ export class Manual {
   }
 
   private joints(book: Handbook): HTMLElement[] {
-    const entries = describeJoints(book, this.subject.width).map(({ name, text, facts }) => {
-      const element = entry(null, name, text);
+    const entries = describeJoints(book, this.subject.width).map(({ name: joint, text, facts }) => {
+      const element = entry(null, joint, text);
       const details = document.createElement('dl');
       for (const { name, value, meaning } of facts) {
         const row = document.createElement('div');
@@ -194,7 +194,10 @@ export class Manual {
           const more = document.createElement('dd');
           more.textContent = meaning;
           row.append(more);
-          dt.append(question(name, more));
+          const button = question(name, more);
+          // Several joints have one of the same name.
+          button.setAttribute('aria-label', `${name}, ${joint}`);
+          dt.append(button);
         } else dt.textContent = name;
       }
       element.lastElementChild?.append(details);
