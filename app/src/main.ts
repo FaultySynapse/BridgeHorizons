@@ -13,6 +13,7 @@ import {
   isShape,
   nextCount,
   notKept,
+  type Pattern,
   removeMember,
   removePoint,
   removeSelected,
@@ -353,10 +354,7 @@ const toolbar = new Toolbar(dock, scenario.materials, {
       count: nextCount(pattern, direction, PATTERN_LIMITS.mostSteps),
     })),
   changeThickness: (direction) =>
-    tools.changePattern(({ height, material }) => {
-      const { step, lowest } = heightsOf(material);
-      return { height: Math.max(lowest, rounded(height + direction * step)) };
-    }),
+    tools.changePattern((pattern) => ({ height: nextThickness(pattern, direction) })),
   changeHeight: (direction) =>
     editor.apply((design) => {
       const member = selectedMember(design);
@@ -719,10 +717,23 @@ function patternStateOf(design: Design): PatternState['made'] {
   const { pattern } = design;
   if (!pattern) return null;
   const { count, height } = pattern;
-  const canGo = (direction: number) =>
-    changePattern(design, { count: nextCount(pattern, direction, PATTERN_LIMITS.mostSteps) }) !==
-    design;
-  return { count, height, canHaveMore: canGo(1), canHaveFewer: canGo(-1) };
+  const allows = (changes: Partial<Pattern>) => changePattern(design, changes) !== design;
+  const canCount = (by: 1 | -1) =>
+    allows({ count: nextCount(pattern, by, PATTERN_LIMITS.mostSteps) });
+  const canSize = (by: 1 | -1) => allows({ height: nextThickness(pattern, by) });
+  return {
+    count,
+    height,
+    canHaveMore: canCount(1),
+    canHaveFewer: canCount(-1),
+    canBeThicker: canSize(1),
+    canBeThinner: canSize(-1),
+  };
+}
+
+function nextThickness({ material, height }: Pattern, direction: 1 | -1): number {
+  const { step, lowest } = heightsOf(material);
+  return Math.max(lowest, rounded(height + direction * step));
 }
 
 function anyHanging(): boolean {

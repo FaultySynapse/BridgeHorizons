@@ -313,12 +313,15 @@ export class Toolbox implements PointerInputHandlers {
 
   /** The new pattern gets as much thinner or thicker as is usual for its material. */
   private restylePattern(): void {
-    const { heightOf } = this.options.patterns;
+    const { editor, patterns } = this.options;
     const { material } = this.newStyle;
     this.changePattern(({ height, material: before }) => ({
       material,
-      height: rounded((height * heightOf(material)) / heightOf(before)),
+      height: rounded((height * patterns.heightOf(material)) / patterns.heightOf(before)),
     }));
+    // One that would get too thick for its size stays as it was.
+    const { pattern } = editor.design;
+    if (pattern) this.newStyle = { ...this.newStyle, material: pattern.material };
   }
 
   private get tool(): Tool {

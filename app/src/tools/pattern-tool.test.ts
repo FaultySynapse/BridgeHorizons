@@ -212,3 +212,13 @@ test('a change that would leave nothing of a pattern is refused', () => {
   tools.changePattern(() => ({ kind: 'posts', count: 1 }));
   expect(editor.design).toBe(before);
 });
+
+test('a truss that would be too thick in another material keeps its own', () => {
+  const world = begin();
+  world.tools.restyle({ material: 'cable' });
+  drag(world, [0, 10], [12, 10]);
+  world.tools.changePattern(() => ({ height: 0.3 }));
+  world.tools.restyle({ material: 'steel' });
+  expect(world.editor.design.pattern?.material).toBe('cable');
+  expect(world.tools.style.material).toBe('cable');
+});

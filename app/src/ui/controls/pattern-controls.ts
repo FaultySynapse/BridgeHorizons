@@ -4,11 +4,20 @@ import { button, picker, row } from '../elements';
 import { formatHeights } from '../format';
 import { materialPicker, type Style } from './style-pickers';
 
+export interface MadePattern {
+  count: number;
+  height: number;
+  canHaveMore: boolean;
+  canHaveFewer: boolean;
+  canBeThicker: boolean;
+  canBeThinner: boolean;
+}
+
 export interface PatternState {
   kind: PatternKind;
   material: MaterialId;
   /** The pattern that was just made and can still change, or null. */
-  made: { count: number; height: number; canHaveMore: boolean; canHaveFewer: boolean } | null;
+  made: MadePattern | null;
   /** Which of two members to press next, or whether there was no room between the last two. */
   filling: 'first' | 'second' | 'no room';
 }
@@ -38,6 +47,8 @@ export class PatternControls {
   private readonly count = document.createElement('output');
   private readonly fewer: HTMLButtonElement;
   private readonly more: HTMLButtonElement;
+  private readonly thinner: HTMLButtonElement;
+  private readonly thicker: HTMLButtonElement;
   private readonly height = document.createElement('output');
   private readonly kind = picker('Pattern type', PATTERN_NAMES);
   private readonly material: HTMLSelectElement;
@@ -47,14 +58,9 @@ export class PatternControls {
     this.numbers.classList.add('one-line');
     this.fewer = button('−', () => actions.changeCount(-1), 'Fewer');
     this.more = button('+', () => actions.changeCount(1), 'More');
-    this.numbers.append(
-      this.fewer,
-      this.count,
-      this.more,
-      button('−', () => actions.changeThickness(-1), 'Thinner'),
-      this.height,
-      button('+', () => actions.changeThickness(1), 'Thicker'),
-    );
+    this.thinner = button('−', () => actions.changeThickness(-1), 'Thinner');
+    this.thicker = button('+', () => actions.changeThickness(1), 'Thicker');
+    this.numbers.append(this.fewer, this.count, this.more, this.thinner, this.height, this.thicker);
     this.kind.addEventListener('change', () => {
       actions.pickPattern(this.kind.value as PatternKind);
     });
@@ -75,6 +81,8 @@ export class PatternControls {
       this.count.textContent = `${made.count} ${made.count === 1 ? 'step' : 'steps'}`;
       this.fewer.disabled = !made.canHaveFewer;
       this.more.disabled = !made.canHaveMore;
+      this.thinner.disabled = !made.canBeThinner;
+      this.thicker.disabled = !made.canBeThicker;
       this.height.textContent = formatHeights([made.height, made.height]);
     }
     if (!state) return;

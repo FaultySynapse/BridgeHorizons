@@ -84,7 +84,8 @@ test('the pattern tool says which member to press, and what can change', () => {
   expect(hint({})).toMatch(/^Drag from corner to corner/);
   expect(hint({ filling: 'second' })).toMatch(/on the other side/);
   expect(hint({ filling: 'no room' })).toMatch(/no room/);
-  const made = { count: 4, height: 0.5, canHaveMore: true, canHaveFewer: true };
+  const can = { canHaveMore: true, canHaveFewer: true, canBeThicker: true, canBeThinner: true };
+  const made = { count: 4, height: 0.5, ...can };
   expect(hint({ made })).toMatch(/^Change it as a whole/);
   expect(hint({ made, filling: 'second' })).toMatch(/on the other side/);
 });
