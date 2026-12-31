@@ -9,12 +9,22 @@ export type DevState = 'off' | 'on' | 'unlocked';
  */
 export class DevMode {
   private readonly storage: () => Pick<Storage, 'getItem' | 'setItem'>;
-  private current: DevState;
+  private current: DevState = 'off';
 
   /** `storage` may throw, as `localStorage` does where it is blocked. */
   constructor(storage: () => Pick<Storage, 'getItem' | 'setItem'>) {
     this.storage = storage;
-    this.current = this.load();
+    this.refresh();
+  }
+
+  /** Takes in what other tabs have saved since. */
+  refresh(): void {
+    try {
+      const saved = this.storage().getItem(KEY);
+      this.current = saved === 'on' || saved === 'unlocked' ? saved : 'off';
+    } catch {
+      // Blocked, so what this page knows is the latest.
+    }
   }
 
   get state(): DevState {
@@ -32,15 +42,6 @@ export class DevMode {
       this.storage().setItem(KEY, state);
     } catch {
       // Full or blocked. It lasts until the page closes or moves to another scenario.
-    }
-  }
-
-  private load(): DevState {
-    try {
-      const saved = this.storage().getItem(KEY);
-      return saved === 'on' || saved === 'unlocked' ? saved : 'off';
-    } catch {
-      return 'off';
     }
   }
 }

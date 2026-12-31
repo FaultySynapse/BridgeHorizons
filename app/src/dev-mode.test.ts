@@ -24,6 +24,14 @@ test('is off until switched on, and is still there after moving to another scena
   expect(new DevMode(device).state).toBe('off');
 });
 
+test('takes in what another tab changed', () => {
+  const device = storage();
+  const [here, there] = [new DevMode(device), new DevMode(device)];
+  there.set('unlocked');
+  here.refresh();
+  expect(here.unlocksAll).toBe(true);
+});
+
 test('is off when what was saved makes no sense', () => {
   expect(new DevMode(storage({ 'bridge-horizons.dev.1': 'cheese' })).state).toBe('off');
 });
@@ -34,5 +42,6 @@ test('works until the page closes where nothing can be saved', () => {
   });
   expect(dev.state).toBe('off');
   dev.set('unlocked');
+  dev.refresh();
   expect(dev.unlocksAll).toBe(true);
 });

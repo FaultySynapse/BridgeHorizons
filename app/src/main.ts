@@ -553,6 +553,7 @@ function keep(standings: AchievementStanding[]): void {
 
 function showMap(): void {
   progress.refresh();
+  dev.refresh();
   showKept();
   updateMap();
   map.open();
