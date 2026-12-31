@@ -4,6 +4,7 @@ import {
   type Progress,
   parseProgress,
   type Result,
+  withoutAny,
   withPass,
 } from './progress';
 import { accessTo, type Gate } from './unlock';
@@ -49,9 +50,10 @@ export class ProgressStore {
 
   /** Keeps a passed test. Returns whether it brought anything new. Cheap to repeat. */
   addPass(scenario: string, earned: readonly string[]): boolean {
-    const next = withPass(this.progress, scenario, earned);
-    if (next === this.progress) return false;
-    this.progress = next;
+    if (withPass(this.progress, scenario, earned) === this.progress) return false;
+    // First, because another tab may have cleared what this one started from.
+    this.refresh();
+    this.progress = withPass(this.progress, scenario, earned);
     this.save();
     return true;
   }
@@ -65,6 +67,13 @@ export class ProgressStore {
     this.progress = { ...this.progress, bought };
     this.save();
     return true;
+  }
+
+  /** Starts again from nothing, also in other tabs. This cannot be undone. */
+  clear(): void {
+    this.refresh();
+    this.progress = withoutAny(this.progress);
+    this.save();
   }
 
   private save(): void {

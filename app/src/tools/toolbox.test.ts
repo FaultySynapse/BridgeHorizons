@@ -697,10 +697,10 @@ describe('painting with the joint tool', () => {
     const { tools, onMarks, anchors, picked } = paint();
     tools.grab(pixel(1, 5));
     onMarks.mockClear();
-    tools.move(pixel(1.2, 5), true);
-    expect(onMarks).not.toHaveBeenCalled();
     tools.move(pixel(4, 5), true);
     expect(onMarks).toHaveBeenCalledOnce();
+    // 11 px to each side.
+    expect(tools.brush).toEqual([{ points: [at(1, 5), at(4, 5)], reach: expect.closeTo(0.275) }]);
     expect(picked()).toEqual([0, 1]);
     expect(tools.pointed).toMatchObject({ target: null, among: [] });
     expect(anchors()).toEqual([]);

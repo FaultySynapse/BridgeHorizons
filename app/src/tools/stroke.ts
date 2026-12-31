@@ -9,6 +9,12 @@ interface Stretch {
   readonly reach: number;
 }
 
+/** Where a brush went, and how far to each side it reached, in metres. */
+export interface Swath {
+  readonly points: readonly Point[];
+  readonly reach: number;
+}
+
 /** A drag that takes in everything that it passes. */
 export class Stroke<T> {
   /** Where it began, for a press that does not move. */
@@ -29,6 +35,25 @@ export class Stroke<T> {
 
   get hasMoved(): boolean {
     return this.path.length > 1;
+  }
+
+  /**
+   * All that the brush went over so far. It begins anew where the view has moved. Leaves out points
+   * that make no visible difference, so that a slow drag does not get slower to draw.
+   */
+  get swaths(): Swath[] {
+    const swaths: { points: Point[]; reach: number }[] = [];
+    let end: Point | null = null;
+    for (const { from, to, reach } of this.path) {
+      const swath = swaths.at(-1);
+      if (swath && from === end) {
+        const [kept, newest] = swath.points.slice(-2);
+        if (kept && newest && distance(kept, newest) < reach / 2) swath.points.pop();
+        swath.points.push(to);
+      } else swaths.push({ points: [to], reach });
+      end = to;
+    }
+    return swaths;
   }
 
   /** The pointer went to a place. */
@@ -61,3 +86,5 @@ export class Stroke<T> {
     return (isRedrawn && before > 0) || this.over.size !== before;
   }
 }
+
+const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
