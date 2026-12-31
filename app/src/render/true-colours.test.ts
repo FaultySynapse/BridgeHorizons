@@ -26,7 +26,7 @@ function materialsOf(object: Object3D): Material[] {
 
 test('marks, arrows and lines leave out the tone mapping', () => {
   const joints = new JointView();
-  joints.set([joint], null, new Set([joint]));
+  joints.set([joint], [], new Set([joint]));
   const views = {
     joints: joints.object,
     forces: new ForceView().object,

@@ -1,20 +1,9 @@
-import type { MemberArea, MemberShape, Point } from '../../engine';
-import type { Grain } from '../grain';
+import type { MemberArea, Point } from '../../engine';
 import type { Place } from '../layout';
-import type { Piece, Surface } from './pieces';
-import {
-  add,
-  areaOf,
-  axisOf,
-  disc,
-  isIn,
-  isOn,
-  left,
-  pointsOf,
-  stretches,
-  strip,
-  tidy,
-} from './plane';
+import { grown, shared, without } from './areas';
+import type { Piece } from './pieces';
+import { add, areaOf, axisOf, disc, isIn, left, pointsOf, stretches, strip, tidy } from './plane';
+import { carve, depthOf, middleOf, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. They say nothing about strength. */
 const CHAMFER = { timber: 0.022, concrete: 0.035, steel: 0.008, cable: 0.06 };
@@ -27,46 +16,28 @@ const FLANGE_SHARE = 0.2;
 const HALF_WEB = 0.035;
 /** Ribs, on members that are at least this high. */
 const RIB = { from: 0.45, spacing: 1.5, half: 0.014, recess: 0.03 };
-/** Far enough apart for the graphics card to tell which of two faces is in front. */
-const LIFT = 0.0006;
-
-export interface Built {
-  readonly shape: MemberShape;
-  readonly place: Place;
-  readonly grain: Grain;
-  /** Its index, and then those that it is merged with. */
-  readonly members: readonly [number, ...number[]];
-}
 
 /** A member of wood, concrete or rope, or a round one. */
-export function solid({ shape, place, grain, members }: Built): Piece[] {
+export function solid(workpiece: Workpiece): Piece[] {
+  const { shape, place, areas, grain, members } = workpiece;
   const { material, axis } = shape;
   const lowest = Math.min(...axis.map(({ height }) => height));
   const chamfer = Math.min(CHAMFER[material], CHAMFER_SHARE[material] * lowest);
-  const bends = axis.length > 2;
-  const body = {
-    surface: material,
-    back: place.back,
-    front: place.front,
-    chamfer,
-    grain,
-    bends,
-    members,
-  };
-  const all = (surface: Surface) =>
-    shape.areas.map((area): Piece => ({ ...body, surface, area, isBody: true }));
-  if (axis.length > 1 || material !== 'steel') return all(material);
-  // A pin with a nut on it.
+  if (axis.length > 1 || material !== 'steel')
+    return carve(workpiece, { surface: material, chamfer });
+  const body = carve(workpiece, { surface: 'plate', chamfer });
   const middle = axis[0]?.position ?? { x: 0, y: 0 };
+  if (!areas.some((area) => isIn(middle, area))) return body;
+  // A pin with a nut on it.
   const radius = (axis[0]?.height ?? 0) / 2;
   const { front } = place;
-  if (!isOn(middle, shape)) return all('plate');
+  const on = { back: front, chamfer, grain, members, twinAbout: middleOf(place) };
   const nut = { outline: disc(middle, 0.62 * radius, 6), holes: [] };
   const end = { outline: disc(middle, 0.3 * radius, 20), holes: [] };
   return [
-    ...all('plate'),
-    { ...body, back: front, front: front + 0.05, area: nut },
-    { ...body, back: front, front: front + 0.09, area: end, surface: 'plate' },
+    ...body,
+    { ...on, surface: material, front: front + 0.05, area: nut },
+    { ...on, surface: 'plate', front: front + 0.09, area: end },
   ];
 }
 
@@ -75,45 +46,50 @@ export const webOf = ({ back, front }: Place) =>
   (back + front) / 2 + Math.min(HALF_WEB, (front - back) / 4);
 
 /**
- * A steel member as a thin web with flanges around its whole edge. `covers` are those that it goes
- * into or is one with, so its flanges stop there. The higher its `rank`, the more it is in front.
+ * A steel member as a thin web with flanges around its whole edge. `ends` are what it is cut to fit
+ * and joined to, which it has no flange along.
  */
 export function steelwork(
-  { shape, place, grain, members }: Built,
-  covers: readonly MemberArea[],
-  rank: number,
+  { shape, place, areas, grain, members }: Workpiece,
+  ends: readonly MemberArea[],
 ): Piece[] {
   const heights = shape.axis.map(({ height }) => height);
   const flange = Math.min(FLANGE, FLANGE_SHARE * Math.min(...heights));
-  const middle = (place.back + place.front) / 2;
-  const lift = LIFT * rank;
-  const half = (place.front - place.back) / 2;
-  const web = Math.min(HALF_WEB, half / 2) + lift;
+  const middle = middleOf(place);
+  const half = depthOf(place);
+  const web = Math.min(HALF_WEB, half / 2);
   const deep = (reach: number) => ({ back: middle - reach, front: middle + reach });
   const common = { surface: 'steel', grain, members } as const;
   const bends = shape.axis.length > 2;
-  const pieces: Piece[] = shape.areas.map((area) => ({
-    ...common,
-    area,
-    ...deep(web),
-    bends,
-    isBody: true,
-  }));
-
-  const rings = shape.areas.flatMap(({ outline, holes }) => [
-    { ring: outline, isHole: false },
-    ...holes.map((ring) => ({ ring, isHole: true })),
-  ]);
-  for (const { ring, isHole } of rings) {
+  const pieces = areas.map(
+    (area): Piece => ({
+      ...common,
+      area,
+      ...deep(web),
+      bends,
+      isBody: true,
+    }),
+  );
+  // The slopes along both edges of a narrow flange must not meet.
+  const chamfer = Math.min(CHAMFER.steel, flange / 4);
+  for (const area of areas) {
+    const rim = without([area], grown([area], -flange));
     // Material is inside an outline, but outside a hole.
-    const [from, to] = isHole ? [-flange, 0] : [0, flange];
-    for (const stretch of stretches(tidy(pointsOf(ring)), covers, 'outside')) {
-      pieces.push({
-        ...common,
-        area: areaOf(strip(stretch, from, to, 1.2 * flange)),
-        ...deep(half + lift),
-        chamfer: CHAMFER.steel,
-      });
+    const edges = [area.outline, ...area.holes].flatMap((ring, i) =>
+      stretches(tidy(pointsOf(ring)), ends, 'outside').map((stretch) => ({
+        stretch,
+        reach: i === 0 ? ([0, flange] as const) : ([-flange, 0] as const),
+      })),
+    );
+    const isClosed =
+      edges.length > area.holes.length && edges.every(({ stretch }) => stretch.closed);
+    const flanges = isClosed
+      ? rim
+      : edges.flatMap(({ stretch, reach }) =>
+          shared([areaOf(strip(stretch, reach[0], reach[1]))], rim),
+        );
+    for (const area of flanges) {
+      pieces.push({ ...common, area, ...deep(half), chamfer });
     }
   }
   if (Math.max(...heights) < RIB.from) return pieces;
@@ -121,7 +97,7 @@ export function steelwork(
   const count = Math.round(axis.length / RIB.spacing);
   for (let i = 1; i < count; i++) {
     const { at, way, height } = axis.at((i * axis.length) / count);
-    if (!isOn(at, shape) || covers.some((cover) => isIn(at, cover))) continue;
+    if (!areas.some((area) => isIn(at, area))) continue;
     const reach = height / 2 - flange;
     const corner = (along: number, up: number): Point =>
       add(add(at, way, along * RIB.half), left(way), up * reach);

@@ -1,4 +1,4 @@
-import { type Design, isCircle, select, selectedMember, selectJoint } from '../editor';
+import { type Design, isCircle, select, selectedMember } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type { ScreenPoint } from '../ui/gestures';
 import {
@@ -13,7 +13,7 @@ import { Shaping } from './shaping';
 import type { Targets } from './targets';
 import { type Handles, type Span, Tool, type ToolOptions } from './tool';
 
-/** Selects a member or a joint, and shapes the selected member. What is left when no tool is picked. */
+/** Selects a member, and shapes the selected member. What is left when no tool is picked. */
 export class ModifyTool extends Tool {
   private readonly targets: Targets;
   private readonly chooser: Chooser;
@@ -200,12 +200,12 @@ export class ModifyTool extends Tool {
 
 function selectChoice(design: Design, choice: Choice): Design {
   switch (choice.kind) {
-    case 'joint':
-      return selectJoint(design, choice.joint);
     case 'member':
       return select(design, { member: choice.member, point: null });
     case 'point':
       return select(design, { member: choice.member, point: choice.point });
+    // Those are for other tools.
+    case 'joint':
     case 'part':
       return design;
   }

@@ -476,7 +476,6 @@ impl Motion {
         let all = vec![1; self.followers.len()];
         self.pressing.clone_from(&all);
         let mut last_size = f64::INFINITY;
-        let mut can_drop = true;
         for _ in 0..REST_TRIES {
             if self.make_room_at(&u) {
                 unbalanced = self.unbalanced(step, &u);
@@ -486,7 +485,6 @@ impl Motion {
                 Err(_) if self.pressing != all => {
                     self.pressing.clone_from(&all);
                     last_size = f64::INFINITY;
-                    can_drop = false;
                     continue;
                 }
                 Err(_) => return Err(MotionError::NoRest),
@@ -503,7 +501,7 @@ impl Motion {
             let is_close = size <= TOLERANCE.sqrt() / 10.0;
             let pressing = self.pressing(&u);
             // Points that have come off hold nothing back. Counting them makes each change too small.
-            let must_drop = is_close && can_drop && pressing != self.pressing;
+            let must_drop = is_close && pressing != self.pressing;
             if is_close && !must_drop {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
                 self.pressing = all;
@@ -527,7 +525,6 @@ impl Motion {
             }
             if must_drop || size > SLOW * last_size {
                 self.pressing = pressing;
-                can_drop &= !must_drop;
             }
             last_size = size;
             if shorten {

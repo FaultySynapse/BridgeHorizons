@@ -28,6 +28,11 @@ export function pointsWithin(points: Point[], at: Point, reach: number, slack: n
   return allNearest(distances, reach, slack);
 }
 
+/** Whether an area comes this close to a point. */
+export function isNear(area: MemberArea, at: Point, reach: number): boolean {
+  return distanceTo(area, at) <= reach;
+}
+
 /** Whether an area has a point. Its edge counts, though the core rounds where that is. */
 export function isInside(area: MemberArea, at: Point): boolean {
   return distanceTo(area, at) < 1e-6;

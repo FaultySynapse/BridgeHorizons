@@ -1556,6 +1556,46 @@ fn a_post_on_the_ground_stays_held_where_a_deck_is_bolted_down() {
 }
 
 #[test]
+fn what_is_bolted_to_the_ground_takes_none_of_it_beside_a_member_that_does() {
+    let site = || block(-14.0, -10.0, -2.0, 4.0);
+    let beam = straight(MaterialId::Steel, &[(-13.0, -0.5, 1.0), (-11.5, -0.5, 1.0)]);
+    let post = straight(MaterialId::Timber, &[(-10.7, -2.0, 1.0), (-10.7, 4.0, 1.0)]);
+    let (beam_id, post_id, ground) = (PartId::Member(0), PartId::Member(1), PartId::Anchor(0));
+    let area_with = |joint| {
+        let joints = vec![
+            join(beam_id, ground, joint),
+            join(
+                post_id,
+                ground,
+                JointType::Glued {
+                    kept: Some(post_id),
+                },
+            ),
+        ];
+        let structure = Structure {
+            members: vec![beam.clone(), post.clone()],
+            joints,
+            ..Structure::default()
+        };
+        let anchors = vec![site()];
+        let run = TestRun::new(&structure, &Site { anchors }, WIDTH).unwrap();
+        let model = run.structure().model();
+        (0..model.mesh.elements.len())
+            .map(|e| {
+                let [a, b, c, d] =
+                    [0, 1, 2, 3].map(|n| model.mesh.nodes[model.mesh.elements[e].nodes[n]]);
+                ((c[0] - a[0]) * (d[1] - b[1]) - (c[1] - a[1]) * (d[0] - b[0])) / 2.0
+            })
+            .sum::<f64>()
+    };
+    assert_within(
+        area_with(JointType::Bolted),
+        area_with(JointType::Separate),
+        1e-9,
+    );
+}
+
+#[test]
 fn the_ground_above_what_goes_through_it_still_holds() {
     // A beam through a bank, a metre below its top, and a post that stands above it.
     let concrete = Anchor {

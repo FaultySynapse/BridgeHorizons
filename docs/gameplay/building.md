@@ -21,7 +21,7 @@ The player should feel they are shaping material, not assembling sticks.
 
 Asked for on 2026-12-30, and built in a first version:
 
-- **Tools** fit the controls to the task: build, joint, shape, pattern, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
+- **Tools** fit the controls to the task: build, joint, shape, pattern, trim and [test loads](testing.md). With none active, the player can select a member and change it.
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there, and the middle is marked and snaps. Curve type and material stay in view and can change at any moment. After the drag there is a button to confirm.
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored. Drawing an arch through a beam, and then cutting off the corner that sticks out, is what it is for. When a member moves, the cut moves along for as long as the crossing it was made at is there. Cuts shape the bridge before a test starts, and its motion does not change them.
@@ -31,6 +31,11 @@ Asked for on 2026-12-30, and built in a first version:
 - **Shaping** a whole member is by dragging up or down from a button: its thickness, evenly or as an arch. Its place too.
 - **A small menu at a point** changes or removes only that one, and moves it with a finer touch.
 - **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
+
+Asked for on 2026-12-31:
+
+- Joints can only be selected while the joint tool is in use.
+- There is a way to select all joints in a region and change them at once. v suggested a paint select button on the joint tool.
 
 ## Current direction
 
@@ -107,17 +112,18 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 What works now, as a placeholder:
 
 - One tool is active at a time, or none. Pressing its button again, or Escape, leaves it. Each brings only its own controls, and a line of text says what a press does. Test hides them.
-- With **no tool**, pressing selects a member or a joint, and shows what can be changed about it. v may also have meant that a new member can be started this way. For now that takes the build tool.
+- With **no tool**, pressing selects a member, never a joint, and shows what can be changed about it. v may also have meant that a new member can be started this way. For now that takes the build tool.
 - The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
 - After the drag the member can be shaped at once, with the same controls as when it is selected later. The tool stays active. A drag that does not begin on the new member draws the next one, so there is no need to confirm each. To begin on the new member, such as at its end, press Done first.
 - Curve type, material and the side for the thickness keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between. While a new member is not done, a change is for that one too.
 - Cancel or Escape takes back the new member, and undo brings it back. Pressed again, it puts the tool down. During a drag it only stops that drag. Putting it down with its own button, or picking another tool, keeps the member.
-- The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Where there are several, the player picks from the list of them.
+- The **joint tool** is the only one that picks joints. It picks nothing else, so members never get in the way, and a press can be further off. Where there are several, the player picks from the list of them. Putting it down lets go of them.
+- **Paint select**, a button of the joint tool, is for changing many joints at once. While it is on, a drag selects every joint that it passes, and more drags add to them. A press adds a joint or takes it out, and two fingers still move the view. A new type then goes to all that are selected, as one step to undo. A type that only some can have says how many, and the others stay as they are.
 - The **shape tool** places a circle or a preset shape, of the shape and material picked. It is put down after each, and leaves the new one selected.
 - The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. Where members overlap, the list has the part of each. It stays open, so that the player can cut away several, or bring them back.
 - The **pattern tool** picks only members that something can be built along, so joints, circles and preset shapes never get in the way. Where several members overlap, the player picks from the list of them. The first of the two stays lit. **Copies** can also be of circles and preset shapes. A drag that begins where several overlap asks when it ends which one to copy, unless one of them is already picked.
 - The **pointer** lights up what a press would select, and outlines the members involved. Where a press could mean several things, all of them are outlined.
-- Such a press opens a **list** beside the place. It names each circle, joint and member there, with a small picture. Pointing at one lights it up on the bridge. A finger can slide over the list, and picks where it lifts. Escape closes it, and so does a press elsewhere, which then means what is there. Things count as in the same place if they overlap, or if they are too close together to tell which was meant, which is further for a finger than for a mouse. When only one thing is meant, it is selected at once.
+- Such a press opens a **list** beside the place. It names each thing there that the tool can pick, such as a circle and the member it is on, with a small picture. Pointing at one lights it up on the bridge. A finger can slide over the list, and picks where it lifts. Escape closes it, and so does a press elsewhere, which then means what is there. Things count as in the same place if they overlap, or if they are too close together to tell which was meant, which is further for a finger than for a mouse. When only one thing is meant, it is selected at once.
 - The **load tool** shows stress and places [test loads](testing.md).
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member. Done lets go of it.
 - Dragging a selected path, which is any member but a shape, adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it. Pressing a selected point again offers what lies under it.
@@ -158,7 +164,7 @@ Joints so far, as a placeholder:
 - At **hard ground**, such as a piling, the same types are offered. A **bolted** member sits in a seat in the ground, which bears any push. Anchor bolts along the seat keep it from lifting off and from sliding. They hold less than glue but give a little, so they share a pull more evenly. A larger seat holds more. When bolts or glue have failed, the member still lies in its place, and can lift off or slide out. The ground itself never breaks. (Our proposal: [#219](https://github.com/FaultySynapse/BridgeHorizons/issues/219).)
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
-- Joints are marked on the front of the structure while building. The player selects one and picks its type. Without the joint tool, a press on a joint also means its members, so the list opens.
+- Joints are marked on the front of the structure while building. With the joint tool, the player selects one or many and picks their type.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
 ## Open

@@ -1,5 +1,5 @@
 import type { JointSetting, JointShape, JointType, PartId } from '../engine';
-import { type Design, type JointPlace, NOTHING_IN_HAND, samePoint } from './design';
+import { type Design, type JointPlace, NOTHING_IN_HAND, samePoint, select } from './design';
 
 /** Follows members to their new indices, and drops the choices for joints of those that are gone. */
 export function renumberJoints(
@@ -20,21 +20,34 @@ export function renumberJoints(
   });
 }
 
-export function selectJoint(design: Design, { between, near }: JointPlace): Design {
-  if (design.draft || (design.joint && sameJoint(design.joint, { between, near }))) return design;
-  return { ...NOTHING_IN_HAND, structure: design.structure, joint: { between, near } };
+/** Selects these joints and nothing else. */
+export function selectJoints(design: Design, places: readonly JointPlace[]): Design {
+  const { draft, joints, structure } = design;
+  if (draft) return design;
+  if (places.length === 0) return select(design, null);
+  const isSame = places.length === joints.length && places.every((place) => has(joints, place));
+  if (isSame) return design;
+  return {
+    ...NOTHING_IN_HAND,
+    structure,
+    joints: places.map(({ between, near }) => ({ between, near })),
+  };
 }
 
 /**
- * The selected joint among those of the design, or null. An edit undone or redone can have moved
- * it, so this takes the nearest one of the same parts.
+ * The selected joints among those of the design. An edit undone or redone can have moved one, so
+ * this takes the nearest of the same parts.
  */
-export function selectedJoint({ joint }: Design, all: readonly JointShape[]): JointShape | null {
-  if (!joint) return null;
+export function selectedJoints({ joints }: Design, all: readonly JointShape[]): JointShape[] {
+  const found = new Set(joints.map((joint) => nearestJoint(joint, all)));
+  return all.filter((joint) => found.has(joint));
+}
+
+function nearestJoint(place: JointPlace, all: readonly JointShape[]): JointShape | null {
   const distance = ({ near }: JointShape) =>
-    Math.hypot(near.x - joint.near.x, near.y - joint.near.y);
+    Math.hypot(near.x - place.near.x, near.y - place.near.y);
   return all
-    .filter(({ between }) => sameParts(between, joint.between))
+    .filter(({ between }) => sameParts(between, place.between))
     .reduce<JointShape | null>(
       (best, other) => (best && distance(best) <= distance(other) ? best : other),
       null,
@@ -57,6 +70,29 @@ export function setJoint(design: Design, { between, near }: JointPlace, joint: J
   return { ...design, structure: { ...structure, joints } };
 }
 
+/** Gives all of these joints that can have it this type. The others stay as they are. */
+export function setJointTypes(
+  design: Design,
+  joints: readonly JointShape[],
+  type: JointType['type'],
+): Design {
+  return joints.reduce((before, joint) => {
+    const choice = joint.choices.find((choice) => choice.type === type);
+    return choice ? setJoint(before, joint, chosen(joint, choice)) : before;
+  }, design);
+}
+
+/** Lets the other part keep the shared space, in all of these joints where only one does. */
+export function swapKept(design: Design, joints: readonly JointShape[]): Design {
+  return joints.reduce(
+    (before, joint) =>
+      'kept' in joint.joint
+        ? setJoint(before, joint, { ...joint.joint, kept: notKept(joint) })
+        : before,
+    design,
+  );
+}
+
 /**
  * One of the joint's choices, with what the player sees now written down. Else which of two alike is
  * kept could change with their order. What is bolted to the ground says nothing about it: there the
@@ -76,6 +112,10 @@ function sameType(a: JointType, b: JointType): boolean {
   if (a.type !== b.type) return false;
   const [keptByA, keptByB] = [a, b].map((joint) => ('kept' in joint ? joint.kept : null));
   return keptByA && keptByB ? samePart(keptByA, keptByB) : keptByA === keptByB;
+}
+
+function has(joints: readonly JointPlace[], place: JointPlace): boolean {
+  return joints.some((joint) => sameJoint(joint, place));
 }
 
 function sameJoint(a: JointPlace, b: JointPlace): boolean {

@@ -6,14 +6,12 @@ import {
   canRemovePoint,
   changeHeight,
   changePattern,
-  chosen,
   confirmPattern,
   type Design,
   dropPattern,
   Editor,
   EMPTY_DESIGN,
   isShape,
-  notKept,
   type Pattern,
   removeMember,
   removePoint,
@@ -23,10 +21,11 @@ import {
   select,
   selectedHeights,
   selectedMember,
-  setJoint,
+  setJointTypes,
   setRoad,
   sideOf,
   slopeOf,
+  swapKept,
 } from './editor';
 import { LiveShapes } from './editor/live-shapes';
 import { ProfileFiller } from './editor/profile-filler';
@@ -438,16 +437,13 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
   setJoint(type) {
-    const { joint } = tools;
-    const choice = joint?.choices.find((choice) => choice.type === type);
-    if (joint && choice) editor.apply((design) => setJoint(design, joint, chosen(joint, choice)));
+    editor.apply((design) => setJointTypes(design, tools.joints, type));
+    // Also if none of them can have that type, so that the picker does not claim it.
+    showToolbar();
   },
-  keepOther() {
-    const { joint } = tools;
-    if (!joint || !('kept' in joint.joint)) return;
-    const choice = { ...joint.joint, kept: notKept(joint) };
-    editor.apply((design) => setJoint(design, joint, choice));
-  },
+  keepOther: () => editor.apply((design) => swapKept(design, tools.joints)),
+  togglePaint: () => tools.togglePaint(),
+  selectNone: () => editor.apply((design) => select(design, null), false),
   changeLoad: (direction) => loads.resize(direction),
   removeLoad: () => loads.remove(),
 });
@@ -767,7 +763,7 @@ function showParts(): void {
 function showJoints(): void {
   // The parts of members have the same edges, and would be hard to tell apart from them.
   const joints = modes.rules.edit && tools.active !== 'trim' ? drawn.joints : NO_JOINTS;
-  viewport.setJoints(joints, tools.drawnJoint, failingJoints());
+  viewport.setJoints(joints, tools.drawnJoints, failingJoints());
 }
 
 /** How much of what it can take each joint on screen takes, as far as that is known and shown. */
@@ -788,15 +784,19 @@ function failingJoints(): Set<JointShape> {
   return new Set([...usedJoints()].filter(([, used]) => givesWay(used)).map(([joint]) => joint));
 }
 
-function jointState(): JointState | null {
-  const { joint, drawnJoint } = tools;
-  if (!joint || !drawnJoint) return null;
-  return {
-    type: joint.joint.type,
-    choices: joint.choices.map(({ type }) => type),
-    used: usedJoints().get(drawnJoint) ?? null,
-    onGround: joint.between.some((part) => 'anchor' in part),
-  };
+function jointStates(): JointState[] {
+  const { joints, drawnJoints } = tools;
+  if (joints.length === 0) return [];
+  const used = usedJoints();
+  return joints.map(({ between, joint, choices }, i) => {
+    const drawnJoint = drawnJoints[i];
+    return {
+      type: joint.type,
+      choices: choices.map(({ type }) => type),
+      used: (drawnJoint && used.get(drawnJoint)) ?? null,
+      onGround: between.some((part) => 'anchor' in part),
+    };
+  });
 }
 
 /** What to say while building when nothing is selected. */
@@ -820,7 +820,8 @@ function showToolbar(): void {
     pulls: tools.pulls,
     moved:
       tools.pulls === 'nudge' && tools.span ? describeSpan(tools.span.from, tools.span.to) : null,
-    joint: jointState(),
+    joints: jointStates(),
+    paints: tools.paints,
     hasJoints: drawn.joints.length > 0,
     pattern: {
       kind: tools.pattern,
