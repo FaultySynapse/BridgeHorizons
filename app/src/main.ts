@@ -303,6 +303,7 @@ const player: TestPlayer = new TestPlayer({
   controls: new PlaybackPanel(dock, TEST_SPEEDS, {
     toggle: (direction) => player.toggle(direction),
     seek: (time) => player.seek(time),
+    hold: (held) => player.holdTimeline(held),
     setSpeed: (speed) => player.setSpeed(speed),
   }),
   memory: TEST_MEMORY,
