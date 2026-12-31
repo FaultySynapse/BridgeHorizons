@@ -18,14 +18,22 @@ import { Tool, type ToolOptions } from './tool';
  */
 const BRUSH = 11;
 
+/** A straight part of a drag. */
+interface Stretch {
+  readonly from: Point;
+  readonly to: Point;
+  /** How far to each side it paints, in metres. */
+  readonly reach: number;
+}
+
 /** A drag that paints. */
 interface Stroke {
   /** Where it began, for a press that does not move. */
   readonly start: ScreenPoint;
-  /** Where the pointer was. On the structure, so that it still holds after a zoom. */
-  readonly path: Point[];
-  /** How far to each side it paints, in metres. */
-  readonly reach: number;
+  /** Where the pointer went. On the structure, so that it still holds after a zoom. */
+  readonly path: Stretch[];
+  /** Where the pointer was last, or null once the view has moved under it. */
+  last: Point | null;
   /** The joints along the path so far. */
   readonly over: Set<JointShape>;
   /** The drawn joints that this was worked out for, and how much of the path. */
@@ -103,7 +111,7 @@ export class JointTool extends Tool {
     this.stroke = {
       start: at,
       path: [],
-      reach: this.targets.reachAt(at, BRUSH),
+      last: null,
       over: new Set(),
       among: null,
       read: 0,
@@ -162,7 +170,9 @@ export class JointTool extends Tool {
 
   override viewMoved(): void {
     this.waitingTap = null;
-    // A drag goes on from where it is. A press that waits would mean another place now.
+    // A drag goes on from where the pointer is now, without a line to there.
+    if (this.stroke) this.stroke.last = null;
+    // A press that waits would mean another place now.
     this.ended = this.ended.filter(({ moved }) => moved);
     this.hover(null);
   }
@@ -185,7 +195,10 @@ export class JointTool extends Tool {
 
   private extend(stroke: Stroke, at: ScreenPoint): void {
     const place = this.options.camera.pointAt(at);
-    if (place) stroke.path.push(place);
+    if (!place) return;
+    const reach = this.targets.reachAt(at, BRUSH);
+    stroke.path.push({ from: stroke.last ?? place, to: place, reach });
+    stroke.last = place;
   }
 
   /** Finds the joints along what is new of the path, or along all of it once others are drawn. */
@@ -198,10 +211,10 @@ export class JointTool extends Tool {
       stroke.among = joints;
     }
     for (; stroke.read < stroke.path.length; stroke.read++) {
-      const to = stroke.path[stroke.read];
-      const from = stroke.path[stroke.read - 1] ?? to;
-      if (!from || !to) return;
-      for (const joint of this.targets.jointsAlong(from, to, stroke.reach)) stroke.over.add(joint);
+      const stretch = stroke.path[stroke.read];
+      if (!stretch) return;
+      const { from, to, reach } = stretch;
+      for (const joint of this.targets.jointsAlong(from, to, reach)) stroke.over.add(joint);
     }
   }
 

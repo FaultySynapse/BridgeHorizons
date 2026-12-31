@@ -791,20 +791,39 @@ describe('painting with the joint tool', () => {
     expect(anchors()).toEqual([1, 2, 3, 4]);
   });
 
-  test('a zoom during a drag keeps what it passed, but drops a press that waits', () => {
+  test('a zoom during a drag keeps what it passed, and goes on as finely as is seen', () => {
+    const { tools, mode, anchors } = paint();
+    // As far below the row as the brush reaches, but not once that is four times as large on screen.
+    const y = 4.55;
+    tools.grab(pixel(1, y));
+    tools.move(pixel(3, y), true);
+    tools.zoom(pixel(3, y), 4);
+    mode.zoom = 4;
+    tools.move(pixel(4 * 3, 4 * y), true);
+    tools.drop(pixel(4 * 7, 4 * y), true);
+    expect(anchors()).toEqual([0]);
+  });
+
+  test('a drag does not pass what is between two views', () => {
+    const { tools, mode, anchors } = paint();
+    tools.grab(pixel(1.8, 5));
+    tools.move(pixel(2.2, 5), true);
+    tools.fitView();
+    // The pointer stays, and the place under it is another.
+    mode.zoom = 2.2 / 7;
+    tools.move(pixel(2.2, 5 * mode.zoom), true);
+    tools.drop(pixel(2.2, 5 * mode.zoom), true);
+    expect(anchors()).toEqual([0, 2]);
+  });
+
+  test('a zoom drops a press that waits', () => {
     const { world, tools, editor, draw, anchors } = paint();
-    tools.grab(pixel(1, 5));
-    tools.move(pixel(3, 5), true);
-    tools.zoom(pixel(3, 5), 2);
-    tools.move(pixel(5, 5), true);
-    tools.drop(pixel(7, 5), true);
-    expect(anchors()).toEqual([0, 1, 2]);
     const members = [...DESIGN.structure.members];
     editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
     press(world, 9, 9);
     tools.zoom(pixel(3, 5), 2);
     draw();
-    expect(anchors()).toEqual([0, 1, 2]);
+    expect(anchors()).toEqual([]);
   });
 
   test('what is lit goes out when a drag begins', () => {
