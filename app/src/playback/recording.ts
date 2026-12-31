@@ -6,7 +6,7 @@ import type {
   TestRecording,
   VehicleState,
 } from '../engine';
-import { meshArrays } from '../engine/mesh-arrays';
+import { meshArrays, resultArrays } from '../engine/mesh-arrays';
 
 /** What to draw at one moment of a test. */
 export interface Moment {
@@ -15,6 +15,8 @@ export interface Moment {
   result: AnalysisResult;
   vehicle: VehicleState | null;
 }
+
+const NOTHING = new Float32Array(0);
 
 /** Allows for rounding when comparing times, in seconds. */
 const SLACK = 1e-6;
@@ -39,6 +41,7 @@ export class Recording {
     displacements: new Float32Array(0),
     weights: new Float32Array(0),
     ground: new Float32Array(0),
+    soil: new Float32Array(0),
   };
 
   /** `budget` is in bytes. Only the frames at breaks and the meshes can take it over. */
@@ -118,10 +121,11 @@ export class Recording {
 
   private blend(before: TestFrame, after: TestFrame, share: number): AnalysisResult {
     const { blended } = this;
-    for (const key of ['stress', 'strain', 'displacements', 'weights', 'ground'] as const) {
-      const { length } = before[key];
-      if (blended[key].length !== length) blended[key] = new Float32Array(length);
-      mix(before[key], after[key], share, blended[key]);
+    const keys = ['stress', 'strain', 'displacements', 'weights', 'ground', 'soil'] as const;
+    for (const key of keys) {
+      const [from, to] = [before[key] ?? NOTHING, after[key] ?? NOTHING];
+      if (blended[key].length !== from.length) blended[key] = new Float32Array(from.length);
+      mix(from, to, share, blended[key]);
     }
     return blended;
   }
@@ -161,11 +165,8 @@ export class Recording {
   }
 }
 
-function size({ stress, strain, displacements, weights, ground, loose }: TestFrame): number {
-  return [stress, strain, displacements, weights, ground, loose].reduce(
-    (sum, { byteLength }) => sum + byteLength,
-    0,
-  );
+function size(frame: TestFrame): number {
+  return [...resultArrays(frame), frame.loose].reduce((sum, { byteLength }) => sum + byteLength, 0);
 }
 
 function between(from: VehicleState, to: VehicleState, share: number): VehicleState {

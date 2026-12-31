@@ -39,3 +39,12 @@ test('its frame holds the whole site and a vehicle longer than the bank', () => 
   expect(top).toBeLessThan(-5);
   expect(top + height).toBeGreaterThan(4);
 });
+
+test('draws each bank as what it is made of', () => {
+  const soft = block(10, 14, 0);
+  const site = { anchors: [block(-14, -10, 0), { body: { ...soft.body, material: 'soil' } }] };
+  const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
+  const sketch = sketchSite(site as Site, route, vehicle);
+  expect(sketch.match(/class="concrete"/g)).toHaveLength(1);
+  expect(sketch.match(/class="soil"/g)).toHaveLength(1);
+});

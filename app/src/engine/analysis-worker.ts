@@ -1,5 +1,5 @@
 import { Kept } from './kept';
-import { meshArrays } from './mesh-arrays';
+import { meshArrays, resultArrays } from './mesh-arrays';
 import { AnalysisProblem, LoadableStructure } from './pkg/bh_wasm.js';
 import { serve } from './serve';
 import type {
@@ -28,14 +28,15 @@ function analyse({ structure, loads, site, width, route }: AnalysisRequest): Ana
       displacements: answer.displacements,
       weights: answer.weights,
       ground: answer.ground,
+      soil: answer.soil,
     } as AnalysisResult;
     const standing = readStanding(loads, answer.standing);
     const bonds = readBonds(answer.bonds);
     answer.free();
     let mesh: AnalysisMesh | null = null;
     if (sent !== loadable) {
-      const { nodes, triangles, road, members } = loadable;
-      mesh = { nodes, triangles, road, members } as AnalysisMesh;
+      const { nodes, triangles, road, members, soilNodes, soilTriangles } = loadable;
+      mesh = { nodes, triangles, road, members, soilNodes, soilTriangles } as AnalysisMesh;
       sent = loadable;
     }
     return { possible: true, mesh, result, sag: loadable.sag, standing, bonds };
@@ -78,7 +79,5 @@ function readStanding(
 serve(analyse, (analysis) => {
   if (!analysis.possible) return [];
   const { mesh, result } = analysis;
-  const arrays = mesh ? meshArrays(mesh) : [];
-  const { stress, strain, displacements, weights, ground } = result;
-  return [...arrays, stress, strain, displacements, weights, ground].map(({ buffer }) => buffer);
+  return [...(mesh ? meshArrays(mesh) : []), ...resultArrays(result)].map(({ buffer }) => buffer);
 });
