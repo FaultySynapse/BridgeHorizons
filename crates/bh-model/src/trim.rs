@@ -6,7 +6,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Combine, combine, distance_to_ring, with_rim};
-use crate::joint::{ON_THE_EDGE, Part, PartError, PartId, bodies, edge_inside, whole_bodies};
+use crate::joint::{
+    ON_THE_EDGE, Part, PartError, PartId, bodies, edge_inside, is_thicker, whole_bodies,
+};
 use crate::{Outline, Point, Site, Structure};
 
 /// How far cuts reach past what they cut around, in metres. Far more than rounding, and little enough
@@ -14,15 +16,16 @@ use crate::{Outline, Point, Site, Structure};
 const CUT: f64 = 1e-7;
 /// Corners of an edge closer than this are one. Two cuts side by side leave less between them.
 const SAME_PLACE: f64 = 5.0 * CUT;
+/// How thin a part can be, as a share of the height of the member: finer than what counts as an
+/// overlap, because corners of a few centimetres that stick out are what players want to cut off.
+/// Curves are drawn with straight steps, and shreds between those must not count.
+const THINNEST: f64 = 0.004;
 
 /// A part of a member that the player has cut away. It is known by what is around it and not by
-/// where it is, so it follows when members move.
+/// where it is, so it follows when members move, for as long as it still lies between them.
 ///
 /// It splits the member only by the others it names. So it stays whole where something new crosses
-/// it. It waits, without effect, while the member does not have as many such parts as when it was
-/// cut.
-///
-/// PLACEHOLDER: whether it should follow in this way is open (#165).
+/// it. While its part is gone it waits, without effect.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Trim {
     pub member: usize,
@@ -32,8 +35,24 @@ pub struct Trim {
     pub beside: Vec<PartId>,
     /// Which one it is of all parts that these are true for, along the member, from zero.
     pub nth: usize,
-    /// How many of those there are.
+    /// How many of those there were when it was cut.
     pub of: usize,
+    /// Where each of those was, to tell which are gone or new when there are more or fewer. Empty in
+    /// designs from before this was kept. Then it waits until there are as many again.
+    #[serde(default)]
+    pub among: Vec<Mark>,
+}
+
+/// Where a part was.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mark {
+    /// How far along the member the crossings are that it is in or ends at, as a share of its length.
+    pub crossing: f64,
+    /// How far the part is past those, as such a share.
+    pub past: f64,
+    /// Whether it is on the left of each of the others that it ends at, seen along that one.
+    pub on_left: Vec<bool>,
 }
 
 /// A part of a member, between two crossings or in one of them.
@@ -164,9 +183,14 @@ fn left_of(bodies: &[Part], member: usize, trims: &[Trim]) -> Option<Vec<Outline
     );
     let left = (left.into_iter())
         .filter_map(cleaned)
-        .filter(|piece| body.is_substantial(piece))
+        .filter(|piece| is_a_part(piece, body))
         .collect();
     Some(left)
+}
+
+/// Whether a piece of a member is more than a shred.
+fn is_a_part(piece: &Outline, body: &Part) -> bool {
+    is_thicker(piece, body.height_near(piece.centroid()), THINNEST)
 }
 
 /// A piece of a member with the same others all over it.
@@ -198,7 +222,7 @@ struct Split<'a> {
     member: usize,
     body: &'a Part,
     /// Each with the places where it does.
-    others: Vec<(PartId, Vec<Outline>)>,
+    others: Vec<(&'a Part, Vec<Outline>)>,
 }
 
 impl<'a> Split<'a> {
@@ -206,7 +230,7 @@ impl<'a> Split<'a> {
         let body = &bodies[member];
         let others = (bodies.iter().enumerate())
             .filter(|(index, _)| *index != member)
-            .map(|(_, other)| (other.id, body.overlaps(other)))
+            .map(|(_, other)| (other, body.overlaps(other)))
             .filter(|(_, places)| !places.is_empty())
             .collect();
         Self {
@@ -230,7 +254,7 @@ impl<'a> Split<'a> {
                 outline: outline.clone(),
             })
             .collect();
-        for (other, places) in self.others.iter().filter(|(other, _)| counts(*other)) {
+        for (other, places) in self.others.iter().filter(|(other, _)| counts(other.id)) {
             let places = rings_of(places);
             let around = with_rim(&places, CUT);
             cells = (cells.into_iter())
@@ -238,10 +262,10 @@ impl<'a> Split<'a> {
                     let whole = rings_of(std::slice::from_ref(&cell.outline));
                     let split = |places: &[Rings], how: Combine| -> Vec<Outline> {
                         (pieces(&whole, places, how).into_iter())
-                            .filter(|piece| self.body.is_substantial(piece))
+                            .filter(|piece| is_a_part(piece, self.body))
                             .collect()
                     };
-                    let within = [&cell.inside[..], &[*other]].concat();
+                    let within = [&cell.inside[..], &[other.id]].concat();
                     let (covered, open) = (
                         split(&places, Combine::Both),
                         split(&around, Combine::Without),
@@ -273,26 +297,25 @@ impl<'a> Split<'a> {
 
     /// Those of some of the others whose edges a part ends at.
     fn beside(&self, cell: &Cell, counts: impl Fn(PartId) -> bool) -> Vec<PartId> {
-        // Edges of the member itself bound the places of others too.
-        let middles: Vec<Point> = (edge_inside(&cell.outline, self.body.rings()).iter())
+        let ends = self.ends_of(cell);
+        (self.others.iter())
+            .filter(|(other, _)| counts(other.id) && !cell.inside.contains(&other.id))
+            .filter(|(_, places)| places.iter().any(|place| is_end_at(&ends, place)))
+            .map(|(other, _)| other.id)
+            .collect()
+    }
+
+    /// The middles of the edges where a part ends inside the member. Edges of the member itself bound
+    /// the places of others too.
+    fn ends_of(&self, cell: &Cell) -> Vec<Point> {
+        (edge_inside(&cell.outline, self.body.rings()).iter())
             .filter(|[a, b]| (*b - *a).length() > ON_THE_EDGE)
             .map(|&[a, b]| (a + b) * 0.5)
-            .collect();
-        let ends_at = |places: &[Outline]| {
-            let mut rings = places.iter().flat_map(Outline::rings);
-            rings.any(|ring| {
-                (middles.iter()).any(|&middle| distance_to_ring(ring, middle) < ON_THE_EDGE)
-            })
-        };
-        (self.others.iter())
-            .filter(|(other, _)| counts(*other) && !cell.inside.contains(other))
-            .filter(|(_, places)| ends_at(places))
-            .map(|(other, _)| *other)
             .collect()
     }
 
     /// The parts with exactly these around them, in their order along the member.
-    fn alike(&self, inside: &[PartId], beside: &[PartId]) -> Vec<Outline> {
+    fn alike(&self, inside: &[PartId], beside: &[PartId]) -> Vec<Cell> {
         let same = |a: &[PartId], b: &[PartId]| {
             a.iter().all(|part| b.contains(part)) && b.iter().all(|part| a.contains(part))
         };
@@ -302,12 +325,42 @@ impl<'a> Split<'a> {
         if cells.len() < 2 {
             return Vec::new();
         }
-        let mut alike: Vec<Outline> = (cells.into_iter())
+        let mut alike: Vec<Cell> = (cells.into_iter())
             .filter(|cell| same(&cell.inside, inside) && same(&self.beside(cell, counts), beside))
-            .map(|cell| cell.outline)
             .collect();
-        alike.sort_by_cached_key(|outline| Order(self.place(outline.centroid())));
+        alike.sort_by_cached_key(|cell| Order(self.place(cell.outline.centroid())));
         alike
+    }
+
+    /// Where a part is by the crossings that it is in or ends at. It ends at the others in `beside`.
+    fn mark(&self, cell: &Cell, beside: &[PartId]) -> Mark {
+        let ends = self.ends_of(cell);
+        let crossings: Vec<f64> = (self.others.iter())
+            .flat_map(|(other, places)| places.iter().map(move |place| (other.id, place)))
+            .filter(|(other, place)| {
+                if cell.inside.contains(other) {
+                    cell.is_in(place)
+                } else {
+                    beside.contains(other) && is_end_at(&ends, place)
+                }
+            })
+            .map(|(_, place)| self.place(place.centroid()))
+            .collect();
+        let crossing = crossings.iter().sum::<f64>() / crossings.len().max(1) as f64;
+        let line = &self.body.middle;
+        let pieces = line.windows(2).map(|pair| (pair[1].0 - pair[0].0).length());
+        // A circle has no length, so its size takes the place of that.
+        let length = pieces.sum::<f64>().max(line[0].1);
+        let middle = cell.outline.centroid();
+        let on_left = (beside.iter())
+            .filter_map(|id| self.others.iter().find(|(other, _)| other.id == *id))
+            .map(|(other, _)| nearest(&other.middle, middle).is_some_and(|(_, left)| left > 0.0))
+            .collect();
+        Mark {
+            crossing: crossing / length,
+            past: (self.place(middle) - crossing) / length,
+            on_left,
+        }
     }
 
     /// Orders places along the member, and those at the same place across it.
@@ -319,36 +372,24 @@ impl<'a> Split<'a> {
             let from = point - centre;
             return from.x + ACROSS * from.y;
         }
-        let mut start = 0.0;
-        let mut best = (f64::INFINITY, 0.0);
-        for piece in line.windows(2) {
-            let (from, along) = (piece[0].0, piece[1].0 - piece[0].0);
-            let Some(direction) = along.unit() else {
-                continue;
-            };
-            let away = point - from;
-            let share = away.dot(direction).clamp(0.0, along.length());
-            let distance = (away - direction * share).length();
-            if distance < best.0 {
-                let left = direction.cross(away);
-                best = (distance, start + share + ACROSS * left);
-            }
-            start += along.length();
-        }
-        best.1
+        nearest(line, point).map_or(0.0, |(along, left)| along + ACROSS * left)
     }
 
     /// What to call a part when it is trimmed.
     fn name(&self, cell: &Cell) -> Option<Trim> {
         let (inside, beside) = (cell.inside.clone(), self.beside(cell, |_| true));
         let alike = self.alike(&inside, &beside);
-        let nth = alike.iter().position(|region| cell.is_in(region))?;
+        let nth = (alike.iter()).position(|other| cell.is_in(&other.outline))?;
+        let among = (alike.iter())
+            .map(|other| self.mark(other, &beside))
+            .collect();
         Some(Trim {
             member: self.member,
             inside,
             beside,
             nth,
             of: alike.len(),
+            among,
         })
     }
 
@@ -394,11 +435,73 @@ impl<'a> Split<'a> {
             .filter(|trim| trim.member == self.member)
             .filter_map(|trim| {
                 let mut alike = self.alike(&trim.inside, &trim.beside);
-                (alike.len() == trim.of && trim.nth < trim.of)
-                    .then(|| (trim, alike.swap_remove(trim.nth)))
+                let now = if alike.len() == trim.of {
+                    (trim.nth < trim.of).then_some(trim.nth)
+                } else {
+                    let marks: Vec<Mark> = (alike.iter())
+                        .map(|cell| self.mark(cell, &trim.beside))
+                        .collect();
+                    counterpart(&trim.among, trim.nth, &marks)
+                };
+                now.map(|now| (trim, alike.swap_remove(now).outline))
             })
             .collect()
     }
+}
+
+/// Whether a part that ends at these points ends at this place.
+fn is_end_at(ends: &[Point], place: &Outline) -> bool {
+    (place.rings()).any(|ring| (ends.iter()).any(|&end| distance_to_ring(ring, end) < ON_THE_EDGE))
+}
+
+/// How far along a line the nearest place to a point is, and how far left of the line the point is.
+/// `None` if the line has no length.
+fn nearest(line: &[(Point, f64)], point: Point) -> Option<(f64, f64)> {
+    let mut start = 0.0;
+    let mut best: Option<(f64, (f64, f64))> = None;
+    for piece in line.windows(2) {
+        let (from, along) = (piece[0].0, piece[1].0 - piece[0].0);
+        let Some(direction) = along.unit() else {
+            continue;
+        };
+        let away = point - from;
+        let share = away.dot(direction).clamp(0.0, along.length());
+        let distance = (away - direction * share).length();
+        if best.is_none_or(|(least, _)| distance < least) {
+            best = Some((distance, (start + share, direction.cross(away))));
+        }
+        start += along.length();
+    }
+    best.map(|(_, place)| place)
+}
+
+/// Which of the parts there are now is the one that was `nth`, or `None` if that one is gone.
+///
+/// As many as possible are the same as before. They are in the same order and on the same sides, and
+/// as near as they can be to where they were.
+fn counterpart(before: &[Mark], nth: usize, now: &[Mark]) -> Option<usize> {
+    /// The most pairs, how far apart those are together, and what `nth` is paired with.
+    type Best = (usize, f64, Option<usize>);
+    let better = |a: Best, b: Best| {
+        if (b.0, -b.1) > (a.0, -a.1) { b } else { a }
+    };
+    // For what is before each of those there are now, and in the end for all of them.
+    let mut row: Vec<Best> = vec![(0, 0.0, None); now.len() + 1];
+    for (i, was) in before.iter().enumerate() {
+        let mut next = vec![row[0]];
+        for (j, is) in now.iter().enumerate() {
+            let mut best = better(row[j + 1], next[j]);
+            if was.on_left == is.on_left {
+                let (count, apart, found) = row[j];
+                let apart = apart + (was.crossing - is.crossing).abs() + (was.past - is.past).abs();
+                let found = if i == nth { Some(j) } else { found };
+                best = better(best, (count + 1, apart, found));
+            }
+            next.push(best);
+        }
+        row = next;
+    }
+    row[now.len()].2
 }
 
 /// A number to sort by.
@@ -725,6 +828,141 @@ mod tests {
         press(&mut structure, 0, (8.0, 0.0));
         structure.members[2] = shape(CurveType::Straight, 30.0, &[(8.0, -5.0), (8.0, 5.0)]);
         assert!((left(&structure, 0) - 10.0).abs() < 1e-9);
+    }
+
+    /// An arch over 20 m that runs into a beam 1 m high and longer than that. Its ends stick out below.
+    fn arch_through_a_beam(ends: [f64; 2]) -> Structure {
+        let arch = shape(
+            CurveType::Smooth,
+            1.0,
+            &[(0.0, ends[0]), (10.0, 5.0), (20.0, ends[1])],
+        );
+        Structure::from(vec![straight(&[(-5.0, 0.0), (25.0, 0.0)]), arch])
+    }
+
+    /// How far below the beam the arch reaches on the left and on the right.
+    fn sticks_out(structure: &Structure) -> [f64; 2] {
+        let arch = member_outlines(structure, &Site::default())
+            .unwrap()
+            .remove(1);
+        let points: Vec<Point> = (arch.iter())
+            .flat_map(|outline| outline.boundary.clone())
+            .collect();
+        [true, false].map(|on_left| {
+            (points.iter().filter(|p| (p.x < 10.0) == on_left))
+                .map(|p| -0.5 - p.y)
+                .fold(0.0, f64::max)
+        })
+    }
+
+    #[test]
+    fn the_corners_of_an_arch_below_a_beam_stay_cut_off_while_either_moves() {
+        let mut structure = arch_through_a_beam([-0.5, -0.5]);
+        assert!(sticks_out(&structure).iter().all(|&depth| depth > 0.1));
+        for x in [0.3, 19.7] {
+            press(&mut structure, 1, (x, -0.6));
+        }
+        assert_eq!(structure.trims.len(), 2);
+        let assert_cut = |structure: &Structure| {
+            let depths = sticks_out(structure);
+            assert!(depths.iter().all(|&depth| depth < 1e-6), "{depths:?}");
+            // It is still joined to the beam on both sides.
+            assert_eq!(joints(structure, &Site::default()).unwrap().len(), 2);
+        };
+        assert_cut(&structure);
+        for y in [-0.2, 0.3, 1.0, 2.0] {
+            let mut moved = structure.clone();
+            moved.members[0] = straight(&[(-5.0, y), (25.0, y)]);
+            // The beam is higher or lower, and so is where the arch now ends.
+            let bottom = (member_outlines(&moved, &Site::default()).unwrap()[1].iter())
+                .map(|outline| outline.bounds().0.y)
+                .fold(f64::INFINITY, f64::min);
+            assert!((bottom - (y - 0.5)).abs() < 1e-6, "{bottom}");
+        }
+        for (station, by) in [(0, -2.0), (0, 1.0), (1, -1.0), (1, 4.0), (2, 2.0)] {
+            let mut moved = structure.clone();
+            let along = if station == 1 {
+                at(0.0, by)
+            } else {
+                at(by, 0.0)
+            };
+            let place = &mut moved.members[1].stations[station].position;
+            *place = *place + along;
+            assert_cut(&moved);
+        }
+    }
+
+    #[test]
+    fn a_cut_stays_when_the_one_at_the_other_end_loses_its_place() {
+        let whole = arch_through_a_beam([-1.0, -1.0]);
+        for (corner, is_left) in [((0.2, -0.9), true), ((19.8, -0.9), false)] {
+            let mut structure = whole.clone();
+            press(&mut structure, 1, corner);
+            assert_eq!(structure.trims.len(), 1);
+            let cut = |ends: [f64; 2]| {
+                let trims = structure.trims.clone();
+                let moved = Structure {
+                    trims,
+                    ..arch_through_a_beam(ends)
+                };
+                !trimmed(&moved, &Site::default()).unwrap()[1]
+                    .regions
+                    .is_empty()
+            };
+            // Either end moves up until it no longer sticks out, and back. That of the cut waits.
+            assert!(cut([-1.0, -1.0]));
+            assert_eq!(cut([0.4, -1.0]), !is_left);
+            assert_eq!(cut([-1.0, 0.4]), is_left);
+            assert!(!cut([0.4, 0.4]));
+        }
+    }
+
+    #[test]
+    fn a_cut_stays_at_its_crossing_when_others_like_it_come_and_go() {
+        // A wave with crests above the beam. Its three troughs are below it, or are drawn up out of it.
+        let wave = |troughs: [f64; 3]| {
+            let mut points = vec![(0.0, 3.0)];
+            for (x, y) in [5.0, 15.0, 25.0].into_iter().zip(troughs) {
+                points.extend([(x, y), (x + 5.0, 3.0)]);
+            }
+            let level = straight(&[(-5.0, 0.0), (35.0, 0.0)]);
+            Structure::from(vec![level, straight(&points)])
+        };
+        let (low, high) = (-3.0, 1.5);
+        for (cut, x) in [5.0, 15.0, 25.0].into_iter().enumerate() {
+            let mut structure = wave([low; 3]);
+            press(&mut structure, 1, (x, -2.5));
+            assert_eq!(structure.trims.len(), 1);
+            for up in 0..8 {
+                let is_up = [0, 1, 2].map(|i| up >> i & 1 == 1);
+                let mut moved = wave(is_up.map(|is_up| if is_up { high } else { low }));
+                moved.trims.clone_from(&structure.trims);
+                let regions = trimmed(&moved, &Site::default()).unwrap().remove(1).regions;
+                let found: Vec<f64> = regions.iter().map(|r| r.centroid().x).collect();
+                let is_right = match found[..] {
+                    [] => is_up[cut],
+                    [at] => !is_up[cut] && (at - x).abs() < 1.0,
+                    _ => false,
+                };
+                assert!(is_right, "{x} with {is_up:?} is at {found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_trim_from_before_marks_were_kept_still_works() {
+        let mut structure = Structure::from(vec![beam(), post(3.0), post(8.0)]);
+        structure.trims = vec![Trim {
+            member: 0,
+            inside: vec![],
+            beside: vec![Beam(2)],
+            nth: 1,
+            of: 2,
+            among: vec![],
+        }];
+        assert!((left(&structure, 0) - 8.5).abs() < 1e-6);
+        structure.members[0] = straight(&[(0.0, 0.0), (8.0, 0.0)]);
+        assert!((left(&structure, 0) - 8.0).abs() < 1e-6);
     }
 
     #[test]

@@ -64,10 +64,14 @@ export function parseStructure(text: string | null): Structure | null {
         ({ between, near, joint }) => between.length === 2 && isPoint(near) && joint.type,
       ) &&
       (saved.trims ?? []).every(
-        ({ member, inside, beside, nth, of }) =>
+        ({ member, inside, beside, nth, of, among = [] }) =>
           [member, nth, of].every(Number.isInteger) &&
           Array.isArray(inside) &&
-          Array.isArray(beside),
+          Array.isArray(beside) &&
+          among.every(
+            ({ crossing, past, onLeft }) =>
+              [crossing, past].every(Number.isFinite) && Array.isArray(onLeft),
+          ),
       ) &&
       saved.members.every(
         ({ material, curve, stations, placement = 'centred' }) =>

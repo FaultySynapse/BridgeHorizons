@@ -104,7 +104,16 @@ test('keeps what is trimmed, and refuses it when it is damaged', () => {
   const trim = { member: 0, inside: [], beside: [{ anchor: 1 }], nth: 0, of: 1 };
   const trimmed = { ...beam(5), trims: [trim] };
   expect(parseStructure(JSON.stringify(trimmed))).toEqual(trimmed);
-  for (const damaged of [{ ...trim, inside: undefined }, { ...trim, nth: 'x' }, null]) {
+  const mark = { crossing: 0.2, past: -0.1, onLeft: [true] };
+  const marked = { ...beam(5), trims: [{ ...trim, among: [mark] }] };
+  expect(parseStructure(JSON.stringify(marked))).toEqual(marked);
+  for (const damaged of [
+    { ...trim, inside: undefined },
+    { ...trim, nth: 'x' },
+    { ...trim, among: [{ ...mark, past: null }] },
+    { ...trim, among: [null] },
+    null,
+  ]) {
     expect(parseStructure(JSON.stringify({ ...beam(5), trims: [damaged] }))).toBeNull();
   }
 });
