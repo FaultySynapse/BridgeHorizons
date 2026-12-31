@@ -1,6 +1,7 @@
 import {
   canMovePattern,
   type Design,
+  fineMove,
   movePattern,
   movePatternPoint,
   patternPoints,
@@ -137,8 +138,7 @@ export class PatternShaping implements Pullable {
     const { camera, editor, fineness, shapes } = this.options;
     const [a, b] = [camera.pointAt(from), camera.pointAt(to)];
     if (!a || !b) return;
-    const far = { x: (b.x - a.x) * fineness, y: (b.y - a.y) * fineness };
-    const by = snapToGrid(far, shapes.gridStep);
+    const by = fineMove({ x: b.x - a.x, y: b.y - a.y }, fineness, shapes.gridStep);
     this.show(by.x === 0 && by.y === 0 ? null : movePattern(editor.design, by));
   }
 

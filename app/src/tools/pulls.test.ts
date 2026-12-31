@@ -54,20 +54,38 @@ describe('a button that is held', () => {
     expect(editor.canUndo).toBe(false);
   });
 
-  test('moves the whole member as far as the pointer goes, on the grid', () => {
+  test('moves the whole member slowly, on a finer grid', () => {
     const { editor, tools } = setup(SELECTED);
     const before = editor.design.structure.members[1]?.stations ?? [];
     tools.hold('move');
-    const [from, to] = [pixel(0, 0), pixel(2.2, 1.1)];
+    const [from, to] = [pixel(0, 0), pixel(2.1, 1)];
     tools.pull('move', from, to);
     expect(tools.span).toEqual({
       from: before[0]?.position,
-      to: at((before[0]?.position.x ?? 0) + 2, (before[0]?.position.y ?? 0) + 1),
+      to: at((before[0]?.position.x ?? 0) + 0.5, (before[0]?.position.y ?? 0) + 0.25),
     });
     tools.release('move');
     expect(editor.design.structure.members[1]?.stations).toEqual(
-      before.map(({ position: { x, y }, height }) => ({ position: at(x + 2, y + 1), height })),
+      before.map(({ position: { x, y }, height }) => ({ position: at(x + 0.5, y + 0.25), height })),
     );
+  });
+
+  test('keeps a member off the grid if it was, and moves a preset shape alike', () => {
+    const [other, member] = DESIGN.structure.members;
+    if (!other || !member) throw new Error('No members');
+    const stations = member.stations.map(({ position: { x, y }, height }) => ({
+      position: at(x + 0.1, y),
+      height,
+    }));
+    for (const curve of [member.curve, 'oval'] as const) {
+      const members = [other, { ...member, curve, stations }];
+      const { editor, tools } = setup({ ...SELECTED, structure: { ...DESIGN.structure, members } });
+      tools.hold('move');
+      tools.pull('move', pixel(0, 0), pixel(2.1, 0));
+      tools.release('move');
+      const moved = editor.design.structure.members[1]?.stations[0]?.position;
+      expect(moved?.x).toBeCloseTo((stations[0]?.position.x ?? 0) + 0.5);
+    }
   });
 
   test('leaves the view and the other buttons alone to a second finger', () => {
@@ -131,7 +149,7 @@ test('the arrow keys go one step at a time', () => {
   const [first] = editor.design.structure.members[1]?.stations ?? [];
   tools.step('move', -1, 0);
   expect(editor.design.structure.members[1]?.stations[0]?.position).toEqual(
-    at((first?.position.x ?? 0) - 1, first?.position.y),
+    at((first?.position.x ?? 0) - 0.25, first?.position.y),
   );
 });
 

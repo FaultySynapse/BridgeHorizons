@@ -16,11 +16,19 @@ export type Access =
   /** Only the price is missing. */
   | { state: 'forSale'; affordable: boolean };
 
-/** Whether the player can play a scenario. One that they have passed or bought never closes again. */
-export function accessTo(scenario: string, { after, price }: Gate, progress: Progress): Access {
+/**
+ * Whether the player can play a scenario. One that they have passed or bought never closes again.
+ * `unlocksAll` opens it whatever it takes.
+ */
+export function accessTo(
+  scenario: string,
+  { after, price }: Gate,
+  progress: Progress,
+  unlocksAll = false,
+): Access {
   const { passed, bought } = progress;
   if (passed[scenario]) return { state: 'passed' };
-  if (bought[scenario] !== undefined) return { state: 'open' };
+  if (unlocksAll || bought[scenario] !== undefined) return { state: 'open' };
   if (after !== null && !passed[after]) return { state: 'locked' };
   if (price === 0) return { state: 'open' };
   return { state: 'forSale', affordable: pointsLeft(progress) >= price };

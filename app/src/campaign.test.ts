@@ -52,6 +52,21 @@ test('tells what a pass lets the player open', () => {
   expect(newlyOpen(tree, gapWith(), gapWith('sturdy'))).toEqual([]);
 });
 
+test('unlocking everything opens each scenario, without passing or buying any', () => {
+  const at = (id: string) => scenarioAt(`?scenario=${id}`, null, tree, none, true).id;
+  expect(['gap', 'river', 'sea', 'hill'].map(at)).toEqual(['gap', 'river', 'sea', 'hill']);
+  expect(at('moon')).toBe('gap');
+  const map = mapOf(tree, gapWith('sturdy'), tree[0].scenario, true);
+  expect(map.access).toEqual({ state: 'passed' });
+  const [river, hill] = map.next;
+  for (const entry of [river, river?.next[0], hill]) {
+    expect(entry?.access).toEqual({ state: 'open' });
+    expect(entry?.achievements.some(({ earned }) => earned)).toBe(false);
+  }
+  // They were open before the pass.
+  expect(newlyOpen(tree, none, gapWith('thrifty', 'sturdy'), true)).toEqual([]);
+});
+
 test('the map follows the tree', () => {
   // One that is no longer in the game still counts as a point, but not as one of this scenario.
   const map = mapOf(tree, gapWith('sturdy', 'gone'), tree[1].scenario);

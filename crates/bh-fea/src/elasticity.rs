@@ -59,7 +59,7 @@ impl fmt::Display for ElasticityError {
 
 impl std::error::Error for ElasticityError {}
 
-/// Linear isotropic elastic material in plane stress.
+/// Linear isotropic elastic material, free to change its thickness (plane stress) unless said otherwise.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IsotropicElastic {
     youngs_modulus: f64,
@@ -80,6 +80,20 @@ impl IsotropicElastic {
         })
     }
 
+    /// One that its surroundings keep from changing its thickness (plane strain), like a slice of the
+    /// ground. In the plane it behaves as a stiffer material that is free to.
+    pub fn in_plane_strain(
+        youngs_modulus: f64,
+        poisson_ratio: f64,
+    ) -> Result<Self, ElasticityError> {
+        let free = Self::new(youngs_modulus, poisson_ratio)?;
+        Ok(Self {
+            youngs_modulus: free.youngs_modulus / (1.0 - poisson_ratio * poisson_ratio),
+            poisson_ratio: poisson_ratio / (1.0 - poisson_ratio),
+        })
+    }
+
+    /// In the plane, so higher than that of the material itself if it was made for plane strain.
     pub fn youngs_modulus(&self) -> f64 {
         self.youngs_modulus
     }
@@ -103,6 +117,11 @@ impl Stress {
             yy: self.yy + other.yy,
             xy: self.xy + other.xy,
         }
+    }
+
+    /// The greatest shear stress on any line in the plane.
+    pub fn most_shear(&self) -> f64 {
+        ((self.xx - self.yy) / 2.0).hypot(self.xy)
     }
 
     /// Von Mises equivalent stress for plane stress.
@@ -151,6 +170,21 @@ mod tests {
         let tau = E / (2.0 * (1.0 + NU)) * gamma;
         assert_close(stress.xy, tau);
         assert_close(stress.von_mises(), 3f64.sqrt() * tau);
+    }
+
+    #[test]
+    fn a_slice_that_keeps_its_thickness_matches_hookes_law_in_three_directions() {
+        let stress = IsotropicElastic::in_plane_strain(E, NU)
+            .unwrap()
+            .stress(Strain {
+                xx: 1e-3,
+                yy: 0.0,
+                gamma_xy: 1e-3,
+            });
+        let c = E / ((1.0 + NU) * (1.0 - 2.0 * NU)) * 1e-3;
+        assert_close(stress.xx, c * (1.0 - NU));
+        assert_close(stress.yy, c * NU);
+        assert_close(stress.xy, E / (2.0 * (1.0 + NU)) * 1e-3);
     }
 
     #[test]
