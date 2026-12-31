@@ -17,7 +17,7 @@ const TOOL_TEXTS: Record<keyof typeof TOOLS, string> = {
   build:
     'Adds a member. Drag from its start to its end, or press one and then the other. It is then selected, so that you can shape it.',
   joint:
-    'Changes how members hold on to each other, and to the ground. Press a joint and pick its type. With Paint select on, drag over many to change them at once.',
+    'Changes how members hold on to each other, and to the ground. Press a joint and pick its type. With Paint on, drag over many to change them at once.',
   shape:
     'Places a circle, oval or polygon. A circle works as a pin: what it goes through can turn around it.',
   pattern:
@@ -31,7 +31,7 @@ export const TOOL_ENTRIES: readonly ToolEntry[] = (
   Object.keys(TOOL_TEXTS) as (keyof typeof TOOLS)[]
 ).map((id) => ({ ...TOOLS[id], text: TOOL_TEXTS[id] }));
 
-/** What changes the selected member, by the names that its controls have. */
+/** What changes the selected member, by the names that its controls show. */
 export const MEMBER_ENTRIES: readonly ToolEntry[] = [
   {
     icon: 'build',
@@ -41,12 +41,13 @@ export const MEMBER_ENTRIES: readonly ToolEntry[] = [
   {
     icon: 'smooth',
     name: 'Curve',
-    text: 'Straight has a corner at each point. Smooth runs through them in one bend.',
+    text: 'Straight has a corner at each point. Smooth runs through them without corners.',
   },
+  { icon: 'steel', name: 'Material', text: 'What it is made of. See the page about materials.' },
   {
     icon: 'thickness',
     name: 'Above, middle or below',
-    text: 'Which side of the line through its points the thickness lies on. With a deck below its line, making it thicker does not raise the road.',
+    text: 'Which side of the line through its points the thickness lies on. With a deck below its line, making it thicker does not raise the road. On a steep member it says left and right.',
   },
   {
     icon: 'up-down',
@@ -69,6 +70,12 @@ export const MEMBER_ENTRIES: readonly ToolEntry[] = [
     name: 'Road',
     text: 'Vehicles drive on it. The surface is free, but adds weight. If you mark none, the game picks a road.',
   },
+  { icon: 'bin', name: 'Delete', text: 'Removes it. Undo brings it back.' },
+  {
+    icon: 'shape',
+    name: 'Circles and other shapes',
+    text: 'Drag one to move it, and its dot to change its size or width. The ends of a shape scale and turn it. Shapes have no curve, arch or profile, and a circle cannot be road.',
+  },
 ];
 
 const MATERIAL_TEXTS: Record<MaterialId, string> = {
@@ -76,7 +83,8 @@ const MATERIAL_TEXTS: Record<MaterialId, string> = {
     'Strong and stiff both ways. It stretches before it breaks, so that other parts can take over.',
   concrete: 'Cheap, and strong when it is pushed. It cracks early when it is pulled or bent.',
   timber: 'Light, and as strong pulled as pushed. It bends the most, and snaps at once.',
-  cable: 'Holds the most when it is pulled. It goes slack when it is pushed, and snaps at once.',
+  cable:
+    'Holds the most when it is pulled. It goes slack when it is pushed, unless it is a circle or another shape. It snaps at once.',
   soil: 'Soft ground, such as some banks. It cannot be built with.',
 };
 
@@ -125,7 +133,7 @@ export function describeMaterials({ materials }: Handbook): MaterialsText {
         onlyPulls ? 'Slack' : mega(compressiveStrength),
       ),
       row('Stiffness', 'GPa', ({ youngsModulus }) => formatNumber(youngsModulus / 1e9)),
-      row('Stretch before it breaks', '% of its length', ({ ductility }) =>
+      row('Lasting stretch before it breaks', '% of its length', ({ ductility }) =>
         ductility > 0 ? formatNumber(100 * ductility) : 'None',
       ),
     ],
@@ -161,9 +169,9 @@ const JOINT_TEXTS: Record<JointId, string> = {
   bolted:
     'Both stay whole, and you pay for both. A larger overlap holds more. Members of different materials start out like this.',
   glued:
-    'One is cut back to the edge of the other and glued along it. The button Keep the other switches which one is cut. The glue can peel off bit by bit.',
+    'One is cut back to the edge of the other and glued along it. Swap changes which one is cut. The glue can peel off bit by bit.',
   slide:
-    'One is cut back to the edge of the other. They push on each other, but slide without friction and can lift off. What a circle goes through starts out like this.',
+    'One is cut back to the edge of the other, and Swap changes which one. They push on each other, but slide without friction and can lift off. What a circle goes through starts out like this.',
   separate: 'They pass each other as if the other was not there.',
 };
 
@@ -178,9 +186,12 @@ const JOINT_PAIRS: Record<JointId, string> = {
 /** `width` is that of the structure in metres. Prices go by the area of a joint, seen from the side. */
 export function describeJoints(book: Handbook, width: number): JointText[] {
   const overlap = formatLength(book.fullStrengthOverlap);
+  // It has no such strength in the table, because it goes slack.
+  const cable = book.materials.find(({ onlyPulls }) => onlyPulls);
+  const counted = cable ? `. A cable counts as ${mega(cable.compressiveStrength)} MPa` : '';
   const strengths: Record<JointId, string> = {
     merged: 'As strong as the material',
-    bolted: `With an overlap of ${overlap}, as much as the weaker of the two takes when pushed`,
+    bolted: `With an overlap of ${overlap}, as much as the weaker of the two takes when pushed${counted}`,
     glued: `${mega(book.glueStrength)} MPa along the edge`,
     slide: 'Only pushes',
     separate: 'Nothing',

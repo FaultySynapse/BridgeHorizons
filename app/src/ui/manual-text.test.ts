@@ -45,7 +45,7 @@ test('compares what can be built with, and keeps soil apart', () => {
     // A cable has a number for this in the core, but goes slack.
     'Strength when pushed': ['1,200', 'Slack'],
     Stiffness: ['50', '50'],
-    'Stretch before it breaks': ['7', 'None'],
+    'Lasting stretch before it breaks': ['7', 'None'],
   });
   expect(ground).toContain('slides along itself at 0.05 MPa, and weighs 2 t per m³');
 });
@@ -54,7 +54,13 @@ test('gives the strength and the price of each joint, by the area seen from the 
   const joints = describeJoints(book, 2);
   const facts = joints.map(({ name, facts }) => [name, Object.fromEntries(facts)]);
   expect(facts).toMatchObject([
-    ['Bolted', { Holds: expect.stringContaining('overlap of 0.25 m'), Price: '$200/m²' }],
+    [
+      'Bolted',
+      {
+        Holds: expect.stringMatching(/overlap of 0.25 m.* A cable counts as 1,200 MPa/),
+        Price: '$200/m²',
+      },
+    ],
     ['Glued', { Holds: '7 MPa along the edge', Price: '$200/m²' }],
     ['No interaction', { Price: 'Free' }],
   ]);

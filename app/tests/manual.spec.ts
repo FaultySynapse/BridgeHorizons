@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press } from './drawing';
+import { drawStrongBridge, press, toggleTool } from './drawing';
 
 const manual = (page: Page) => page.getByRole('dialog', { name: 'Manual' });
 const openPage = (page: Page, name: string) => manual(page).getByRole('tab', { name }).click();
@@ -61,7 +61,14 @@ test('keys that change the bridge do nothing behind the manual', async ({ page }
   const cost = page.getByText(/^Cost \$[1-9]/);
   await expect(cost).toBeVisible();
   const before = await cost.textContent();
+  // Every control for the member is in the manual under the name that it shows.
+  const names = await page
+    .locator('.tools .member button:visible:not(.step)')
+    .evaluateAll((all) => all.map((e) => e.textContent?.match(/^[A-Za-z]+/)?.[0] ?? ''));
+  expect(names).toEqual(['Height', 'Arch', 'Move', 'Road', 'Delete']);
   await press(page, 'Manual');
+  for (const name of [...names, 'Curve', 'Material', 'Profile'])
+    await expect(manual(page).getByText(name, { exact: true })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(manual(page).getByRole('tab', { name: 'Materials' })).toBeFocused();
   await page.keyboard.press('Delete');
@@ -71,4 +78,34 @@ test('keys that change the bridge do nothing behind the manual', async ({ page }
   // Escape only closed the manual, so the member is still selected.
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expect(cost).toHaveText(before ?? '');
+});
+
+test('the manual tries again after its numbers could not load', async ({ page }) => {
+  const worker = /handbook-worker/;
+  await page.route(worker, (route) => route.abort());
+  await page.goto('./');
+  await press(page, 'Manual');
+  await openPage(page, 'Joints');
+  await expect(manual(page)).toContainText('This page could not load');
+  await page.unroute(worker);
+  await press(page, 'Close');
+  await press(page, 'Manual');
+  await expect(manual(page).getByText('Merged', { exact: true })).toBeVisible();
+});
+
+test('the manual uses the words on the buttons for joints', async ({ page }) => {
+  await page.goto('./');
+  await drawStrongBridge(page);
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await toggleTool(page, 'Joint');
+  await page.mouse.click(0.15 * width, 0.505 * height);
+  await page.getByRole('combobox', { name: 'Joint type' }).selectOption('glued');
+  const words = await page
+    .getByRole('button', { name: /^(Paint select|Keep the other)$/ })
+    .allInnerTexts();
+  expect(words).toHaveLength(2);
+  await press(page, 'Manual');
+  await expect(manual(page)).toContainText(`With ${words[0]?.trim()} on`);
+  await openPage(page, 'Joints');
+  await expect(manual(page)).toContainText(`${words[1]?.trim()} changes which one`);
 });
