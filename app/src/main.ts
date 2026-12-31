@@ -189,14 +189,15 @@ const goals = new GoalPanel(
   scenario.name,
   challenge.goal,
   challenge.achievements,
-  describeSupply(scenario.materials, site.supply),
+  // A lesson does not list what it leaves out.
+  lesson ? [] : describeSupply(scenario.materials, site.supply),
   showMap,
 );
 showKept();
 
 const engine = startEngine();
 new Manual(document.body, header, {
-  materials: scenario.materials,
+  materials: () => offeredMaterials(offer, scenario.materials),
   width: STRUCTURE_WIDTH,
   load: () => engine.handbook(site),
 });
@@ -639,19 +640,23 @@ function showScore(time = player.active ? player.time : 0): void {
     status.state === 'playing'
       ? scoreAt(status.report, time)
       : scoreOfDesign(outcomesSoFar, withinReach);
-  if (score.verdict === 'passed') keep(score.achievements);
-  goals.update(score, nextAfter(scenario, TREE, progress.all, dev.unlocksAll));
-}
-
-/** Saves a pass. Only once playback shows it, so that the list does not give it away. */
-function keep(standings: AchievementStanding[]): void {
-  const earned = Object.keys(scenario.achievements).filter((_, i) => standings[i] === 'earned');
   const before = progress.all;
-  if (!progress.addPass(scenario.id, earned)) return;
+  const isNew = score.verdict === 'passed' && keep(score.achievements);
+  goals.update(score, nextAfter(scenario, TREE, progress.all, dev.unlocksAll));
+  if (!isNew) return;
   progressBefore = before;
-  // First, because what it says takes room from the list, which scrolls to what is new.
+  // Last, because the verdict and what the bar says take room from the list, which scrolls to what is new.
   showToolbar();
   goals.celebrate(keptHere(), scenariosOpened().length > 0);
+}
+
+/**
+ * Saves a pass, and says whether it adds anything. Only once playback shows it, so that the list does not
+ * give it away.
+ */
+function keep(standings: AchievementStanding[]): boolean {
+  const earned = Object.keys(scenario.achievements).filter((_, i) => standings[i] === 'earned');
+  return progress.addPass(scenario.id, earned);
 }
 
 function showMap(): void {

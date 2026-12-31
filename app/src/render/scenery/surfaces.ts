@@ -417,6 +417,11 @@ const MAKE = {
   strata,
   river: () => water([48, 72, 82], 0.6, 'water'),
   sea: () => water([36, 66, 84], 0.45, 'water'),
+  /** Seen from the side as well, with what stands in it. */
+  stream: () => water([62, 88, 92], 0.45, 'water'),
+  /** Ground with the colours that it brings. */
+  relief: () => wide({ map: grain(blades(), [255, 255, 255], 0.62, 0.5), vertexColors: true }),
+  bedrock: () => wide({ map: lookOf('rock').map ?? null, color: FOOTING_TINT }, LOOSE, 'rock'),
   mud: () => water([92, 88, 66], 0.35),
   footing: () =>
     wide({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }, LINED, 'concrete'),

@@ -24,7 +24,10 @@ export function scenarioAt(
   return stage && isOpen(stage, progress, unlocksAll) ? stage.scenario : tree[0].scenario;
 }
 
-/** What the player can open now and could not before, by name, with the price if there is one. */
+/**
+ * What the player can open now and could not before, by name, with the price if there is one. Not what is
+ * passed or skipped by now.
+ */
 export function newlyOpen(
   tree: Tree,
   before: Progress,
@@ -33,7 +36,9 @@ export function newlyOpen(
 ): string[] {
   if (unlocksAll) return [];
   return tree
-    .filter((stage) => canOpen(stage, now) && !canOpen(stage, before))
+    .filter(
+      (stage) => canOpen(stage, now) && !canOpen(stage, before) && !now.passed[stage.scenario.id],
+    )
     .map(({ scenario: { id, name }, ...gate }) =>
       accessTo(id, gate, now).state === 'forSale'
         ? `${name} (for ${describePoints(gate.price)})`
@@ -87,7 +92,10 @@ export function offerIn(
   );
 }
 
-/** The scenario to go on with after this one: the first that it leads to, is open and is not passed yet. */
+/**
+ * The scenario to go on with after this one: the first that it leads to, is open and is not passed yet.
+ * It goes on past lessons that are passed or skipped.
+ */
 export function nextAfter(
   { id }: Scenario,
   tree: Tree,
@@ -99,7 +107,13 @@ export function nextAfter(
       stage.after === id &&
       accessTo(stage.scenario.id, stage, progress, unlocksAll).state === 'open',
   );
-  return next ? { name: next.scenario.name, href: hrefOf(next.scenario) } : null;
+  if (next) return { name: next.scenario.name, href: hrefOf(next.scenario) };
+  for (const { scenario, after } of tree) {
+    if (after !== id || !scenario.lesson || !progress.passed[scenario.id]) continue;
+    const later = nextAfter(scenario, tree, progress, unlocksAll);
+    if (later) return later;
+  }
+  return null;
 }
 
 const hrefOf = ({ id }: Scenario) => `?${new URLSearchParams({ [PARAMETER]: id })}`;

@@ -52,7 +52,7 @@ function rowsTo(far: number, front: number): number[] {
 }
 
 /** How far parts of the cut reach over each other, or the sky shines through between them. In metres. */
-const LAP = 0.02;
+export const LAP = 0.02;
 
 /** What is cut through at the front, and the road on it. */
 export function cutBank(

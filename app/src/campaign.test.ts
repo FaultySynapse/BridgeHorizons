@@ -135,12 +135,19 @@ test('those who are past a new lesson have learned it', () => {
   expect(withLessons(taught, complete)).toBe(complete);
 });
 
+test('does not call new what was skipped since', () => {
+  expect(newlyOpen(taught, passedAll('draw'), passedAll('draw', 'gap', 'bend'))).toEqual(['RIVER']);
+});
+
 test('leads on to what is open and not passed yet', () => {
   const next = (index: 0 | 1 | 2, progress: Progress, unlocksAll = false) =>
     nextAfter(taught[index].scenario, taught, progress, unlocksAll);
   expect(next(0, none)).toBeNull();
   expect(next(0, passedAll('draw'))).toEqual({ name: 'GAP', href: '?scenario=gap' });
-  expect(next(0, passedAll('draw', 'gap'))).toBeNull();
+  // Past a challenge the player finds the way on the map, but a lesson is only on the way.
+  expect(next(0, passedAll('draw', 'gap', 'bend'))).toBeNull();
+  expect(next(1, passedAll('draw', 'gap', 'bend'))?.name).toBe('RIVER');
+  expect(next(1, passedAll('draw', 'gap', 'bend', 'river'))).toBeNull();
   // What costs points takes a choice of the player.
   expect(next(2, passedAll('bend', 'river'))).toBeNull();
   expect(next(2, passedAll('bend', 'river'), true)?.name).toBe('HILL');

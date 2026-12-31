@@ -49,6 +49,10 @@ test('a new player learns to draw, then to make it thicker, and then has a chall
   expect(await offered(page)).toEqual(['Done', 'Delete member']);
   await runTest(page);
   await expect(page.locator('.verdict')).toHaveText(/^Passed/);
+  // It opens by itself, and says nothing of what the lesson leaves out.
+  const about = page.getByRole('region', { name: 'Scenario', exact: true });
+  await expect(about).toContainText('Plank');
+  await expect(about).not.toContainText(/No steel|Materials and joints/);
   await next(page).focus();
   await page.keyboard.press('Enter');
 
@@ -68,6 +72,10 @@ test('a new player learns to draw, then to make it thicker, and then has a chall
   await expect(page).toHaveURL(/scenario=first-crossing$/);
   await expect(page.getByText('Cost $0')).toBeVisible();
   expect(await offered(page)).toEqual(['Build']);
+  await press(page, 'Manual');
+  const manual = page.getByRole('dialog', { name: 'Manual' });
+  await manual.getByRole('tab', { name: 'Materials' }).click();
+  await expect(manual.getByText('You can build with these here: timber.')).toBeVisible();
 });
 
 test('a lesson can be skipped, and what it teaches is there in earlier challenges', async ({
@@ -174,5 +182,6 @@ test('the way on follows what is skipped on the map', async ({ page }) => {
   await openMap(page);
   await press(page, 'Skip Stiffer plank');
   await press(page, 'Close');
-  await expect(next(page)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Next: First crossing' })).toBeVisible();
+  await expect(page.locator('.hint')).toHaveText('');
 });

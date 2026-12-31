@@ -13,7 +13,8 @@ import {
 
 export interface ManualSubject {
   /** What can be built with in this scenario. */
-  materials: readonly MaterialId[];
+  /** Read each time that it opens, because more can come. */
+  materials: () => readonly MaterialId[];
   /** Of the structure, in metres. */
   width: number;
   /** Gets the numbers. It is called when the manual opens, until it has worked once. */
@@ -32,6 +33,7 @@ export class Manual {
   private readonly tabs = new Map<PageId, HTMLButtonElement>();
   private readonly pages = new Map<PageId, HTMLElement>();
   private readonly subject: ManualSubject;
+  private readonly buildsWith = document.createElement('p');
   private state: 'empty' | 'loading' | 'full' = 'empty';
 
   /** The dialog goes in `root`, and the button that opens it in `header`. */
@@ -74,6 +76,9 @@ export class Manual {
   }
 
   private open(): void {
+    const materials = this.subject.materials();
+    this.buildsWith.hidden = materials.length === 0;
+    this.buildsWith.textContent = `You can build with these here: ${listMaterials(materials)}.`;
     this.dialog.showModal();
     void this.fill();
   }
@@ -172,7 +177,7 @@ export class Manual {
       for (const value of values) row.insertCell().textContent = value;
     }
     return [
-      paragraph(`You can build with these here: ${listMaterials(this.subject.materials)}.`),
+      this.buildsWith,
       table,
       list(materials.map(({ id, ...rest }) => ({ icon: MATERIAL_ICONS[id], ...rest }))),
       heading('h3', 'The ground'),

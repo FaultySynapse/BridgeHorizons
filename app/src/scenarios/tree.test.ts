@@ -15,8 +15,11 @@ import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
 import { EVERYTHING } from '../skill';
 import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
+import { MUD_FLATS } from './mud-flats';
 import { PLANK } from './plank';
 import { PROP_IT_UP } from './prop-it-up';
+import { ROCKY_GORGE } from './rocky-gorge';
+import { ROLLING_VALLEY } from './rolling-valley';
 import { challengeOf, clearancesOf, type Scenario } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { STIFFER_PLANK } from './stiffer-plank';
@@ -86,12 +89,16 @@ const DESIGNS: Record<string, (Member[] | Structure)[]> = {
   ],
 };
 
-const CHALLENGES = TREE.filter(({ scenario }) => !scenario.lesson);
-
 const structureOf = (design: Member[] | Structure): Structure =>
   Array.isArray(design) ? { members: design, joints: [] } : design;
 
-describe.each(CHALLENGES.map(({ scenario }) => scenario))('$name', (scenario) => {
+/** These take long, so they have test files of their own. */
+const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE];
+const TRIED_HERE = TREE.filter(
+  ({ scenario }) => !scenario.lesson && !TRIED_ELSEWHERE.includes(scenario),
+);
+
+describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) => {
   test('can be passed, and every achievement earned, but not all by one of these', {
     timeout: 60_000,
   }, async () => {
@@ -137,13 +144,17 @@ async function tryBeam(
   return (await testInPlace({ members, joints: [] }, setting)).report;
 }
 
-test.each(['timber', 'steel'] as const)('a plain beam of %s carries the car', async (material) => {
-  const stage = { scenario: FIRST_CROSSING, after: null, price: 0 };
-  expect((await tryBeam(stage, material)).verdict).toBe('passed');
-});
+test.each(['timber', 'steel'] as const)(
+  'a plain beam of %s carries the car',
+  { timeout: 60_000 },
+  async (material) => {
+    const stage = { scenario: FIRST_CROSSING, after: null, price: 0 };
+    expect((await tryBeam(stage, material)).verdict).toBe('passed');
+  },
+);
 
 // On soft banks it is the ground that fails.
-const HARDER = CHALLENGES.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
+const HARDER = TRIED_HERE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
 
 async function verdictOf(scenario: Scenario, members: Member[]): Promise<string> {
   const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };

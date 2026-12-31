@@ -3,8 +3,11 @@ import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
 import { LONG_GAP } from './long-gap';
 import { MIDDLE_PIER } from './middle-pier';
+import { MUD_FLATS } from './mud-flats';
 import { PLANK } from './plank';
 import { PROP_IT_UP } from './prop-it-up';
+import { ROCKY_GORGE } from './rocky-gorge';
+import { ROLLING_VALLEY } from './rolling-valley';
 import type { Scenario } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { STEP_UP } from './step-up';
@@ -46,8 +49,8 @@ const WITHOUT_LESSON: readonly Skill[] = [
  * It starts with two lessons, and has another after the first challenge.
  *
  * PLACEHOLDER: the main line goes over a checkpoint at the middle pier to the long gap, and the step
- * up is a side branch, which goes on to the soft banks. The order and the prices are only for trying
- * it out (#132).
+ * up is a side branch, which goes on to the soft banks, and from there to longer gaps over varied ground.
+ * The order and the prices are only for trying it out (#132).
  */
 export const TREE: readonly [Stage, ...Stage[]] = [
   { scenario: PLANK, after: null, price: 0 },
@@ -59,4 +62,7 @@ export const TREE: readonly [Stage, ...Stage[]] = [
   { scenario: LONG_GAP, after: MIDDLE_PIER.id, price: 0 },
   { scenario: STEP_UP, after: PROP_IT_UP.id, price: 2 },
   { scenario: SOFT_BANKS, after: STEP_UP.id, price: 0 },
+  { scenario: ROLLING_VALLEY, after: SOFT_BANKS.id, price: 0 },
+  { scenario: MUD_FLATS, after: ROLLING_VALLEY.id, price: 0 },
+  { scenario: ROCKY_GORGE, after: ROLLING_VALLEY.id, price: 0 },
 ];
