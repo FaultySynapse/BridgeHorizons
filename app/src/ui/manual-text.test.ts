@@ -1,0 +1,67 @@
+import { expect, test } from 'vitest';
+import type { Handbook } from '../engine';
+import {
+  describeGroundJoints,
+  describeJoints,
+  describeMaterials,
+  listMaterials,
+} from './manual-text';
+
+const material = {
+  density: 2000,
+  youngsModulus: 50e9,
+  poissonRatio: 0.3,
+  tensileStrength: 4e6,
+  compressiveStrength: 1200e6,
+  onlyPulls: false,
+  ductility: 0,
+  slidesAt: null,
+  costPerVolume: 1500,
+};
+const book: Handbook = {
+  materials: [
+    { ...material, id: 'steel', ductility: 0.07 },
+    { ...material, id: 'cable', onlyPulls: true },
+    { ...material, id: 'soil', slidesAt: 50e3 },
+  ],
+  joints: [
+    { joint: { type: 'bolted' }, costPerVolume: 100 },
+    { joint: { type: 'glued', kept: null }, costPerVolume: 100 },
+    { joint: { type: 'separate' }, costPerVolume: 0 },
+  ],
+  glueStrength: 7e6,
+  anchorBoltStrength: 3e6,
+  fullStrengthOverlap: 0.25,
+};
+
+test('compares what can be built with, and keeps soil apart', () => {
+  const { materials, properties, ground } = describeMaterials(book);
+  expect(materials.map(({ name }) => name)).toEqual(['Steel', 'Cable']);
+  const values = Object.fromEntries(properties.map(({ name, values }) => [name, values]));
+  expect(values).toEqual({
+    Price: ['1,500', '1,500'],
+    Weight: ['2', '2'],
+    'Strength when pulled': ['4', '4'],
+    // A cable has a number for this in the core, but goes slack.
+    'Strength when pushed': ['1,200', 'Slack'],
+    Stiffness: ['50', '50'],
+    'Stretch before it breaks': ['7', 'None'],
+  });
+  expect(ground).toContain('slides along itself at 0.05 MPa, and weighs 2 t per m³');
+});
+
+test('gives the strength and the price of each joint, by the area seen from the side', () => {
+  const joints = describeJoints(book, 2);
+  const facts = joints.map(({ name, facts }) => [name, Object.fromEntries(facts)]);
+  expect(facts).toMatchObject([
+    ['Bolted', { Holds: expect.stringContaining('overlap of 0.25 m'), Price: '$200/m²' }],
+    ['Glued', { Holds: '7 MPa along the edge', Price: '$200/m²' }],
+    ['No interaction', { Price: 'Free' }],
+  ]);
+  expect(describeGroundJoints(book)[0]).toContain('3 MPa');
+});
+
+test('lists materials in words', () => {
+  expect(listMaterials(['steel'])).toBe('steel');
+  expect(listMaterials(['concrete', 'steel', 'timber'])).toBe('concrete, steel and timber');
+});

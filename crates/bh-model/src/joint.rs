@@ -120,7 +120,7 @@ impl JointType {
     /// from the side, times the width of the structure, as for materials.
     ///
     /// PLACEHOLDER: untuned.
-    fn cost_per_volume(self) -> f64 {
+    pub(crate) fn cost_per_volume(self) -> f64 {
         match self {
             Self::Merged | Self::Bolted | Self::Glued { .. } | Self::Slide { .. } => 125.0,
             Self::Separate => 0.0,

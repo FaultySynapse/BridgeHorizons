@@ -7,6 +7,16 @@ export function formatCost(cost: number): string {
 /** For small numbers, whatever the unit. */
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
+/** A number without its unit. */
+export function formatNumber(value: number): string {
+  return number.format(value);
+}
+
+/** A price for each of some unit, such as "$1,000/m³". */
+export function formatRate(rate: number, unit: string): string {
+  return `${formatCost(rate)}/${unit}`;
+}
+
 /** A length in metres. */
 export function formatLength(metres: number): string {
   return `${number.format(metres)} m`;

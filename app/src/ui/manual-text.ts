@@ -1,0 +1,207 @@
+import type { Handbook, JointType, MaterialEntry, MaterialId } from '../engine';
+import { JOINT_NAMES } from './controls/joint-controls';
+import { MATERIAL_NAMES } from './controls/style-pickers';
+import { TOOLS } from './controls/tool-bar';
+import { formatLength, formatMass, formatNumber, formatRate } from './format';
+import type { IconName } from './icons';
+
+/** What the manual says. Numbers come from the core, so only the words here can be out of date. */
+
+export interface ToolEntry {
+  icon: IconName;
+  name: string;
+  text: string;
+}
+
+const TOOL_TEXTS: Record<keyof typeof TOOLS, string> = {
+  build:
+    'Adds a member. Drag from its start to its end, or press one and then the other. It is then selected, so that you can shape it.',
+  joint:
+    'Changes how members hold on to each other, and to the ground. Press a joint and pick its type. With Paint select on, drag over many to change them at once.',
+  shape:
+    'Places a circle, oval or polygon. A circle works as a pin: what it goes through can turn around it.',
+  pattern:
+    'Makes many members at once, such as a truss or a row of posts. Drag from corner to corner, or press two members to fill the space between them. Copies repeats members along a line.',
+  trim: 'Cuts away a part of a member, up to where it crosses others. Press the part again to bring it back. What is cut away weighs and costs nothing.',
+  select: 'Selects many members. Paint over them, then delete them all or change their material.',
+  load: 'Puts test loads on the bridge while you build. Press to place one, and drag it along. They cost nothing and are not there in Test.',
+};
+
+export const TOOL_ENTRIES: readonly ToolEntry[] = (
+  Object.keys(TOOL_TEXTS) as (keyof typeof TOOLS)[]
+).map((id) => ({ ...TOOLS[id], text: TOOL_TEXTS[id] }));
+
+/** What changes the selected member, by the names that its controls have. */
+export const MEMBER_ENTRIES: readonly ToolEntry[] = [
+  {
+    icon: 'build',
+    name: 'Drag the member',
+    text: 'Bends it where you drag, and its ends make it longer. Press one of its points for a small menu that changes only that point.',
+  },
+  {
+    icon: 'smooth',
+    name: 'Curve',
+    text: 'Straight has a corner at each point. Smooth runs through them in one bend.',
+  },
+  {
+    icon: 'thickness',
+    name: 'Above, middle or below',
+    text: 'Which side of the line through its points the thickness lies on. With a deck below its line, making it thicker does not raise the road.',
+  },
+  {
+    icon: 'up-down',
+    name: 'Height',
+    text: 'How thick it is. Press minus or plus, or hold the button and drag up or down.',
+  },
+  {
+    icon: 'arch',
+    name: 'Arch',
+    text: 'Hold and drag to make the ends thicker or thinner than the middle.',
+  },
+  {
+    icon: 'profile',
+    name: 'Profile',
+    text: 'Fills in the thickness along it: constant, tapered or arched. You can still change it afterwards.',
+  },
+  { icon: 'move', name: 'Move', text: 'Hold and drag to shift all of it in small steps.' },
+  {
+    icon: 'road',
+    name: 'Road',
+    text: 'Vehicles drive on it. The surface is free, but adds weight. If you mark none, the game picks a road.',
+  },
+];
+
+const MATERIAL_TEXTS: Record<MaterialId, string> = {
+  steel:
+    'Strong and stiff both ways. It stretches before it breaks, so that other parts can take over.',
+  concrete: 'Cheap, and strong when it is pushed. It cracks early when it is pulled or bent.',
+  timber: 'Light, and as strong pulled as pushed. It bends the most, and snaps at once.',
+  cable: 'Holds the most when it is pulled. It goes slack when it is pushed, and snaps at once.',
+  soil: 'Soft ground, such as some banks. It cannot be built with.',
+};
+
+export interface MaterialText {
+  id: MaterialId;
+  name: string;
+  text: string;
+}
+
+const describeMaterial = ({ id }: MaterialEntry): MaterialText => ({
+  id,
+  name: MATERIAL_NAMES[id],
+  text: MATERIAL_TEXTS[id],
+});
+
+/** One line of the table that compares materials. */
+export interface Property {
+  name: string;
+  unit: string;
+  /** For each material, in the same order. */
+  values: string[];
+}
+
+export interface MaterialsText {
+  /** What can be built with. */
+  materials: MaterialText[];
+  properties: Property[];
+  ground: string;
+}
+
+export function describeMaterials({ materials }: Handbook): MaterialsText {
+  const isGround = ({ slidesAt }: MaterialEntry) => slidesAt !== null;
+  const built = materials.filter((material) => !isGround(material));
+  const row = (name: string, unit: string, value: (material: MaterialEntry) => string) => ({
+    name,
+    unit,
+    values: built.map(value),
+  });
+  return {
+    materials: built.map(describeMaterial),
+    properties: [
+      row('Price', '$ per m³', ({ costPerVolume }) => formatNumber(costPerVolume)),
+      row('Weight', 'tonnes per m³', ({ density }) => formatNumber(density / 1000)),
+      row('Strength when pulled', 'MPa', ({ tensileStrength }) => mega(tensileStrength)),
+      row('Strength when pushed', 'MPa', ({ onlyPulls, compressiveStrength }) =>
+        onlyPulls ? 'Slack' : mega(compressiveStrength),
+      ),
+      row('Stiffness', 'GPa', ({ youngsModulus }) => formatNumber(youngsModulus / 1e9)),
+      row('Stretch before it breaks', '% of its length', ({ ductility }) =>
+        ductility > 0 ? formatNumber(100 * ductility) : 'None',
+      ),
+    ],
+    ground: materials
+      .filter(isGround)
+      .map(
+        ({ id, slidesAt, density }) =>
+          `${MATERIAL_TEXTS[id]} It slides along itself at ${mega(slidesAt ?? 0)} MPa, and weighs ${formatMass(density)} per m³.`,
+      )
+      .join(' '),
+  };
+}
+
+/** Such as "steel, timber and cable". */
+export function listMaterials(ids: readonly MaterialId[]): string {
+  const names = ids.map((id) => MATERIAL_NAMES[id].toLowerCase());
+  const last = names.pop() ?? '';
+  return names.length > 0 ? `${names.join(', ')} and ${last}` : last;
+}
+
+export interface JointText {
+  name: string;
+  text: string;
+  /** Short facts, each with a name. */
+  facts: [name: string, value: string][];
+}
+
+type JointId = JointType['type'];
+
+const JOINT_TEXTS: Record<JointId, string> = {
+  merged:
+    'The two become one solid piece. Where they overlap you pay for the material once. Members of the same material start out like this.',
+  bolted:
+    'Both stay whole, and you pay for both. A larger overlap holds more. Members of different materials start out like this.',
+  glued:
+    'One is cut back to the edge of the other and glued along it. The button Keep the other switches which one is cut. The glue can peel off bit by bit.',
+  slide:
+    'One is cut back to the edge of the other. They push on each other, but slide without friction and can lift off. What a circle goes through starts out like this.',
+  separate: 'They pass each other as if the other was not there.',
+};
+
+const JOINT_PAIRS: Record<JointId, string> = {
+  merged: 'The same material',
+  bolted: 'Any but timber with timber',
+  glued: 'Any',
+  slide: 'Any',
+  separate: 'Any. With the ground, only where a circle holds the member',
+};
+
+/** `width` is that of the structure in metres. Prices go by the area of a joint, seen from the side. */
+export function describeJoints(book: Handbook, width: number): JointText[] {
+  const overlap = formatLength(book.fullStrengthOverlap);
+  const strengths: Record<JointId, string> = {
+    merged: 'As strong as the material',
+    bolted: `With an overlap of ${overlap}, as much as the weaker of the two takes when pushed`,
+    glued: `${mega(book.glueStrength)} MPa along the edge`,
+    slide: 'Only pushes',
+    separate: 'Nothing',
+  };
+  return book.joints.map(({ joint: { type }, costPerVolume }) => ({
+    name: JOINT_NAMES[type],
+    text: JOINT_TEXTS[type],
+    facts: [
+      ['Holds', strengths[type]],
+      ['Between', JOINT_PAIRS[type]],
+      ['Price', costPerVolume > 0 ? formatRate(costPerVolume * width, 'm²') : 'Free'],
+    ],
+  }));
+}
+
+/** How joints with the ground differ. */
+export function describeGroundJoints({ anchorBoltStrength }: Handbook): string[] {
+  return [
+    `On hard ground, such as a piling, a bolted member lies in a seat that bears any push. Anchor bolts keep it from lifting off and sliding, with ${mega(anchorBoltStrength)} MPa along the seat. A larger seat holds more.`,
+    'Nothing can be bolted to soil. A member in it starts out glued, which holds as much as the soil itself.',
+  ];
+}
+
+const mega = (pascal: number) => formatNumber(pascal / 1e6);

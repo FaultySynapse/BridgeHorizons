@@ -3,6 +3,7 @@
 @import "./ui/scenario-map.css";
 @import "./ui/confirm-dialog.css";
 @import "./ui/point-menu.css";
+@import "./ui/manual.css";
 
 :root {
   font-family: var(--sign-font);
@@ -139,6 +140,7 @@ body {
 .toolbar select,
 .modes button,
 .goals-button,
+.manual-button,
 .playback button,
 .playback select,
 .switches > * {

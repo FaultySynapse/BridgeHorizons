@@ -44,6 +44,7 @@ Asked for on 2026-12-31:
 - Joints can only be selected while the joint tool is in use.
 - There is a way to select all joints in a region and change them at once. v suggested a paint select button on the joint tool.
 - There is a tool for removing many members quickly. Asked whether they should go at once or be selected first, to also change their material together, v chose selecting.
+- The player has a manual that describes the tools, and the properties of materials and joints.
 - The icon for selecting looks like painting, not like dragging a box. While painting, a brush shows how far it reaches.
 - Tools and menus are easy to predict. There is a single toolbar with what matters now, or two stacked if there really are many buttons. A tool's own controls and a back button take the place of the toolbar.
 - Finishing a pattern leaves the pattern tool, and deleting a selection leaves the select tool.
@@ -138,6 +139,7 @@ What works now, as a placeholder:
 - **Back**, or **Done** while a member or new pattern is in hand, is always the first button, and always does the same: it goes back to all of the tools, and keeps what was made. Only the start of a member that has no end is dropped. Escape does the same, after it has closed a list or stopped a drag. Enter does what Done does.
 - What is done ends its tool. Drawing a member, placing a shape, finishing a pattern, and deleting a pattern or what is selected with the select tool all do. The joint, trim and load tools stay, because the player often does several in a row.
 - To drop what was just made, delete it or undo. Undo goes back to all of the tools when it takes back a new member or pattern.
+- The **manual** opens from a **?** beside Goals, in Design and in Test, and covers the screen of a phone. On an upright phone the button is hidden while the goals are open. One page each is about the tools, the materials and the joints. It compares materials by price, weight, strength, stiffness and stretch, in engineering units, and says which ones the scenario offers. For each joint it says what it does, how much it holds, what it can join and what it costs. The numbers are those that the game counts with. How technical they should be is [open](https://github.com/FaultySynapse/BridgeHorizons/issues/18).
 - With **no tool**, pressing selects a member, never a joint, and shows what can be changed about it.
 - The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
 - That is all it does. The new member is then selected, and changed like any other. The next one takes the build tool again.

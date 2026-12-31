@@ -9,7 +9,7 @@ export interface Style {
   side: Side;
 }
 
-const MATERIAL_NAMES: Record<MaterialId, string> = {
+export const MATERIAL_NAMES: Record<MaterialId, string> = {
   steel: 'Steel',
   concrete: 'Concrete',
   timber: 'Timber',
@@ -17,7 +17,7 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
   soil: 'Soil',
 };
 
-const MATERIAL_ICONS: Record<MaterialId, IconName> = {
+export const MATERIAL_ICONS: Record<MaterialId, IconName> = {
   steel: 'steel',
   concrete: 'concrete',
   timber: 'timber',
