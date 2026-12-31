@@ -62,6 +62,7 @@ What works now, as a placeholder:
 
 ## Open
 
+- [What should a test do when it takes longer to work out than to play?](https://github.com/FaultySynapse/BridgeHorizons/issues/216)
 - [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
 - [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)

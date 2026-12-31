@@ -67,3 +67,12 @@ test('a mark breaks along with its member', () => {
   view.setMesh(null);
   expect(view.object.visible).toBe(false);
 });
+
+test('marks of both kinds have the same attributes, so that one shader draws them', () => {
+  const view = new FailedJointView();
+  view.setMesh(whole);
+  view.set([joint({ member: 0 }), joint({ anchor: 0 })]);
+  const [moving, still] = view.object.children.map((child) => (child as Mesh).geometry);
+  expect(moving?.hasAttribute('normal')).toBe(true);
+  expect(still?.hasAttribute('normal')).toBe(true);
+});

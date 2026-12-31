@@ -76,7 +76,7 @@ const FRAME = 1 / 60;
  * How far playback gets in each frame, in frames at full speed, while parts of a sixth of a second
  * arrive after `gaps` real seconds each.
  */
-function playWhile(p: Playback, gaps: number[]): number[] {
+function playWhile(p: Playback, gaps: number[], part = 1 / 6): number[] {
   let end = 1;
   let wall = 0;
   let next = 0;
@@ -87,7 +87,7 @@ function playWhile(p: Playback, gaps: number[]): number[] {
       p.advance(FRAME);
       moved.push((p.time - before) / FRAME);
     }
-    end += 1 / 6;
+    end += part;
     p.setEnd(end, false);
   }
   return moved;
@@ -103,6 +103,14 @@ test('slows down gradually instead of stopping when a break takes long to work o
   expect(Math.max(...changes)).toBeLessThan(0.05);
   // It has all but caught up, so there was no other way.
   expect(p.time).toBeGreaterThan(4);
+});
+
+test('moves on evenly even when each frame takes a third of a second', () => {
+  const p = playback(1, false);
+  p.play('forward');
+  const settled = playWhile(p, Array(90).fill(1 / 3), 1 / 30).slice(20 * 60);
+  expect(Math.min(...settled)).toBeGreaterThan(0.08);
+  expect(Math.max(...settled)).toBeLessThan(0.13);
 });
 
 test('plays at full speed as long as the test is well ahead, and in reverse', () => {

@@ -75,6 +75,8 @@ export class AnalysisView {
   /** Whether these have yet to be made for the newest mesh. Only once seen, so that breaks are quick. */
   private isSurfaceUnmade = false;
   private isOutlineUnmade = false;
+  /** Of the newest mesh, once needed. */
+  private edges: Uint32Array | null = null;
   private form: Form | null = null;
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
@@ -196,6 +198,9 @@ export class AnalysisView {
 
   private build(): void {
     const { mesh, form } = this;
+    this.surface.geometry.dispose();
+    this.outline.geometry.dispose();
+    this.edges = null;
     this.isSurfaceUnmade = true;
     this.isOutlineUnmade = true;
     this.bracing.set(mesh, form?.ties ?? []);
@@ -206,16 +211,19 @@ export class AnalysisView {
   private makeSurface(mesh: AnalysisMesh): void {
     if (!this.isSurfaceUnmade) return;
     this.isSurfaceUnmade = false;
-    this.surface.geometry.dispose();
     const slabs = slabsOf(mesh, this.form, this.width);
-    this.surface.geometry = solid(mesh, boundaryEdges(mesh.triangles), slabs);
+    this.surface.geometry = solid(mesh, this.edgesOf(mesh), slabs);
   }
 
   private makeOutline(mesh: AnalysisMesh): void {
     if (!this.isOutlineUnmade) return;
     this.isOutlineUnmade = false;
-    this.outline.geometry.dispose();
-    this.outline.geometry = frontLines(mesh, boundaryEdges(mesh.triangles), this.width);
+    this.outline.geometry = frontLines(mesh, this.edgesOf(mesh), this.width);
+  }
+
+  private edgesOf({ triangles }: AnalysisMesh): Uint32Array {
+    this.edges ??= boundaryEdges(triangles);
+    return this.edges;
   }
 
   setResult(result: AnalysisResult): void {

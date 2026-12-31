@@ -1,7 +1,7 @@
 export type Direction = 'forward' | 'backward';
 
 /**
- * PLACEHOLDER: with less than this many seconds of a test worked out ahead, playback slows down.
+ * PLACEHOLDER (#216): with less than this many seconds of a test worked out ahead, playback slows down.
  * With half of it, it runs at half speed.
  */
 const ENOUGH_AHEAD = 1;

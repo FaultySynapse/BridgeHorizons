@@ -1,13 +1,16 @@
 import {
   type BufferAttribute,
+  DoubleSide,
   InstancedMesh,
   type LineSegments,
-  type Mesh,
+  type Material,
+  Mesh,
   Raycaster,
   Vector3,
 } from 'three';
 import { expect, test } from 'vitest';
 import { AnalysisView } from './analysis-view';
+import type { Piece } from './dress/pieces';
 import { StressMaterial } from './stress-material';
 import { stripeCoordinate } from './stress-scale';
 
@@ -278,6 +281,35 @@ test('does not work out the coloured solid of a broken mesh while colours are of
   expect(surface.geometry.getAttribute('position')).toBeUndefined();
   v.setLayers({ stress: true, strain: false, exaggeration: 1, outline: false, forces: false });
   expect(volume(surface)).toBeGreaterThan(0);
+});
+
+test('draws a torn look before anything breaks, only while colours are off', () => {
+  const { view: v } = view();
+  const outline = new Float64Array([0, 0, 2, 0, 2, 1, 0, 1]);
+  const piece: Piece = {
+    surface: 'timber',
+    area: { outline, holes: [] },
+    back: 1,
+    front: 2,
+    grain: ({ x, y }) => [x, y],
+    members: [0],
+    isBody: true,
+  };
+  v.setForm({ ...form, dress: { ...form.dress, pieces: [piece] } });
+  v.setMesh(pair);
+  const seen = () => {
+    let torn = 0;
+    v.object.traverseVisible((part) => {
+      // Only what is torn can be looked into.
+      if (part instanceof Mesh && (part.material as Material).side === DoubleSide) torn++;
+    });
+    return torn;
+  };
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
+  v.setResult(still);
+  expect(seen()).toBe(1);
+  v.setLayers({ stress: true, strain: false, exaggeration: 1, outline: false, forces: false });
+  expect(seen()).toBe(0);
 });
 
 test('every normal has a length, which shadows need', () => {
