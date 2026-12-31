@@ -12,6 +12,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { Backdrop } from '../backdrop';
+import type { Kept } from '../clearances';
 import type {
   AnalysisMesh,
   AnalysisResult,
@@ -26,7 +27,7 @@ import type {
 import type { VehicleLook } from '../vehicle-look';
 import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
-import { ClearanceView, type Kept } from './clearance-view';
+import { ClearanceView } from './clearance-view';
 import { castShadows, Daylight, evenLight, skyLight } from './daylight';
 import { sizeOf } from './deformation';
 import { painted } from './dress/areas';
@@ -205,6 +206,7 @@ export class Viewport {
     this.loads = new LoadView(width);
     this.grid = new Grid(gridStep);
     this.grid.setPale(!this.scenery);
+    this.clearances.setPale(!this.scenery);
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
     this.clearances.object.position.z = width / 2 - 0.02;
@@ -555,6 +557,7 @@ export class Viewport {
     this.faded = this.analysis.coloured || (this.waiting && this.faded);
     this.scenery?.setFaded(this.faded);
     this.grid.setPale(!this.scenery || this.faded);
+    this.clearances.setPale(!this.scenery || this.faded);
     this.requestFrame(false);
   }
 

@@ -1,4 +1,4 @@
-import type { Mesh } from 'three';
+import type { Mesh, ShaderMaterial } from 'three';
 import { expect, test } from 'vitest';
 import { ClearanceView } from './clearance-view';
 
@@ -17,4 +17,21 @@ test('covers the area, and says whether anything changed', () => {
   expect(view.object.children).toHaveLength(1);
   expect(view.set([])).toBe(true);
   expect(view.object.children).toHaveLength(0);
+});
+
+test('free areas are dark where the surroundings are pale, and others stay as they are', () => {
+  const view = new ClearanceView();
+  const colours = () =>
+    view.object.children.map((child) => {
+      const { colour } = ((child as Mesh).material as ShaderMaterial).uniforms;
+      return colour?.value.getHex();
+    });
+  view.set([
+    { area, blocked: false },
+    { area, blocked: true },
+  ]);
+  const [free, blocked] = colours();
+  view.setPale(true);
+  expect(colours()[0]).toBeLessThan(free);
+  expect(colours()[1]).toBe(blocked);
 });

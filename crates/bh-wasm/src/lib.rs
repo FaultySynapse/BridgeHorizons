@@ -5,8 +5,8 @@
 use std::ops::Range;
 
 use bh_model::{
-    Achievement, Challenge, Design, HeightProfile, JointType, Member, Outline, PartId, PassRule,
-    Point, Route, Site, Structure, TestLoad, Trim,
+    Achievement, Challenge, Design, HeightProfile, JointType, Member, Outcome, Outline, PartId,
+    PassRule, Point, Route, Site, Standing, Structure, TestLoad, Trim,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, PilingState,
@@ -169,35 +169,32 @@ pub fn structure_ramps(
         .collect())
 }
 
-/// What the design alone decides about each part of the main goal, as `Outcome` in
-/// `app/src/engine/types.ts`.
-#[wasm_bindgen(js_name = goalBeforeTest)]
-pub fn goal_before_test(
-    goal: JsValue,
-    structure: JsValue,
-    site: JsValue,
-    cost: f64,
-) -> Result<JsValue, JsError> {
-    let design = Design::new(&read::<Structure>(structure)?, &read::<Site>(site)?, cost)?;
-    let outcomes: Vec<_> = (read::<Vec<PassRule>>(goal)?.iter())
-        .map(|rule| rule.before_test(&design))
-        .collect();
-    Ok(serde_wasm_bindgen::to_value(&outcomes)?)
+/// What the design alone decides before any test, as in `Evaluation` in `app/src/engine/types.ts`.
+#[derive(Serialize)]
+struct ScoreBeforeTest {
+    goal: Vec<Outcome>,
+    achievements: Vec<Standing>,
 }
 
-/// How each achievement stands before any test, as `Standing` in `app/src/engine/types.ts`.
-#[wasm_bindgen(js_name = achievementsWithinReach)]
-pub fn achievements_within_reach(
+/// About each part of the main goal and each achievement.
+#[wasm_bindgen(js_name = scoreBeforeTest)]
+pub fn score_before_test(
+    goal: JsValue,
     achievements: JsValue,
     structure: JsValue,
     site: JsValue,
     cost: f64,
 ) -> Result<JsValue, JsError> {
+    let goal: Vec<PassRule> = read(goal)?;
+    let achievements: Vec<Achievement> = read(achievements)?;
     let design = Design::new(&read::<Structure>(structure)?, &read::<Site>(site)?, cost)?;
-    let standings: Vec<_> = (read::<Vec<Achievement>>(achievements)?.iter())
-        .map(|achievement| achievement.standing(&design, None))
-        .collect();
-    Ok(serde_wasm_bindgen::to_value(&standings)?)
+    let score = ScoreBeforeTest {
+        goal: goal.iter().map(|rule| rule.before_test(&design)).collect(),
+        achievements: (achievements.iter())
+            .map(|achievement| achievement.standing(&design, None))
+            .collect(),
+    };
+    Ok(serde_wasm_bindgen::to_value(&score)?)
 }
 
 /// Why a structure cannot be analysed, thrown in place of an `Error`.

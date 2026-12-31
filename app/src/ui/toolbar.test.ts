@@ -57,6 +57,7 @@ const STATE: ToolbarState = {
   editing: true,
   tool: 'modify',
   note: 'A note',
+  warning: '',
   newStyle: { material: 'steel', curve: 'straight', side: 'middle' },
   newShape: 'circle',
   started: false,
@@ -185,4 +186,15 @@ test('while a button is held it says what a drag does, and then how far the poin
   expect(hintFor(state)).toMatch(/^Drag to move the point/);
   expect(hintFor({ ...state, moved: '0.25 m up' })).toBe('0.25 m up');
   expect(hintFor({ ...STATE, pulls: 'arch' })).toMatch(/thicker ends/);
+});
+
+test('says what is wrong with the design also while a member is selected or added', () => {
+  const warned = { ...STATE, warning: 'In the way' };
+  expect(hintFor(warned)).toBe('In the way');
+  expect(hintFor({ ...warned, tool: 'build' })).toBe('In the way');
+  expect(hintFor({ ...warned, tool: 'build', started: true })).toBe('In the way');
+  // What a tool for something else needs to say comes first, and so does what has just gone wrong.
+  expect(hintFor({ ...warned, tool: 'joint' })).not.toBe('In the way');
+  expect(hintFor({ ...warned, problem: 'too thin' })).toMatch(/too thin/);
+  expect(hintFor({ ...warned, editing: false })).toBe('A note');
 });

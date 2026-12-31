@@ -42,6 +42,8 @@ import { PULL_HINTS } from './pull-button';
 export interface ToolbarState extends ToolBarState {
   /** What to say when there is nothing more pressing, or an empty string. */
   note: string;
+  /** What is wrong with the design that the player can do something about while adding to it, or empty. */
+  warning: string;
   /** What new members are made of, and their curve. */
   newStyle: Style;
   /** What the shape tool adds. */
@@ -164,12 +166,15 @@ const isPattern = (tool: ToolId) => tool === 'pattern' || tool === 'copy';
 
 /** The one thing to say now, or an empty string. */
 export function hintFor(state: ToolbarState): string {
-  const { editing, tool, note, joints, selected, problem, ownWeightProblem, loads } = state;
+  const { editing, tool, note, warning, joints, selected, problem, ownWeightProblem, loads } =
+    state;
   // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
   if (!editing) return note;
   if (state.pulls) return state.moved ?? PULL_HINTS[state.pulls];
-  // While something is added, what is wrong elsewhere can wait.
+  const adds = tool === 'build' || tool === 'shape';
+  if (warning && adds) return warning;
+  // While something is added, what else is wrong can wait.
   if (tool === 'build') {
     if (selected) return memberHint(selected);
     return state.started ? 'Press where it ends' : 'Drag from where the member starts to its end';
@@ -188,6 +193,7 @@ export function hintFor(state: ToolbarState): string {
   if (tool === 'trim') return trimHint(state.trim);
   if (tool === 'select') return selectHint(state.select);
   if (tool === 'load') return loadHint(loads);
+  if (warning) return warning;
   return selected ? memberHint(selected) : note;
 }
 

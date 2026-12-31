@@ -1,20 +1,17 @@
 import { Color, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import type { Kept } from '../clearances';
 import type { Rectangle } from '../engine';
 
 /** PLACEHOLDER (#248): plain stripes, until v has seen them. */
 const FREE = 0xffffff;
+const FREE_ON_PALE = 0x3d5568;
 const BLOCKED = 0xe0701a;
-
-/** An area where nothing may be built, and whether something is. */
-export interface Kept {
-  readonly area: Rectangle;
-  readonly blocked: boolean;
-}
 
 /** Marks where something else has to get past, with stripes and an edge, in the plane z = 0. */
 export class ClearanceView {
   readonly object = new Group();
   private kept: readonly Kept[] = [];
+  private pale = false;
 
   /** Returns whether that is a change. */
   set(kept: readonly Kept[]): boolean {
@@ -26,34 +23,48 @@ export class ClearanceView {
       });
     if (isSame) return false;
     this.kept = kept;
+    this.draw();
+    return true;
+  }
+
+  /** Light stripes show on the scenery, and dark ones where it is pale. */
+  setPale(pale: boolean): void {
+    if (pale === this.pale) return;
+    this.pale = pale;
+    this.draw();
+  }
+
+  private draw(): void {
     for (const child of this.object.children as Mesh<PlaneGeometry, ShaderMaterial>[]) {
       child.geometry.dispose();
       child.material.dispose();
     }
     this.object.clear();
-    for (const { area, blocked } of kept) this.object.add(mark(area, blocked));
-    return true;
+    for (const { area, blocked } of this.kept) {
+      const colour = blocked ? BLOCKED : this.pale ? FREE_ON_PALE : FREE;
+      this.object.add(mark(area, colour, blocked ? 1.6 : 1));
+    }
   }
 }
 
-function mark({ left, right, bottom, top }: Rectangle, blocked: boolean): Mesh {
+function mark({ left, right, bottom, top }: Rectangle, colour: number, strength: number): Mesh {
   const [width, height] = [right - left, top - bottom];
   const plane = new PlaneGeometry(width, height);
-  const mesh = new Mesh(plane, stripes(width, height, blocked));
+  const mesh = new Mesh(plane, stripes([width, height], colour, strength));
   mesh.position.set((left + right) / 2, (bottom + top) / 2, 0);
   return mesh;
 }
 
 /** Sizes are in metres. An edge is at least two pixels wide, however far the view is zoomed out. */
-function stripes(width: number, height: number, blocked: boolean): ShaderMaterial {
+function stripes(size: [number, number], colour: number, strength: number): ShaderMaterial {
   return new ShaderMaterial({
     transparent: true,
     depthWrite: false,
     toneMapped: false,
     uniforms: {
-      colour: { value: new Color(blocked ? BLOCKED : FREE).convertLinearToSRGB() },
-      strength: { value: blocked ? 1.6 : 1 },
-      size: { value: [width, height] },
+      colour: { value: new Color(colour).convertLinearToSRGB() },
+      strength: { value: strength },
+      size: { value: size },
     },
     vertexShader: /* glsl */ `
       varying vec2 at;

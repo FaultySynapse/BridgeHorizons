@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { SETTINGS } from '../backdrop';
 import type { Achievement, CurveType, GoalPart, MaterialId, Member } from '../engine';
 import { testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
@@ -172,6 +173,18 @@ test.each(LIMITED)('$scenario.name keeps clear of its own ground', async ({ scen
   const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
   const ground = scenario.site.anchors.map(({ body }) => body);
   const { report } = await testInPlace({ members: ground, joints: [] }, setting);
+  // Ships and boats need water in it.
+  const lowest = Math.min(
+    ...ground.flatMap(({ stations }) =>
+      stations.map(({ position, height }) => position.y - height / 2),
+    ),
+  );
+  for (const { of, area } of clearancesOf(scenario.task.goal)) {
+    const { floor, below } = SETTINGS[scenario.backdrop];
+    if (of !== 'ships' && of !== 'boats') continue;
+    expect(floor).toBe('water');
+    expect(area.top).toBeGreaterThan(lowest - below + 3);
+  }
   const reasons = report.goal.flatMap((part) => (part.type === 'notMet' ? [part.reason.type] : []));
   expect(reasons).not.toContain('inTheWay');
 });

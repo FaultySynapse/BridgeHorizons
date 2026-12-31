@@ -1,4 +1,5 @@
 import { mapOf, newlyOpen, scenarioAt } from './campaign';
+import { hinders, keptClear } from './clearances';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
 import {
@@ -93,7 +94,7 @@ import type { SelectedState } from './ui/controls/member-controls';
 import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
 import { GoalPanel } from './ui/goal-panel';
-import { describeFailure } from './ui/goal-text';
+import { describeHindrance } from './ui/goal-text';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
 import { ModeSwitch } from './ui/mode-switch';
@@ -725,24 +726,8 @@ function testNote(): string {
   }
 }
 
-/** Marks what has to stay clear while building, and in a test only what is not. */
 function showClearances(): void {
-  const all = challenge.goal.flatMap((part, i) =>
-    part.type === 'keepsClear'
-      ? [{ area: part.area, blocked: outcomesSoFar[i]?.type === 'notMet' }]
-      : [],
-  );
-  viewport.setClearances(modes.rules.edit ? all : all.filter(({ blocked }) => blocked));
-}
-
-/** What the bridge is in the way of, or an empty string. */
-function clearanceNote(): string {
-  const reasons = outcomesSoFar.flatMap((outcome) =>
-    outcome.type === 'notMet' && outcome.reason.type === 'inTheWay'
-      ? [describeFailure(outcome.reason)]
-      : [],
-  );
-  return reasons.join('. ');
+  viewport.setClearances(keptClear(challenge.goal, outcomesSoFar, modes.rules.edit));
 }
 
 function roadNote(): string {
@@ -860,7 +845,7 @@ function jointStates(): JointState[] {
 function designNote(): string {
   if (modes.rules.results === 'own-weight' && anyHanging()) return HANGING;
   if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
-  return clearanceNote() || roadNote();
+  return roadNote();
 }
 
 function showToolbar(): void {
@@ -870,6 +855,7 @@ function showToolbar(): void {
     editing: modes.rules.edit,
     tool: tools.active,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
+    warning: hinders(outcomesSoFar).map(describeHindrance).join('. '),
     newStyle: tools.style,
     newShape: tools.shape,
     started: design.draft !== null,

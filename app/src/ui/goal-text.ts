@@ -34,6 +34,9 @@ const KEEP_CLEAR: Record<Passing, string> = {
   planes: 'Leave room for planes',
 };
 
+/** What a design is in the way of. */
+export const describeHindrance = (of: Passing): string => IN_THE_WAY[of];
+
 const IN_THE_WAY: Record<Passing, string> = {
   ships: 'The bridge is in the way of ships',
   boats: 'The bridge is in the way of boats',

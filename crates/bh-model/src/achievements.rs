@@ -297,4 +297,33 @@ mod tests {
             assert!(!bad.is_usable(), "{bad:?}");
         }
     }
+
+    #[test]
+    fn what_is_trimmed_away_is_not_in_the_outlines() {
+        let beam = |from: (f64, f64), to: (f64, f64)| Member {
+            material: MaterialId::Timber,
+            curve: CurveType::Straight,
+            stations: [from, to]
+                .map(|(x, y)| Station {
+                    position: Point { x, y },
+                    height: 0.5,
+                })
+                .to_vec(),
+            road: false,
+            placement: Placement::Centred,
+        };
+        let mut structure = Structure {
+            members: vec![beam((-5.0, 0.0), (5.0, 0.0)), beam((0.0, -4.0), (0.0, 2.0))],
+            ..Structure::default()
+        };
+        let lowest = |structure: &Structure| {
+            let design = Design::new(structure, &Site::default(), 0.0).unwrap();
+            let bottoms = design.outlines.iter().map(|outline| outline.bounds().0.y);
+            bottoms.fold(f64::INFINITY, f64::min)
+        };
+        assert!((lowest(&structure) + 4.0).abs() < 1e-6);
+        let below = Point { x: 0.0, y: -3.0 };
+        structure.trims = crate::toggle_trim(&structure, &Site::default(), 1, below).unwrap();
+        assert!((lowest(&structure) + 0.25).abs() < 1e-6);
+    }
 }
