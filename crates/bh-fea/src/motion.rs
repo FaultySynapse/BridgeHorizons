@@ -205,7 +205,8 @@ impl Motion {
     }
 
     /// Lets a section of the model slide along itself, as ground does. Its material should be one
-    /// [in plane strain](crate::IsotropicElastic::in_plane_strain). Set this before anything moves.
+    /// [in plane strain](crate::IsotropicElastic::in_plane_strain), it cannot be a cable, and
+    /// [`Motion::crack`] should get an infinite [strength](crate::Strength) for it. Set this before anything moves.
     pub fn set_shearing(&mut self, section: usize, shearing: Shearing) -> Result<(), FeaError> {
         shearing.validate()?;
         for element in self.elements_of(section)? {

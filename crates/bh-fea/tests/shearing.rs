@@ -106,7 +106,7 @@ fn an_upright_bank_stands_up_to_its_critical_height() {
     };
     let (stands, slides) = (sinks_at(0.95), sinks_at(1.12));
     assert!(stands < 0.03, "sank {stands} m below its limit");
-    assert!(slides > 0.12, "sank only {slides} m above its limit");
+    assert!(slides > 0.2, "sank only {slides} m above its limit");
 }
 
 #[test]
@@ -119,6 +119,22 @@ fn ground_that_slid_stays_where_it_is_when_the_load_goes() {
     assert!(slid > 0.05, "{slid}");
     let after = sinks(&mut motion, top, |model, _| weight(model, 0.0));
     assert!(after.abs() < 0.2 * slid, "{after} of {slid}");
+}
+
+#[test]
+fn the_stress_at_nodes_stays_near_the_strength_after_a_long_slide() {
+    let mut motion = clay(6.0, 4.0, 0.5, false);
+    let slid = sinks(&mut motion, [6.0, 0.0], |model, part| {
+        weight(model, part * 1.3 * 3.78 * STRENGTH / 4.0)
+    });
+    assert!(slid > 0.3, "{slid}");
+    // Carried from inside the elements to their nodes, it overshoots at the foot of the slide.
+    let worst = (motion.average_stresses().iter()).fold(0.0, |a: f64, s| a.max(s.most_shear()));
+    assert!(
+        (1.0..1.7).contains(&(worst / STRENGTH)),
+        "{}",
+        worst / STRENGTH
+    );
 }
 
 #[test]

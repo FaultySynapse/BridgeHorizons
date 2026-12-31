@@ -160,8 +160,11 @@ impl LargeElement {
         self.yielding.is_some() || self.shearing.is_some()
     }
 
-    /// The most lasting stretch near each corner.
+    /// The most lasting stretch near each corner. Ground does not count, which slides without breaking.
     pub fn stretch_at_corners(&self) -> [f64; 4] {
+        if self.shearing.is_some() {
+            return [0.0; 4];
+        }
         // Points run through y first, then x, both from -1 to 1.
         [0, 6, 8, 2].map(|point| self.lasting[point].amount)
     }
@@ -172,25 +175,31 @@ impl LargeElement {
         (self.yielding).map_or(f64::INFINITY, |y| y.stress + y.hardening * stretch)
     }
 
-    /// Stress at a local position. Lasting strain is blended between integration points.
+    /// Stress at a local position, for ground on the area it has now. Lasting strain is blended
+    /// between integration points.
     pub fn stress_at(&self, nodes: &Nodal, moved: &Nodal, at: Vec2) -> Stress {
-        let mut strain = strain_at(nodes, moved, at);
-        let mut left = UNYIELDED;
-        if self.can_yield() {
+        if let Some(shearing) = &self.shearing {
+            // Ground slides too unevenly within an element to blend its strain. Its stress has a limit.
+            let mut stress = self.fibre_stress(moved).0;
+            for ((weight, point), lasting) in blend(at).iter().zip(&self.points).zip(&self.lasting)
+            {
+                let strain = green_strain(deformation(&point.gradients, moved));
+                let there = shearing.true_stress(&self.material, strain, lasting);
+                stress.xx += weight * there.xx;
+                stress.yy += weight * there.yy;
+                stress.xy += weight * there.xy;
+            }
+            return stress;
+        }
+        let mut elastic = strain_at(nodes, moved, at);
+        if self.yielding.is_some() {
             for (weight, lasting) in blend(at).iter().zip(&self.lasting) {
-                left.strain.xx += weight * lasting.strain.xx;
-                left.strain.yy += weight * lasting.strain.yy;
-                left.strain.gamma_xy += weight * lasting.strain.gamma_xy;
-                left.amount += weight * lasting.amount;
+                elastic.xx -= weight * lasting.strain.xx;
+                elastic.yy -= weight * lasting.strain.yy;
+                elastic.gamma_xy -= weight * lasting.strain.gamma_xy;
             }
         }
-        if let Some(shearing) = &self.shearing {
-            return shearing.respond(&self.material, strain, &left).stress;
-        }
-        strain.xx -= left.strain.xx;
-        strain.yy -= left.strain.yy;
-        strain.gamma_xy -= left.strain.gamma_xy;
-        (self.material.stress(strain)).plus(self.fibre_stress(moved).0)
+        (self.material.stress(elastic)).plus(self.fibre_stress(moved).0)
     }
 
     /// The force each node needs to hold the element in this shape.
@@ -499,6 +508,12 @@ mod tests {
         let corners = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
         let expected = corners.map(|[x, y]: Vec2| end * x + 10.0 * end * y);
         assert_eq!(element.stretch_at_corners(), expected);
+        // Steel that shares a node with ground must not break because the ground slid.
+        element.shearing = Some(Shearing {
+            strength: 1.0,
+            hardening: 1.0,
+        });
+        assert_eq!(element.stretch_at_corners(), [0.0; 4]);
     }
 
     #[test]

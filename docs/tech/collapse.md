@@ -60,7 +60,7 @@ Code: [`shearing.rs`](../../crates/bh-fea/src/shearing.rs). `Motion::set_shearin
 - **It is a solid that gives way in shear**, not a fluid or grains, so it is one more part of the same mesh. A slide shows as a band of elements that shear.
 - **It is wet clay that is loaded quickly**: its shear stress has one limit, however hard it is squeezed (Tresca's rule, in plane strain). Dry sand, which holds more the harder it is squeezed, is not there.
 - **A loaded area is all that counts**, so a wider footing holds more without any rule for it, and so does one near level ground compared with one at the edge of a bank.
-- **Pressure acts on the ground in the shape it has now.** Under a footing it is five times the strength. In the shape as built, as for other materials, the footing already sank at 92% of what it should hold, and at less with finer elements.
+- **Pressure acts on the ground in the shape it has now.** Under a footing it is five times the strength. Measured in the shape as built, as for other materials, a small shear would turn part of that pressure into more shear, and the footing would sink too early. The shear is measured from where sliding has left the ground, so the limit is as true after a long slide.
 - **It takes a little more as it slides**, which lets a slide find a balance.
 
 ## Going slack
@@ -142,7 +142,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 ## Limits
 
-- Ground is stronger with coarser elements: a bank of four elements high slides at about 120% of the known height, one of eight at about 110%. It never cracks, and holds a pull as well as a push.
+- Ground is stronger with coarser elements: a bank of four elements high slides at about 120% of the known height, one of eight at about 110%. Its stress at nodes can read up to 1.6 times its strength at the foot of a slide. It never cracks if `crack` is given an infinite strength for it, and holds a pull as well as a push.
 - A cable that snaps under a high pull whips back, and a heavy load that comes on at once makes cables shake. Either can take several times longer to compute than it plays ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)).
 - Merged joints never break. Members break beside them.
 - Glue and bolts snap, and do not stretch first ([#122](https://github.com/FaultySynapse/BridgeHorizons/issues/122)). Parts fall through each other where bolts have failed.
