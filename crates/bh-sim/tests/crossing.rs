@@ -519,7 +519,13 @@ fn an_arch_on_its_own_is_a_road() {
 
 /// What the judge says of a test in which the truck has 15 seconds.
 fn judge(members: Vec<Member>, vehicle: &Vehicle) -> Judge {
-    let mut judge = Judge::new(&[PassRule::VehiclesCross { within: 15.0 }], 1, 0, 0.0).unwrap();
+    let mut judge = Judge::new(
+        &[PassRule::VehiclesCross { within: 15.0 }],
+        1,
+        0,
+        &Design::default(),
+    )
+    .unwrap();
     let mut crossing = start(members, vehicle);
     for _ in 0..16 {
         for moment in crossing.record(seconds(1.0)).moments() {

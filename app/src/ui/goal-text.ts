@@ -1,4 +1,11 @@
-import type { Achievement, FailureReason, GoalPart, JointType, MaterialId } from '../engine';
+import type {
+  Achievement,
+  FailureReason,
+  GoalPart,
+  JointType,
+  MaterialId,
+  Passing,
+} from '../engine';
 import { formatCost, formatHeights, formatPercent, formatTime } from './format';
 
 // PLACEHOLDER: plain words until scenarios have their own.
@@ -22,6 +29,23 @@ const WITHOUT_JOINTS: Record<JointType['type'], string> = {
   slide: 'Use no sliding joints',
 };
 
+const KEEP_CLEAR: Record<Passing, string> = {
+  ships: 'Leave room for ships',
+  boats: 'Leave room for boats',
+  traffic: 'Leave room for the traffic below',
+  planes: 'Leave room for planes',
+};
+
+/** What a design is in the way of. */
+export const describeHindrance = (of: Passing): string => IN_THE_WAY[of];
+
+const IN_THE_WAY: Record<Passing, string> = {
+  ships: 'The bridge is in the way of ships',
+  boats: 'The bridge is in the way of boats',
+  traffic: 'The bridge is in the way of the traffic below',
+  planes: 'The bridge is in the way of planes',
+};
+
 /** The same in a word or two. */
 const NO_JOINTS: Record<JointType['type'], string> = {
   merged: 'None merged',
@@ -39,6 +63,8 @@ export function describeGoal(part: GoalPart): string {
       return `Keep load ${part.load + 1} within ${metres(part.limit)} of its place after ${formatTime(part.at)}`;
     case 'costsAtMost':
       return `Stay within the budget of ${formatCost(part.cost)}`;
+    case 'keepsClear':
+      return KEEP_CLEAR[part.of];
   }
 }
 
@@ -81,6 +107,8 @@ export function describeFailure(reason: FailureReason): string {
       return `Load ${reason.load + 1} moved ${metres(reason.distance)}`;
     case 'overBudget':
       return `${formatCost(reason.by)} over budget`;
+    case 'inTheWay':
+      return IN_THE_WAY[reason.of];
   }
 }
 
