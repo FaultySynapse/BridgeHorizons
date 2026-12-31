@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press } from './drawing';
+import { choices, drawStrongBridge, press } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
@@ -52,12 +52,23 @@ test('cuts off what sticks out below the bridge, and brings it back', async ({
   await expect(cost(page)).toHaveText(trimmed ?? '');
 });
 
-test('says so where members overlap, and trims one after the other', async ({ page, hasTouch }) => {
+test('where members overlap, a list trims each of them', async ({ page, hasTouch }) => {
   await page.goto('./');
   await drawStrongBridge(page);
   await drawPost(page, hasTouch);
   await press(page, 'Trim');
   await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.5);
-  await expect(hint(page)).toHaveText(/^2 members overlap here/);
+  await expect(hint(page)).toHaveText(/^Pick each part/);
+  const rows = choices(page).getByRole('button');
+  await expect(rows).toHaveText([/^Steel member 2.*Whole/, /^Steel member 1.*Whole/]);
+  for (const index of [0, 1]) {
+    await rows.nth(index).click();
+    await expect(rows.nth(index)).toHaveAttribute('aria-pressed', 'true');
+  }
+  await expect(rows).toHaveText([/Cut away/, /Cut away/]);
+  await rows.nth(0).click();
+  await expect(rows).toHaveText([/Whole/, /Cut away/]);
+  await press(page, 'Trim');
+  await expect(choices(page)).toBeHidden();
 });

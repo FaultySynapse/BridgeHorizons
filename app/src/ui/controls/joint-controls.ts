@@ -15,7 +15,7 @@ export interface JointActions {
   keepOther(): void;
 }
 
-const JOINT_NAMES: Record<JointType['type'], string> = {
+export const JOINT_NAMES: Record<JointType['type'], string> = {
   merged: 'Merged',
   bolted: 'Bolted',
   glued: 'Glued',
@@ -45,6 +45,14 @@ export class JointControls {
     // The button for the tool is called Joint.
     this.row.append('Type', this.type, this.keepOther);
     root.append(this.row);
+  }
+
+  get shown(): boolean {
+    return !this.row.hidden;
+  }
+
+  focus(): void {
+    this.type.focus();
   }
 
   update(state: JointState | null): void {

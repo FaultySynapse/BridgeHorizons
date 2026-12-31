@@ -24,14 +24,11 @@ Asked for on 2026-12-30, and built in a first version:
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
 - **Cables** are cheaper than steel, and cannot be pushed.
+- **Choosing**: where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved.
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 - **Shaping** a whole member is by dragging up or down from a button: its thickness, evenly or as an arch. Its place too.
 - **A small menu at a point** changes or removes only that one, and moves it with a finer touch.
 - **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
-
-Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
-
-- Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
 
 ## Current direction
 
@@ -112,12 +109,15 @@ What works now, as a placeholder:
 - After the drag the member can be shaped at once, with the same controls as when it is selected later. The tool stays active. A drag that does not begin on the new member draws the next one, so there is no need to confirm each. To begin on the new member, such as at its end, press Done first.
 - Curve type, material and the side for the thickness keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between. While a new member is not done, a change is for that one too.
 - Cancel or Escape takes back the new member, and undo brings it back. Pressed again, it puts the tool down. During a drag it only stops that drag. Putting it down with its own button, or picking another tool, keeps the member.
-- The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Pressing the same place again goes round all joints there.
+- The **joint tool** picks only joints, so members never get in the way, and a press can be further off. Where there are several, the player picks from the list of them.
 - The **shape tool** places a circle or a preset shape, of the shape and material picked. It is put down after each, and leaves the new one selected.
-- The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. The pointer lights up what a press would change. Where members overlap, each press goes on: every one of them alone, starting with the newest, then all, then none. How to choose there is part of [a wider question](https://github.com/FaultySynapse/BridgeHorizons/issues/153).
+- The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. Where members overlap, the list has the part of each. It stays open, so that the player can cut away several, or bring them back.
+- The **pattern tool** picks only members that something can be built along, so joints, circles and preset shapes never get in the way. Where several members overlap, the player picks from the list of them. The first of the two stays lit. **Copies** can also be of circles and preset shapes. A drag that begins where several overlap asks when it ends which one to copy, unless one of them is already picked.
+- The **pointer** lights up what a press would select, and outlines the members involved. Where a press could mean several things, all of them are outlined.
+- Such a press opens a **list** beside the place. It names each circle, joint and member there, with a small picture. Pointing at one lights it up on the bridge. A finger can slide over the list, and picks where it lifts. Escape closes it, and so does a press elsewhere, which then means what is there. Things count as in the same place if they overlap, or if they are too close together to tell which was meant, which is further for a finger than for a mouse. When only one thing is meant, it is selected at once.
 - The **load tool** shows stress and places [test loads](testing.md).
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member. Done lets go of it.
-- Dragging a selected path, which is any member but a shape, adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it.
+- Dragging a selected path, which is any member but a shape, adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it. Pressing a selected point again offers what lies under it.
 - A point between two others snaps to the grid, or to a place equally far from both. So an arch is even when its middle is not on the grid.
 - On an upright phone, the controls for the selected member leave a level bridge and its dots in view. Those for its height are in one row that scrolls sideways. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
@@ -154,7 +154,7 @@ Joints so far, as a placeholder:
 - Merging with the ground does not make a member cheaper.
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
-- Joints are marked on the front of the structure while building. Pressing one selects it, and the player picks its type. Without the joint tool, pressing the same place again goes on to the next joint there, and then to the member. Circles go before the joints around them.
+- Joints are marked on the front of the structure while building. The player selects one and picks its type. Without the joint tool, a press on a joint also means its members, so the list opens.
 - A choice stays with its two members when they move or gain and lose points. If they no longer overlap, it waits until they do. If they overlap in several places, a large move can carry it to another of them, which is still to be fixed ([#88](https://github.com/FaultySynapse/BridgeHorizons/issues/88)).
 
 ## Open

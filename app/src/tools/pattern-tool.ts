@@ -2,7 +2,6 @@ import {
   addPattern,
   confirmPattern,
   type Design,
-  isShape,
   type Pattern,
   type PatternKind,
   patternMembers,
@@ -12,8 +11,16 @@ import {
   usualCount,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { MaterialId, Member, MemberPart, Point } from '../engine';
+import type { MaterialId, Member, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
+import {
+  type Choice,
+  type Chooser,
+  NOTHING,
+  type Pointed,
+  pointedAmong,
+  sameChoices,
+} from './choices';
 import type { Targets } from './targets';
 import { type Handles, type Span, Tool, type ToolOptions } from './tool';
 
@@ -29,6 +36,7 @@ export interface PatternStyle {
  */
 export class PatternTool extends Tool {
   private readonly targets: Targets;
+  private readonly chooser: Chooser;
   private readonly style: () => PatternStyle;
   /** Where the current drag began, and where the pointer is. */
   private start: Point | null = null;
@@ -36,15 +44,16 @@ export class PatternTool extends Tool {
   private moved = false;
   /** The first of the two members to fill between. */
   private first: Member | null = null;
-  /** The one under the pointer. */
-  private pointedMember: Member | null = null;
+  /** Where the pointer is. */
+  private place: ScreenPoint | null = null;
   /** Presses that wait until the members they could mean are on screen, oldest first. */
   private waitingTaps: ScreenPoint[] = [];
   private refused = false;
 
-  constructor(options: ToolOptions, targets: Targets, style: () => PatternStyle) {
+  constructor(options: ToolOptions, targets: Targets, chooser: Chooser, style: () => PatternStyle) {
     super(options);
     this.targets = targets;
+    this.chooser = chooser;
     this.style = style;
   }
 
@@ -77,23 +86,19 @@ export class PatternTool extends Tool {
       : null;
   }
 
-  override get pointed(): MemberPart[] {
-    if (this.span) return [];
-    const { members, shapes } = this.options.drawn();
-    const lit = [this.first, this.pointedMember];
-    return members.flatMap((member, index) => {
-      if (!lit.includes(member)) return [];
-      const areas = shapes[index]?.areas ?? [];
-      return areas.map((area) => ({ member: index, area, isTrimmed: false, toggled: [] }));
-    });
+  override get pointed(): Pointed {
+    if (this.span) return NOTHING;
+    const pointed = pointedAmong(this.choicesAt(this.place));
+    const first = this.first ? this.options.drawn().members.indexOf(this.first) : -1;
+    return first === -1 ? pointed : { ...pointed, picked: [{ kind: 'member', member: first }] };
   }
 
   override hover(at: ScreenPoint | null): void {
     const cursor = at && this.gridPointAt(at);
-    const pointed = at && this.targets.upToDate ? this.memberAt(at) : null;
-    if (samePoint(cursor, this.cursor) && pointed === this.pointedMember) return;
+    const before = this.choicesAt(this.place);
+    this.place = at;
+    if (samePoint(cursor, this.cursor) && sameChoices(before, this.choicesAt(at))) return;
     this.cursor = cursor;
-    this.pointedMember = pointed;
     this.options.onMarks();
   }
 
@@ -138,7 +143,12 @@ export class PatternTool extends Tool {
     while (this.targets.upToDate) {
       const at = this.waitingTaps.shift();
       if (!at) return;
-      this.pick(this.memberAt(at));
+      const choices = this.choicesAt(at);
+      if (choices.length === 0) this.pick(null);
+      this.chooser.offer(at, choices, (choice) => {
+        if (choice.kind === 'member')
+          this.pick(this.options.drawn().members[choice.member] ?? null);
+      });
     }
   }
 
@@ -156,7 +166,7 @@ export class PatternTool extends Tool {
   /** The first member stays picked, so that the player can move the view with two fingers. */
   override cancel(): void {
     this.endDrag();
-    this.pointedMember = null;
+    this.place = null;
     this.waitingTaps = [];
   }
 
@@ -170,12 +180,14 @@ export class PatternTool extends Tool {
     if (this.first && !this.options.editor.design.structure.members.includes(this.first)) {
       this.first = null;
     }
-    this.pointedMember = null;
     this.refused = false;
   }
 
   override viewMoved(): void {
     this.waitingTaps = [];
+    // A drag goes on from where it is.
+    if (this.busy) this.place = null;
+    else this.hover(null);
   }
 
   /** The truss that would be drawn if the drag ended here. */
@@ -212,6 +224,7 @@ export class PatternTool extends Tool {
   }
 
   private pickFirst(member: Member | null): void {
+    this.chooser.close();
     this.first = member;
     this.refused = false;
     // What was made before is done, because the player went on.
@@ -226,11 +239,10 @@ export class PatternTool extends Tool {
     return axis && axis.length > 1 ? axis : null;
   }
 
-  /** The member at a pixel that something can be built along. Ready-made shapes cannot. */
-  private memberAt(at: ScreenPoint): Member | null {
-    const index = this.targets.memberAt(at);
-    const member = index === null ? null : this.options.drawn().members[index];
-    return member && !isShape(member) ? member : null;
+  /** The members at a pixel that something can be built along. Ready-made shapes cannot. */
+  private choicesAt(at: ScreenPoint | null): Choice[] {
+    if (!at || !this.targets.upToDate) return [];
+    return this.targets.pathsAt(at);
   }
 
   private endDrag(): void {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { confirmMember, type Design, EMPTY_DESIGN, setJoint, setRoad } from '../editor';
 import type { Member, ShapeType } from '../engine';
-import { at, DESIGN, jointAt, pixel, setup } from './fixture';
+import { at, choose, DESIGN, jointAt, offered, pixel, setup } from './fixture';
 
 type World = ReturnType<typeof setup>;
 
@@ -538,19 +538,24 @@ describe('shape tool with two-ended shapes', () => {
 });
 
 describe('joint tool', () => {
-  test('goes round the joints at a place, and never on to the member', () => {
+  test('offers the joints at a place, and never the member', () => {
     const joints = [jointAt(5, 5, 0), jointAt(5.4, 5, 1)];
     const world = setup(DESIGN, joints);
-    world.tools.toggle('joint');
-    for (const joint of [...joints, ...joints]) {
-      press(world, 5, 5);
-      expect(world.tools.joint).toBe(joint);
-      expect(world.editor.design.selection).toBeNull();
-    }
+    const { tools, editor } = world;
+    tools.toggle('joint');
+    tools.hover(pixel(5, 5));
+    expect(tools.pointed).toMatchObject({ target: null, among: [{ kind: 'joint' }, {}] });
+    press(world, 5, 5);
+    expect(offered(tools)).toEqual(['joint 1', 'joint 0']);
+    choose(tools, 'joint 0');
+    expect(tools.joint).toBe(joints[0]);
+    // Only one of them is here.
+    press(world, 5.7, 5);
+    expect(tools.joint).toBe(joints[1]);
     press(world, 2, 5);
-    expect(world.editor.design).toMatchObject({ selection: null, joint: null });
-    expect(world.tools.active).toBe('joint');
-    expect(world.editor.canUndo).toBe(false);
+    expect(editor.design).toMatchObject({ selection: null, joint: null });
+    expect(tools.active).toBe('joint');
+    expect(editor.canUndo).toBe(false);
   });
 
   test('a joint can be pressed from further away than without the tool', () => {
@@ -567,6 +572,7 @@ describe('joint tool', () => {
     const joint = jointAt(5, 5, 0);
     const world = setup(DESIGN, [joint]);
     press(world, 5, 5);
+    choose(world.tools, 'joint 0');
     world.tools.toggle('joint');
     expect(world.tools.joint).toBe(joint);
     world.tools.back();

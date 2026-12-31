@@ -17,6 +17,7 @@ import type {
   Trim,
 } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
+import { NOTHING, type Pointed } from './choices';
 import type { Shaping } from './shaping';
 
 /**
@@ -141,14 +142,14 @@ export abstract class Tool {
     return NO_HANDLES;
   }
 
+  /** What a press where the pointer is could mean, to light it up. */
+  get pointed(): Pointed {
+    return NOTHING;
+  }
+
   /** What to tell the size of while the player draws or drags, or null. */
   get span(): Span | null {
     return null;
-  }
-
-  /** The parts of members that a press would mean. */
-  get pointed(): MemberPart[] {
-    return [];
   }
 
   /** The design as it would be if a drag ended here. The same design if that changes nothing. */
@@ -189,6 +190,9 @@ export abstract class Tool {
 
   /** The finished members have been drawn. */
   membersDrawn(): void {}
+
+  /** Drops a press that still waits to select something, because the player went on. */
+  dropWaiting(): void {}
 
   /** The player moved the view. */
   viewMoved(): void {}

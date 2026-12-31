@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { addMember, circleAt } from '../editor';
 import type { Member } from '../engine';
-import { at, DESIGN, pixel, setup } from './fixture';
+import { at, choose, DESIGN, offered, pixel, setup } from './fixture';
 
 type World = ReturnType<typeof setup>;
 
@@ -51,7 +51,7 @@ test('several members are picked with a press each, and copied together from any
   press(world, 3, 0);
   press(world, 3, 5);
   expect(world.tools.picked).toBe(2);
-  expect(world.tools.parts?.pointed.map(({ member }) => member)).toEqual([0, 1]);
+  expect(world.tools.pointed.picked).toMatchObject([{ member: 0 }, { member: 1 }]);
   drag(world, [20, 20], [32, 20]);
   expect(starts(world)).toEqual([at(0, 0), at(0, 5), at(12, 0), at(12, 5)]);
   expect(world.tools.picked).toBe(0);
@@ -112,9 +112,11 @@ test('what is picked stays while two fingers move the view, and goes with the to
   expect(world.tools.picked).toBe(0);
 });
 
-test('a circle can be copied, and goes before what it is on', () => {
+test('a circle can be copied, and comes first among what it is on', () => {
   const world = begin(addMember(DESIGN, circleAt('steel', at(5, 5), 0.5)));
   drag(world, [5, 5], [8, 5]);
+  expect(offered(world.tools)).toEqual(['member 2', 'member 1']);
+  choose(world.tools, 'member 2');
   expect(members(world).at(-1)).toMatchObject({
     curve: 'circle',
     stations: [{ position: at(8, 5) }],
@@ -150,4 +152,71 @@ test('picking the next member ends what was copied before', () => {
   expect(world.tools.picked).toBe(1);
   expect(world.editor.design.copies).toBeNull();
   expect(members(world)).toHaveLength(3);
+});
+
+/** With a third member that overlaps the upper one. */
+function beginCrowded(): World {
+  const [, upper] = DESIGN.structure.members as [Member, Member];
+  const stations = upper.stations.map((s) => ({ ...s, position: at(s.position.x, 5.5) }));
+  return begin(addMember(DESIGN, { ...upper, stations }));
+}
+
+test('where members overlap, a press opens a list to pick from', () => {
+  const world = beginCrowded();
+  const { tools } = world;
+  press(world, 3, 5.25);
+  expect(tools.picked).toBe(0);
+  expect(offered(tools)).toHaveLength(2);
+  choose(tools, 'member 1');
+  expect([tools.choosing, tools.picked]).toEqual([null, 1]);
+  // The same place still means either.
+  press(world, 3, 5.25);
+  tools.back();
+  expect([tools.choosing, tools.picked]).toEqual([null, 1]);
+  press(world, 3, 5.25);
+  choose(tools, 'member 1');
+  expect(tools.picked).toBe(0);
+});
+
+test('a drag that begins where members overlap asks afterwards which to copy', () => {
+  const world = beginCrowded();
+  const { tools, editor } = world;
+  drag(world, [3, 5.25], [3, 9.25]);
+  expect(members(world)).toHaveLength(3);
+  expect(tools.choosing?.at.y).toBeCloseTo(pixel(3, 5.25).y);
+  choose(tools, 'member 1');
+  expect(tools.choosing).toBeNull();
+  expect(starts(world).at(-1)).toEqual(at(0, 9));
+  expect(members(world)).toHaveLength(4);
+  editor.undo();
+  expect(editor.canUndo).toBe(false);
+});
+
+test('the list after a drag can be closed, and copies nothing then', () => {
+  const world = beginCrowded();
+  drag(world, [3, 5.25], [3, 9.25]);
+  world.tools.back();
+  expect(world.tools.choosing).toBeNull();
+  expect(members(world)).toHaveLength(3);
+  expect(world.tools.active).toBe('copy');
+});
+
+test('a drag from where a picked member overlaps another copies what is picked', () => {
+  const world = beginCrowded();
+  press(world, 3, 5.25);
+  choose(world.tools, 'member 1');
+  drag(world, [3, 5.25], [3, 9.25]);
+  expect(world.tools.choosing).toBeNull();
+  expect(starts(world).at(-1)).toEqual(at(0, 9));
+});
+
+test('pointing lights up what a press would mean, next to what is picked', () => {
+  const world = begin();
+  const { tools, onMarks } = world;
+  press(world, 3, 0);
+  tools.hover(pixel(3, 5));
+  expect(tools.pointed).toMatchObject({ target: { member: 1 }, picked: [{ member: 0 }] });
+  onMarks.mockClear();
+  tools.hover(pixel(3.1, 5));
+  expect(onMarks).not.toHaveBeenCalled();
 });

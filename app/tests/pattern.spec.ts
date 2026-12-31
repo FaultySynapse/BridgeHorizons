@@ -1,5 +1,14 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, press, settledCost, startDrag, watchForProblems } from './drawing';
+import {
+  choices,
+  choose,
+  dragMouse,
+  draw,
+  press,
+  settledCost,
+  startDrag,
+  watchForProblems,
+} from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const kind = (page: Page) => page.getByRole('combobox', { name: 'Pattern type' });
@@ -80,4 +89,26 @@ test('copies a post along the bridge', async ({ page, hasTouch }) => {
   await expect(page.getByText('3 copies')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Thicker' })).toBeHidden();
   await expect.poll(async () => dollars(await settledCost(page))).toBeGreaterThan(before);
+  // The post stands on the bridge, so a press there could mean either.
+  await pressAt(page, hasTouch, 0.2, 0.5);
+  await expect(hint(page)).toHaveText(/Pick one$/);
+  await choices(page).getByRole('button').first().click();
+  await expect(hint(page)).toHaveText(/^Pick more/);
+});
+
+test('where members cross, a list tells which one to fill from', async ({ page, hasTouch }) => {
+  await page.goto('./');
+  await draw(page, 0.1, 0.9, 0.5);
+  await draw(page, 0.1, 0.9, 0.35);
+  await press(page, 'Build');
+  await dragMouse(page, [0.5, 0.42], [0.5, 0.6]);
+  await press(page, 'Pattern');
+  await kind(page).selectOption('posts');
+  await pressAt(page, hasTouch, 0.5, 0.5);
+  await expect(hint(page)).toHaveText(/Pick one$/);
+  await expect(choices(page).getByRole('button')).toHaveCount(2);
+  await choose(page, /member 1/);
+  await expect(choices(page)).toBeHidden();
+  await pressAt(page, hasTouch, 0.6, 0.35);
+  await expect(page.getByRole('button', { name: 'More' })).toBeVisible();
 });

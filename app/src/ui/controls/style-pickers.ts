@@ -28,6 +28,13 @@ const PRESET_NAMES: Record<PresetShape, string> = {
 
 const SHAPE_NAMES: Record<ShapeType, string> = { circle: 'Circle', ...PRESET_NAMES };
 
+/** What to call a member, such as "Steel member" or "Timber circle". */
+export function styleName({ material, curve }: Pick<Style, 'material' | 'curve'>): string {
+  const kind = isPath(curve) ? 'member' : SHAPE_NAMES[curve].toLowerCase();
+  // A cable is a kind of member already.
+  return material === 'cable' && isPath(curve) ? 'Cable' : `${MATERIAL_NAMES[material]} ${kind}`;
+}
+
 export const isPath = (curve: CurveType): curve is PathType => curve in CURVE_NAMES;
 
 /** Lets the player pick from these materials. */
