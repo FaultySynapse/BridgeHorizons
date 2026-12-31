@@ -106,12 +106,12 @@ test.each(['glued', 'slide'] as const)('choosing a %s joint stores which part is
   } as JointShape;
   expect(chosen(joint, { type, kept: null })).toEqual({ type, kept: second });
   expect(chosen(joint, { type, kept: first })).toEqual({ type, kept: first });
-  expect(chosen(joint, { type: 'bolted' })).toEqual({ type: 'bolted'   // A member that is bolted to the ground sits in it, whichever of them is the stiffer.
+  expect(chosen(joint, { type: 'bolted' })).toEqual({ type: 'bolted' });
+  // A member that is bolted to the ground sits in it, whichever of them is the stiffer.
   const seated = { ...joint, between: [first, ground], kept: first } as JointShape;
   expect(chosen(seated, { type, kept: null })).toEqual({ type, kept: null });
   const sliding = { ...seated, joint: { type: 'slide', kept: ground }, kept: ground } as JointShape;
   expect(chosen(sliding, { type, kept: null })).toEqual({ type, kept: ground });
-});
 });
 
 test('only one of a joint and a member is selected', () => {
