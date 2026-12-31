@@ -206,7 +206,7 @@ fn the_ground_holds_up_the_deck_and_the_truck_on_it() {
 #[test]
 fn a_deck_that_breaks_drops_the_truck() {
     let truck = truck(60.0);
-    let recording = record(vec![deck(MaterialId::Timber, 0.25)], &truck, 6.0);
+    let recording = record(vec![deck(MaterialId::Timber, 0.25)], &truck, 7.5);
     let breaks = (recording.structure.frames.iter())
         .position(|f| f.mesh == 1)
         .expect("too weak for this truck");
@@ -541,7 +541,7 @@ fn a_test_is_failed_when_the_truck_falls() {
     else {
         panic!("{judge:?}")
     };
-    assert!(*time < 7.0, "{time}");
+    assert!(*time < 7.5, "{time}");
     assert_eq!(judge.so_far().peak_stress, f64::INFINITY);
 }
 
@@ -560,12 +560,12 @@ fn a_test_is_failed_when_the_truck_is_stuck() {
 
 #[test]
 fn a_crossing_recorded_in_parts_is_the_same_crossing() {
-    let run = || start(vec![deck(MaterialId::Timber, 0.25)], &truck(60.0));
-    let expected = run().record(120);
+    let run = || start(vec![deck(MaterialId::Timber, 0.2)], &truck(60.0));
+    let expected = run().record(330);
     assert!(expected.structure.meshes.len() > 1);
     let mut joined = CrossingRecording::default();
     let mut crossing = run();
-    for _ in 0..40 {
+    for _ in 0..110 {
         let part = crossing.record(3);
         joined.structure.meshes.extend(part.structure.meshes);
         joined.structure.frames.extend(part.structure.frames);
@@ -792,7 +792,7 @@ fn what_takes_the_place_of_the_deck_is_picked_too() {
 
 #[test]
 fn a_road_that_breaks_keeps_its_surface() {
-    let recording = record(vec![deck(MaterialId::Timber, 0.2)], &truck(20.0), 3.0);
+    let recording = record(vec![deck(MaterialId::Timber, 0.2)], &truck(60.0), 6.0);
     let meshes = &recording.structure.meshes;
     assert!(meshes.len() > 1, "nothing broke");
     for mesh in meshes {

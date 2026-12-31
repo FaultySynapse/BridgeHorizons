@@ -29,7 +29,8 @@ pub enum JointType {
     /// One solid piece, with the material of the overlap there once. Only for similar materials.
     Merged,
     /// Both keep all of their material and are held to each other all over. The bolts themselves
-    /// are left out, as if their size and spacing had been chosen well.
+    /// are left out, as if their size and spacing had been chosen well. The ground makes room for a
+    /// member instead, and is bolted to it along the edge.
     Bolted,
     /// One keeps the shared space, and the other is cut back to its edge and glued on there. Where
     /// the glue has let go, they are as in a sliding joint.
@@ -71,8 +72,8 @@ impl JointType {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }
 
-    /// Whether only one of the two keeps the space they share.
-    pub fn cuts_back(self) -> bool {
+    /// Whether only one of the two keeps the space they share, wherever they are.
+    fn cuts_back(self) -> bool {
         match self {
             Self::Glued { .. } | Self::Slide { .. } => true,
             Self::Merged | Self::Bolted | Self::Separate => false,
@@ -84,15 +85,6 @@ impl JointType {
         match self {
             Self::Glued { kept } | Self::Slide { kept } => kept,
             Self::Merged | Self::Bolted | Self::Separate => None,
-        }
-    }
-
-    /// What holds two materials together, if it is something that can fail.
-    pub fn bond(self, a: &Material, b: &Material) -> Option<Bond> {
-        match self {
-            Self::Bolted => Some(Bond::bolts(a, b)),
-            Self::Glued { .. } => Some(Bond::GLUE),
-            Self::Merged | Self::Slide { .. } | Self::Separate => None,
         }
     }
 
@@ -135,11 +127,33 @@ pub struct Joint {
     pub region: Outline,
     /// The one that would keep the shared space in a joint where only one does.
     pub kept: PartId,
-    /// Where the other one is cut back to in a glued or sliding joint, as straight pieces of the edge of the
-    /// one that is kept. Empty in a joint of another type.
+    /// Where the other one is cut back to, as straight pieces of the edge of the one that is kept.
+    /// Empty if neither is.
     pub edge: Vec<[Point; 2]>,
     /// The types it could be. The first is what it is until the player chooses.
     pub choices: Vec<JointType>,
+}
+
+impl Joint {
+    pub fn is_with_ground(&self) -> bool {
+        (self.between.iter()).any(|part| matches!(part, PartId::Anchor(_)))
+    }
+
+    /// Whether only one of the two keeps the space they share. A member that is bolted to the ground
+    /// sits in a seat in it, so that the ground still bears it when the bolts have failed.
+    pub fn cuts_back(&self) -> bool {
+        self.joint.cuts_back() || (self.joint == JointType::Bolted && self.is_with_ground())
+    }
+
+    /// What holds the two together, if it is something that can fail.
+    pub fn bond(&self, a: &Material, b: &Material) -> Option<Bond> {
+        match self.joint {
+            JointType::Bolted if self.is_with_ground() => Some(Bond::ANCHOR_BOLTS),
+            JointType::Bolted => Some(Bond::bolts(a, b)),
+            JointType::Glued { .. } => Some(Bond::GLUE),
+            JointType::Merged | JointType::Slide { .. } | JointType::Separate => None,
+        }
+    }
 }
 
 /// Where each member leaves room for the material of others, as shapes that do not overlap.
@@ -198,13 +212,13 @@ pub fn displaced(joints: &[Joint], members: usize) -> Vec<Vec<Outline>> {
         .collect()
 }
 
-/// The space a part gives up to those glued to it or sliding along it, as shapes that can overlap.
+/// The space a part gives up to those that keep what they share with it, as shapes that can overlap.
 ///
 /// PLACEHOLDER: where three parts overlap, space can be given up to one that itself gives it up to
 /// the third, and then nothing is there (#81).
 pub fn cut_back(joints: &[Joint], part: PartId) -> Vec<Outline> {
     (joints.iter())
-        .filter(|joint| joint.joint.cuts_back())
+        .filter(|joint| joint.cuts_back())
         .filter(|joint| joint.between.contains(&part) && joint.kept != part)
         .map(|joint| joint.region.clone())
         .collect()
@@ -428,7 +442,10 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
             .unwrap_or(joint.kept);
     }
     for joint in &mut joints {
-        if joint.joint.cuts_back() {
+        if joint.joint == JointType::Bolted && joint.is_with_ground() {
+            joint.kept = a.id;
+        }
+        if joint.cuts_back() {
             let (mut keeps, mut cut) = if joint.kept == a.id { (a, b) } else { (b, a) };
             // Nothing would be left of a part inside the other, so that one makes room instead.
             // Of two that are the same, the player's choice stays.
@@ -743,6 +760,34 @@ mod tests {
                 assert!((area - expected).abs() < 1e-6, "{area}");
             }
         }
+    }
+
+    #[test]
+    fn the_ground_makes_room_for_what_is_bolted_to_it() {
+        // Of timber and half in the ground, which is stiffer.
+        let mut beam = straight(&[(0.0, 0.0), (10.0, 0.0)]);
+        beam.material = MaterialId::Timber;
+        let ground = Anchor {
+            body: shape(CurveType::Straight, 4.0, &[(-3.0, -2.0), (2.0, -2.0)]),
+        };
+        let site = Site {
+            anchors: vec![ground],
+        };
+        let found = joints(&Structure::from(vec![beam.clone()]), &site).unwrap();
+        assert_eq!(
+            (found[0].joint, found[0].kept),
+            (JointType::Bolted, Beam(0))
+        );
+        assert_eq!(cut_back(&found, Beam(0)), []);
+        assert_eq!(cut_back(&found, Ground(0)), [found[0].region.clone()]);
+        // Along its end and underside.
+        let seat: f64 = (found[0].edge.iter()).map(|&[a, b]| (b - a).length()).sum();
+        assert!((seat - 2.5).abs() < 1e-9, "{seat}");
+        // Between members, both keep what they share.
+        let post = straight(&[(8.0, -5.0), (8.0, 0.0)]);
+        let found = joints_of(vec![beam, post], vec![]);
+        assert_eq!(found[0].joint, JointType::Bolted);
+        assert!(!found[0].cuts_back() && found[0].edge.is_empty());
     }
 
     fn circle(x: f64, y: f64, diameter: f64) -> Member {

@@ -143,7 +143,7 @@ pub(crate) fn build(
         });
         bodies.push(body);
     }
-    drop_offcuts(&model, &parts, &bodies, member_count, &sizes, &mut kept);
+    drop_offcuts(&mut model, &parts, &bodies, member_count, &sizes, &mut kept);
     for (joint, edge) in edges(&model, &bodies, &joints, member_count, &kept, width) {
         model.contacts.extend(edge.contacts);
         if let Some(bond) = edge.bond {
@@ -203,13 +203,13 @@ fn edges(
     // The space that a part leaves to others in all joints but one.
     let gives_up = |part: PartId, but: usize| -> Vec<&Outline> {
         (joints.iter().enumerate())
-            .filter(|(other, joint)| *other != but && joint.joint.cuts_back())
+            .filter(|(other, joint)| *other != but && joint.cuts_back())
             .filter(|(_, joint)| joint.between.contains(&part) && joint.kept != part)
             .map(|(_, joint)| &joint.region)
             .collect()
     };
     (joints.iter().enumerate())
-        .filter(|(_, joint)| joint.joint.cuts_back())
+        .filter(|(_, joint)| joint.cuts_back())
         .map(|(number, joint)| {
             let [a, b] = joint.between;
             let cut_part = if joint.kept == a { b } else { a };
@@ -221,10 +221,11 @@ fn edges(
 }
 
 /// Leaves out what a cut separates from the rest of a part: ends of a member shorter than it is
-/// deep or much thinner, and pieces of the ground that no longer reach down to where it is held.
+/// deep or much thinner, and slivers of the ground. A larger piece of the ground that no longer reaches
+/// down to where it is held stays where it is, because the ground goes on around the member.
 /// `sizes` are the areas of the elements before the cut.
 fn drop_offcuts(
-    model: &Model,
+    model: &mut Model,
     parts: &[Part],
     bodies: &[Body],
     member_count: usize,
@@ -248,9 +249,8 @@ fn drop_offcuts(
             (pieces.into_iter()).map(move |piece| (piece, largest))
         });
         for (piece, largest) in after.collect::<Vec<_>>() {
-            let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
+            let before: f64 = piece.iter().map(|&e| sizes[e]).sum();
             let stays = if index < member_count {
-                let before: f64 = piece.iter().map(|&e| sizes[e]).sum();
                 let square = if bodies[index].across == ACROSS {
                     (ACROSS * ACROSS) as f64 * before / piece.len() as f64
                 } else {
@@ -260,9 +260,19 @@ fn drop_offcuts(
                 };
                 size(&piece) >= square.max(THIN * before).min(largest)
             } else {
+                let nodes = piece.iter().flat_map(|&e| model.mesh.elements[e].nodes);
+                let (on_ground, others): (BTreeSet<usize>, BTreeSet<usize>) =
+                    nodes.partition(|node| held.contains(node));
                 // One node alone would let it turn.
-                let on_ground: BTreeSet<usize> = nodes.filter(|node| held.contains(node)).collect();
-                on_ground.len() > 1
+                let is_held = on_ground.len() > 1;
+                let is_thick = size(&piece) >= THIN * before;
+                if !is_held && is_thick {
+                    let still = others
+                        .iter()
+                        .flat_map(|&node| [(node, Axis::X), (node, Axis::Y)]);
+                    model.supports.extend(still);
+                }
+                is_held || is_thick
             };
             if !stays {
                 piece.into_iter().for_each(|e| kept[e] = false);

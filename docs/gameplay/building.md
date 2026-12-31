@@ -17,6 +17,8 @@ The player should feel they are shaping material, not assembling sticks.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
+- The joint to a piling, or any other anchor, has a look and properties of its own, such as its type and strength. (Asked for on 2026-12-31.)
+
 Asked for on 2026-12-30, and built in a first version:
 
 - **Tools** fit the controls to the task: build, joint, shape, pattern, trim and [test loads](testing.md). With none active, the player can select a member or a joint and change it.
@@ -147,11 +149,12 @@ Joints so far, as a placeholder:
 - The player can choose **bolted**, **glued**, **sliding** or **no interaction** instead. Merged is not offered for different materials. If a material changes later so that a choice no longer fits, the joint goes back to its default.
 - In a **glued** or **sliding** joint a button changes which of the two keeps the space. The edge between them is marked. The ground can make room too. A member that lies inside another always keeps its space, and one that nearly fills the other cuts it in two. A member that another goes right through is cut in two, and a stub shorter than it is deep disappears.
 - **Glue** is as strong on every material. It outlasts concrete, holds half of what timber takes, and is far weaker than steel. Pressing glued parts together does it no harm. Where it has let go, they are as in a sliding joint.
-- **Bolts** hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
+- **Bolts** between members hold as well as the softer of the two materials. Two beams that overlap for half a metre hold about as much as the weaker one takes when pushed. Where they have let go, the parts pass each other.
 - Both give way first where they are pulled hardest. The rest takes over, or follows. The [load tool](testing.md) shows how near a joint is to that.
 - What a **circle** goes through slides around it. What it holds together at one place ignores each other, and that includes the ground: a beam that was bolted to a bank only hangs on the circle there. These are defaults that the player can change.
 - Two members that ignore each other show side by side. While stress or strain is shown, they are in the same place. A member that nothing holds is reported, as before.
 - Merging with the ground does not make a member cheaper.
+- At **hard ground**, such as a piling, the same types are offered. A **bolted** member sits in a seat in the ground, which bears any push. Anchor bolts along the seat keep it from lifting off and from sliding. They hold less than glue but give a little, so they share a pull more evenly. A larger seat holds more. When bolts or glue have failed, the member still lies in its place, and can lift off or slide out. The ground itself never breaks. (Our proposal: [#219](https://github.com/FaultySynapse/BridgeHorizons/issues/219).)
 - Where three members meet there is a joint for each pair. All that are merged with one another there are one solid, even if two of them are bolted to each other.
 - Test loads and vehicles use the top of either of two members that ignore each other, as if the other were not there.
 - Joints are marked on the front of the structure while building. The player selects one and picks its type. Without the joint tool, a press on a joint also means its members, so the list opens.
@@ -168,6 +171,7 @@ Joints so far, as a placeholder:
 - [How should players place and size a circle?](https://github.com/FaultySynapse/BridgeHorizons/issues/120)
 - [Is it one joint or several where three or more members meet?](https://github.com/FaultySynapse/BridgeHorizons/issues/81)
 - [How strong should glue and bolts be, and what is left when they fail?](https://github.com/FaultySynapse/BridgeHorizons/issues/122)
+- [How should a bridge be joined to its pilings?](https://github.com/FaultySynapse/BridgeHorizons/issues/219)
 - [What should trimming do to price, and to later changes?](https://github.com/FaultySynapse/BridgeHorizons/issues/165)
 - [Which preset shapes should there be, and how far can they be changed?](https://github.com/FaultySynapse/BridgeHorizons/issues/185)
 - [How should cables behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/166)

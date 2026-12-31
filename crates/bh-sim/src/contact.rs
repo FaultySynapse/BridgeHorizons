@@ -1,4 +1,4 @@
-//! Lets the parts of glued and sliding joints push on each other, and glues them.
+//! Lets parts push on each other where one is cut back to the other, and glues or bolts them there.
 
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
@@ -84,7 +84,7 @@ pub(crate) fn touch(
     // Along a long edge few enough to stay fast, and along a short one always enough.
     let widest = (size.min(size_of(kept)) / POINTS).max(whole / MOST);
     let mut contacts = Vec::new();
-    let glue = joint.joint.bond(&kept.material, &cut.material);
+    let glue = joint.bond(&kept.material, &cut.material);
     let mut spots = Vec::new();
     for run in &runs {
         let length = length(run);

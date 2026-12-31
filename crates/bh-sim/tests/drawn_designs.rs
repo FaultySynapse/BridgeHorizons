@@ -1506,3 +1506,21 @@ fn bolts_through_what_is_cut_away_are_no_bond() {
     assert_eq!(result.bonds.len(), 1, "{:?}", result.bonds);
     assert_eq!(result.bonds[0].left, 1.0);
 }
+
+#[test]
+fn the_ground_above_what_goes_through_it_still_holds() {
+    // A beam through a bank, a metre below its top, and a post that stands above it.
+    let concrete = Anchor {
+        body: straight(
+            MaterialId::Concrete,
+            &[(-10.0, -2.0, 4.0), (10.0, -2.0, 4.0)],
+        ),
+    };
+    let beam = straight(MaterialId::Timber, &[(-12.0, -1.5, 1.0), (12.0, -1.5, 1.0)]);
+    let post = straight(MaterialId::Timber, &[(0.0, -0.5, 1.0), (0.0, 4.0, 1.0)]);
+    let analysis = analyse(vec![beam, post], vec![concrete]).unwrap();
+    let result = analysis.under_own_weight();
+    let ([_, weighs], [_, up]) = (total(&result.weights), total(&result.ground));
+    assert_within(up, -weighs, 1e-6);
+    assert!(analysis.sag() < 1e-3, "{}", analysis.sag());
+}

@@ -104,7 +104,7 @@ fn mesh_whole(
     }
     let mut swept = sweep(shape, 0, &edges)?;
     let around = |joint: &Joint| -> Option<Circle> {
-        let cuts = joint.joint.cuts_back();
+        let cuts = joint.cuts_back();
         let PartId::Member(kept) = joint.kept else {
             return None;
         };

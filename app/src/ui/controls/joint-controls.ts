@@ -7,6 +7,8 @@ export interface JointState {
   choices: JointType['type'][];
   /** How much of what its bolts or glue can take is used, where 1 is the limit. Null if unknown. */
   used: number | null;
+  /** Whether it is with the ground. */
+  onGround: boolean;
 }
 
 export interface JointActions {
@@ -29,6 +31,15 @@ const JOINT_HINTS: Record<JointType['type'], string> = {
   glued: 'They are glued along the marked edge, and it can come off',
   slide: 'They slide along the marked edge and can lift off',
   separate: 'They pass each other without touching',
+};
+
+const GROUND_HINTS: Record<JointType['type'], string> = {
+  merged: 'It is one solid piece with the ground here',
+  bolted:
+    'It sits in the ground, and bolts keep it from lifting off or sliding. The bolts can fail',
+  glued: 'It is glued to the ground along the marked edge, and it can come off',
+  slide: 'It rests on the ground along the marked edge, and can slide and lift off',
+  separate: 'It passes the ground without touching',
 };
 
 /** Sets up the selected joint, whether or not the joint tool picked it. */
@@ -67,8 +78,9 @@ export class JointControls {
   }
 }
 
-export function jointHint({ type, used }: JointState): string {
-  return used === null ? JOINT_HINTS[type] : describeBond(used);
+export function jointHint({ type, used, onGround }: JointState): string {
+  if (used !== null) return describeBond(used);
+  return (onGround ? GROUND_HINTS : JOINT_HINTS)[type];
 }
 
 /** What the joint tool says when no joint is selected. */

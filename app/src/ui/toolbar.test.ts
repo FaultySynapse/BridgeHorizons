@@ -35,6 +35,15 @@ const STATE: ToolbarState = {
   canRedo: false,
 };
 
+test('says how a joint holds, with a member or with the ground', () => {
+  const choices = ['bolted', 'slide'] as const;
+  const joint = { type: 'bolted' as const, choices: [...choices], used: null, onGround: false };
+  expect(hintFor({ ...STATE, joint })).toMatch(/bolted together/);
+  const onGround = { ...joint, onGround: true };
+  expect(hintFor({ ...STATE, joint: onGround })).toMatch(/^It sits in the ground/);
+  expect(hintFor({ ...STATE, joint: { ...onGround, used: 0.5 } })).toMatch(/50%/);
+});
+
 test('says what the active tool is waiting for', () => {
   expect(hintFor(STATE)).toBe('A note');
   expect(hintFor({ ...STATE, tool: 'build' })).toBe('Drag from where the member starts to its end');

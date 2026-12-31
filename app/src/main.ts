@@ -775,6 +775,7 @@ function jointState(): JointState | null {
     type: joint.joint.type,
     choices: joint.choices.map(({ type }) => type),
     used: usedJoints().get(drawnJoint) ?? null,
+    onGround: joint.between.some((part) => 'anchor' in part),
   };
 }
 

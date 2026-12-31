@@ -178,7 +178,7 @@ test('either part of a joint with an edge can keep the space', async ({ page, ha
   // Gluing them keeps that choice.
   const cut = await cost(page).textContent();
   await type(page).selectOption('glued');
-  await expect(hint(page)).toHaveText(/glued along the marked edge/);
+  await expect(hint(page)).toHaveText(/glued to the ground along the marked edge/);
   await expect(cost(page)).toHaveText(cut ?? '');
   await press(page, 'Keep the other');
   await expect(cost(page)).toHaveText(whole ?? '');
@@ -187,7 +187,7 @@ test('either part of a joint with an edge can keep the space', async ({ page, ha
 test('says how near a joint is to giving way, and when it does', async ({ page, hasTouch }) => {
   const percent = async () => Number((await hint(page).innerText()).match(/(\d+)%/)?.[1]);
   await pickLeftJoint(page, hasTouch);
-  await expect(hint(page)).toHaveText(/bolted together/);
+  await expect(hint(page)).toHaveText(/bolts keep it from lifting/);
   await showStress(page);
   await pickLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/pulled hardest, \d+% of what this joint can take/);

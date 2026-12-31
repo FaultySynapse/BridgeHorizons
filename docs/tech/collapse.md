@@ -28,7 +28,7 @@ Steps use the second-order backward difference formula. It takes almost nothing 
 3. `step` with the loads for each moment. Loads act at points of the material, so they follow it. **Use 120 steps per second.** A step much longer than the last is taken in parts.
 4. Read movement, speed and stress at any time. Movement is true to scale.
 
-Parts that rest on others with [contacts](analysis.md#contacts) slide and lift off as they move. Which points press is first taken from the last step, and the stiffness includes how a push turns as the parts do. A part that swings on a small circle still needs a few factorisations for every step.
+Parts that rest on others with [contacts](analysis.md#contacts) slide and lift off as they move. Which points press is first taken from the last step, and the stiffness includes how a push turns as the parts do. The shape at rest is first looked for with all points pressing, and once that gets slow, with those that do. A part that swings on a small circle still needs a few factorisations for every step.
 
 It knows nothing about vehicles, pass criteria or playback.
 
@@ -127,7 +127,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 - A cable that snaps under a high pull whips back, and a heavy load that comes on at once makes cables shake. Either can take several times longer to compute than it plays ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)).
 - Merged joints never break. Members break beside them.
-- Glue and bolts snap, and do not stretch first ([#122](https://github.com/FaultySynapse/BridgeHorizons/issues/122)). Parts fall through each other where bolts have failed.
+- Glue and bolts snap, and do not stretch first ([#122](https://github.com/FaultySynapse/BridgeHorizons/issues/122)). Members fall through each other where bolts have failed. The ground still holds them.
 - Stress at the sharp corner of a joint grows as the mesh is refined, so the load at which a member breaks there depends on the mesh.
 - Members resist breaking where the lines across them are tilted by more than about 53°, as they can be near very sharp corners.
 - A corner that belongs to one element is not judged. A member held all across its end breaks one element away from there, at slightly more than its true strength.

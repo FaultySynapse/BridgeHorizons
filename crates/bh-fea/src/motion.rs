@@ -41,6 +41,8 @@ const MOST_OVERSHOOT: f64 = 0.5;
 const MAX_SHORTENINGS: usize = 8;
 /// Tries at finding a shape at rest.
 const REST_TRIES: usize = 30;
+/// A try at that is slow if its change is more than this share of the one before.
+const SLOW: f64 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MotionError {
@@ -448,12 +450,23 @@ impl Motion {
         let mut u = self.now.displacements.clone();
         self.factor = None;
         let mut unbalanced = self.unbalanced(step, &u);
+        // All points of contacts at first, because without them parts could seem loose.
+        let all = vec![1; self.followers.len()];
+        self.pressing.clone_from(&all);
+        let mut last_size = f64::INFINITY;
         for _ in 0..REST_TRIES {
             if self.make_room_at(&u) {
                 unbalanced = self.unbalanced(step, &u);
             }
-            let matrix = self.matrix(step, &u, false);
-            let ldl = Ldl::new(&matrix).map_err(|_| MotionError::NoRest)?;
+            let ldl = match Ldl::new(&self.matrix(step, &u, false)) {
+                Ok(ldl) => ldl,
+                Err(_) if self.pressing != all => {
+                    self.pressing.clone_from(&all);
+                    last_size = f64::INFINITY;
+                    continue;
+                }
+                Err(_) => return Err(MotionError::NoRest),
+            };
             let mut change = unbalanced.clone();
             ldl.solve_in_place(&mut change);
             self.work.factorisations += 1;
@@ -465,6 +478,7 @@ impl Motion {
             // Newton's method squares the error, so the next change would be far smaller.
             if size <= TOLERANCE.sqrt() / 10.0 {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
+                self.pressing = all;
                 self.make_room_at(&u);
                 Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
                 if most_used(&self.model, &u)
@@ -482,6 +496,11 @@ impl Motion {
                 self.follow();
                 return Ok(());
             }
+            // Points that have come off hold nothing back, and counting them only slows this down.
+            if size > SLOW * last_size {
+                self.pressing = self.pressing(&u);
+            }
+            last_size = size;
             if shorten {
                 self.shorten_if_too_far(step, &change, &mut u, &mut unbalanced);
             } else {
