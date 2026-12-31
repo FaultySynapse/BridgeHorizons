@@ -39,3 +39,35 @@ test('beds lie side by side, with rock right below them', () => {
     expect(position.y - height / 2).toBeCloseTo(-5);
   }
 });
+
+test('clay meets the rock below it all along a slope', () => {
+  const [clay, rock] = terrain(
+    [
+      [0, 0],
+      [7, -2],
+      [20, -4],
+    ],
+    {
+      from: -4,
+      foot: [[0, -14]],
+      beds: [
+        {
+          to: 20,
+          material: 'soil',
+          rock: [
+            [0, -3],
+            [10, -9],
+          ],
+        },
+      ],
+    },
+  );
+  if (!clay || !rock) throw new Error('One is missing');
+  const under = clay.body.stations.map(({ position: { x, y }, height }) => [x, y - height / 2]);
+  const top = topOf(rock);
+  expect(under.length).toBe(top.length);
+  under.forEach(([x, y], i) => {
+    expect(top[i]?.x).toBe(x);
+    expect(top[i]?.y).toBeCloseTo(y as number);
+  });
+});

@@ -24,28 +24,37 @@ export function terrain(
 ): Anchor[] {
   return beds.flatMap(({ to, material, rock }, i) => {
     const range = [beds[i - 1]?.to ?? from, to] as const;
-    const top = layer(material, range, surface, rock ?? foot);
+    // Layers on top of each other share their stations, or their edges would not meet on a slope.
+    const xs = stationsAt(range, [surface, rock ?? [], foot]);
+    const top = layer(material, xs, surface, rock ?? foot);
     const isHard = material === 'rock' || material === 'concrete';
     // Soft ground leans on what is beside it.
     const upper: Anchor = isHard ? { body: top } : { body: top, goesOn: 'both' };
-    return rock ? [upper, { body: layer('rock', range, rock, foot) }] : [upper];
+    return rock ? [upper, { body: layer('rock', xs, rock, foot) }] : [upper];
   });
 }
 
-function layer(
-  material: Bed['material'],
-  [from, to]: readonly [number, number],
-  top: Profile,
-  bottom: Profile,
-): Anchor['body'] {
-  const corners = [...top, ...bottom].map(([x]) => x).filter((x) => x > from && x < to);
+/** Places to measure at: both ends, each point of the profiles, and enough between them. */
+function stationsAt([from, to]: readonly [number, number], profiles: readonly Profile[]): number[] {
+  const corners = profiles
+    .flat()
+    .map(([x]) => x)
+    .filter((x) => x > from && x < to);
   const ends = [...new Set([from, ...corners, to])].sort((a, b) => a - b);
-  const xs = ends.flatMap((x, i) => {
+  return ends.flatMap((x, i) => {
     const before = ends[i - 1];
     if (before === undefined) return [x];
     const count = Math.ceil((x - before) / STEP);
     return Array.from({ length: count }, (_, k) => before + ((x - before) * (k + 1)) / count);
   });
+}
+
+function layer(
+  material: Bed['material'],
+  xs: readonly number[],
+  top: Profile,
+  bottom: Profile,
+): Anchor['body'] {
   const stations = xs.map((x) => {
     const [high, low] = [heightAt(top, x), heightAt(bottom, x)];
     return { position: { x, y: (high + low) / 2 }, height: high - low };

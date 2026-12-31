@@ -89,6 +89,22 @@ pub(crate) fn sweep(
 
 /// The same for a block of hard ground, which is far thicker than most members.
 pub(crate) fn sweep_piling(member: &Member, edges: &[[Point; 2]]) -> Result<Swept, ModelError> {
+    sweep_as(member, 0, Fine::At(edges), across_piling(member))
+}
+
+/// The same for a [layer](CurveType::Layer) of any ground. `joined` are the stretches in which others
+/// are joined to it, from left to right in the design plane.
+pub(crate) fn sweep_layer(member: &Member, joined: &[[f64; 2]]) -> Result<Swept, ModelError> {
+    let across = if member.material.properties().slides_at.is_some() {
+        ACROSS
+    } else {
+        across_piling(member)
+    };
+    sweep_as(member, 0, Fine::Near(joined), across)
+}
+
+/// How many elements hard ground has through its depth.
+fn across_piling(member: &Member) -> usize {
     let deepest = deepest(member);
     let long: f64 = (member.stations.windows(2))
         .map(|w| w[1].position - w[0].position)
@@ -96,25 +112,7 @@ pub(crate) fn sweep_piling(member: &Member, edges: &[[Point; 2]]) -> Result<Swep
         .sum();
     let element = PILING_ELEMENT.min(deepest.min(long) / ACROSS_PILING);
     // Up to rounding.
-    let across = (deepest / element - 0.1).ceil() as usize;
-    sweep_as(member, 0, Fine::At(edges), across.clamp(ACROSS, MAX_ACROSS))
-}
-
-/// The same for a [layer](CurveType::Layer) of any ground. `joined` are the stretches in which others
-/// are joined to it, from left to right in the design plane.
-pub(crate) fn sweep_layer(member: &Member, joined: &[[f64; 2]]) -> Result<Swept, ModelError> {
-    if member.material.properties().slides_at.is_some() {
-        sweep_as(member, 0, Fine::Near(joined), ACROSS)
-    } else {
-        let deepest = deepest(member);
-        let across = (deepest / PILING_ELEMENT - 0.1).ceil() as usize;
-        sweep_as(
-            member,
-            0,
-            Fine::Near(joined),
-            across.clamp(ACROSS, MAX_ACROSS),
-        )
-    }
+    ((deepest / element - 0.1).ceil() as usize).clamp(ACROSS, MAX_ACROSS)
 }
 
 fn deepest(member: &Member) -> f64 {
@@ -752,6 +750,22 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn a_shallow_layer_of_rock_has_as_many_elements_through_its_depth_as_a_block() {
+        let depth = |curve| {
+            let mut rock = member(curve, &[(0.0, 0.0, 2.0), (20.0, 0.0, 2.0)]);
+            rock.material = MaterialId::Rock;
+            across_piling(&rock)
+        };
+        assert_eq!(depth(CurveType::Layer), 4);
+        assert_eq!(depth(CurveType::Straight), 4);
+        let mut rock = member(CurveType::Layer, &[(0.0, 0.0, 2.0), (20.0, 0.0, 2.0)]);
+        rock.material = MaterialId::Rock;
+        let mesh = sweep_layer(&rock, &[]).unwrap().mesh;
+        // With nothing on it, its elements are 2.5 m long.
+        assert_eq!(mesh.elements.len(), 8 * 4);
     }
 
     /// Checks every element and returns the total area.
