@@ -25,11 +25,14 @@ const OVERLOAD: f64 = 1.5;
 /// that is better than both. This shrinks to nothing.
 const DETOUR: f64 = 0.1;
 
-/// How much worse than the best of them a rival may be at the start, as a multiple. Those in a dear
-/// material hardly ever catch up, and thin steel takes longest to test.
+/// How much worse than the best of them a rival may be at the start, as a multiple. By the end this
+/// shrinks to 1. Those in a dear material hardly ever catch up, and thin steel takes longest to test.
 const WORST_RIVAL: f64 = 1.6;
 /// Starts that cost this many times as much as a plain beam that holds are not looked at.
 const DEAREST_START: f64 = 2.0;
+
+/// Times in a race that rivals are compared.
+const ROUNDS: usize = 6;
 
 /// How long to search.
 #[derive(Debug, Clone, Copy)]
@@ -95,41 +98,34 @@ pub fn search(brief: &Brief, effort: Effort, report: &mut dyn FnMut(String)) -> 
     report("beams tried".to_owned());
 
     for (at, aim) in aims.iter().enumerate() {
-        let turn = |kind: usize| Random::new(effort.seed ^ ((at * 1000 + kind) as u64) << 20);
-        let improve = |(kind, start): &(usize, Vec<Look>), known: Option<f64>| {
-            let mut run = Run {
-                brief,
-                aim,
-                at,
-                best: known,
-                crashes: &crashes,
-                log: Vec::new(),
-            };
-            run.improve(start, effort.looks / 2, &mut turn(*kind));
-            run.log
+        let race = |starts: Vec<Vec<Look>>, first_turn: usize, known: Option<f64>| {
+            let runs = (starts.into_iter().enumerate())
+                .map(|(i, start)| {
+                    let turn = (at * 1000 + first_turn + i) as u64;
+                    Run {
+                        brief,
+                        aim,
+                        at,
+                        crashes: &crashes,
+                        best: known,
+                        current: start[0].clone(),
+                        start,
+                        seen: HashSet::new(),
+                        random: Random::new(effort.seed ^ turn << 20),
+                        log: Vec::new(),
+                    }
+                })
+                .collect();
+            race(runs, effort.looks / 2)
         };
-        let rivals: Vec<_> = rivals(brief, aim, dearest(aim), &crashes)
-            .into_iter()
-            .enumerate()
-            .collect();
-        for tried in parallel::map(&rivals, |rival| improve(rival, None))
-            .into_iter()
-            .flatten()
-        {
+        for tried in race(rivals(brief, aim, dearest(aim), &crashes), 0, None) {
             log.add(&aims, tried);
         }
         if let Some(best) = log.best[at].clone() {
             report(format!("{}: ${:.0} so far", aim.name, best.cost));
-            let finals: Vec<_> = (0..FINALS)
-                .filter_map(|i| {
-                    let best = look(brief, aim, best.structure.clone(), &crashes)?;
-                    Some((RIVALS + i, vec![best]))
-                })
-                .collect();
-            for tried in parallel::map(&finals, |start| improve(start, Some(best.cost)))
-                .into_iter()
-                .flatten()
-            {
+            let finals = (look(brief, aim, best.structure, &crashes))
+                .map_or(Vec::new(), |look| vec![vec![look]; FINALS]);
+            for tried in race(finals, RIVALS, Some(best.cost)) {
                 log.add(&aims, tried);
             }
         }
@@ -240,49 +236,86 @@ fn rivals(brief: &Brief, aim: &Aim, dearest: f64, crashes: &Crashes) -> Vec<Vec<
     rivals
 }
 
+/// Improves rivals side by side. After each round, those that are too far behind drop out.
+fn race(runs: Vec<Run>, looks: usize) -> Vec<Tried> {
+    let mut runs: Vec<Mutex<Run>> = runs.into_iter().map(Mutex::new).collect();
+    let mut log = Vec::new();
+    parallel::map(&runs, |run| run.lock().unwrap().start());
+    for round in 0..ROUNDS {
+        let part = |i| i as f64 / ROUNDS as f64;
+        let first = looks * round / ROUNDS;
+        let last = looks * (round + 1) / ROUNDS;
+        parallel::map(&runs, |run| {
+            let mut run = run.lock().unwrap();
+            for look in first..last {
+                run.improve(1.0 - look as f64 / looks as f64);
+            }
+        });
+        let mut badness = Vec::new();
+        for run in &mut runs {
+            let run = run.get_mut().unwrap();
+            log.append(&mut run.log);
+            badness.push(run.current.badness());
+        }
+        let best = badness.iter().copied().fold(f64::INFINITY, f64::min);
+        let limit = best * (1.0 + (WORST_RIVAL - 1.0) * (1.0 - part(round + 1)));
+        let mut badness = badness.into_iter();
+        runs.retain(|_| badness.next().is_some_and(|badness| badness <= limit));
+    }
+    log
+}
+
 /// One rival on its way.
 struct Run<'a> {
     brief: &'a Brief,
     aim: &'a Aim,
     /// Which of the [`aims`] it is.
     at: usize,
+    crashes: &'a Crashes,
     /// The cost of the cheapest that a test confirmed.
     best: Option<f64>,
-    crashes: &'a Crashes,
+    /// Its thicknesses, from the most promising on.
+    start: Vec<Look>,
+    current: Look,
+    /// Every design that it looked at, as text.
+    seen: HashSet<String>,
+    random: Random,
     log: Vec<Tried>,
 }
 
 impl Run<'_> {
-    /// Changes the design again and again, and goes on from what is better or hardly worse. Whatever is
-    /// cheaper than the best so far and looks as if it holds is tested, and dropped if it does not.
-    fn improve(&mut self, from: &[Look], looks: usize, random: &mut Random) {
+    /// Starts from a thickness that holds, if there is one. That is worth more than one that costs less.
+    fn start(&mut self) {
+        for look in std::mem::take(&mut self.start) {
+            if look.is_worth_a_test() && self.confirm(&look) {
+                self.current = look;
+                return;
+            }
+        }
+    }
+
+    /// Changes the design once, and goes on from what is better or hardly worse. Whatever is cheaper than
+    /// the best so far and looks as if it holds is tested, and dropped if it does not. `left` is the share
+    /// of the race that is still to come.
+    fn improve(&mut self, left: f64) {
         let mover = Mover::new(self.brief, |material| self.aim.allows(material));
-        let mut seen = HashSet::new();
-        // Something that holds is worth more to start from than something that costs less.
-        let holds = |look: &&Look| look.is_worth_a_test() && self.confirm(look);
-        let Some(mut current) = from.iter().find(holds).or(from.first()).cloned() else {
+        let changes = 1 + self.random.below(3);
+        let changed = (0..changes).try_fold(self.current.structure.clone(), |design, _| {
+            mover.change(&design, &mut self.random)
+        });
+        let Some(changed) = changed.filter(|d| self.seen.insert(format!("{d:?}"))) else {
             return;
         };
-        for done in 0..looks {
-            let left = 1.0 - done as f64 / looks as f64;
-            let changes = 1 + random.below(3);
-            let changed = (0..changes).try_fold(current.structure.clone(), |design, _| {
-                mover.change(&design, random)
-            });
-            let Some(changed) = changed.filter(|d| seen.insert(format!("{d:?}"))) else {
-                continue;
-            };
-            let limit = current.badness() * (1.0 + DETOUR * left * left);
-            // The price is known long before the stress.
-            if cost_of(self.brief, &changed).is_none_or(|cost| cost >= limit) {
-                continue;
-            }
-            let Some(next) = look(self.brief, self.aim, changed, self.crashes) else {
-                continue;
-            };
-            if next.badness() < limit && self.confirm(&next) {
-                current = next;
-            }
+        let limit = self.current.badness() * (1.0 + DETOUR * left * left);
+        // The price is known long before the stress.
+        if cost_of(self.brief, &changed).is_none_or(|cost| cost >= limit) {
+            return;
+        }
+        let Some(next) = look(self.brief, self.aim, changed, self.crashes) else {
+            return;
+        };
+        if next.badness() < limit && self.confirm(&next) {
+            self.current = next;
         }
     }
 
@@ -323,14 +356,19 @@ mod tests {
             brief: &brief,
             aim: &aims[0],
             at: 0,
-            best: None,
             crashes: &crashes,
+            best: None,
+            current: from[0].clone(),
+            start: from.to_vec(),
+            seen: HashSet::new(),
+            random: Random::new(1),
             log: Vec::new(),
         };
-        run.improve(&from, 0, &mut Random::new(1));
+        run.start();
         let passed: Vec<bool> = run.log.iter().map(|tried| tried.passed).collect();
         assert_eq!(passed, [false, true]);
         assert_eq!(run.best, Some(from[1].cost));
+        assert_eq!(run.current.cost, from[1].cost);
     }
 
     #[test]
