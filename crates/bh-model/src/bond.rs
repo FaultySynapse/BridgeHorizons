@@ -44,6 +44,17 @@ impl Bond {
         }
     }
 
+    /// Bolts that are cast into the ground, for each square metre of the seat that a member has in it.
+    /// The ground bears whatever presses on the seat, so they only keep the member from lifting off
+    /// and from sliding along it.
+    ///
+    /// PLACEHOLDER: one bolt as thick as a thumb for each 0.06 m², which the ground lets go of before
+    /// it snaps. They give as far as bolts between members. The same for every material.
+    pub(crate) const ANCHOR_BOLTS: Self = Self {
+        strength: 5e6,
+        stiffness: 5e9,
+    };
+
     /// How far it gives before it fails, in metres.
     pub fn limit(&self) -> f64 {
         self.strength / self.stiffness

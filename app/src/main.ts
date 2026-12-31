@@ -791,12 +791,13 @@ function jointStates(): JointState[] {
   const { joints, drawnJoints } = tools;
   if (joints.length === 0) return [];
   const used = usedJoints();
-  return joints.map(({ joint, choices }, i) => {
+  return joints.map(({ between, joint, choices }, i) => {
     const drawnJoint = drawnJoints[i];
     return {
       type: joint.type,
       choices: choices.map(({ type }) => type),
       used: (drawnJoint && used.get(drawnJoint)) ?? null,
+      onGround: between.some((part) => 'anchor' in part),
     };
   });
 }

@@ -41,6 +41,8 @@ const MOST_OVERSHOOT: f64 = 0.5;
 const MAX_SHORTENINGS: usize = 8;
 /// Tries at finding a shape at rest.
 const REST_TRIES: usize = 30;
+/// A try at that is slow if its change is more than this share of the one before.
+const SLOW: f64 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MotionError {
@@ -487,12 +489,15 @@ impl Motion {
             loads,
         };
         // A slender part that bends far has to overshoot on its way, so that comes first.
-        self.find_rest(&step, false).or_else(|error| {
-            if !self.can_yield() {
-                return Err(error);
-            }
-            self.find_rest(&step, true)
-        })
+        let before = self.pressing.clone();
+        let mut found = self.find_rest(&step, false);
+        if found.is_err() && self.can_yield() {
+            found = self.find_rest(&step, true);
+        }
+        if found.is_err() {
+            self.pressing = before;
+        }
+        found
     }
 
     fn find_rest(&mut self, step: &Step, shorten: bool) -> Result<(), MotionError> {
@@ -500,12 +505,23 @@ impl Motion {
         let mut u = self.now.displacements.clone();
         self.factor = None;
         let mut unbalanced = self.unbalanced(step, &u);
+        // All points of contacts at first, because without them parts could seem loose.
+        let all = vec![1; self.followers.len()];
+        self.pressing.clone_from(&all);
+        let mut last_size = f64::INFINITY;
         for _ in 0..REST_TRIES {
             if self.make_room_at(&u) {
                 unbalanced = self.unbalanced(step, &u);
             }
-            let matrix = self.matrix(step, &u, false);
-            let ldl = Ldl::new(&matrix).map_err(|_| MotionError::NoRest)?;
+            let ldl = match Ldl::new(&self.matrix(step, &u, false)) {
+                Ok(ldl) => ldl,
+                Err(_) if self.pressing != all => {
+                    self.pressing.clone_from(&all);
+                    last_size = f64::INFINITY;
+                    continue;
+                }
+                Err(_) => return Err(MotionError::NoRest),
+            };
             let mut change = unbalanced.clone();
             ldl.solve_in_place(&mut change);
             self.work.factorisations += 1;
@@ -515,8 +531,13 @@ impl Motion {
                 break;
             }
             // Newton's method squares the error, so the next change would be far smaller.
-            if size <= TOLERANCE.sqrt() / 10.0 {
+            let is_close = size <= TOLERANCE.sqrt() / 10.0;
+            let pressing = self.pressing(&u);
+            // Points that have come off hold nothing back. Counting them makes each change too small.
+            let must_drop = is_close && pressing != self.pressing;
+            if is_close && !must_drop {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
+                self.pressing = all;
                 self.make_room_at(&u);
                 Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
                 if self.is_folded(&u)
@@ -535,6 +556,10 @@ impl Motion {
                 self.follow();
                 return Ok(());
             }
+            if must_drop || size > SLOW * last_size {
+                self.pressing = pressing;
+            }
+            last_size = size;
             if shorten {
                 self.shorten_if_too_far(step, &change, &mut u, &mut unbalanced);
             } else {
@@ -1365,5 +1390,12 @@ mod tests {
         ldl.solve_in_place(&mut found);
         let off = (found.iter().zip(&way)).fold(0.0f64, |most, (a, b)| most.max((a - b).abs()));
         assert!(off < 0.02, "{off}");
+
+        // The block is held by nothing but the bump, so it finds no rest, and nothing has changed.
+        let mut loads = Loads::new(&motion.model);
+        loads.body(&motion.model, |_| [0.0, 1.0]).unwrap();
+        motion.pressing = vec![0, 1];
+        assert_eq!(motion.rest(&loads), Err(MotionError::NoRest));
+        assert_eq!(motion.pressing, [0, 1]);
     }
 }

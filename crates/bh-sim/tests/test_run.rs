@@ -861,8 +861,8 @@ fn a_glued_block_is_pulled_off_a_ceiling() {
 }
 
 #[test]
-fn a_bolted_plate_is_pulled_off_a_wall() {
-    // It laps over a bank of concrete by half a metre along all of its length.
+fn a_bolted_plate_is_pulled_out_of_its_seat() {
+    // It sits half a metre deep in the underside of a bank.
     let concrete = straight(MaterialId::Concrete, &[(-4.0, 3.0, 2.0), (4.0, 3.0, 2.0)]);
     let site = Site {
         anchors: vec![Anchor {
@@ -878,8 +878,89 @@ fn a_bolted_plate_is_pulled_off_a_wall() {
         joints: vec![],
         ..Structure::default()
     };
-    // Twice what concrete takes when it is pushed, for each metre.
-    let bolts = 2.0 * 30e6 * 2.0 * 0.5 * WIDTH;
+    // Anchor bolts along its top and both ends.
+    let bolts = 5e6 * (2.0 + 2.0 * 0.5) * WIDTH;
     let share = pulled_off(&plate, &site, bolts);
     assert!((0.8..1.02).contains(&share), "{share} of its strength");
+}
+
+#[test]
+fn the_ground_bears_what_is_bolted_to_it_however_hard_that_is_pressed_down() {
+    let column = |joint| Structure {
+        members: vec![straight(
+            MaterialId::Steel,
+            &[(-1.0, 0.25, 1.0), (1.0, 0.25, 1.0)],
+        )],
+        joints: joined(PartId::Member(0), PartId::Anchor(0), joint),
+        ..Structure::default()
+    };
+    let concrete = straight(MaterialId::Concrete, &[(-4.0, -1.5, 3.0), (4.0, -1.5, 3.0)]);
+    let site = Site {
+        anchors: vec![Anchor {
+            body: concrete,
+            goes_on: None,
+        }],
+    };
+    let mut run = TestRun::new(&column(JointType::Bolted), &site, WIDTH).unwrap();
+    // More than three times what the bolts would take the other way.
+    let bolts = 5e6 * (2.0 + 2.0 * 0.25) * WIDTH;
+    let elements = &run.structure().model().mesh.elements;
+    let mut load = Pull {
+        elements: elements.iter().filter(|e| e.section == 0).count(),
+        newtons_per_second: 3.0 * bolts,
+    };
+    let recording = run.record(70, &mut load);
+    let end = &recording.frames.last().unwrap().result;
+    assert_eq!(end.bonds[0].left, 1.0);
+    let deepest = (end.displacements.iter()).fold(0.0, |least: f64, [_, y]| least.min(*y));
+    assert!(deepest > -0.01, "{deepest}");
+}
+
+/// Lifts the only member harder and harder until its bolts have let go, and then no more.
+struct Lift {
+    pull: Pull,
+    lets_go: f64,
+}
+
+impl LoadCase for Lift {
+    fn forces(&mut self, structure: &Motion, time: f64) -> Vec<Force> {
+        if structure.model().bonds[0].spots.is_empty() {
+            self.lets_go = self.lets_go.min(time);
+            return vec![];
+        }
+        self.pull.forces(structure, time)
+    }
+}
+
+#[test]
+fn a_block_whose_anchor_bolts_have_failed_drops_back_into_its_seat() {
+    let concrete = straight(MaterialId::Concrete, &[(-4.0, -1.5, 3.0), (4.0, -1.5, 3.0)]);
+    let site = Site {
+        anchors: vec![Anchor {
+            body: concrete,
+            goes_on: None,
+        }],
+    };
+    let block = straight(MaterialId::Steel, &[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)]);
+    let mut run = start(vec![block], site);
+    let elements = &run.structure().model().mesh.elements;
+    let mut load = Lift {
+        pull: Pull {
+            elements: elements.iter().filter(|e| e.section == 0).count(),
+            newtons_per_second: -5e6 * 3.0 * WIDTH,
+        },
+        lets_go: f64::INFINITY,
+    };
+    let recording = run.record(300, &mut load);
+    assert!(load.lets_go < 2.0, "{}", load.lets_go);
+    let heights = |frame: &bh_sim::Frame| -> Vec<f64> {
+        (frame.result.displacements.iter())
+            .map(|[_, y]| *y)
+            .collect()
+    };
+    let highest = (recording.frames.iter().flat_map(heights)).fold(0.0, f64::max);
+    // Several times as far as the bolts give.
+    assert!(highest > 0.003, "{highest}");
+    let end = heights(recording.frames.last().unwrap());
+    assert!(end.iter().all(|y| y.abs() < 0.02), "{end:?}");
 }
