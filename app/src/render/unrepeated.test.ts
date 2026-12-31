@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { expect, test } from 'vitest';
 import { hazy } from './haze';
+import { solidMaterial } from './materials';
 import { unrepeated, varied } from './unrepeated';
 
 const { lambert, physical } = ShaderLib;
@@ -28,6 +29,18 @@ test('every picture of a material is taken from the same places', () => {
 test('only parts that may move do, and only in the direction they may', () => {
   expect(varied(lambert.fragmentShader, { shift: [1, 0] })).toContain('vec2(1, 0)');
   expect(varied(lambert.fragmentShader, { shade: 0.1 })).not.toContain('pictureAt');
+});
+
+test('makes large areas lighter and darker', () => {
+  const shader = varied(lambert.fragmentShader, { shade: 0.1 });
+  const at = shader.indexOf('diffuseColor.rgb *= 1.0 + 0.100');
+  expect(at).toBeGreaterThan(shader.indexOf('#include <map_fragment>'));
+  expect(at).toBeLessThan(shader.indexOf('#include <color_fragment>'));
+});
+
+test('what is built of a material gets its variation', () => {
+  const key = (material: 'steel' | 'cable') => solidMaterial(material).customProgramCacheKey();
+  expect(key('steel')).not.toBe(key('cable'));
 });
 
 test('fails if there is nothing to change, as after an update of the renderer', () => {

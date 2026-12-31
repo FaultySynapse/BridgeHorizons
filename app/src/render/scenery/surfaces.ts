@@ -167,7 +167,7 @@ const MAKE = {
   river: () => water([48, 72, 82]),
   sea: () => water([36, 66, 84]),
   mud: () => water([92, 88, 66]),
-  footing: () => lit({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }),
+  footing: () => wide({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }, LINED),
   foliage,
   hills: () => hills([84, 104, 62], 41),
   sandHills: () => hills([186, 138, 106], 43),
