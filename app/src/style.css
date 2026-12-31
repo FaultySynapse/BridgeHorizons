@@ -173,9 +173,6 @@ body {
 /* The labels change, so their widths must not. */
 .playback button {
   width: 6rem;
-}
-
-.playback button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -433,13 +430,6 @@ body {
   box-shadow: none;
 }
 
-.toolbar .primary:disabled {
-  border-color: var(--edge);
-  background: #fff;
-  box-shadow: none;
-  color: inherit;
-}
-
 .toolbar button:disabled {
   opacity: 0.4;
 }
@@ -645,6 +635,8 @@ body {
   /* Two rows and a bit, so that it shows there is more. */
   .toolbar {
     max-height: 7.5rem;
+    /* For the ring around the control in focus. */
+    scroll-padding-block: 6px;
     box-sizing: border-box;
     overflow-y: auto;
   }
@@ -813,12 +805,18 @@ body {
   }
 
   .toolbar.tools button {
-    min-width: 2.5rem;
     padding: 0 0.125rem;
   }
 
-  .toolbar.tools .icon-only {
-    min-width: 2.25rem;
+  /* All the width there is, for the largest buttons that fit. During a test only one is left. */
+  .toolbar.tools:not(:has([hidden])) {
+    box-sizing: border-box;
+    width: calc(100% - 1rem);
+  }
+
+  .toolbar.tools:not(:has([hidden])) button {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   /* No room for a line inside. */
@@ -827,7 +825,7 @@ body {
   }
 }
 
-/* On the narrowest phones, tighter buttons keep the toolbar to two lines. */
+/* On the narrowest phones, everything is tighter. */
 @media (max-width: 22rem) {
   .layers {
     width: calc(100% - 4rem);
@@ -860,13 +858,12 @@ body {
     padding-inline: 0.125rem;
   }
 
-  .toolbar.tools button {
-    min-width: 2.375rem;
-    padding: 0;
+  .toolbar.tools:not(:has([hidden])) {
+    width: calc(100% - 8px);
   }
 
-  .toolbar.tools .icon-only {
-    min-width: 2rem;
+  .toolbar.tools button {
+    padding: 0;
   }
 
   .toolbar .primary {

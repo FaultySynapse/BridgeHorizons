@@ -134,16 +134,31 @@ button.panel:focus-visible,
   white-space: nowrap;
 }
 
-/* High contrast drops shadows and backgrounds. */
+/* High contrast drops shadows and backgrounds. With the id, this wins over the look of each menu. */
 @media (forced-colors: active) {
-  [aria-pressed="true"],
-  [aria-expanded="true"] {
+  #ui [aria-pressed="true"],
+  #ui [aria-expanded="true"] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
   }
 
+  #ui [aria-pressed="true"]:focus-visible,
+  #ui [aria-expanded="true"]:focus-visible {
+    outline-color: CanvasText;
+  }
+
+  #ui .sign [aria-pressed="true"]:focus-visible {
+    outline-color: HighlightText;
+  }
+
   .sign-button:focus-visible {
     outline: 4px solid Highlight;
+  }
+
+  /* Colours that mean something. */
+  .legend .bar,
+  .swatch {
+    forced-color-adjust: none;
   }
 }
