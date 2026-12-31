@@ -33,6 +33,7 @@ import {
   type AchievementStanding,
   type Analysis,
   type JointShape,
+  type Outcome,
   startEngine,
   type TestLoad,
 } from './engine';
@@ -149,7 +150,10 @@ ui.append(header);
 const modes = new Modes(modeChanged);
 // Before the cost, whose width changes, so that the switch never moves.
 const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
-const hud = new Hud(header);
+const hud = new Hud(
+  header,
+  challenge.goal.find((part) => part.type === 'costsAtMost')?.cost ?? null,
+);
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
@@ -184,6 +188,8 @@ let problem: string | null = null;
 let madePattern: { design: Design; state: PatternState['made'] } | null = null;
 /** Whether the game picked the road, because the player marked none. */
 let roadPicked = false;
+/** What the cost of the design decides already about each part of the goal. */
+let outcomesSoFar: Outcome[] = challenge.goal.map(() => ({ type: 'undecided' }));
 /** What the design could still earn. */
 let withinReach: AchievementStanding[] = challenge.achievements.map(() => 'possible');
 const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, (latest) => {
@@ -210,8 +216,12 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   });
   showHandles();
   showAnalysis();
-  hud.setCost(latest.cost);
+  outcomesSoFar = latest.goal;
   withinReach = latest.achievements;
+  hud.setCost(
+    latest.cost,
+    latest.goal.some((part) => part.type === 'notMet' && part.reason.type === 'overBudget'),
+  );
   showScore();
   showToolbar();
   tools.membersDrawn();
@@ -539,7 +549,7 @@ function showScore(time = player.active ? player.time : 0): void {
   const score =
     status.state === 'playing'
       ? scoreAt(status.report, time)
-      : scoreOfDesign(challenge.goal.length, withinReach);
+      : scoreOfDesign(outcomesSoFar, withinReach);
   goals.update(score);
   if (score.verdict === 'passed') keep(score.achievements);
 }

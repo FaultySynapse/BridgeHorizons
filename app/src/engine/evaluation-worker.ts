@@ -1,5 +1,6 @@
 import {
   achievementsWithinReach,
+  goalBeforeTest,
   memberAxis,
   memberMiddles,
   memberOutlines,
@@ -25,7 +26,7 @@ type PlainJoint = Omit<JointShape, 'region'> & { rings: Rings };
 type PlainPart = Omit<MemberPart, 'area'> & { rings: Rings };
 
 serve(
-  ({ structure, site, width, achievements, route, parts }: EvaluationRequest): Evaluation => {
+  ({ structure, site, width, goal, achievements, route, parts }: EvaluationRequest): Evaluation => {
     const cost = structureCost(structure, site, width);
     const outlines = memberOutlines(structure, site) as Rings[][];
     return {
@@ -44,6 +45,7 @@ serve(
         }),
       ),
       cost,
+      goal: goalBeforeTest(goal, cost),
       achievements: achievementsWithinReach(achievements, structure, site, cost),
       road: route
         ? {

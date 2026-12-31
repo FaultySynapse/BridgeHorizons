@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, press, wholeTest } from './drawing';
+import { drawBridge, drawStrongBridge, press, thicken, wholeTest } from './drawing';
 
 const goals = (page: Page) => page.getByRole('region', { name: 'Goals' });
 const verdict = (page: Page) => page.locator('.verdict');
@@ -63,7 +63,7 @@ test('what a test earned is kept for other designs and the next visit', async ({
   await press(page, 'Goals');
   await expect(goals(page).getByText('Earned')).toHaveCount(0);
   await runTest(page);
-  await expect(line(/across/)).toContainText('Passed');
+  await expect(goals(page).getByText('Passed')).toBeVisible();
   await expect(line(/stress/)).toContainText('Earned');
   await expect(line(/timber/)).not.toContainText('Earned');
   await expect(line(/stress/).locator('.medal[data-earned]')).toBeVisible();
@@ -75,7 +75,7 @@ test('what a test earned is kept for other designs and the next visit', async ({
   await press(page, 'Undo');
   await expect(page.getByText('Cost $0')).toBeVisible();
   await press(page, 'Goals');
-  await expect(line(/across/)).toContainText('Passed');
+  await expect(goals(page).getByText('Passed')).toBeVisible();
   await expect(line(/stress/)).toContainText('Earned');
   // The new design still has to earn it for itself.
   await expect(mark(page, /stress/)).toHaveAccessibleName('open');
@@ -103,6 +103,25 @@ test('a bridge that drops the vehicle does not pass', async ({ page }) => {
   await expect(mark(page, /across/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('missed');
   await expect(goals(page).getByText('Passed')).toHaveCount(0);
+});
+
+test('a bridge over budget holds in the test, but does not pass', async ({ page }) => {
+  const cross = page.getByRole('img', { name: 'Over budget' });
+  await drawStrongBridge(page);
+  await expect(page.getByText(/^of \$9.000$/)).toBeVisible();
+  await expect(cross).toBeHidden();
+  await thicken(page);
+  // Known before any test.
+  await expect(cross).toBeVisible();
+  await press(page, 'Goals');
+  await expect(mark(page, /budget/)).toHaveAccessibleName('missed');
+  await expect(mark(page, /across/)).toHaveAccessibleName('open');
+  await press(page, 'Goals');
+  await runTest(page);
+  await expect(verdict(page)).toHaveText(/^Not passed: \$[\d,]+ over budget$/);
+  await press(page, 'Goals');
+  await expect(mark(page, /across/)).toHaveAccessibleName('done');
+  await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(0);
 });
 
 test('the list and the verdict fit on a narrow phone', async ({ page }) => {

@@ -56,6 +56,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.hud .budget {
+  font-weight: 400;
+}
+
+/* Has a sign too, so that colour is not needed to see it. */
+.hud[data-over] :is(span, i) {
+  color: var(--sign-red);
+  font-weight: 700;
+}
+
 /* Just above the place it is about, wherever that is on the view. */
 .reading {
   position: fixed;
@@ -300,6 +310,7 @@ body {
 }
 
 .goals h2 {
+  display: flex;
   margin: 0 0 0.25rem;
   font-size: 0.875rem;
   font-weight: 800;
@@ -699,6 +710,19 @@ body {
   /* The open list leaves less of the view, so the explanation makes way. */
   #ui:has(> .goals:not([hidden])) .legend p {
     display: none;
+  }
+}
+
+/* On phones the budget goes below the cost, so that both fit beside the modes. */
+@media (max-width: 34.99rem), (max-height: 30rem) {
+  .hud {
+    padding-block: 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.25;
+  }
+
+  .hud .cost {
+    display: block;
   }
 }
 

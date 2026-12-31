@@ -24,6 +24,14 @@ test('says why a test was not passed', () => {
   );
 });
 
+test('says how far over budget a design is that holds', () => {
+  const reason = { type: 'overBudget', by: 300 } as const;
+  const goal = [{ type: 'met', time: 8 } as const, { type: 'notMet', time: 0, reason } as const];
+  expect(describeVerdict({ verdict: 'failed', goal, achievements: [] })).toBe(
+    'Not passed: $300 over budget',
+  );
+});
+
 test('describes achievements by their own numbers', () => {
   expect(describeAchievement({ type: 'costsAtMost', cost: 6000 })).toMatch(/at most \$6.?000/);
   expect(describeAchievement({ type: 'keepsClearOfFailure', margin: 0.1 })).toMatch(/90\s?%/);
