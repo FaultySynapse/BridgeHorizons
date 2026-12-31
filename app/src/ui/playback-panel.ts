@@ -45,15 +45,18 @@ export class PlaybackPanel {
     this.timeline.step = 'any';
     this.timeline.setAttribute('aria-label', 'Time');
     this.timeline.addEventListener('input', () => actions.seek(Number(this.timeline.value)));
-    this.timeline.addEventListener('pointerdown', () => {
+    this.timeline.addEventListener('pointerdown', ({ pointerId, button }) => {
+      // A menu that opens instead can swallow the end of the press.
+      if (button !== 0) return;
       actions.hold(true);
       const gone = new AbortController();
-      const letGo = () => {
+      const letGo = (event: PointerEvent) => {
+        if (event.pointerId !== pointerId) return;
         gone.abort();
         actions.hold(false);
       };
       // Anywhere, because a drag can end beside the timeline.
-      for (const end of ['pointerup', 'pointercancel']) {
+      for (const end of ['pointerup', 'pointercancel'] as const) {
         window.addEventListener(end, letGo, { signal: gone.signal });
       }
     });

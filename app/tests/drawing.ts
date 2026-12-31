@@ -102,18 +102,14 @@ export const testing = (page: Page) => page.workers().some((w) => w.url().includ
 export async function wholeTest(page: Page): Promise<string> {
   await expect.poll(() => testing(page), { timeout: 20_000 }).toBe(false);
   const timeline = page.getByRole('slider', { name: 'Time' });
-  let end = '';
-  await expect
-    .poll(
-      async () => {
-        const before = end;
-        end = (await timeline.getAttribute('max')) ?? '';
-        return end !== '' && end === before;
-      },
-      { intervals: [200] },
-    )
-    .toBe(true);
-  return end;
+  let end: string | null;
+  do {
+    end = await timeline.getAttribute('max');
+    // It changes in every frame until it is done, but not always in the first.
+    await drawn(page);
+    await drawn(page);
+  } while (end !== (await timeline.getAttribute('max')));
+  return end ?? '';
 }
 
 /** Whether a pixel has the colour of joints that fail. */

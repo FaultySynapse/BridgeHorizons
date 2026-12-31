@@ -58,6 +58,26 @@ test('a truck crosses a strong bridge, and nothing breaks', async ({ page }) => 
   expect((await picture(page)).equals(before)).toBe(false);
 });
 
+test('the timeline does not slip away while it is held', async ({ page }) => {
+  await drawStrongBridge(page);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await pressButton(page, 'Test');
+  await expect(playback(page)).toBeVisible();
+  const box = await timeline(page).boundingBox();
+  if (!box) throw new Error('Not shown');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const length = await timeline(page).getAttribute('max');
+  await expect.poll(() => testing(page), { timeout: 20_000 }).toBe(false);
+  await drawn(page);
+  expect(await timeline(page).getAttribute('max')).toBe(length);
+  // Let go somewhere else.
+  await page.mouse.move(box.x + box.width / 2, box.y - 100);
+  await page.mouse.up();
+  expect(Number(await wholeTest(page))).toBeGreaterThan(Number(length) + 1);
+});
+
 test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }) => {
   // It rests on the left bank by less than a metre, and reaches over the gap.
   await draw(page, 0.17, 0.6, 0.5, 'steel');
