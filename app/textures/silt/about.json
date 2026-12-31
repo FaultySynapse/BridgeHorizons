@@ -1,0 +1,9 @@
+{
+  "use": "Soft wet ground to build on",
+  "order": 11,
+  "metres": 4,
+  "maps": ["colour", "height", "roughness"],
+  "moves": [1, 1],
+  "status": "needs generation run",
+  "rounds": []
+}

@@ -1,0 +1,1 @@
+Turn the picture you just made into a height map with exactly the same layout, framing and size. Pure greyscale: white is the highest point, black is the lowest, mid grey is the average surface. Show only real relief, such as grains, cracks and gaps. Ignore colour, stains and shadows. No lighting, no text, no border.

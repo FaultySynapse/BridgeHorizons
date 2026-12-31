@@ -1,0 +1,1 @@
+Turn the picture you just made into a roughness map with exactly the same layout, framing and size. Pure greyscale: black is mirror-smooth and shiny, white is completely dull. Show only where the surface is smoother or rougher, such as worn, wet or dirty areas. No lighting, no text, no border.

@@ -1,0 +1,16 @@
+{
+  "use": "Canyon walls and cut face",
+  "order": 12,
+  "metres": 8,
+  "maps": [
+    "colour",
+    "height"
+  ],
+  "moves": [
+    1,
+    1
+  ],
+  "status": "needs generation run",
+  "rounds": [],
+  "waitsFor": "layers in the canyon walls and cut face"
+}
