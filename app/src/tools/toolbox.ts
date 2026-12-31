@@ -126,6 +126,10 @@ export class Toolbox implements PointerInputHandlers {
       this.cancel();
       return;
     }
+    if (this.tool.takeBack()) {
+      this.options.onPreview();
+      return;
+    }
     editor.apply(dropMember);
     editor.apply(dropPattern);
     if (editor.design === design) this.pick('modify');
@@ -171,11 +175,12 @@ export class Toolbox implements PointerInputHandlers {
 
   /** Changes that and the pattern that was just made. */
   pickPattern(kind: PatternKind): void {
-    this.newPattern = kind;
     this.changePattern(({ count }) => ({
       kind,
       count: fittingCount(kind, count, this.options.patterns.limits.mostSteps),
     }));
+    // One that has no room for this kind stays as it was.
+    this.newPattern = this.options.editor.design.pattern?.kind ?? kind;
     this.options.onPreview();
   }
 

@@ -1,8 +1,16 @@
 import type { MaterialId, Member, Point, Station } from '../engine';
-import { rounded } from './adjust';
 import { nearestOnPath } from './path';
+import {
+  distance,
+  lengthOf,
+  nearestAlong,
+  placesAlong,
+  type Rail,
+  type Rails,
+  SAME_PLACE,
+} from './rails';
 
-// Members that repeat between two rails. A rail is the middle of a member, or a side of a new truss.
+// Members that repeat between two rails.
 
 /**
  * Posts stand between the rails. A zigzag goes from one to the other and back. Braced posts have a
@@ -10,17 +18,14 @@ import { nearestOnPath } from './path';
  */
 export type PatternKind = 'posts' | 'zigzag' | 'braced' | 'crossed';
 
-/** Short straight steps along the middle of a member, with its height there. */
-export type Rail = readonly Station[];
-
 export interface Pattern {
   readonly kind: PatternKind;
   readonly material: MaterialId;
   /** How many steps it takes from one end of the rails to the other. */
   readonly count: number;
-  /** Of each member between the rails. */
+  /** Of each of its members. */
   readonly height: number;
-  readonly rails: readonly [Rail, Rail];
+  readonly rails: Rails;
   /** Whether the rails are members that belong to the pattern. If not, others were there before. */
   readonly ownRails: boolean;
 }
@@ -45,9 +50,6 @@ const STEP_LENGTH: Record<PatternKind, number> = {
 
 /** A member that has less than this share of its length in the open is left out. */
 const LEAST_IN_THE_OPEN = 0.25;
-
-/** Rails that are nearer to level with each other than this are joined straight across. */
-const MOSTLY_PARALLEL = Math.cos(Math.PI / 4);
 
 /**
  * The sides of a truss in the box between two corners, along the longer way. The first is the one
@@ -91,40 +93,59 @@ export function nextCount({ kind, count }: Pattern, direction: number, mostSteps
 }
 
 /** A count that makes steps about as long as the rails are apart. */
-export function usualCount(kind: PatternKind, rails: Pattern['rails'], mostSteps: number): number {
+export function usualCount(kind: PatternKind, rails: Rails, mostSteps: number): number {
   const samples = 16;
-  const [a, b] = placesAlong(rails, samples);
-  const apart = average(a.map(({ position }, i) => distance(position, b[i]?.position)));
-  const length = Math.max(lengthOf(a), lengthOf(b));
-  return fittingCount(kind, length / (apart * STEP_LENGTH[kind]), mostSteps);
+  const counts = placesAlong(rails, samples).map(([a, b]) => {
+    const apart = average(a.map(({ position }, i) => distance(position, b[i]?.position)));
+    return Math.max(lengthOf(a), lengthOf(b)) / (apart * STEP_LENGTH[kind]);
+  });
+  return fittingCount(kind, Math.max(...counts), mostSteps);
 }
 
 /** The members of a pattern: first its rails, if they belong to it. None if there is no room. */
 export function patternMembers(pattern: Pattern): Member[] {
-  const { rails, ownRails, height, material } = pattern;
-  const lines = linesOf(pattern).filter(([a, b]) => isInTheOpen(a.position, b.position, rails));
-  const straight = (stations: Station[]): Member => ({ material, curve: 'straight', stations });
-  const between = lines.map((line) => straight(line.map(({ position }) => ({ position, height }))));
-  return ownRails ? [...rails.map((rail) => straight(usedPart(rail, lines))), ...between] : between;
+  const { ownRails, height, material } = pattern;
+  const thick = (rail: Rail): Rail => rail.map(({ position }) => ({ position, height }));
+  const [a, b] = pattern.rails;
+  const rails: Rails = ownRails ? [thick(a), thick(b)] : [a, b];
+  const lines = linesOf({ ...pattern, rails }).filter(([from, to]) =>
+    isInTheOpen(from.position, to.position, rails),
+  );
+  const straight = (stations: Rail): Member => ({
+    material,
+    curve: 'straight',
+    stations: [...thick(stations)],
+  });
+  const sides = ownRails ? rails.flatMap((rail) => usedPart(rail, lines)) : [];
+  return [...sides, ...lines].map(straight);
 }
 
-/** A rail from the first to the last place that something is joined to it, so that no end hangs loose. */
-function usedPart(rail: Rail, lines: [Station, Station][]): Station[] {
-  const [start] = rail;
-  const path = [...rail];
-  const used = lines.flat().filter(({ position }) => {
-    const place = nearestOnPath(path, path, position);
-    return place !== null && place.distance < 1e-6;
-  });
-  const from = (station: Station) => distance(station.position, start?.position);
-  const sorted = used.sort((a, b) => from(a) - from(b));
-  const [first, last] = [sorted[0], sorted.at(-1)];
-  return first && last && first !== last ? [first, last] : path;
+/**
+ * A rail from the first to the last place where something is joined to it, so that no end hangs
+ * loose. None if that is one place, as at the top of a triangle.
+ */
+function usedPart(rail: Rail, lines: [Station, Station][]): Rail[] {
+  const used = lines
+    .flat()
+    .map(({ position }) => ({ position, ...nearestAlong(rail, position) }))
+    .filter((place) => place.distance < SAME_PLACE)
+    .sort((a, b) => a.along - b.along);
+  const [first, last] = [used[0], used.at(-1)];
+  if (!first || !last) return [rail];
+  if (last.along - first.along < SAME_PLACE) return [];
+  return [[first, last].map(({ position }) => ({ position, height: rail[0]?.height ?? 0 }))];
 }
 
 /** Both ends of each member between the rails. */
 function linesOf({ kind, count, rails }: Pattern): [Station, Station][] {
-  const [a, b] = placesAlong(rails, count);
+  return placesAlong(rails, count).flatMap((places) => linesBetween(kind, count, places));
+}
+
+function linesBetween(
+  kind: PatternKind,
+  count: number,
+  [a, b]: [Station[], Station[]],
+): [Station, Station][] {
   const line = (from: Station | undefined, to: Station | undefined): [Station, Station][] =>
     from && to ? [[from, to]] : [];
   if (kind === 'zigzag') {
@@ -147,66 +168,8 @@ function linesOf({ kind, count, rails }: Pattern): [Station, Station][] {
   return [...posts, ...slopes];
 }
 
-/**
- * Places at equal steps along both rails, one more than there are steps. Rails that run about the
- * same way are joined straight across, where they lie beside each other. Others, such as a mast and
- * the deck beside it, are divided each on its own, from where they are nearest to each other.
- */
-function placesAlong([a, b]: Pattern['rails'], count: number): [Station[], Station[]] {
-  const steps = Array.from({ length: count + 1 }, (_, i) => i / count);
-  const [along, other] = [directionOf(a), directionOf(b)];
-  const alike = along.x * other.x + along.y * other.y;
-  if (Math.abs(alike) >= MOSTLY_PARALLEL) {
-    const sign = Math.sign(alike);
-    const way = { x: along.x + sign * other.x, y: along.y + sign * other.y };
-    const size = Math.hypot(way.x, way.y);
-    const measure = ({ position: { x, y } }: Station) => (x * way.x + y * way.y) / size;
-    const [ofA, ofB] = [a.map(measure), b.map(measure)];
-    const from = Math.max(Math.min(...ofA), Math.min(...ofB));
-    const to = Math.min(Math.max(...ofA), Math.max(...ofB));
-    if (to > from) {
-      const places = (rail: Rail, measures: number[]) =>
-        steps.map((share) => placeAt(rail, measures, from + share * (to - from)));
-      return [places(a, ofA), places(b, ofB)];
-    }
-  }
-  const divide = (rail: Rail) => {
-    const measures = distancesAlong(rail);
-    return steps.map((share) => placeAt(rail, measures, share * (measures.at(-1) ?? 0)));
-  };
-  const reversed = (rail: Rail) => [...rail].reverse();
-  const starts: [Rail, Rail][] = [
-    [a, b],
-    [a, reversed(b)],
-    [reversed(a), b],
-    [reversed(a), reversed(b)],
-  ];
-  const gap = ([[p], [q]]: [Rail, Rail]) => distance(p?.position, q?.position);
-  const [first, second] = starts.reduce((best, next) => (gap(next) < gap(best) ? next : best));
-  return [divide(first), divide(second)];
-}
-
-/** Where a rail first reaches a measure, given that of each of its places. */
-function placeAt(rail: Rail, measures: number[], wanted: number): Station {
-  for (const [i, a] of rail.entries()) {
-    const [b, from, to] = [rail[i + 1], measures[i] ?? 0, measures[i + 1] ?? 0];
-    if (!b || (from - wanted) * (to - wanted) > 0) continue;
-    const share = from === to ? 0 : (wanted - from) / (to - from);
-    const mix = (p: number, q: number) => rounded(p + share * (q - p));
-    return {
-      position: { x: mix(a.position.x, b.position.x), y: mix(a.position.y, b.position.y) },
-      height: mix(a.height, b.height),
-    };
-  }
-  // Only rounding errors lead past an end.
-  const [first, last] = [rail[0], rail.at(-1)] as [Station, Station];
-  const isFirst =
-    Math.abs((measures[0] ?? 0) - wanted) <= Math.abs((measures.at(-1) ?? 0) - wanted);
-  return isFirst ? first : last;
-}
-
 /** Whether enough of a line lies outside both rails to be of use. */
-function isInTheOpen(from: Point, to: Point, rails: Pattern['rails']): boolean {
+function isInTheOpen(from: Point, to: Point, rails: Rails): boolean {
   if (distance(from, to) === 0) return false;
   const samples = 20;
   const open = Array.from({ length: samples }, (_, i) => (i + 0.5) / samples).filter((share) => {
@@ -219,28 +182,5 @@ function isInTheOpen(from: Point, to: Point, rails: Pattern['rails']): boolean {
   return open.length / samples >= LEAST_IN_THE_OPEN;
 }
 
-/** From one end to the other, one metre long. */
-function directionOf(rail: Rail): Point {
-  const [a, b] = [rail[0]?.position, rail.at(-1)?.position];
-  const length = distance(a, b);
-  return a && b && length > 0
-    ? { x: (b.x - a.x) / length, y: (b.y - a.y) / length }
-    : { x: 0, y: 0 };
-}
-
-/** How far each place is from the start, along the rail. */
-function distancesAlong(rail: Rail): number[] {
-  let sum = 0;
-  return rail.map(({ position }, i) => {
-    if (i > 0) sum += distance(rail[i - 1]?.position, position);
-    return sum;
-  });
-}
-
-const lengthOf = (rail: Rail) => distancesAlong(rail).at(-1) ?? 0;
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 const averageHeight = (rail: Rail) => average(rail.map(({ position }) => position.y));
-
-function distance(a: Point | undefined, b: Point | undefined): number {
-  return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : Number.POSITIVE_INFINITY;
-}

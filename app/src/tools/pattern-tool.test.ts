@@ -175,3 +175,31 @@ test('another drag leaves the last pattern as it is', () => {
   world.tools.back();
   expect(members(world)).toEqual(made);
 });
+
+test('the first member stays picked while two fingers move the view', () => {
+  const world = begin();
+  press(world, 3, 0);
+  // The second finger takes over from a press that has begun.
+  world.tools.grab(pixel(6, 3));
+  world.tools.cancel();
+  world.tools.pinch(pixel(6, 3), pixel(5, 3), 1.2);
+  expect(world.tools.filling).toBe('second');
+  world.tools.toggle('build');
+  world.tools.toggle('pattern');
+  expect(world.tools.filling).toBe('first');
+});
+
+test('a change that would leave nothing of a pattern is refused', () => {
+  const world = begin();
+  drag(world, [0, 10], [12, 13]);
+  const [rail] = world.editor.design.pattern?.rails ?? [];
+  if (!rail) throw new Error('No pattern');
+  const { tools, editor } = world;
+  // An arch that only leaves its deck in the middle, where one post fits but no single step does.
+  const top = [at(0, 10), at(6, 13), at(12, 10)].map((position) => ({ position, height: 0.5 }));
+  tools.changePattern(() => ({ kind: 'braced', count: 2, rails: [rail, top], ownRails: false }));
+  expect(members(world)).toHaveLength(3);
+  const before = editor.design;
+  tools.changePattern(() => ({ kind: 'posts', count: 1 }));
+  expect(editor.design).toBe(before);
+});

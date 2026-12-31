@@ -3,6 +3,7 @@ import { DesignTest } from './design-test';
 import {
   canRemovePoint,
   changeHeight,
+  changePattern,
   chosen,
   confirmPattern,
   dropPattern,
@@ -706,11 +707,13 @@ function showToolbar(): void {
 }
 
 function patternState(): PatternState['made'] {
-  const { pattern } = editor.design;
+  const { design } = editor;
+  const { pattern } = design;
   if (!pattern) return null;
   const { count, height } = pattern;
   const canGo = (direction: number) =>
-    nextCount(pattern, direction, PATTERN_LIMITS.mostSteps) !== count;
+    changePattern(design, { count: nextCount(pattern, direction, PATTERN_LIMITS.mostSteps) }) !==
+    design;
   return { count, height, canHaveMore: canGo(1), canHaveFewer: canGo(-1) };
 }
 

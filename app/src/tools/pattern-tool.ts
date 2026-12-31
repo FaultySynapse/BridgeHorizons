@@ -141,7 +141,7 @@ export class PatternTool extends Tool {
   }
 
   override get busy(): boolean {
-    return this.start !== null || this.first !== null || this.waitingTaps.length > 0;
+    return this.start !== null;
   }
 
   override takeBack(): boolean {
@@ -151,11 +151,15 @@ export class PatternTool extends Tool {
     return true;
   }
 
+  /** The first member stays picked, so that the player can move the view with two fingers. */
   override cancel(): void {
     this.endDrag();
-    this.first = null;
     this.pointedMember = null;
     this.waitingTaps = [];
+  }
+
+  override putDown(): void {
+    this.first = null;
     this.refused = false;
   }
 

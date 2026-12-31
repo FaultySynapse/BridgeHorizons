@@ -9,11 +9,11 @@ import {
   type Pattern,
   type PatternKind,
   patternMembers,
-  type Rail,
   railsInBox,
   usualCount,
 } from './pattern';
 import { addPattern, changePattern, confirmPattern, dropPattern } from './pattern-edits';
+import type { Rail } from './rails';
 
 const at = (x: number, y: number): Point => ({ x, y });
 const rail = (...places: [number, number][]): Rail =>
@@ -154,6 +154,49 @@ test('a mast and a deck are joined from the corner outwards, however they were d
   expect(ends(patternMembers(pattern('posts', 2, [turned, deck])))).toEqual(stays);
 });
 
+test('a mast in the middle of a deck has stays on both sides, also if it goes on below', () => {
+  const deck = rail([0, 0], [20, 0]);
+  const mirrored = [
+    [
+      [0, 0],
+      [10, 8],
+    ],
+    [
+      [5, 0],
+      [10, 4],
+    ],
+    [
+      [10, 4],
+      [15, 0],
+    ],
+    [
+      [10, 8],
+      [20, 0],
+    ],
+  ]
+    .map((places) => JSON.stringify(places))
+    .sort();
+  for (const foot of [0, -3]) {
+    for (const mast of [rail([10, foot], [10, 8]), rail([10, 8], [10, foot])]) {
+      expect(sorted(patternMembers(pattern('posts', 2, [mast, deck])))).toEqual(mirrored);
+      expect(sorted(patternMembers(pattern('posts', 2, [deck, mast])))).toEqual(mirrored);
+    }
+  }
+});
+
+test('posts end at the side of a frame that faces the other member', () => {
+  const frame = rail([0, 0], [0, 5], [10, 5], [10, 0]);
+  const rails: Pattern['rails'] = [frame, rail([0, 8], [10, 8])];
+  expect(ends(patternMembers(pattern('posts', 2, rails)))).toEqual(
+    [0, 5, 10].map((x) => [
+      [x, 5],
+      [x, 8],
+    ]),
+  );
+  const zigzag = patternMembers(pattern('zigzag', 4, rails));
+  expect(sorted(zigzag)).toEqual(sorted(zigzag, 5));
+});
+
 test('there is nothing between members that lie in each other', () => {
   const deck = rail([0, 0], [10, 0]);
   const near = rail([0, 0.25], [10, 0.25]);
@@ -218,6 +261,31 @@ describe('a new truss', () => {
       [12, 3],
     ]);
   });
+});
+
+test('a truss is equally thick all over, whatever that was when it was drawn', () => {
+  for (const kind of ['posts', 'zigzag', 'braced', 'crossed'] as const) {
+    const members = patternMembers(pattern(kind, 4, LEVEL, true));
+    const heights = members.flatMap(({ stations }) => stations.map(({ height }) => height));
+    expect(new Set(heights), kind).toEqual(new Set([0.25]));
+  }
+});
+
+test('the smallest zigzag is a triangle', () => {
+  expect(ends(patternMembers(pattern('zigzag', 2, LEVEL, true)))).toEqual([
+    [
+      [0, 0],
+      [12, 0],
+    ],
+    [
+      [0, 0],
+      [6, 3],
+    ],
+    [
+      [6, 3],
+      [12, 0],
+    ],
+  ]);
 });
 
 describe('the number of steps', () => {
