@@ -11,6 +11,7 @@ import {
   Editor,
   EMPTY_DESIGN,
   isShape,
+  keepToMaterials,
   type Pattern,
   removeMember,
   removePoint,
@@ -106,6 +107,7 @@ import { listenToPointer } from './ui/pointer-input';
 import type { PullActions } from './ui/pull-button';
 import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
+import { describeSupply } from './ui/supply-text';
 import { Toolbar } from './ui/toolbar';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -174,6 +176,7 @@ const goals = new GoalPanel(
   scenario.name,
   challenge.goal,
   challenge.achievements,
+  describeSupply(scenario.materials, site.supply),
   showMap,
 );
 showKept();
@@ -182,7 +185,7 @@ const engine = startEngine();
 new Manual(document.body, header, {
   materials: scenario.materials,
   width: STRUCTURE_WIDTH,
-  load: () => engine.handbook(),
+  load: () => engine.handbook(site),
 });
 const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
@@ -486,8 +489,12 @@ void showGround();
 showClearances();
 const left = designs.enter(scenario.id);
 // As an edit, so that it is taken back if it is no longer possible. This also shows it.
-if (left) editor.apply((design) => ({ ...design, structure: left }));
-else show();
+// The level may have lost a material since.
+if (left) {
+  editor.apply((design) =>
+    keepToMaterials({ ...design, structure: left }, scenario.materials, heightsOf),
+  );
+} else show();
 
 async function showGround(): Promise<void> {
   const members = site.anchors.map(({ body }) => body);

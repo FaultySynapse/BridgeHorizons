@@ -130,9 +130,23 @@ export interface Anchor {
   goesOn?: 'start' | 'end' | 'both';
 }
 
-/** What is there before the player builds. */
+/** What is there before the player builds, and what can be had there. */
 export interface Site {
   anchors: Anchor[];
+  /** Everything is as usual without it. */
+  supply?: Supply;
+}
+
+/**
+ * What a scenario changes about prices and joints. The materials on offer are those of the
+ * `Scenario`.
+ */
+export interface Supply {
+  /** The share of the usual price that each costs here, such as 0.5 for half. */
+  materials?: Partial<Record<MaterialId, number>>;
+  joints?: Partial<Record<JointType['type'], number>>;
+  /** What cannot be used here. A member can always slide, so that it can rest on the ground. */
+  withoutJoints?: Exclude<JointType['type'], 'slide' | 'separate'>[];
 }
 
 /** Drives across during a test, from left to right. */
@@ -299,8 +313,8 @@ export interface MemberPart {
 
 /** One thing that the player pays for. */
 export interface CostLine {
-  /** Joints are together in one line for each rate. */
-  item: { type: 'material'; material: MaterialId } | { type: 'joints' };
+  /** Joints are together in one line, or in one for each type where the site changes the price of any. */
+  item: { type: 'material'; material: MaterialId } | { type: 'joints'; joint?: JointType['type'] };
   /** Cubic metres of a material, or square metres that joints cover, seen from the side. */
   amount: number;
   /** The price of each unit of the amount. */
@@ -502,13 +516,13 @@ export interface MaterialEntry {
   costPerVolume: number;
 }
 
-/** The numbers behind materials and joints, to look up. Mirrors `bh-model`, which explains each. */
+/** The numbers behind materials and joints on a site, to look up. Mirrors `bh-model`, which explains each. */
 export interface Handbook {
   /** What can be built with. */
   materials: MaterialEntry[];
   /** What only the ground is made of. */
   ground: MaterialEntry[];
-  joints: { joint: JointType; costPerVolume: number }[];
+  joints: { joint: JointType; costPerVolume: number; isAvailable: boolean }[];
   /** Pa */
   glueStrength: number;
   /** Pa */
