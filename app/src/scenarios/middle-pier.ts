@@ -3,7 +3,7 @@ import { HEAVY_TRUCK } from './vehicles';
 
 /**
  * PLACEHOLDER: a gap of 50 m with a block to stand on halfway, 3 m below the road, where steel is
- * cheap. None of its numbers are tuned (#132).
+ * cheap. Only its budget and cost targets are tuned (#267).
  */
 export const MIDDLE_PIER: Scenario = {
   id: 'middle-pier',
@@ -25,8 +25,8 @@ export const MIDDLE_PIER: Scenario = {
   },
   vehicleLook: 'truck',
   achievements: {
-    thrifty: { type: 'costsAtMost', cost: 9000 },
-    // None for a margin: no design that we tried has one within the budget.
+    thrifty: { type: 'costsAtMost', cost: 8500 },
+    sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     boltless: { type: 'withoutJoints', joint: { type: 'bolted' } },
     shoestring: { type: 'costsAtMost', cost: 7000 },
