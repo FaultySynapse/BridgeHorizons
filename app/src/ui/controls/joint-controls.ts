@@ -7,6 +7,8 @@ export interface JointState {
   choices: JointType['type'][];
   /** How much of what its bolts or glue can take is used, where 1 is the limit. Null if unknown. */
   used: number | null;
+  /** Whether it is with the ground. */
+  onGround: boolean;
 }
 
 export interface JointActions {
@@ -39,6 +41,15 @@ const JOINT_HINTS: Record<JointType['type'], string> = {
   glued: 'They are glued along the marked edge, and it can come off',
   slide: 'They slide along the marked edge and can lift off',
   separate: 'They pass each other without touching',
+};
+
+const GROUND_HINTS: Record<JointType['type'], string> = {
+  merged: 'It is one solid piece with the ground here',
+  bolted:
+    'It sits in the ground, and bolts keep it from lifting off or sliding. The bolts can fail',
+  glued: 'It is glued to the ground along the marked edge, and it can come off',
+  slide: 'It rests on the ground along the marked edge, and can slide and lift off',
+  separate: 'It passes the ground without touching',
 };
 
 /** What the picker is at while the selected joints differ. No type has this value. */
@@ -106,7 +117,8 @@ export function typeLabel(type: JointType['type'], able: number, all: number): s
 export function jointHint(joints: readonly JointState[]): string {
   const [only] = joints;
   if (only && joints.length === 1) {
-    return only.used === null ? JOINT_HINTS[only.type] : describeBond(only.used);
+    if (only.used !== null) return describeBond(only.used);
+    return (only.onGround ? GROUND_HINTS : JOINT_HINTS)[only.type];
   }
   const counts = (Object.keys(JOINT_NAMES) as JointType['type'][]).flatMap((type) => {
     const count = joints.filter((joint) => joint.type === type).length;

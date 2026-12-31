@@ -1516,3 +1516,110 @@ fn bolts_through_what_is_cut_away_are_no_bond() {
     assert_eq!(result.bonds.len(), 1, "{:?}", result.bonds);
     assert_eq!(result.bonds[0].left, 1.0);
 }
+
+/// How far a design sags that must be held up by as much as it weighs.
+fn sag_of_what_is_held(members: Vec<Member>, joints: Vec<JointSetting>, anchor: Anchor) -> f64 {
+    let analysis = analyse_joined(members, joints, vec![anchor]).unwrap();
+    let result = analysis.under_own_weight();
+    let ([_, weighs], [_, up]) = (total(&result.weights), total(&result.ground));
+    assert_within(up, -weighs, 1e-6);
+    analysis.sag()
+}
+
+#[test]
+fn what_is_bolted_to_the_ground_leaves_none_of_it_unable_to_hold() {
+    let post = |height, top| {
+        straight(
+            MaterialId::Timber,
+            &[(0.0, -5.0, height), (0.0, top, height)],
+        )
+    };
+    let pier = |half: f64| block(-half, half, -2.0, 4.0);
+    // Through the whole pier, wider than it, and just as wide and high.
+    let same = straight(MaterialId::Timber, &[(-1.0, -2.0, 4.0), (1.0, -2.0, 4.0)]);
+    for (member, half) in [(post(1.0, 4.0), 1.0), (post(3.0, 4.0), 1.0), (same, 1.0)] {
+        let sag = sag_of_what_is_held(vec![member], vec![], pier(half));
+        assert!(sag < 1e-3, "{sag}");
+    }
+    // Two that take up all of it between them.
+    let halves =
+        [-1.0, 1.0].map(|x| straight(MaterialId::Timber, &[(x, -5.0, 2.0), (x, 4.0, 2.0)]));
+    let sag = sag_of_what_is_held(halves.into(), vec![], pier(2.0));
+    assert!(sag < 1e-3, "{sag}");
+}
+
+#[test]
+fn a_post_on_the_ground_stays_held_where_a_deck_is_bolted_down() {
+    let deck = straight(MaterialId::Steel, &[(-3.0, -0.5, 1.0), (3.0, -0.5, 1.0)]);
+    let post = straight(MaterialId::Timber, &[(0.0, -0.5, 1.0), (0.0, 4.0, 1.0)]);
+    let ground = PartId::Anchor(0);
+    let joints = vec![
+        join(PartId::Member(0), PartId::Member(1), JointType::Separate),
+        join(
+            PartId::Member(1),
+            ground,
+            JointType::Glued { kept: Some(ground) },
+        ),
+    ];
+    let sag = sag_of_what_is_held(vec![deck, post], joints, block(-5.0, 5.0, -2.0, 4.0));
+    assert!(sag < 1e-3, "{sag}");
+}
+
+#[test]
+fn what_is_bolted_to_the_ground_takes_none_of_it_beside_a_member_that_does() {
+    let site = || block(-14.0, -10.0, -2.0, 4.0);
+    let beam = straight(MaterialId::Steel, &[(-13.0, -0.5, 1.0), (-11.5, -0.5, 1.0)]);
+    let post = straight(MaterialId::Timber, &[(-10.7, -2.0, 1.0), (-10.7, 4.0, 1.0)]);
+    let (beam_id, post_id, ground) = (PartId::Member(0), PartId::Member(1), PartId::Anchor(0));
+    let area_with = |joint| {
+        let joints = vec![
+            join(beam_id, ground, joint),
+            join(
+                post_id,
+                ground,
+                JointType::Glued {
+                    kept: Some(post_id),
+                },
+            ),
+        ];
+        let structure = Structure {
+            members: vec![beam.clone(), post.clone()],
+            joints,
+            ..Structure::default()
+        };
+        let anchors = vec![site()];
+        let run = TestRun::new(&structure, &Site { anchors }, WIDTH).unwrap();
+        let model = run.structure().model();
+        (0..model.mesh.elements.len())
+            .map(|e| {
+                let [a, b, c, d] =
+                    [0, 1, 2, 3].map(|n| model.mesh.nodes[model.mesh.elements[e].nodes[n]]);
+                ((c[0] - a[0]) * (d[1] - b[1]) - (c[1] - a[1]) * (d[0] - b[0])) / 2.0
+            })
+            .sum::<f64>()
+    };
+    assert_within(
+        area_with(JointType::Bolted),
+        area_with(JointType::Separate),
+        1e-9,
+    );
+}
+
+#[test]
+fn the_ground_above_what_goes_through_it_still_holds() {
+    // A beam through a bank, a metre below its top, and a post that stands above it.
+    let concrete = Anchor {
+        body: straight(
+            MaterialId::Concrete,
+            &[(-10.0, -2.0, 4.0), (10.0, -2.0, 4.0)],
+        ),
+        goes_on: None,
+    };
+    let beam = straight(MaterialId::Timber, &[(-12.0, -1.5, 1.0), (12.0, -1.5, 1.0)]);
+    let post = straight(MaterialId::Timber, &[(0.0, -0.5, 1.0), (0.0, 4.0, 1.0)]);
+    let analysis = analyse(vec![beam, post], vec![concrete]).unwrap();
+    let result = analysis.under_own_weight();
+    let ([_, weighs], [_, up]) = (total(&result.weights), total(&result.ground));
+    assert_within(up, -weighs, 1e-6);
+    assert!(analysis.sag() < 1e-3, "{}", analysis.sag());
+}

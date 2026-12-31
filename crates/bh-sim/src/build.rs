@@ -193,7 +193,7 @@ fn is_free_to_turn(circle: PartId, joints: &[Joint]) -> bool {
         .all(|joint| matches!(joint, JointType::Slide { .. } | JointType::Separate))
 }
 
-/// How the parts of each joint that cuts one of them back are held to each other, with its number.
+/// How the parts of each joint that meet along an edge are held to each other, with its number.
 fn edges(
     model: &Model,
     bodies: &[Body],
@@ -213,13 +213,13 @@ fn edges(
     // The space that a part leaves to others in all joints but one.
     let gives_up = |part: PartId, but: usize| -> Vec<&Outline> {
         (joints.iter().enumerate())
-            .filter(|(other, joint)| *other != but && joint.joint.cuts_back())
+            .filter(|(other, joint)| *other != but && joint.cuts_back())
             .filter(|(_, joint)| joint.between.contains(&part) && joint.kept != part)
             .map(|(_, joint)| &joint.region)
             .collect()
     };
     (joints.iter().enumerate())
-        .filter(|(_, joint)| joint.joint.cuts_back())
+        .filter(|(_, joint)| joint.meets_along_edge())
         .map(|(number, joint)| {
             let [a, b] = joint.between;
             let cut_part = if joint.kept == a { b } else { a };
