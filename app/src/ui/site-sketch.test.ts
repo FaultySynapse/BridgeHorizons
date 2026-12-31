@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { Backdrop } from '../backdrop';
 import type { Site, Vehicle } from '../engine';
 import { sketchSite } from './site-sketch';
 
@@ -22,6 +23,7 @@ test('draws the gap between the banks, up to the height of the far one', () => {
     { from: { x: -14, y: 0 }, to: { x: 14, y: 2 } },
     vehicle,
     'truck',
+    'forestRiver',
   );
   // Up is negative in SVG.
   expect(sketch).toContain('class="gap" d="M-10 0L10 -2"');
@@ -38,6 +40,7 @@ test('its frame holds the whole site and a vehicle longer than the bank', () => 
     { from: { x: -14, y: 0 }, to: { x: 14, y: 2 } },
     vehicle,
     'truck',
+    'forestRiver',
   );
   const [left, top, width, height] = (/viewBox="([^"]+)"/.exec(sketch)?.[1] ?? '')
     .split(' ')
@@ -54,7 +57,7 @@ test('a car is drawn lower than a truck, on as many wheels as it has', () => {
   const site = { anchors: [block(-14, -10, 0), block(10, 14, 0)] };
   const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
   const top = (look: 'car' | 'truck') => {
-    const sketch = sketchSite(site, route, vehicle, look);
+    const sketch = sketchSite(site, route, vehicle, look, 'forestRiver');
     expect(sketch.match(/class="wheel"/g)).toHaveLength(3);
     return Number(/class="cab"[^>]* y="([^"]+)"/.exec(sketch)?.[1]);
   };
@@ -66,7 +69,30 @@ test('draws each bank as what it is made of', () => {
   const soft = block(10, 14, 0);
   const site = { anchors: [block(-14, -10, 0), { body: { ...soft.body, material: 'soil' } }] };
   const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
-  const sketch = sketchSite(site as Site, route, vehicle, 'truck');
+  const sketch = sketchSite(site as Site, route, vehicle, 'truck', 'forestRiver');
   expect(sketch.match(/class="concrete"/g)).toHaveLength(1);
   expect(sketch.match(/class="soil"/g)).toHaveLength(1);
+});
+
+test('shows what is in the gap and behind it, deeper where the place is', () => {
+  const site = { anchors: [block(-14, -10, 0), block(10, 14, 0)] };
+  const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
+  const draw = (backdrop: Backdrop) => sketchSite(site, route, vehicle, 'truck', backdrop);
+  const depth = (sketch: string, floor: string) => {
+    const y = Number(new RegExp(`class="${floor}"[^>]* y="([^"]+)"`).exec(sketch)?.[1]);
+    const [, top = 0, , height = 0] = (/viewBox="([^"]+)"/.exec(sketch)?.[1] ?? '')
+      .split(' ')
+      .map(Number);
+    expect(y).toBeLessThan(top + height);
+    return y;
+  };
+  const river = draw('forestRiver');
+  expect(river).toContain('class="hills"');
+  const canyon = draw('canyon');
+  expect(canyon).toContain('class="rocks"');
+  expect(depth(canyon, 'water')).toBeGreaterThan(depth(river, 'water'));
+  const road = draw('cityRoad');
+  expect(road).toContain('class="near"');
+  expect(road).not.toContain('class="water"');
+  expect(depth(road, 'road')).toBeGreaterThan(2);
 });

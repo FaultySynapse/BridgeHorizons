@@ -15,7 +15,7 @@ import {
 } from 'three';
 
 /** PLACEHOLDER (#17): light on a clear day, tuned by eye. Towards the sun, from the bridge. */
-const SUN = new Vector3(-22, 34, 30).normalize();
+export const SUN = new Vector3(-22, 34, 30).normalize();
 const SHADOW_PIXELS = 2048;
 /** Metres. */
 const STEP = 4;

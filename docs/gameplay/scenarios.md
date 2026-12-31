@@ -16,6 +16,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
   - Most scenarios start with a tighter cost target, and with nothing getting within about 10% of failure.
   - The others are sillier and fit the scenario, such as "use only wood", "no bolted joins" or a ludicrously low budget. (v wrote "boiled joins". We read this as bolted.)
 - **Cost** is a price per volume for each material, and a price for the area that each joint covers. Cost should be predictable and should not penalise strange shapes. A road surface is free.
+- **Cost breakdown.** Pressing the cost shows what it is made up of: amounts, rates and a total for each line.
 - **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points, which are used up. The player chooses what to open first.
 - **The scenario screen** fills the view, shows the achievements of each scenario as tokens, and has a styled tree. (v wrote "changeling tokens". We read this as challenge tokens. [#163](https://github.com/FaultySynapse/BridgeHorizons/issues/163))
 - **Dev mode**, with a button that unlocks all scenarios, makes it easier to test the others. It also has an option to clear progress.
@@ -26,6 +27,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - A vehicle fails the test once nothing has held it up for a second, which also rules out very long jumps. One that stands still for two seconds fails it too, and so does one that has not arrived when the scenario's time runs out.
 - A stationary load is measured from where it stands when the test begins, so sagging under the structure's own weight does not count against the player. The exception for now is a structure with a part that can swing, which [starts before it has settled](https://github.com/FaultySynapse/BridgeHorizons/issues/66). Sideways counts as much as down. It may move further before the moment that counts.
 - The budget is beside the cost at all times, and turns red with a cross once the design is over it. A design over budget can still be tested, to learn whether it holds. The test then says by how much it is over instead of passing it, and earns nothing.
+- The breakdown has a line for each material, by volume, and one for all joints together, by the area they cover. It follows the design while it is open, and the player can open it during a test too. It opens where the goals do, and only one of the two is open at a time. On low screens, such as a phone held sideways, the controls for what is selected wait until it closes, and on any phone the menu at a point does.
 - The first budget leaves room for a plain beam of any material, as thick as it starts out. In Heavy load, Middle pier, Long gap and Step up the budget rules out just making a plain beam thicker, so that a clever shape is the way through. The cost targets among the achievements are below the budget.
 - What a player passed before there were budgets stays passed. A safety-margin achievement earned in Middle pier keeps its point, but is no longer listed.
 - A main goal can have several parts. All have to be met, and the player learns which were not and why.
@@ -42,20 +44,20 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 
 What works now, as a placeholder. The scenarios, their order and their numbers only serve to try out the tree:
 
-| Scenario | What is special | Budget | Opens after | Points |
-| --- | --- | --- | --- | --- |
-| First crossing | A car of 1.5 tonnes over 20 m | $9,000 | | |
-| Heavy load | A truck of 60 tonnes over 30 m | $6,500 | First crossing | |
-| Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway | $10,500 | Heavy load | 4 |
-| Long gap | The heavy truck over 50 m, with nothing to stand on | $15,000 | Middle pier | |
-| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, and there is no steel | $4,000 | First crossing | 2 |
-| Soft banks | The first gap and the car again, between banks of soil | $5,000 | Step up | |
+| Scenario | What is special | [Place](vision.md#places) | Budget | Opens after | Points |
+| --- | --- | --- | --- | --- | --- |
+| First crossing | A car of 1.5 tonnes over 20 m | Forest river | $9,000 | | |
+| Heavy load | A truck of 60 tonnes over 30 m | City over a road | $6,500 | First crossing | |
+| Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway | City river | $10,500 | Heavy load | 4 |
+| Long gap | The heavy truck over 50 m, with nothing to stand on | Shipping channel | $15,000 | Middle pier | |
+| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, and there is no steel | Canyon | $4,000 | First crossing | 2 |
+| Soft banks | The first gap and the car again, between banks of soil | Airport | $5,000 | Step up | |
 
 - The first idea of most players is a beam from bank to bank, as thick as it starts out. In timber or steel it carries the car. With the trucks it breaks, in any material. A thicker one can do it, but in Heavy load, Middle pier, Long gap and Step up it is over the budget in our tries. An arch or props do it for less.
 - A bridge also fails where it is held. A thin plate that hangs between the banks tears its bolts out of them.
 - Every achievement is worth one point, wherever it was earned. A scenario that costs points can be opened once the one before it is passed, and stays open. The prices are low enough that no choice leaves the player stuck.
 - **Scenarios**, in the list of goals, opens the scenario screen: a map that fills the view, with a road from each scenario to those it leads to. A road is only a dashed line until the scenario at its end is open. The map goes from left to right on wide screens and downwards on others, and starts at the scenario that the player is in.
-- Each scenario shows a picture of its gap and its vehicle to scale, its name on a road sign, and what a locked one still takes. The sign is green when passed, blue when open, yellow when only points are missing, and grey when locked, each with its own icon.
+- Each scenario shows a picture of its gap and its vehicle to scale, with a hint of the place around it, its name on a road sign, and what a locked one still takes. The sign is green when passed, blue when open, yellow when only points are missing, and grey when locked, each with its own icon.
 - Each achievement is a token with a word or two on what it asks. It is an empty place until earned, and a brass medal after. Locked scenarios show theirs too, so the player can see what is coming.
 - The points left to spend are at the top. They are spent with one press on a button that names the price.
 - v likes this screen's layout, theme and style. The other menus use the same road signs, in green, white and black, so that the blue and red of stress stand out ([#162](https://github.com/FaultySynapse/BridgeHorizons/issues/162)).
@@ -74,6 +76,6 @@ Joints of every type cost the same for the area that the two share, also where o
 - [Which scenarios should there be, and how do they branch?](https://github.com/FaultySynapse/BridgeHorizons/issues/132)
 - [Who should be able to reach dev mode once the game is released, and should passes in scenarios that only it opened count?](https://github.com/FaultySynapse/BridgeHorizons/issues/212)
 
-Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, as if on rock. Their material is concrete or soil. Vehicles and their routes are in [`vehicle.rs`](../../crates/bh-model/src/vehicle.rs). What a scenario asks for, and the judge of it, are in [`rules.rs`](../../crates/bh-model/src/rules.rs). Tests have no stationary loads yet ([#70](https://github.com/FaultySynapse/BridgeHorizons/issues/70)). Achievements are in [`achievements.rs`](../../crates/bh-model/src/achievements.rs), and [`score.rs`](../../crates/bh-model/src/score.rs) brings both together for one test. [`goal-panel.ts`](../../app/src/ui/goal-panel.ts) shows them, in the words of [`goal-text.ts`](../../app/src/ui/goal-text.ts). What the player has passed and earned is kept by [`app/src/progress/`](../../app/src/progress/index.ts), and their designs by [`saved-designs.ts`](../../app/src/saved-designs.ts). Every target, distance and time comes from the scenario and is a placeholder until tuned.
+Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, as if on rock. Their material is concrete or soil. Vehicles and their routes are in [`vehicle.rs`](../../crates/bh-model/src/vehicle.rs). What a scenario asks for, and the judge of it, are in [`rules.rs`](../../crates/bh-model/src/rules.rs). Tests have no stationary loads yet ([#70](https://github.com/FaultySynapse/BridgeHorizons/issues/70)). Achievements are in [`achievements.rs`](../../crates/bh-model/src/achievements.rs), and [`score.rs`](../../crates/bh-model/src/score.rs) brings both together for one test. [`goal-panel.ts`](../../app/src/ui/goal-panel.ts) shows them, and [`cost-panel.ts`](../../app/src/ui/cost-panel.ts) the breakdown of the cost. The goals are in the words of [`goal-text.ts`](../../app/src/ui/goal-text.ts). What the player has passed and earned is kept by [`app/src/progress/`](../../app/src/progress/index.ts), and their designs by [`saved-designs.ts`](../../app/src/saved-designs.ts). Every target, distance and time comes from the scenario and is a placeholder until tuned.
 
 The scenarios and their tree are in [`app/src/scenarios/`](../../app/src/scenarios/tree.ts), what opens them in [`unlock.ts`](../../app/src/progress/unlock.ts), and the map in [`scenario-map.ts`](../../app/src/ui/scenario-map.ts), with dev mode from [`dev-mode.ts`](../../app/src/dev-mode.ts) and pictures from [`site-sketch.ts`](../../app/src/ui/site-sketch.ts). [`tree.test.ts`](../../app/src/scenarios/tree.test.ts) has designs that pass each of them and earn every achievement.

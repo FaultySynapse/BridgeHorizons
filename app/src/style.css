@@ -3,6 +3,7 @@
 @import "./ui/scenario-map.css";
 @import "./ui/confirm-dialog.css";
 @import "./ui/point-menu.css";
+@import "./ui/cost-panel.css";
 
 :root {
   font-family: var(--sign-font);
@@ -35,7 +36,7 @@ body {
   position: fixed;
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
-  /* The header, the list of goals, the view and the dock. The list and dock scroll if they do not fit. */
+  /* The header, what it opens, the view and the dock. The second and the last scroll if they do not fit. */
   display: grid;
   grid-template: auto minmax(0, max-content) 1fr auto / minmax(0, 1fr);
   padding: 1rem;
@@ -51,9 +52,46 @@ body {
 }
 
 .hud {
+  pointer-events: auto;
+}
+
+.hud button {
+  /* Large enough to hit with a finger. */
+  min-width: 44px;
+  min-height: 44px;
   padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+/* Points at where the breakdown opens. */
+.hud button::after {
+  content: "";
+  display: inline-block;
+  width: 0.375rem;
+  height: 0.375rem;
+  margin-left: 0.375rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  vertical-align: 0.1875rem;
+  rotate: 45deg;
+}
+
+/* Not green, which would look as if all were well when it is over budget. */
+.hud button[aria-expanded="true"] {
+  background: #dfe5e8;
+}
+
+.hud button[aria-expanded="true"]::after {
+  vertical-align: 0;
+  rotate: 225deg;
 }
 
 .hud .budget {
@@ -310,7 +348,8 @@ body {
   pointer-events: auto;
 }
 
-.goals {
+/* What opens below the header: the list of goals or the cost, one at a time. */
+.drawer {
   grid-row: 2;
   justify-self: start;
   margin: 0.5rem 0;
@@ -322,7 +361,7 @@ body {
   pointer-events: auto;
 }
 
-.goals[hidden] {
+.drawer[hidden] {
   display: none;
 }
 
@@ -654,20 +693,20 @@ body {
     left: 0;
   }
 
-  .goals {
+  .drawer {
     grid-row: 3;
   }
 
-  /* The open list leaves less of the view, so the explanation makes way. */
-  #ui:has(> .goals:not([hidden])) .legend p {
+  /* An open drawer leaves less of the view, so the explanation makes way. */
+  #ui:has(> .drawer:not([hidden])) .legend p {
     display: none;
   }
 }
 
 /* On phones the budget goes below the cost, so that both fit beside the modes. */
 @media (max-width: 34.99rem), (max-height: 30rem) {
-  .hud {
-    padding-block: 0.25rem;
+  .hud button {
+    padding-block: 0.125rem;
     font-size: 0.875rem;
     line-height: 1.25;
   }
@@ -743,8 +782,8 @@ body {
     margin-inline: calc((100% - var(--width)) / 2);
   }
 
-  /* At the top, where it covers no bridge and moves no controls. The open goals need that place. */
-  #ui:not(:has(> .goals:not([hidden]))) > .dock:not(:has(.playback:not([hidden]))) > .hint {
+  /* At the top, where it covers no bridge and moves no controls. An open drawer needs that place. */
+  #ui:not(:has(> .drawer:not([hidden]))) > .dock:not(:has(.playback:not([hidden]))) > .hint {
     position: absolute;
     top: calc(0.75rem + var(--header, 50px));
     left: 1rem;
@@ -785,7 +824,7 @@ body {
     overflow-y: auto;
   }
 
-  .goals {
+  .drawer {
     width: min(28rem, 100% - 17.5rem);
     padding: 0.5rem;
     font-size: 0.875rem;
@@ -819,7 +858,7 @@ body {
 /* On a small phone the explanation would run under the buttons. */
 @media (max-width: 35rem) and (max-height: 36rem) {
   .legend p,
-  #ui:has(> .goals:not([hidden])) .legend {
+  #ui:has(> .drawer:not([hidden])) .legend {
     display: none;
   }
 }
@@ -840,8 +879,15 @@ body {
 }
 
 /* The list has little room beside the controls for what is selected, so those wait until it closes. */
-@media (max-width: 35rem) and (max-height: 45rem), (min-width: 35rem) and (max-height: 30rem) {
+@media (max-width: 35rem) and (max-height: 45rem) {
   #ui:has(> .goals:not([hidden])) > .dock > .toolbar:not(:last-child) {
+    display: none;
+  }
+}
+
+/* The cost is shorter, so only the lowest screens have no room for both. */
+@media (max-height: 30rem) {
+  #ui:has(> .drawer:not([hidden])) > .dock > .toolbar:not(:last-child) {
     display: none;
   }
 }
@@ -1075,7 +1121,7 @@ body {
     padding: 0 0.4rem;
   }
 
-  .goals {
+  .drawer {
     padding: 0.5rem;
     font-size: 0.875rem;
   }
