@@ -69,8 +69,11 @@ export function parseStructure(text: string | null): Structure | null {
           Array.isArray(inside) &&
           Array.isArray(beside) &&
           among.every(
-            ({ crossing, past, onLeft }) =>
-              [crossing, past].every(Number.isFinite) && Array.isArray(onLeft),
+            ({ crossings, onLeft }) =>
+              crossings
+                .flat()
+                .every(({ along, across, turn }) => [along, across, turn].every(Number.isFinite)) &&
+              Array.isArray(onLeft),
           ),
       ) &&
       saved.members.every(

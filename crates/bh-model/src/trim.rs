@@ -20,6 +20,11 @@ const SAME_PLACE: f64 = 5.0 * CUT;
 /// overlap, because corners of a few centimetres that stick out are what players want to cut off.
 /// Curves are drawn with straight steps, and shreds between those must not count.
 const THINNEST: f64 = 0.004;
+/// How far a crossing can move along both members and still be the same, as a share of their lengths.
+const SAME_CROSSING: f64 = 0.25;
+/// The sine of the angle below which members run along each other. Then there is no telling which way
+/// one crosses the other.
+const ALONGSIDE: f64 = 0.1;
 
 /// A part of a member that the player has cut away. It is known by what is around it and not by
 /// where it is, so it follows when members move, for as long as it still lies between them.
@@ -37,22 +42,33 @@ pub struct Trim {
     pub nth: usize,
     /// How many of those there were when it was cut.
     pub of: usize,
-    /// Where each of those was, to tell which are gone or new when there are more or fewer. Empty in
-    /// designs from before this was kept. Then it waits until there are as many again.
+    /// What each of those was like, to find the same one after a change. Empty in designs from before
+    /// this was kept. Then the trim waits whenever there are more or fewer.
     #[serde(default)]
     pub among: Vec<Mark>,
 }
 
-/// Where a part was.
+/// What tells a part from others with the same surroundings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Mark {
-    /// How far along the member the crossings are that it is in or ends at, as a share of its length.
-    pub crossing: f64,
-    /// How far the part is past those, as such a share.
-    pub past: f64,
-    /// Whether it is on the left of each of the others that it ends at, seen along that one.
+    /// Where it meets each of what it overlaps, and then of what it ends at. One can cross it twice.
+    pub crossings: Vec<Vec<Crossing>>,
+    /// Whether it is on the left of each of those that it ends at, seen along that one.
     pub on_left: Vec<bool>,
+}
+
+/// A place where a member crosses another.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Crossing {
+    /// How far along the member it is, as a share of its length.
+    pub along: f64,
+    /// The same for the other one. If only one of the two moves, one of these often stays the same.
+    pub across: f64,
+    /// The sine of the angle from the member to the other one. While both move, a crossing cannot
+    /// change to the other direction without being gone in between. So this tells the two legs of an
+    /// arch apart.
+    pub turn: f64,
 }
 
 /// A part of a member, between two crossings or in one of them.
@@ -332,34 +348,54 @@ impl<'a> Split<'a> {
         alike
     }
 
-    /// Where a part is by the crossings that it is in or ends at. It ends at the others in `beside`.
-    fn mark(&self, cell: &Cell, beside: &[PartId]) -> Mark {
+    /// What a part is like that overlaps and ends at these others.
+    fn mark(&self, cell: &Cell, inside: &[PartId], beside: &[PartId]) -> Mark {
         let ends = self.ends_of(cell);
-        let crossings: Vec<f64> = (self.others.iter())
-            .flat_map(|(other, places)| places.iter().map(move |place| (other.id, place)))
-            .filter(|(other, place)| {
-                if cell.inside.contains(other) {
-                    cell.is_in(place)
-                } else {
-                    beside.contains(other) && is_end_at(&ends, place)
-                }
-            })
-            .map(|(_, place)| self.place(place.centroid()))
-            .collect();
-        let crossing = crossings.iter().sum::<f64>() / crossings.len().max(1) as f64;
-        let line = &self.body.middle;
-        let pieces = line.windows(2).map(|pair| (pair[1].0 - pair[0].0).length());
-        // A circle has no length, so its size takes the place of that.
-        let length = pieces.sum::<f64>().max(line[0].1);
+        let find = |id: &PartId| self.others.iter().find(|(other, _)| other.id == *id);
+        let named = inside.iter().chain(beside).filter_map(find);
+        let crossings = named.map(|(other, places)| {
+            let mut crossings: Vec<Crossing> = (places.iter())
+                .filter(|place| {
+                    if cell.inside.contains(&other.id) {
+                        cell.is_in(place)
+                    } else {
+                        is_end_at(&ends, place)
+                    }
+                })
+                .map(|place| self.crossing(other, place.centroid()))
+                .collect();
+            crossings.sort_by(|a, b| a.along.total_cmp(&b.along));
+            crossings
+        });
         let middle = cell.outline.centroid();
-        let on_left = (beside.iter())
-            .filter_map(|id| self.others.iter().find(|(other, _)| other.id == *id))
-            .map(|(other, _)| nearest(&other.middle, middle).is_some_and(|(_, left)| left > 0.0))
-            .collect();
+        let on_left = beside.iter().filter_map(find).map(|(other, places)| {
+            match nearest(&other.middle, middle) {
+                Some(near) => near.left > 0.0,
+                // A circle has no left, so what counts is whether the part is past it.
+                None => (places.first())
+                    .is_some_and(|place| self.place(middle) > self.place(place.centroid())),
+            }
+        });
         Mark {
-            crossing: crossing / length,
-            past: (self.place(middle) - crossing) / length,
-            on_left,
+            crossings: crossings.collect(),
+            on_left: on_left.collect(),
+        }
+    }
+
+    /// How this member crosses another one at a place. A circle has no direction, and is all in one
+    /// place.
+    fn crossing(&self, other: &Part, at: Point) -> Crossing {
+        let (own, others) = (nearest(&self.body.middle, at), nearest(&other.middle, at));
+        let share = |near: &Option<Near>, line: &[(Point, f64)]| {
+            let pieces = line.windows(2).map(|pair| (pair[1].0 - pair[0].0).length());
+            (near.as_ref()).map_or(0.0, |near| near.along / pieces.sum::<f64>())
+        };
+        let turn = (own.as_ref().zip(others.as_ref()))
+            .map_or(0.0, |(own, other)| own.direction.cross(other.direction));
+        Crossing {
+            along: share(&own, &self.body.middle),
+            across: share(&others, &other.middle),
+            turn,
         }
     }
 
@@ -372,7 +408,7 @@ impl<'a> Split<'a> {
             let from = point - centre;
             return from.x + ACROSS * from.y;
         }
-        nearest(line, point).map_or(0.0, |(along, left)| along + ACROSS * left)
+        nearest(line, point).map_or(0.0, |near| near.along + ACROSS * near.left)
     }
 
     /// What to call a part when it is trimmed.
@@ -381,7 +417,7 @@ impl<'a> Split<'a> {
         let alike = self.alike(&inside, &beside);
         let nth = (alike.iter()).position(|other| cell.is_in(&other.outline))?;
         let among = (alike.iter())
-            .map(|other| self.mark(other, &beside))
+            .map(|other| self.mark(other, &inside, &beside))
             .collect();
         Some(Trim {
             member: self.member,
@@ -435,11 +471,11 @@ impl<'a> Split<'a> {
             .filter(|trim| trim.member == self.member)
             .filter_map(|trim| {
                 let mut alike = self.alike(&trim.inside, &trim.beside);
-                let now = if alike.len() == trim.of {
-                    (trim.nth < trim.of).then_some(trim.nth)
+                let now = if trim.among.is_empty() {
+                    (alike.len() == trim.of && trim.nth < trim.of).then_some(trim.nth)
                 } else {
                     let marks: Vec<Mark> = (alike.iter())
-                        .map(|cell| self.mark(cell, &trim.beside))
+                        .map(|cell| self.mark(cell, &trim.inside, &trim.beside))
                         .collect();
                     counterpart(&trim.among, trim.nth, &marks)
                 };
@@ -454,11 +490,18 @@ fn is_end_at(ends: &[Point], place: &Outline) -> bool {
     (place.rings()).any(|ring| (ends.iter()).any(|&end| distance_to_ring(ring, end) < ON_THE_EDGE))
 }
 
-/// How far along a line the nearest place to a point is, and how far left of the line the point is.
+/// The nearest place to a point on a line.
+struct Near {
+    along: f64,
+    direction: Point,
+    /// How far left of the line the point is.
+    left: f64,
+}
+
 /// `None` if the line has no length.
-fn nearest(line: &[(Point, f64)], point: Point) -> Option<(f64, f64)> {
+fn nearest(line: &[(Point, f64)], point: Point) -> Option<Near> {
     let mut start = 0.0;
-    let mut best: Option<(f64, (f64, f64))> = None;
+    let mut best: Option<(f64, Near)> = None;
     for piece in line.windows(2) {
         let (from, along) = (piece[0].0, piece[1].0 - piece[0].0);
         let Some(direction) = along.unit() else {
@@ -467,41 +510,66 @@ fn nearest(line: &[(Point, f64)], point: Point) -> Option<(f64, f64)> {
         let away = point - from;
         let share = away.dot(direction).clamp(0.0, along.length());
         let distance = (away - direction * share).length();
-        if best.is_none_or(|(least, _)| distance < least) {
-            best = Some((distance, (start + share, direction.cross(away))));
+        if (best.as_ref()).is_none_or(|(least, _)| distance < *least) {
+            let near = Near {
+                along: start + share,
+                direction,
+                left: direction.cross(away),
+            };
+            best = Some((distance, near));
         }
         start += along.length();
     }
-    best.map(|(_, place)| place)
+    best.map(|(_, near)| near)
+}
+
+impl Mark {
+    /// How far apart two parts are, or `None` if they cannot be the same one.
+    fn apart(&self, other: &Mark) -> Option<f64> {
+        let is_alike = self.on_left == other.on_left
+            && self.crossings.len() == other.crossings.len()
+            && (self.crossings.iter().zip(&other.crossings)).all(|(a, b)| a.len() == b.len());
+        if !is_alike {
+            return None;
+        }
+        let pairs = (self.crossings.iter().flatten()).zip(other.crossings.iter().flatten());
+        let mut most = 0.0_f64;
+        for (a, b) in pairs {
+            let is_clear = a.turn.abs() > ALONGSIDE && b.turn.abs() > ALONGSIDE;
+            if is_clear && a.turn * b.turn < 0.0 {
+                return None;
+            }
+            let moved = (a.along - b.along).abs().min((a.across - b.across).abs());
+            most = most.max(moved);
+        }
+        (most < SAME_CROSSING).then_some(most)
+    }
 }
 
 /// Which of the parts there are now is the one that was `nth`, or `None` if that one is gone.
 ///
-/// As many as possible are the same as before. They are in the same order and on the same sides, and
-/// as near as they can be to where they were.
+/// Parts are paired in the same order as before. As many as possible are, and as near as possible to
+/// where they were. Two that are far off count for less than one that has not moved.
 fn counterpart(before: &[Mark], nth: usize, now: &[Mark]) -> Option<usize> {
-    /// The most pairs, how far apart those are together, and what `nth` is paired with.
-    type Best = (usize, f64, Option<usize>);
-    let better = |a: Best, b: Best| {
-        if (b.0, -b.1) > (a.0, -a.1) { b } else { a }
-    };
+    /// How good the pairs are, and what `nth` is paired with.
+    type Best = (f64, Option<usize>);
+    let better = |a: Best, b: Best| if b.0 > a.0 { b } else { a };
     // For what is before each of those there are now, and in the end for all of them.
-    let mut row: Vec<Best> = vec![(0, 0.0, None); now.len() + 1];
+    let mut row: Vec<Best> = vec![(0.0, None); now.len() + 1];
     for (i, was) in before.iter().enumerate() {
         let mut next = vec![row[0]];
         for (j, is) in now.iter().enumerate() {
             let mut best = better(row[j + 1], next[j]);
-            if was.on_left == is.on_left {
-                let (count, apart, found) = row[j];
-                let apart = apart + (was.crossing - is.crossing).abs() + (was.past - is.past).abs();
+            if let Some(apart) = was.apart(is) {
+                let (good, found) = row[j];
                 let found = if i == nth { Some(j) } else { found };
-                best = better(best, (count + 1, apart, found));
+                best = better(best, (good + SAME_CROSSING - apart, found));
             }
             next.push(best);
         }
         row = next;
     }
-    row[now.len()].2
+    row[now.len()].1
 }
 
 /// A number to sort by.
@@ -947,6 +1015,125 @@ mod tests {
                 assert!(is_right, "{x} with {is_up:?} is at {found:?}");
             }
         }
+    }
+
+    /// The middles of what is cut from a member, after the others have changed.
+    fn cut_places(structure: &Structure, member: usize, members: Vec<Member>) -> Vec<Point> {
+        let changed = Structure {
+            members,
+            ..structure.clone()
+        };
+        let regions = trimmed(&changed, &Site::default()).unwrap().remove(member);
+        regions.regions.iter().map(Outline::centroid).collect()
+    }
+
+    #[test]
+    fn a_cut_does_not_jump_when_one_crossing_goes_and_another_comes() {
+        // A beam that slides from one leg of an arch to the other.
+        let arch = |left: f64, right: f64| {
+            shape(
+                CurveType::Smooth,
+                1.0,
+                &[(0.0, left), (10.0, 5.0), (20.0, right)],
+            )
+        };
+        let level = |from: f64, to: f64| straight(&[(from, 0.0), (to, 0.0)]);
+        let mut structure = Structure::from(vec![level(-5.0, 14.0), arch(-1.0, -1.0)]);
+        press(&mut structure, 1, (0.2, -0.9));
+        for by in [6.0, 8.0] {
+            let members = vec![level(-5.0 + by, 14.0 + by), arch(-1.0, -1.0)];
+            assert_eq!(cut_places(&structure, 1, members), []);
+        }
+        // The legs swap which of them sticks out.
+        let mut structure = Structure::from(vec![level(-5.0, 25.0), arch(-1.0, 0.4)]);
+        press(&mut structure, 1, (0.2, -0.9));
+        assert_eq!(structure.trims.len(), 1);
+        let members = vec![level(-5.0, 25.0), arch(0.4, -1.0)];
+        assert_eq!(cut_places(&structure, 1, members), []);
+        // A beam that slides along a wave.
+        let points = [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0];
+        let points = points.map(|x| (x, if x % 10.0 == 0.0 { 3.0 } else { -3.0 }));
+        let mut structure = Structure::from(vec![level(0.0, 20.0), straight(&points)]);
+        press(&mut structure, 1, (15.0, -2.5));
+        for by in [0.0, 4.0, 6.0, 8.0] {
+            let members = vec![level(by, 20.0 + by), straight(&points)];
+            let places = cut_places(&structure, 1, members);
+            assert!(
+                places.len() == 1 && (places[0].x - 15.0).abs() < 1.0,
+                "{by}: {places:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cut_overlap_stays_with_the_leg_that_it_was_made_at() {
+        let arch = |by: f64| straight(&[(4.0 + by, -4.0), (8.0 + by, 4.0), (12.0 + by, -4.0)]);
+        let level = || straight(&[(0.0, 0.0), (20.0, 0.0)]);
+        for (x, by, expected) in [
+            (6.0, 3.0, Some(9.0)),
+            (6.0, 11.0, Some(17.0)),
+            (10.0, 3.0, Some(13.0)),
+            (10.0, 11.0, None),
+        ] {
+            let mut structure = Structure::from(vec![level(), arch(0.0)]);
+            press(&mut structure, 0, (x, 0.0));
+            assert_eq!(structure.trims.len(), 1);
+            let places = cut_places(&structure, 0, vec![level(), arch(by)]);
+            assert_eq!(
+                places.first().map(|at| at.x.round()),
+                expected,
+                "{x} by {by}"
+            );
+            assert!(places.len() < 2);
+        }
+    }
+
+    #[test]
+    fn a_member_that_is_turned_round_does_not_move_a_cut_to_its_other_side() {
+        let turned = straight(&[(8.0, 5.0), (8.0, -5.0)]);
+        let mut structure = Structure::from(vec![beam(), post(8.0)]);
+        press(&mut structure, 0, (9.0, 0.0));
+        for end in [8.0, 10.0] {
+            let shorter = straight(&[(0.0, 0.0), (end, 0.0)]);
+            let places = cut_places(&structure, 0, vec![shorter, turned.clone()]);
+            assert!(places.iter().all(|at| at.x > 8.0), "{places:?}");
+        }
+    }
+
+    #[test]
+    fn a_cut_beside_a_circle_stays_on_its_side() {
+        let circle = |x: f64| shape(CurveType::Circle, 2.0, &[(x, 0.0)]);
+        for (x, is_right) in [(1.0, false), (9.0, true)] {
+            let mut structure = Structure::from(vec![beam(), circle(4.0)]);
+            press(&mut structure, 0, (x, 0.0));
+            for to in [2.0, 4.0, 8.0] {
+                let places = cut_places(&structure, 0, vec![beam(), circle(to)]);
+                assert!(
+                    places.len() == 1 && (places[0].x > to) == is_right,
+                    "{places:?}"
+                );
+            }
+            // Off the end, on the side that was cut or on the other one.
+            assert_eq!(
+                cut_places(&structure, 0, vec![beam(), circle(0.0)]).len(),
+                usize::from(is_right)
+            );
+            assert_eq!(
+                cut_places(&structure, 0, vec![beam(), circle(10.0)]).len(),
+                usize::from(!is_right)
+            );
+        }
+    }
+
+    #[test]
+    fn shreds_between_the_steps_of_curves_are_not_parts() {
+        // Two arches that run along each other for a while.
+        let arch = |from: f64, y: f64| {
+            let points = [(from, y), (10.0, 5.0), (20.0 - from, y)];
+            shape(CurveType::Smooth, 1.0, &points)
+        };
+        let structure = Structure::from(vec![arch(0.0, 0.0), arch(2.0, 1.8)]);
+        assert_eq!(parts_of(&structure, 0).len(), 3);
     }
 
     #[test]

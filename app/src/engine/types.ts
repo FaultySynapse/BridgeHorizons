@@ -83,15 +83,21 @@ export interface Trim {
   beside: PartId[];
   nth: number;
   of: number;
-  /** Where each of those was. Designs from before this was kept have none. */
+  /** What each of those was like. Designs from before this was kept have none. */
   among?: PartMark[];
 }
 
-/** Where a part was: shares of the length of the member, and the side of each of what it ends at. */
+/** What tells a part from others with the same surroundings. */
 export interface PartMark {
-  crossing: number;
-  past: number;
+  crossings: Crossing[][];
   onLeft: boolean[];
+}
+
+/** Where a member crosses another: shares of both lengths, and the sine of the angle. */
+export interface Crossing {
+  along: number;
+  across: number;
+  turn: number;
 }
 
 export interface Structure {
