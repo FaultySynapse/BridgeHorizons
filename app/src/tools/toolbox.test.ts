@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { confirmMember, type Design, EMPTY_DESIGN, setJoint, setRoad } from '../editor';
+import {
+  confirmMember,
+  type Design,
+  EMPTY_DESIGN,
+  setJoint,
+  setJointTypes,
+  setRoad,
+} from '../editor';
 import type { Member, ShapeType } from '../engine';
-import { at, choose, DESIGN, jointAt, offered, pixel, setup } from './fixture';
+import type { Choice } from './choices';
+import { at, choose, DESIGN, jointAt, nameOf, offered, pixel, setup } from './fixture';
 
 type World = ReturnType<typeof setup>;
 
@@ -211,7 +219,7 @@ describe('build tool', () => {
     const world = setup(DESIGN, [jointAt(5, 5, 0)]);
     world.tools.toggle('build');
     press(world, 5, 5);
-    expect(world.editor.design).toMatchObject({ selection: null, joint: null });
+    expect(world.editor.design).toMatchObject({ selection: null, joints: [] });
     expect(world.editor.design.draft?.start).toEqual(at(5, 5));
   });
 
@@ -548,35 +556,70 @@ describe('joint tool', () => {
     press(world, 5, 5);
     expect(offered(tools)).toEqual(['joint 1', 'joint 0']);
     choose(tools, 'joint 0');
-    expect(tools.joint).toBe(joints[0]);
+    expect(tools.joints).toEqual([joints[0]]);
     // Only one of them is here.
     press(world, 5.7, 5);
-    expect(tools.joint).toBe(joints[1]);
+    expect(tools.joints).toEqual([joints[1]]);
     press(world, 2, 5);
-    expect(editor.design).toMatchObject({ selection: null, joint: null });
+    expect(editor.design).toMatchObject({ selection: null, joints: [] });
     expect(tools.active).toBe('joint');
     expect(editor.canUndo).toBe(false);
   });
 
-  test('a joint can be pressed from further away than without the tool', () => {
-    // 11 pixels are 0.275 m, and 22 are 0.55 m. The joint begins at 4.5.
+  test('a joint can be pressed from half a finger away', () => {
+    // 22 pixels are 0.55 m. The joint begins at 4.5.
     const world = setup(DESIGN, [jointAt(5, 5, 0)]);
-    press(world, 4.1, 5);
-    expect(world.tools.joint).toBeNull();
     world.tools.toggle('joint');
+    press(world, 3.9, 5);
+    expect(world.tools.joints).toEqual([]);
     press(world, 4.1, 5);
-    expect(world.tools.joint).not.toBeNull();
+    expect(world.tools.joints).toHaveLength(1);
   });
 
-  test('keeps the joint that is selected, and lets go of it afterwards', () => {
+  test('a joint under the press goes before one that is only near', () => {
+    const joints = [jointAt(4, 5, 0), jointAt(5.1, 5, 1)];
+    const world = setup(DESIGN, joints);
+    world.tools.toggle('joint');
+    press(world, 4.65, 5);
+    expect(world.tools.joints).toEqual([joints[1]]);
+  });
+
+  test('lights up the joint that a press would select, unless it is selected already', () => {
     const joint = jointAt(5, 5, 0);
     const world = setup(DESIGN, [joint]);
-    press(world, 5, 5);
-    choose(world.tools, 'joint 0');
     world.tools.toggle('joint');
-    expect(world.tools.joint).toBe(joint);
-    world.tools.back();
-    expect(world.editor.design.joint).toBeNull();
+    world.tools.hover(pixel(5, 5));
+    expect(world.tools.pointed.target).toEqual({ kind: 'joint', joint });
+    press(world, 5, 5);
+    expect(world.tools.pointed).toEqual({ target: null, among: [] });
+  });
+
+  test('lets go of its joints when it is put down or swapped', () => {
+    for (const leave of ['back', 'build'] as const) {
+      const world = setup(DESIGN, [jointAt(5, 5, 0)]);
+      world.tools.toggle('joint');
+      press(world, 5, 5);
+      expect(world.tools.joints).toHaveLength(1);
+      if (leave === 'back') world.tools.back();
+      else world.tools.toggle(leave);
+      expect(world.tools.active).toBe(leave === 'back' ? 'modify' : leave);
+      expect(world.editor.design.joints).toEqual([]);
+    }
+  });
+
+  test('a new choice shows before it is drawn, unless it does not suit the materials', () => {
+    const world = setup(DESIGN, [jointAt(5, 5, 0)]);
+    const { editor, tools } = world;
+    tools.toggle('joint');
+    press(world, 5, 5);
+    const [joint] = tools.joints;
+    if (!joint) throw new Error('No joint');
+    const kept = { anchor: 0 };
+    editor.apply((design) => setJoint(design, joint, { type: 'slide', kept }));
+    expect(tools.joints).toMatchObject([{ joint: { type: 'slide' }, kept }]);
+    expect(tools.drawnJoints).toEqual([joint]);
+    editor.apply((design) => setJoint(design, joint, { type: 'merged' }));
+    expect(tools.joints).toMatchObject([{ joint: { type: 'bolted' } }]);
   });
 
   test('a press waits until what is drawn is up to date, unless the view moves', () => {
@@ -587,10 +630,10 @@ describe('joint tool', () => {
       const members = [...DESIGN.structure.members];
       editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
       press(world, 5, 5);
-      expect(editor.design.joint).toBeNull();
+      expect(editor.design.joints).toEqual([]);
       if (moves) tools.zoom(pixel(0), 2);
       draw();
-      expect(editor.design.joint === null).toBe(moves);
+      expect(editor.design.joints).toHaveLength(moves ? 0 : 1);
     }
   });
 
@@ -601,10 +644,10 @@ describe('joint tool', () => {
     world.mode.preview = true;
     world.tools.toggle('joint');
     press(world, 5, 5);
-    expect(world.editor.design.joint).toBeNull();
+    expect(world.editor.design.joints).toEqual([]);
     world.mode.preview = false;
     world.draw();
-    expect(world.tools.joint).toBe(joint);
+    expect(world.tools.joints).toEqual([joint]);
   });
 
   test('undo goes back to a member that was selected, and then without the tool', () => {
@@ -614,7 +657,7 @@ describe('joint tool', () => {
     draw();
     tools.toggle('joint');
     press(world, 5, 5);
-    const { joint } = tools;
+    const [joint] = tools.joints;
     if (!joint) throw new Error('No joint');
     editor.apply((design) => setJoint(design, joint, { type: 'separate' }));
     editor.undo();
@@ -622,6 +665,212 @@ describe('joint tool', () => {
     editor.undo();
     expect(editor.design.selection).toEqual({ member: 1, point: null });
     expect(tools.active).toBe('modify');
+  });
+
+  test('undo brings the tool back with the joints that were changed', () => {
+    const world = setup(DESIGN, [jointAt(5, 5, 0)]);
+    const { editor, tools } = world;
+    tools.toggle('joint');
+    press(world, 5, 5);
+    editor.apply((design) => setJointTypes(design, tools.joints, 'separate'));
+    tools.toggle('joint');
+    editor.undo();
+    expect(tools.active).toBe('joint');
+    expect(tools.joints).toHaveLength(1);
+  });
+});
+
+describe('painting with the joint tool', () => {
+  /** Two rows of joints, and one far from both. */
+  const ROWS = [
+    jointAt(2, 5, 0),
+    jointAt(4, 5, 1),
+    jointAt(6, 5, 2),
+    jointAt(2, 4, 3),
+    jointAt(4, 4, 4),
+    jointAt(9, 9, 5),
+  ];
+  const paint = () => {
+    const world = setup(DESIGN, ROWS);
+    world.tools.toggle('joint');
+    world.tools.togglePaint();
+    const anchors = () => namesOf(world.tools.joints.map((joint) => ({ kind: 'joint', joint })));
+    const picked = () => namesOf(world.tools.pointed.picked ?? []);
+    return { ...world, world, anchors, picked };
+  };
+  const namesOf = (choices: readonly Choice[]) =>
+    choices.map((choice) => Number(nameOf(choice).replace('joint ', ''))).sort();
+
+  test('a drag selects all that it passes, however fast, and nothing beside it', () => {
+    const { world, editor, anchors } = paint();
+    drag(world, [1, 5], [7, 5]);
+    expect(anchors()).toEqual([0, 1, 2]);
+    // The next adds to them.
+    drag(world, [1, 4], [2, 4]);
+    expect(anchors()).toEqual([0, 1, 2, 3]);
+    drag(world, [1, 8], [7, 8]);
+    expect(anchors()).toEqual([0, 1, 2, 3]);
+    expect(editor.canUndo).toBe(false);
+  });
+
+  test('what a drag passes lights up on the way, without asking to choose', () => {
+    const { tools, onMarks, anchors, picked } = paint();
+    tools.grab(pixel(1, 5));
+    onMarks.mockClear();
+    tools.move(pixel(1.2, 5), true);
+    expect(onMarks).not.toHaveBeenCalled();
+    tools.move(pixel(4, 5), true);
+    expect(onMarks).toHaveBeenCalledOnce();
+    expect(picked()).toEqual([0, 1]);
+    expect(tools.pointed).toMatchObject({ target: null, among: [] });
+    expect(anchors()).toEqual([]);
+    tools.drop(pixel(4, 5), true);
+    expect(anchors()).toEqual([0, 1]);
+  });
+
+  test('a second finger or Escape stops a drag, and leaves the selection', () => {
+    for (const stop of ['cancel', 'back'] as const) {
+      const { world, tools, anchors, picked } = paint();
+      press(world, 9, 9);
+      tools.grab(pixel(1, 5));
+      tools.move(pixel(7, 5), true);
+      tools[stop]();
+      expect(picked()).toEqual([]);
+      tools.move(pixel(1, 4), true);
+      tools.drop(pixel(1, 4), true);
+      expect(anchors()).toEqual([5]);
+      expect(tools).toMatchObject({ active: 'joint', paints: true });
+    }
+  });
+
+  test('a press adds a joint or takes it out, and beside all of them changes nothing', () => {
+    const { world, anchors } = paint();
+    press(world, 2, 5);
+    press(world, 9, 9);
+    expect(anchors()).toEqual([0, 5]);
+    press(world, 5, 8);
+    expect(anchors()).toEqual([0, 5]);
+    press(world, 2, 5);
+    expect(anchors()).toEqual([5]);
+    press(world, 9, 9);
+    expect(anchors()).toEqual([]);
+  });
+
+  test('a press takes joints in the same place together', () => {
+    const world = setup(DESIGN, [jointAt(5, 5, 0), jointAt(5.2, 5, 1), jointAt(8, 5, 2)]);
+    world.tools.toggle('joint');
+    world.tools.togglePaint();
+    press(world, 5, 5);
+    expect(offered(world.tools)).toBeNull();
+    expect(world.tools.joints).toHaveLength(2);
+    press(world, 5, 5);
+    expect(world.tools.joints).toHaveLength(0);
+  });
+
+  test('a drag waits until what is drawn is up to date', () => {
+    const { tools, editor, draw, anchors } = paint();
+    const members = [...DESIGN.structure.members];
+    editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
+    tools.grab(pixel(1, 5));
+    tools.move(pixel(5, 5), true);
+    tools.drop(pixel(7, 5), true);
+    expect(editor.design.joints).toEqual([]);
+    draw();
+    expect(anchors()).toEqual([0, 1, 2]);
+  });
+
+  test('drags and presses that wait are all carried out, in order', () => {
+    const { world, editor, draw, anchors } = paint();
+    const members = [...DESIGN.structure.members];
+    editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
+    drag(world, [1, 5], [7, 5]);
+    drag(world, [1, 4], [5, 4]);
+    press(world, 2, 5);
+    expect(anchors()).toEqual([]);
+    draw();
+    expect(anchors()).toEqual([1, 2, 3, 4]);
+  });
+
+  test('a zoom during a drag keeps what it passed, and goes on as finely as is seen', () => {
+    const { tools, mode, anchors } = paint();
+    // As far below the row as the brush reaches, but not once that is four times as large on screen.
+    const y = 4.55;
+    tools.grab(pixel(1, y));
+    tools.move(pixel(3, y), true);
+    tools.zoom(pixel(3, y), 4);
+    mode.zoom = 4;
+    tools.move(pixel(4 * 3, 4 * y), true);
+    tools.drop(pixel(4 * 7, 4 * y), true);
+    expect(anchors()).toEqual([0]);
+  });
+
+  test('a drag does not pass what is between two views', () => {
+    const { tools, mode, anchors } = paint();
+    tools.grab(pixel(1.8, 5));
+    tools.move(pixel(2.2, 5), true);
+    tools.fitView();
+    // The pointer stays, and the place under it is another.
+    mode.zoom = 2.2 / 7;
+    tools.move(pixel(2.2, 5 * mode.zoom), true);
+    tools.drop(pixel(2.2, 5 * mode.zoom), true);
+    expect(anchors()).toEqual([0, 2]);
+  });
+
+  test('a zoom drops a press that waits', () => {
+    const { world, tools, editor, draw, anchors } = paint();
+    const members = [...DESIGN.structure.members];
+    editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
+    press(world, 9, 9);
+    tools.zoom(pixel(3, 5), 2);
+    draw();
+    expect(anchors()).toEqual([]);
+  });
+
+  test('what is lit goes out when a drag begins', () => {
+    const { tools, onMarks, picked } = paint();
+    tools.hover(pixel(1.1, 5));
+    expect(picked()).toEqual([0]);
+    onMarks.mockClear();
+    tools.grab(pixel(1.1, 5));
+    expect(picked()).toEqual([]);
+    expect(onMarks).toHaveBeenCalledOnce();
+  });
+
+  test('a drag goes on with the joints that are drawn while it is under way', () => {
+    const { tools, editor, draw, anchors, picked } = paint();
+    const members = [...DESIGN.structure.members];
+    editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
+    tools.grab(pixel(1, 5));
+    tools.move(pixel(5, 5), true);
+    expect(picked()).toEqual([]);
+    draw();
+    expect(picked()).toEqual([0, 1]);
+    tools.drop(pixel(7, 5), true);
+    expect(anchors()).toEqual([0, 1, 2]);
+  });
+
+  test('is off again once the tool is put down, and keeps the selection when it is switched off', () => {
+    const { world, tools, anchors } = paint();
+    drag(world, [1, 5], [7, 5]);
+    tools.togglePaint();
+    expect(anchors()).toEqual([0, 1, 2]);
+    expect(tools.grab(pixel(1, 4))).toBe(false);
+    tools.togglePaint();
+    tools.toggle('joint');
+    expect(tools.paints).toBe(false);
+    tools.togglePaint();
+    expect(tools.paints).toBe(false);
+  });
+
+  test('several joints change in one undo step', () => {
+    const { world, tools, editor, anchors } = paint();
+    drag(world, [1, 5], [7, 5]);
+    editor.apply((design) => setJointTypes(design, tools.joints, 'separate'));
+    expect(tools.joints.map(({ joint }) => joint.type)).toEqual(Array(3).fill('separate'));
+    editor.undo();
+    expect(tools.joints.map(({ joint }) => joint.type)).toEqual(Array(3).fill('bolted'));
+    expect(anchors()).toEqual([0, 1, 2]);
+    expect(editor.canUndo).toBe(false);
   });
 });
 

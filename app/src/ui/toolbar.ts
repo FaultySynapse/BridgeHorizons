@@ -47,8 +47,10 @@ export interface ToolbarState extends ToolBarState {
   pulls: Pull | null;
   /** How far the point went that is moved with a button, or null. */
   moved: string | null;
-  /** The joint being set up, or null. */
-  joint: JointState | null;
+  /** The joints being set up. */
+  joints: JointState[];
+  /** Whether a drag with the joint tool selects joints. */
+  paints: boolean;
   /** The test loads. */
   loads: LoadsState;
   /** Whether there is any joint to pick. */
@@ -113,10 +115,10 @@ export class Toolbar {
   }
 
   update(state: ToolbarState): void {
-    const { editing, tool, newStyle, newShape, joint, selected, loads } = state;
+    const { editing, tool, newStyle, newShape, joints, paints, selected, loads } = state;
     const building = tool === 'build';
     this.loads.update(editing && tool === 'load' ? loads.selected : null);
-    this.joint.update(editing ? joint : null);
+    this.joint.update(editing && tool === 'joint' ? { joints, paints } : null);
     this.member.update(editing ? selected : null);
     this.style.update(
       editing && (building || selected)
@@ -145,7 +147,7 @@ const isPattern = (tool: ToolId) => tool === 'pattern' || tool === 'copy';
 
 /** The one thing to say now, or an empty string. */
 export function hintFor(state: ToolbarState): string {
-  const { editing, tool, note, joint, selected, problem, ownWeightProblem, loads } = state;
+  const { editing, tool, note, joints, selected, problem, ownWeightProblem, loads } = state;
   // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
   if (!editing) return note;
@@ -163,10 +165,11 @@ export function hintFor(state: ToolbarState): string {
   }
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool !== 'trim' && state.choices.count > 1) return choiceHint(state.choices);
-  if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);
+  if (tool === 'joint') {
+    return joints.length > 0 ? jointHint(joints) : jointToolHint(state.hasJoints, state.paints);
+  }
   if (tool === 'trim') return trimHint(state.trim);
   if (tool === 'load') return loadHint(loads);
-  if (joint) return jointHint(joint);
   return selected ? memberHint(selected) : note;
 }
 

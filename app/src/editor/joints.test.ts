@@ -11,9 +11,11 @@ import {
   removeMember,
   replaceMember,
   select,
-  selectedJoint,
-  selectJoint,
+  selectedJoints,
+  selectJoints,
   setJoint,
+  setJointTypes,
+  swapKept,
 } from '.';
 
 const at = (x: number, y = 0) => ({ x, y });
@@ -105,26 +107,57 @@ test.each(['glued', 'slide'] as const)('choosing a %s joint stores which part is
   expect(chosen(joint, { type: 'bolted' })).toEqual({ type: 'bolted' });
 });
 
-test('only one of a joint and a member is selected', () => {
+test('either joints or a member are selected', () => {
   const place = { between: [first, second], near: at(0) } as const;
-  const joint = selectJoint(DESIGN, place);
-  expect(joint).toMatchObject({ selection: null, joint: place });
-  expect(selectJoint(joint, place)).toBe(joint);
-  expect(select(joint, null).joint).toBeNull();
-  expect(select(joint, { member: 0, point: null }).joint).toBeNull();
+  const other = { between: [first, third], near: at(3) } as const;
+  const one = selectJoints(DESIGN, [place]);
+  expect(one).toMatchObject({ selection: null, joints: [place] });
+  expect(selectJoints(one, [place])).toBe(one);
+  const both = selectJoints(one, [place, other]);
+  expect(both.joints).toEqual([place, other]);
+  expect(selectJoints(both, [other, place])).toBe(both);
+  expect(selectJoints(both, [other]).joints).toEqual([other]);
+  expect(selectJoints(both, []).joints).toEqual([]);
+  expect(select(both, null).joints).toEqual([]);
+  expect(select(both, { member: 0, point: null }).joints).toEqual([]);
   const drawing = {
     ...DESIGN,
     selection: null,
     draft: { material: 'steel', curve: 'straight', side: 'middle', start: at(5) },
   } as const;
-  expect(selectJoint(drawing, place)).toBe(drawing);
+  expect(selectJoints(drawing, [place])).toBe(drawing);
 });
 
-test('the selected joint is the nearest of the same parts', () => {
+test('each selected joint is the nearest of the same parts', () => {
   const shape = (between: [PartId, PartId], x: number) => ({ between, near: at(x) }) as JointShape;
   const all = [shape([first, third], 1), shape([first, second], 7), shape([first, second], 2)];
-  const design = selectJoint(DESIGN, { between: [first, second], near: at(0) });
-  expect(selectedJoint(design, all)).toBe(all[2]);
-  expect(selectedJoint(design, all.slice(0, 1))).toBeNull();
-  expect(selectedJoint(DESIGN, all)).toBeNull();
+  const place = { between: [first, second], near: at(0) } as const;
+  const design = selectJoints(DESIGN, [place]);
+  expect(selectedJoints(design, all)).toEqual([all[2]]);
+  expect(selectedJoints(design, all.slice(0, 1))).toEqual([]);
+  expect(selectedJoints(DESIGN, all)).toEqual([]);
+  const more = selectJoints(DESIGN, [place, { ...place, near: at(9) }]);
+  expect(selectedJoints(more, all)).toEqual([all[1], all[2]]);
+});
+
+test('several joints change at once, except those that cannot have the type', () => {
+  const shape = (near: number, choices: JointShape['choices']) =>
+    ({
+      between: [first, second],
+      near: at(near),
+      joint: { type: 'bolted' },
+      kept: second,
+      choices,
+    }) as unknown as JointShape;
+  const slide = { type: 'slide', kept: null } as const;
+  const joints = [shape(5, [{ type: 'merged' }, slide]), shape(7, [slide])];
+  const added = (design: Design) => design.structure.joints.slice(3).map(({ joint }) => joint);
+  expect(added(setJointTypes(DESIGN, joints, 'merged'))).toEqual([{ type: 'merged' }]);
+  expect(setJointTypes(DESIGN, joints, 'glued')).toBe(DESIGN);
+  const sliding = { type: 'slide', kept: second } as const;
+  expect(added(setJointTypes(DESIGN, joints, 'slide'))).toEqual([sliding, sliding]);
+  // Of these, only one has an edge.
+  const [bolted, other] = joints as [JointShape, JointShape];
+  const swapped = swapKept(DESIGN, [bolted, { ...other, joint: sliding }]);
+  expect(added(swapped)).toEqual([{ type: 'slide', kept: first }]);
 });

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { Member, Point } from '../engine';
 import { type Design, EMPTY_DESIGN, select } from './design';
 import { startMember } from './draw';
-import { selectJoint } from './joints';
+import { selectJoints } from './joints';
 import {
   fittingCount,
   nextCount,
@@ -364,7 +364,7 @@ describe('as an edit', () => {
     expect(select(added, { member: 0, point: null }).pattern).toBeNull();
     expect(select(added, null)).toBe(added);
     const joint = { between: [{ member: 0 }, { member: 1 }], near: at(0, 0) } as const;
-    expect(selectJoint(added, joint).pattern).toBeNull();
+    expect(selectJoints(added, [joint]).pattern).toBeNull();
     const style = { material: 'steel', curve: 'straight', side: 'middle' } as const;
     expect(startMember(added, style, at(0, 9)).pattern).toBeNull();
   });

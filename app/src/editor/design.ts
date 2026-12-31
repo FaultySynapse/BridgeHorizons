@@ -44,7 +44,7 @@ export interface NewCopies extends Copies {
   readonly size: number;
 }
 
-/** What the player is working on. Of all that can be null, at most one is set. */
+/** What the player is working on. Of all that can be null or empty, at most one is not. */
 export interface Design {
   readonly structure: Structure;
   /** The start of a member that has no end yet. */
@@ -57,8 +57,8 @@ export interface Design {
    * because it keeps its material on the same side of its line.
    */
   readonly pickedSide?: Side;
-  /** The joint the player is setting up. */
-  readonly joint: JointPlace | null;
+  /** The joints the player is setting up. */
+  readonly joints: readonly JointPlace[];
   /** The pattern that can still change as a whole. */
   readonly pattern: NewPattern | null;
   /** The copies that can still change as a whole. */
@@ -72,7 +72,7 @@ export const NOTHING_IN_HAND: Omit<Design, 'structure'> = {
   draft: null,
   selection: null,
   isNew: false,
-  joint: null,
+  joints: [],
   pattern: null,
   copies: null,
 };
@@ -87,14 +87,14 @@ export function select(design: Design, selection: Selection | null): Design {
   const { draft, structure, selection: current } = design;
   if (draft || (selection && !structure.members[selection.member])) return design;
   if (
-    !design.joint &&
+    design.joints.length === 0 &&
     !((design.pattern ?? design.copies) && selection) &&
     current?.member === selection?.member &&
     current?.point === selection?.point
   )
     return design;
   const isNew = design.isNew && selection?.member === current?.member;
-  return { ...design, selection, isNew, joint: null, pattern: null, copies: null };
+  return { ...design, selection, isNew, joints: [], pattern: null, copies: null };
 }
 
 export function selectedMember({ structure, selection }: Design): Member | null {
