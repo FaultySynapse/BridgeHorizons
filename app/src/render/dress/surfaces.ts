@@ -10,6 +10,7 @@ import {
   type MeshStandardMaterialParameters,
 } from 'three';
 import type { Point } from '../../engine';
+import { GROUND_TINT } from '../colours';
 import { castShadows } from '../daylight';
 import { lookOf } from '../materials';
 import type { Stud, Surface } from './pieces';
@@ -37,6 +38,10 @@ function paramsOf(surface: Surface): MeshStandardMaterialParameters {
   if (surface === 'iron') return { color: 0x4d5052, metalness: 0.45, roughness: 0.55 };
   if (surface === 'peg') return { color: 0x6e4a2a, roughness: 0.75 };
   if (surface === 'weld') return { color: 0x93a3ab, metalness: 0.4, roughness: 0.5 };
+  if (surface === 'ground') return { ...lookOf('concrete'), color: GROUND_TINT };
+  if (surface === 'grout') return { color: 0xd9d6cc, roughness: 0.95 };
+  if (surface === 'pad') return { color: 0x1d1f20, roughness: 0.9 };
+  if (surface === 'bolt') return { color: 0x8d979c, metalness: 0.7, roughness: 0.4 };
   return lookOf(surface);
 }
 

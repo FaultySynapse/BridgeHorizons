@@ -2,6 +2,8 @@ import { Box3, InstancedMesh, Mesh, type MeshStandardMaterial, Raycaster, Vector
 import { expect, test } from 'vitest';
 import type { JointShape, MemberShape } from '../engine';
 import { BridgeView } from './bridge-view';
+import { boxFrom, shared, sizeOf } from './dress/areas';
+import { GroundView } from './ground-view';
 
 const ROOM = { front: 3, inner: 2, thickness: 0.4 };
 
@@ -243,4 +245,78 @@ test('leaves a ghost of the finished members, or only the draft, and presses sti
   view.setExtent('whole');
   expect([looksNear(0), looksNear(5)]).toEqual([whole, draft]);
   expect(bolts()).toBeGreaterThan(0);
+});
+
+/** From x = 6 on, around the right end of a level beam. */
+const BANK: MemberShape = { ...beam(0, 6, 'concrete'), areas: [boxFrom(6, -3, 14, 3)] };
+const IN_BANK = boxFrom(6, -0.5, 10, 0.5);
+const inBank = (type: string, kept: object) =>
+  ({
+    between: [{ member: 0 }, { anchor: 0 }],
+    joint: type === 'slide' ? { type, kept } : { type },
+    kept,
+    region: IN_BANK,
+    edge: [6, -0.5, 10, -0.5, 10, -0.5, 10, 0.5, 10, 0.5, 6, 0.5],
+  }) as unknown as JointShape;
+
+test('the ground is there before the bridge, and makes room for what is joined to it', () => {
+  const view = new BridgeView(ROOM);
+  view.setGround([BANK]);
+  expect(view.groundPieces).toHaveLength(1);
+  const bridge = { members: [beam(0, 1, 'steel')], draft: null, road: none };
+  view.set({ ...bridge, joints: [inBank('bolted', { member: 0 })] });
+  expect(view.groundPieces.some(({ surface }) => surface === 'bolt')).toBe(true);
+  view.set({ ...bridge, joints: [] });
+  expect(view.groundPieces).toHaveLength(1);
+});
+
+test('a member ends at ground that keeps the space, and has no edge where it is one with it', () => {
+  const view = new BridgeView(ROOM);
+  view.setGround([BANK]);
+  const bridge = { members: [beam(0, 1, 'concrete')], draft: null, road: none };
+  const body = () => view.form.dress.pieces.filter(({ isBody }) => isBody);
+  const inside = () =>
+    sizeOf(
+      shared(
+        body().map(({ area }) => area),
+        [IN_BANK],
+      ),
+    );
+  view.set({ ...bridge, joints: [inBank('slide', { anchor: 0 })] });
+  expect(inside()).toBeCloseTo(0);
+  view.set({ ...bridge, joints: [inBank('merged', { member: 0 })] });
+  expect(inside()).toBeGreaterThan(3.9);
+  expect(sizeOf(shared(body()[0]?.smooth ?? [], [IN_BANK]))).toBeCloseTo(4);
+});
+
+test('a road of concrete has its seat from side to side', () => {
+  const view = new BridgeView(ROOM);
+  view.setGround([BANK]);
+  const road = { ...none, members: [0] };
+  const joints = [inBank('bolted', { member: 0 })];
+  view.set({ members: [beam(0, 1, 'concrete')], draft: null, joints, road });
+  const under = view.groundPieces.filter(({ surface, back }) => surface === 'ground' && back === 0);
+  expect(under.length).toBeGreaterThan(0);
+  expect(
+    sizeOf(
+      shared(
+        under.map(({ area }) => area),
+        [IN_BANK],
+      ),
+    ),
+  ).toBeCloseTo(0);
+});
+
+test('drawing the ground again lets go of what was there', () => {
+  const bridge = new BridgeView(ROOM);
+  bridge.setGround([BANK]);
+  const view = new GroundView();
+  view.set(bridge.groundPieces);
+  const [first] = view.object.children as Mesh[];
+  expect(view.object.children).toHaveLength(2);
+  let disposed = 0;
+  first?.geometry.addEventListener('dispose', () => disposed++);
+  view.set(bridge.groundPieces);
+  expect(disposed).toBeGreaterThan(0);
+  expect(view.object.children).toHaveLength(2);
 });

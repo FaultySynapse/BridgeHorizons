@@ -77,6 +77,19 @@ What we made of it, for v to react to:
 - A member that is trimmed ends where the cut is, and is joined as if it had been drawn that way.
 - Members that ignore each other lie side by side, within the thickness of their material.
 
+Where a member goes into a piling or another hard anchor, the seat is cut out of the concrete, and is open to the player's side unless the member is cast in. This is our proposal ([#219](https://github.com/FaultySynapse/BridgeHorizons/issues/219)):
+
+| Joint | At hard ground |
+| --- | --- |
+| Bolted | A steel shoe lines the seat. The nuts of its anchor bolts show beside the member, if that is thinner than the ground. A cable ends in a steel sleeve |
+| Glued | The member goes into a pocket that is filled with light grout |
+| Sliding | Rubber bearings near both ends of the seat, and a gap around the rest |
+| Merged | One piece of concrete, without a gap or an edge between them. The ground is still a little darker |
+| No interaction | A gap all around |
+
+- Where the ground is the one that keeps the space, the member ends at its face, with a line of grout or rubber between them.
+- The seat, the shoe and the bolts belong to the ground. A member that comes off leaves them behind.
+
 ## Open
 
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
