@@ -21,6 +21,7 @@ import {
   pointedAmong,
   sameChoices,
 } from './choices';
+import { PatternShaping } from './pattern-shaping';
 import type { Targets } from './targets';
 import { type Handles, type Span, Tool, type ToolOptions } from './tool';
 
@@ -38,6 +39,7 @@ export class PatternTool extends Tool {
   private readonly targets: Targets;
   private readonly chooser: Chooser;
   private readonly style: () => PatternStyle;
+  override readonly shaping: PatternShaping;
   /** Where the current drag began, and where the pointer is. */
   private start: Point | null = null;
   private cursor: Point | null = null;
@@ -55,6 +57,7 @@ export class PatternTool extends Tool {
     this.targets = targets;
     this.chooser = chooser;
     this.style = style;
+    this.shaping = new PatternShaping(options, targets);
   }
 
   /** Whether the first of two members is picked. */
@@ -68,33 +71,40 @@ export class PatternTool extends Tool {
   }
 
   override get subject(): Subject {
-    const subject = super.subject;
+    const subject = { ...this.dragged.structure, active: null };
     const { truss } = this;
     if (!truss) return subject;
     return { ...subject, members: [...subject.members, ...patternMembers(truss)] };
   }
 
+  override get dragged(): Design {
+    return this.shaping.dragged;
+  }
+
   override get handles(): Handles {
-    const { span, cursor } = this;
-    return { points: span ? [span.from] : [], current: cursor, additions: [] };
+    const { start, span, cursor, shaping } = this;
+    // While a truss is drawn, the points of the last one would only be in the way.
+    if (start) return { points: span ? [span.from] : [], current: cursor, additions: [] };
+    return { points: shaping.points, current: shaping.current ?? cursor, additions: [] };
   }
 
   override get span(): Span | null {
-    const { start, cursor, moved } = this;
+    const { start, cursor, moved, shaping } = this;
+    if (shaping.holds) return shaping.span;
     return start && cursor && moved && !samePoint(start, cursor)
       ? { from: start, to: cursor }
       : null;
   }
 
   override get pointed(): Pointed {
-    if (this.span) return NOTHING;
+    if (this.span || this.shaping.holds) return NOTHING;
     const pointed = pointedAmong(this.choicesAt(this.place));
     const first = this.first ? this.options.drawn().members.indexOf(this.first) : -1;
     return first === -1 ? pointed : { ...pointed, picked: [{ kind: 'member', member: first }] };
   }
 
   override hover(at: ScreenPoint | null): void {
-    const cursor = at && this.gridPointAt(at);
+    const cursor = at && (this.shaping.pointAt(at) ?? this.gridPointAt(at));
     const before = this.choicesAt(this.place);
     this.place = at;
     if (samePoint(cursor, this.cursor) && sameChoices(before, this.choicesAt(at))) return;
@@ -102,7 +112,13 @@ export class PatternTool extends Tool {
     this.options.onMarks();
   }
 
+  /** The points of the last pattern go before the start of the next, until that one is done. */
   override grab(at: ScreenPoint): boolean {
+    if (this.shaping.grab(at)) {
+      this.cursor = null;
+      this.options.onMarks();
+      return true;
+    }
     this.start = this.gridPointAt(at);
     this.cursor = this.start;
     this.options.onMarks();
@@ -110,6 +126,10 @@ export class PatternTool extends Tool {
   }
 
   override move(at: ScreenPoint, moved: boolean): void {
+    if (this.shaping.holds) {
+      this.shaping.move(at, moved);
+      return;
+    }
     const cursor = this.gridPointAt(at);
     if (!this.start || (samePoint(cursor, this.cursor) && moved === this.moved)) return;
     this.cursor = cursor;
@@ -118,6 +138,10 @@ export class PatternTool extends Tool {
   }
 
   override drop(at: ScreenPoint, moved: boolean): void {
+    if (this.shaping.holds) {
+      this.shaping.drop(at, moved);
+      return;
+    }
     if (!this.start) return;
     if (!moved) {
       this.endDrag();
@@ -153,7 +177,7 @@ export class PatternTool extends Tool {
   }
 
   override get busy(): boolean {
-    return this.start !== null;
+    return this.start !== null || this.shaping.holds;
   }
 
   override takeBack(): boolean {
@@ -165,6 +189,7 @@ export class PatternTool extends Tool {
 
   /** The first member stays picked, so that the player can move the view with two fingers. */
   override cancel(): void {
+    this.shaping.cancel();
     this.endDrag();
     this.place = null;
     this.waitingTaps = [];
@@ -176,6 +201,7 @@ export class PatternTool extends Tool {
   }
 
   override designChanged(): void {
+    this.shaping.cancel();
     // It can be gone, such as after an undo.
     if (this.first && !this.options.editor.design.structure.members.includes(this.first)) {
       this.first = null;
@@ -192,7 +218,8 @@ export class PatternTool extends Tool {
 
   /** The truss that would be drawn if the drag ended here. */
   private get truss(): Pattern | null {
-    const { span, options } = this;
+    const { options } = this;
+    const span = this.start && this.span;
     const { heightOf, limits } = options.patterns;
     const height = heightOf(this.style().material);
     const rails = span && railsInBox(span.from, span.to, height, limits.narrowest);

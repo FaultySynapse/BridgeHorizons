@@ -2,6 +2,8 @@ import type { MaterialId } from '../../engine';
 import type { PatternChoice } from '../../tools';
 import { button, picker, row } from '../elements';
 import { formatHeights } from '../format';
+import { icon } from '../icons';
+import { type PullActions, pullButtonFor } from '../pull-button';
 import { materialPicker, type Style } from './style-pickers';
 
 export interface MadePattern {
@@ -12,6 +14,8 @@ export interface MadePattern {
   canHaveFewer: boolean;
   canBeThicker: boolean;
   canBeThinner: boolean;
+  /** Whether it has a place of its own. Not if it lies between other members. */
+  canMove: boolean;
 }
 
 export interface PatternState {
@@ -25,7 +29,7 @@ export interface PatternState {
   picked: number;
 }
 
-export interface PatternActions {
+export interface PatternActions extends PullActions {
   pickPattern(kind: PatternChoice): void;
   restyle(style: Partial<Style>): void;
   /** `direction` is 1 for more and -1 for fewer. */
@@ -56,6 +60,7 @@ export class PatternControls {
   private readonly height = document.createElement('output');
   private readonly kind = picker('Pattern type', PATTERN_NAMES);
   private readonly material: HTMLSelectElement;
+  private readonly move: HTMLButtonElement;
   private readonly finish: HTMLButtonElement;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: PatternActions) {
@@ -69,10 +74,14 @@ export class PatternControls {
       actions.pickPattern(this.kind.value as PatternChoice);
     });
     this.material = materialPicker(materials, (material) => actions.restyle({ material }));
+    this.move = pullButtonFor('pattern', '', actions);
+    this.move.setAttribute('aria-label', 'Move pattern');
+    this.move.append(icon('move'));
     this.finish = button('Done', actions.finish);
     this.finish.classList.add('primary');
     this.row.classList.add('fitted');
-    this.row.append(this.kind, this.material, this.finish, button('✕', actions.cancel, 'Cancel'));
+    const cancel = button('✕', actions.cancel, 'Cancel');
+    this.row.append(this.kind, this.material, this.move, this.finish, cancel);
     root.append(this.numbers, this.row);
   }
 
@@ -81,6 +90,7 @@ export class PatternControls {
     const made = state?.made ?? null;
     this.numbers.hidden = this.finish.hidden = !made;
     this.row.hidden = !state;
+    this.move.hidden = !made?.canMove;
     if (made) {
       const [one, more] = state?.kind === 'copies' ? ['copy', 'copies'] : ['step', 'steps'];
       this.count.textContent = `${made.count} ${made.count === 1 ? one : more}`;
@@ -105,11 +115,12 @@ export class PatternControls {
 export function patternHint({ kind, made, filling, picked }: PatternState): string {
   if (kind === 'copies') {
     if (picked > 0) return 'Pick more, or drag them to where the first copy goes';
-    if (made) return 'Add more at the same distance, or copy something else';
+    if (made) return 'Drag the dot to change the distance, or copy something else';
     return 'Drag a member to copy it, or press several to pick them first';
   }
   if (filling === 'second') return 'Now press the member on the other side';
   if (filling === 'no room') return 'There is no room between those two';
-  if (made) return 'Change it as a whole until it is done, or make the next one';
+  if (made?.canMove) return 'Drag its corners, or draw the next one';
+  if (made) return 'Drag its ends to fill less, or make the next one';
   return 'Drag from corner to corner, or press two members to fill between them';
 }
