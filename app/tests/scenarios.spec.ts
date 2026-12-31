@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, screenshot, toggleTool, wholeTest } from './drawing';
+import { drawStrongBridge, press, screenshot, startWith, toggleTool, wholeTest } from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
@@ -8,19 +8,6 @@ async function openMap(page: Page): Promise<void> {
   if (!(await page.locator('.goals').isVisible())) await press(page, 'Goals');
   await press(page, 'Scenarios');
   await expect(map(page)).toBeVisible();
-}
-
-/** Starts with these achievements, as if from an earlier visit. */
-async function startWith(page: Page, progress: Record<string, string[]>): Promise<void> {
-  const saved = Object.entries(progress).map(([id, achievements]) => [id, { achievements }]);
-  await page.addInitScript(
-    (text) => {
-      // This also runs when the page moves on, which must not undo what happened since.
-      if (window.localStorage.getItem('bridge-horizons.progress.1')) return;
-      window.localStorage.setItem('bridge-horizons.progress.1', text);
-    },
-    JSON.stringify({ passed: Object.fromEntries(saved), bought: {} }),
-  );
 }
 
 async function open(page: Page, scenario = ''): Promise<void> {

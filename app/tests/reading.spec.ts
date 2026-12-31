@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, press, showStress } from './drawing';
+import { drawBridge, drawStrongBridge, openWithTruck, press, showStress } from './drawing';
 
 const reading = (page: Page) => page.locator('.reading:not(.held)');
 const layer = (page: Page, name: string) =>
@@ -96,6 +96,7 @@ test('a reading near the top of the screen stays on it', async ({ page }) => {
 
 test('in Test the reading changes as the truck passes', async ({ page }) => {
   // Light, so that the truck matters.
+  await openWithTruck(page);
   await drawBridge(page, 'timber');
   await press(page, 'Test');
   const timeline = page.getByRole('slider', { name: 'Time' });
@@ -106,7 +107,7 @@ test('in Test the reading changes as the truck passes', async ({ page }) => {
   await pressBeam(page, 'underside');
   await expect(reading(page)).toHaveText(/tension/);
   const empty = await share(page);
-  await timeline.fill('4');
+  await timeline.fill('5.5');
   await expect.poll(() => share(page)).toBeGreaterThan(empty);
   await timeline.fill('0');
   await expect.poll(() => share(page)).toBe(empty);
