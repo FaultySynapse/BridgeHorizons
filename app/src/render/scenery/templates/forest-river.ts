@@ -1,13 +1,24 @@
 import { random } from '../../textures';
-import { BURROW, type Buried, bury, CHEST, DINOSAUR, GNOME } from '../buried';
-import { type Course, cutBank, floorOf, footings, plain, rimOf, sideOfGap } from '../ground';
+import { type Buried, bury } from '../buried/buried';
+import { ROOTS } from '../buried/finds';
+import { BURROW, CHEST, DINOSAUR, GNOME } from '../buried/jokes';
+import { type Course, cutBank, footings, plain, rimOf, sideOfGap } from '../ground';
 import { hills } from '../horizon';
 import { birds } from '../motion';
 import { type Planted, plant } from '../plants';
 import { section } from '../section';
 import type { Template } from '../template';
+import { bedAtCut, type River, river } from '../water';
 
-const BURIED: Buried = { left: [BURROW, DINOSAUR], right: [GNOME, CHEST] };
+const WATER: River = {
+  surface: 'river',
+  speed: 0.9,
+  depth: 2.2,
+  bed: 'gravel',
+  stones: 70,
+  stone: 0x8f8672,
+};
+const BURIED: Buried = { left: [[ROOTS, DINOSAUR], [BURROW]], right: [[GNOME, CHEST], [ROOTS]] };
 
 const FAR = 155;
 /** How far the slope of a bank reaches into the river, as a share of its height. */
@@ -62,10 +73,10 @@ export const forestRiver: Template = (place) => {
         }),
       ];
     }),
-    ...footings(place, 'meadow'),
-    ...section(place, 'meadow'),
+    ...footings(place, 'meadow', WATER.depth),
+    ...section(place, 'meadow', bedAtCut(place, WATER)),
     ...bury(place, BURIED),
-    ...floorOf(place, 'river', { speed: 0.9 }),
+    ...river(place, COURSE, WATER),
     ...plant('fir', firs, surfaces, 'shadeOnGrass'),
     ...plant('oak', oaks, surfaces, 'shadeOnGrass'),
     ...plant('bush', bushes, surfaces, 'shadeOnGrass'),
