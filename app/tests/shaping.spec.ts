@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, settledCost, showStress, startDrag } from './drawing';
+import { drawStrongBridge, press, settledCost, showStress, startDrag, toggleTool } from './drawing';
 
 const heights = (page: Page) => page.locator('.member output.heights');
 const hint = (page: Page) => page.locator('.hint');
@@ -129,7 +129,7 @@ test('the menu at a point changes only that one', async ({ page, hasTouch }) => 
 });
 
 test('a second press on Delete point does not reach the view', async ({ page, hasTouch }) => {
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   const draw = await startDrag(page, hasTouch, 0.3, 0.3);
   await draw.to(0.7, 0.3);
   await draw.lift();

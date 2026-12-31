@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { choices, choose, drawStrongBridge, press, startDrag } from './drawing';
+import { choices, choose, drawStrongBridge, press, startDrag, toggleTool } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
@@ -21,7 +21,7 @@ test.beforeEach(async ({ page, hasTouch }) => {
   await drawStrongBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
   const without = (await cost(page).textContent()) ?? '';
-  await press(page, 'Shape');
+  await toggleTool(page, 'Shape');
   await expect(hint(page)).toHaveText(/where parts should turn/);
   await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
   await tap(page, hasTouch);

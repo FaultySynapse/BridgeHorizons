@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { press, screenshot, showStress, startDrag } from './drawing';
+import { press, screenshot, showStress, startDrag, toggleTool } from './drawing';
 
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 
@@ -20,7 +20,7 @@ test('a curved bridge can be drawn, checked and tested', async ({
   await expect(page.getByText('Cost $0')).toBeVisible();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
 
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await page.getByRole('combobox', { name: 'Material' }).selectOption('steel');
   await page.getByRole('combobox', { name: 'Curve' }).selectOption('smooth');
   // One metre up in the middle, which is about this much of the width of the view.

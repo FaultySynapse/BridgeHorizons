@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
+  activeTool,
   choices,
   choose,
   draw,
@@ -9,6 +10,7 @@ import {
   press,
   showStress,
   startDrag,
+  toggleTool,
 } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
@@ -132,7 +134,7 @@ test('the keys can pick from the list', async ({ page, hasTouch }) => {
 });
 
 test('with the joint tool, presses only pick joints', async ({ page, hasTouch }) => {
-  await press(page, 'Joint');
+  await toggleTool(page, 'Joint');
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
   await expect(hint(page)).toHaveText(/Press a joint/);
   for (let i = 0; i < 2; i++) {
@@ -141,10 +143,7 @@ test('with the joint tool, presses only pick joints', async ({ page, hasTouch })
   }
   await page.keyboard.press('Escape');
   await expect(type(page)).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Joint' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  await expect(activeTool(page)).toBeHidden();
 });
 
 test('similar materials start out merged, and others cannot be', async ({ page, hasTouch }) => {
@@ -208,14 +207,14 @@ test('says how near a joint is to giving way, and when it does', async ({ page, 
 test('a joint that is pulled too hard is marked while stress shows', async ({ page, hasTouch }) => {
   await pickLeftJoint(page, hasTouch);
   await type(page).selectOption('glued');
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const heavier = page.getByRole('button', { name: 'Heavier' });
   for (const x of [0.3, 0.4, 0.5, 0.6]) {
     await page.mouse.click(x * width, 0.4 * height);
     while (await heavier.isEnabled()) await heavier.click();
   }
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   await pickLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/It gives way here: \d{3,}%/);
   await expect.poll(() => isPurple(page)).toBe(true);
@@ -223,7 +222,7 @@ test('a joint that is pulled too hard is marked while stress shows', async ({ pa
   await expect(hint(page)).toHaveText('A joint marked purple is pulled harder than it can take');
   expect(await isPurple(page)).toBe(true);
   // A member that is being drawn has joints too, and does not take the mark away.
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   for (const y of [0.4, 0.6]) await page.mouse.click(0.45 * width, y * height);
   await expect(hint(page)).toHaveText(/draw the next one/);
   await expect.poll(() => isPurple(page)).toBe(true);

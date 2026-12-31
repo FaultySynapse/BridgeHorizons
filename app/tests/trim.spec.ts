@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { choices, drawStrongBridge, press } from './drawing';
+import { choices, drawStrongBridge, press, toggleTool } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
@@ -12,7 +12,7 @@ async function pressAt(page: Page, hasTouch: boolean, x: number, y: number): Pro
 
 /** A post from above the bridge to below it. */
 async function drawPost(page: Page, hasTouch: boolean): Promise<void> {
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await pressAt(page, hasTouch, 0.5, 0.4);
   await pressAt(page, hasTouch, 0.5, 0.62);
   await press(page, 'Done');
@@ -23,9 +23,9 @@ test('cuts off what sticks out below the bridge, and brings it back', async ({
   hasTouch,
 }) => {
   await page.goto('./');
-  await press(page, 'Trim');
+  await toggleTool(page, 'Trim');
   await expect(hint(page)).toHaveText(/nothing to trim yet/);
-  await press(page, 'Trim');
+  await toggleTool(page, 'Trim');
   await drawStrongBridge(page);
   await expect(cost(page)).not.toHaveText('Cost $0');
   const bridge = await cost(page).textContent();
@@ -33,18 +33,18 @@ test('cuts off what sticks out below the bridge, and brings it back', async ({
   await expect(cost(page)).not.toHaveText(bridge ?? '');
   const whole = await cost(page).textContent();
 
-  await press(page, 'Trim');
+  await toggleTool(page, 'Trim');
   await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.6);
   await expect(cost(page)).not.toHaveText(whole ?? '');
   const trimmed = await cost(page).textContent();
 
   // It stays cut away without the tool, and is still there to bring back later.
-  await press(page, 'Trim');
+  await toggleTool(page, 'Trim');
   await expect(hint(page)).not.toHaveText(/Press a part/);
   await page.reload();
   await expect(cost(page)).toHaveText(trimmed ?? '');
-  await press(page, 'Trim');
+  await toggleTool(page, 'Trim');
   await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.6);
   await expect(cost(page)).toHaveText(whole ?? '');
@@ -56,7 +56,7 @@ test('where members overlap, a list trims each of them', async ({ page, hasTouch
   await page.goto('./');
   await drawStrongBridge(page);
   await drawPost(page, hasTouch);
-  await press(page, 'Trim');
+  await toggleTool(page, 'Trim');
   await expect(hint(page)).toHaveText(/Press a part/);
   await pressAt(page, hasTouch, 0.5, 0.5);
   await expect(hint(page)).toHaveText(/^Pick each part/);
@@ -69,6 +69,6 @@ test('where members overlap, a list trims each of them', async ({ page, hasTouch
   await expect(rows).toHaveText([/Cut away/, /Cut away/]);
   await rows.nth(0).click();
   await expect(rows).toHaveText([/Whole/, /Cut away/]);
-  await press(page, 'Trim');
+  await toggleTool(page, 'Trim');
   await expect(choices(page)).toBeHidden();
 });

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, screenshot, showStress } from './drawing';
+import { drawStrongBridge, press, screenshot, showStress, toggleTool } from './drawing';
 
 /** Below the top of the bridge, and above the buttons, as shares of the view. */
 const BELOW: readonly [number, number] = [0.48, 0.6];
@@ -67,7 +67,7 @@ test('each load and each wheel presses with an arrow of its own', async ({ page 
   await expect(page.getByText('Cost $0')).toBeVisible();
   await drawStrongBridge(page);
   await page.keyboard.press('Escape');
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   await press(page, 'Stress');
   await press(page, 'Forces');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };

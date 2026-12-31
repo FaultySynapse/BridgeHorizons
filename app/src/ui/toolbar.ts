@@ -123,8 +123,7 @@ export class Toolbar {
         ? {
             style: selected ?? newStyle,
             slope: selected?.slope ?? 'level',
-            canFinish: selected !== null,
-            building,
+            canFinish: !building,
           }
         : null,
     );

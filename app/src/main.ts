@@ -819,6 +819,8 @@ function showToolbar(): void {
     loads: loadsState(),
     canUndo,
     canRedo,
+    canCancel: tools.hasUnfinished,
+    canFinish: tools.canFinish,
   });
 }
 

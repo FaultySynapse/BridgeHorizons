@@ -7,6 +7,7 @@ import {
   press,
   settledCost,
   startDrag,
+  toggleTool,
   watchForProblems,
 } from './drawing';
 
@@ -26,7 +27,7 @@ test('draws a truss with one drag, changes it as a whole, and undoes it', async 
 }) => {
   const problems = watchForProblems(page);
   await page.goto('./');
-  await press(page, 'Pattern');
+  await toggleTool(page, 'Pattern');
   await expect(hint(page)).toHaveText(/^Drag from corner to corner/);
   const drag = await startDrag(page, hasTouch, 0.1, 0.4);
   await drag.to(0.9, 0.5);
@@ -56,7 +57,7 @@ test('fills the space between two members, and keeps that', async ({ page, hasTo
   await draw(page, 0.1, 0.9, 0.5);
   await draw(page, 0.1, 0.9, 0.35);
   const before = dollars(await settledCost(page));
-  await press(page, 'Pattern');
+  await toggleTool(page, 'Pattern');
   await kind(page).selectOption('posts');
   await pressAt(page, hasTouch, 0.4, 0.5);
   await expect(hint(page)).toHaveText(/on the other side/);
@@ -71,13 +72,13 @@ test('fills the space between two members, and keeps that', async ({ page, hasTo
 test('copies a post along the bridge', async ({ page, hasTouch }) => {
   await page.goto('./');
   await draw(page, 0.1, 0.9, 0.5);
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   const post = await startDrag(page, hasTouch, 0.2, 0.5);
   await post.to(0.2, 0.4);
   await post.lift();
   await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
   const before = dollars(await settledCost(page));
-  await press(page, 'Pattern');
+  await toggleTool(page, 'Pattern');
   await kind(page).selectOption('copies');
   await expect(hint(page)).toHaveText(/^Drag a member to copy it/);
   const drag = await startDrag(page, hasTouch, 0.2, 0.42);
@@ -100,9 +101,9 @@ test('where members cross, a list tells which one to fill from', async ({ page, 
   await page.goto('./');
   await draw(page, 0.1, 0.9, 0.5);
   await draw(page, 0.1, 0.9, 0.35);
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await dragMouse(page, [0.5, 0.42], [0.5, 0.6]);
-  await press(page, 'Pattern');
+  await toggleTool(page, 'Pattern');
   await kind(page).selectOption('posts');
   await pressAt(page, hasTouch, 0.5, 0.5);
   await expect(hint(page)).toHaveText(/Pick one$/);

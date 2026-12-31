@@ -32,8 +32,6 @@ export interface PatternActions {
   changeCount(direction: 1 | -1): void;
   /** `direction` is 1 for thicker and -1 for thinner. */
   changeThickness(direction: 1 | -1): void;
-  finish(): void;
-  cancel(): void;
 }
 
 const PATTERN_NAMES: Record<PatternChoice, string> = {
@@ -56,7 +54,6 @@ export class PatternControls {
   private readonly height = document.createElement('output');
   private readonly kind = picker('Pattern type', PATTERN_NAMES);
   private readonly material: HTMLSelectElement;
-  private readonly finish: HTMLButtonElement;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: PatternActions) {
     this.numbers.classList.add('one-line');
@@ -69,17 +66,15 @@ export class PatternControls {
       actions.pickPattern(this.kind.value as PatternChoice);
     });
     this.material = materialPicker(materials, (material) => actions.restyle({ material }));
-    this.finish = button('Done', actions.finish);
-    this.finish.classList.add('primary');
     this.row.classList.add('fitted');
-    this.row.append(this.kind, this.material, this.finish, button('✕', actions.cancel, 'Cancel'));
+    this.row.append(this.kind, this.material);
     root.append(this.numbers, this.row);
   }
 
   /** Null while the tool is not active. */
   update(state: PatternState | null): void {
     const made = state?.made ?? null;
-    this.numbers.hidden = this.finish.hidden = !made;
+    this.numbers.hidden = !made;
     this.row.hidden = !state;
     if (made) {
       const [one, more] = state?.kind === 'copies' ? ['copy', 'copies'] : ['step', 'steps'];

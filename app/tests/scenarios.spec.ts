@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, screenshot } from './drawing';
+import { drawStrongBridge, press, screenshot, toggleTool } from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
@@ -80,7 +80,7 @@ test('points pay for a branch, which has its own ground and materials', async ({
   await map(page).getByRole('link', { name: 'Step up' }).click();
   await expect(page).toHaveURL(/scenario=step-up$/);
   await expect(page.getByText('Cost $0')).toBeVisible();
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   const material = page.getByRole('combobox', { name: 'Material' });
   await expect(material.getByRole('option')).toHaveText(['Concrete', 'Timber']);
   await expect(material).toHaveValue('concrete');

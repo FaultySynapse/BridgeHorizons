@@ -155,6 +155,18 @@ export class Toolbox implements PointerInputHandlers {
     if (editor.design === design) this.pick('modify');
   }
 
+  /** Whether there is something new that the player can still drop as a whole, with `back`. */
+  get hasUnfinished(): boolean {
+    const { draft } = this.options.editor.design;
+    return this.canFinish || draft !== null || this.patternTool.hasFirst || this.picked > 0;
+  }
+
+  /** Whether there is a new member or pattern that the player can be done with. */
+  get canFinish(): boolean {
+    const { isNew, pattern, copies } = this.options.editor.design;
+    return Boolean(isNew || pattern || copies);
+  }
+
   /** Undoes the last edit, or drops the newest press that still waits to become one. */
   undo(): void {
     if (this.tool.takeBack()) return;

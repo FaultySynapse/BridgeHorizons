@@ -1,5 +1,5 @@
 import type { MaterialId, ShapeType } from '../../engine';
-import { button, row } from '../elements';
+import { row } from '../elements';
 import { materialPicker, type Style, shapePicker } from './style-pickers';
 
 /** What new shapes are. */
@@ -11,7 +11,6 @@ export interface ShapeState {
 export interface ShapeActions {
   pickShape(shape: ShapeType): void;
   restyle(style: Partial<Style>): void;
-  cancel(): void;
 }
 
 /** What the shape tool offers. */
@@ -24,7 +23,7 @@ export class ShapeControls {
     this.shape = shapePicker('all', actions.pickShape);
     this.material = materialPicker(materials, (material) => actions.restyle({ material }));
     this.row.classList.add('fitted');
-    this.row.append(this.shape, this.material, button('✕', actions.cancel, 'Cancel'));
+    this.row.append(this.shape, this.material);
     root.append(this.row);
   }
 

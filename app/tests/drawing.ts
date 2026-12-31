@@ -4,6 +4,21 @@ import { expect, type Page, type PageScreenshotOptions } from '@playwright/test'
 export const press = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
 
+type ToolName = 'Build' | 'Joint' | 'Shape' | 'Pattern' | 'Trim' | 'Loads';
+
+/** What says which tool is active. It is hidden while none is. */
+export const activeTool = (page: Page) => page.locator('.active-tool');
+
+/** Picks up a tool, after putting down any other, or puts it down if it is the active one. */
+export async function toggleTool(page: Page, name: ToolName): Promise<void> {
+  const active = activeTool(page);
+  // The narrowest phones have no room for it, so whether it shows does not tell.
+  const isActive = await active.evaluate((element) => !(element as HTMLElement).hidden);
+  const before = isActive ? await active.textContent() : null;
+  if (before !== null) await press(page, 'Tools');
+  if (before !== name) await press(page, name);
+}
+
 /** The list that opens where a press could mean several things. */
 export const choices = (page: Page) => page.getByRole('group', { name: 'What to pick here' });
 
@@ -45,10 +60,10 @@ export async function draw(
   y: number,
   material?: string,
 ): Promise<void> {
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   if (material) await page.getByRole('combobox', { name: 'Material' }).selectOption(material);
   await dragMouse(page, [from, y], [to, y]);
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
 }
 
 /** Drags the mouse from one place to another, given as fractions of the view. */
@@ -70,9 +85,9 @@ export const drawStrongBridge = (page: Page) => drawBridge(page, 'steel');
 
 /** Shows stress under own weight, and any test loads. Nothing is selected afterwards. */
 export async function showStress(page: Page): Promise<void> {
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
   // It stays when the tool is put down.
-  await press(page, 'Loads');
+  await toggleTool(page, 'Loads');
 }
 
 /**
