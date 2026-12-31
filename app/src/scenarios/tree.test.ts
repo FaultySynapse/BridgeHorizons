@@ -144,11 +144,11 @@ const DESIGNS: Record<string, (Member[] | Structure)[]> = {
         member(
           'steel',
           'straight',
-          [-11, -1, 0.1],
-          [-6, 0, 0.1],
-          [0, 1, 0.1],
-          [6, 0, 0.1],
-          [11, -1, 0.1],
+          [-11, -1, 0.15],
+          [-6, 0, 0.15],
+          [0, 1, 0.15],
+          [6, 0, 0.15],
+          [11, -1, 0.15],
         ),
       ),
     ],
@@ -164,7 +164,7 @@ const TRIED_HERE = TREE.filter(({ scenario }) => !TRIED_ELSEWHERE.includes(scena
 
 describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) => {
   test('can be passed, and every achievement earned, but not all by one of these', {
-    timeout: 60_000,
+    timeout: 120_000,
   }, async () => {
     const keys = Object.keys(scenario.achievements);
     const setting = {

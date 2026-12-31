@@ -59,7 +59,7 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 | Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway. Steel is at half price | City river | Boats on the right, from 2 m below the banks | $10,500 | Heavy load | 4 |
 | Long gap | The heavy truck over 50 m, with nothing to stand on. Cable is at half price, and there are no glued joints | Shipping channel | Ships in the middle 28 m, from 1 m below the banks | $13,000 | Middle pier | |
 | Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, there is no steel or cable, and bolted joints cost three times as much | Canyon | | $3,500 | First crossing | 2 |
-| Soft banks | The first gap and the car again, between banks of soil, without concrete | Airport | Planes, from 6 m above the banks | $3,000 | Step up | |
+| Soft banks | The first gap and the car again, between banks of soil, without concrete | Airport | Planes, from 6 m above the banks | $3,500 | Step up | |
 | Rolling valley | The truck, faster, over 60 m of slopes from bare rock to a bank of soil, with a knoll of rock to stand on | Valley | | $12,000 | Soft banks | |
 | Mud flats | The same truck over 70 m of shallow water and mud, with rock deep below. Concrete on one side, soil on the other | Estuary | | $16,000 | Rolling valley | |
 | Rocky gorge | The same truck over 90 m, 34 m deep, all of rock | Gorge | | $28,000 | Rolling valley | |

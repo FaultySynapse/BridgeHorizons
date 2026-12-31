@@ -16,7 +16,7 @@ export const SOFT_BANKS: Scenario = {
     route: { from: { x: -20, y: 0 }, to: { x: 20, y: 0 } },
     goal: [
       { type: 'vehiclesCross', within: 40 },
-      { type: 'costsAtMost', cost: 3000 },
+      { type: 'costsAtMost', cost: 3500 },
       keepClear('planes', { left: -30, right: 30, bottom: 6, top: 40 }),
     ],
   },
