@@ -89,6 +89,7 @@ import { HANGING, type LoadsState } from './ui/controls/load-controls';
 import type { SelectedState } from './ui/controls/member-controls';
 import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
+import { Drawers } from './ui/drawers';
 import type { ScreenPoint } from './ui/gestures';
 import { GoalPanel } from './ui/goal-panel';
 import { Hud } from './ui/hud';
@@ -151,8 +152,11 @@ ui.append(header);
 const modes = new Modes(modeChanged);
 // Before the cost, whose width changes, so that the switch never moves.
 const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
+const drawers = new Drawers();
 const hud = new Hud(
+  ui,
   header,
+  drawers,
   challenge.goal.find((part) => part.type === 'costsAtMost')?.cost ?? null,
 );
 const dock = document.createElement('div');
@@ -163,6 +167,7 @@ const goals = new GoalPanel(
   ui,
   header,
   dock,
+  drawers,
   scenario.name,
   challenge.goal,
   challenge.achievements,
@@ -226,6 +231,7 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   withinReach = latest.achievements;
   hud.setCost(
     latest.cost,
+    latest.costLines,
     latest.goal.some((part) => part.type === 'notMet' && part.reason.type === 'overBudget'),
   );
   showScore();
@@ -259,10 +265,7 @@ const tools = new Toolbox({
     loadAt: (at) => viewport.loadAt(at, LOAD_REACH),
     footOf: (load) => footingOf(load).position,
   },
-  onSwitch(tool) {
-    // It stays on screen with the next tool, so that the player sees what a change does.
-    if (tool === 'load') modes.check(true);
-  },
+  onSwitch: checkIfWanted,
   onMarks: () => {
     showToolbar();
     // After the controls, because what floats keeps off them.
@@ -299,30 +302,19 @@ let shownLayers: LayerChoice = { stress: false, strain: false, movement: false, 
 /** How many times movement is enlarged on screen while building. */
 const movement = new Glide(MOVEMENT_SECONDS, () => {
   if (!player.active) showLayers();
+  // Results had to stay until the bridge was straight again.
+  if (movement.value === 0) {
+    checkIfWanted();
+    showAnalysis();
+    showToolbar();
+  }
 });
 /** Asks each time, because a list that is kept can be behind when the player changes this. */
 const prefersStillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const layers = new LayersPanel(
   ui,
   { stress: stressSwatches(), forces: FORCE_COLOURS },
-  (choice) => {
-    const switched = choice.movement !== shownLayers.movement;
-    shownLayers = choice;
-    const target = choice.movement ? exaggeration : 0;
-    if (!player.active && switched && !prefersStillness()) movement.moveTo(target);
-    else movement.set(target);
-    showLayers();
-    // So that it is enlarged as suits the bridge when it is switched on again.
-    if (switched && !choice.movement) {
-      movementScale.reset();
-      showScales();
-    }
-  },
-  () => {
-    // The tool is of no use without results.
-    if (tools.active === 'load') tools.leave();
-    modes.check(false);
-  },
+  switchLayers,
 );
 const player: TestPlayer = new TestPlayer({
   view: viewport,
@@ -364,8 +356,12 @@ const designTest = new DesignTest(
   engine,
   { site, width: STRUCTURE_WIDTH, challenge },
   ({ part, complete }, first) => {
-    if (first) player.start(part, complete);
-    else player.add(part, complete);
+    if (first) {
+      // The test draws on the same view from now on.
+      shownAnalysis = null;
+      player.setLayers(shownLayers);
+      player.start(part, complete);
+    } else player.add(part, complete);
   },
   () => {
     showAnalysis();
@@ -405,10 +401,7 @@ const pulls: PullActions = {
   step: (pull, across, up) => tools.step(pull, across, up),
 };
 /** What comes, goes and changes size along the top of the view. */
-const panelsOnTop = [
-  header,
-  ...ui.querySelectorAll('.goals-button, .goals, .layers, .manual-button'),
-];
+const panelsOnTop = [...header.children, ...ui.querySelectorAll('.goals-button, .drawer, .layers')];
 const pointMenu = new PointMenu(
   ui,
   {
@@ -480,7 +473,7 @@ const sizes = new ResizeObserver(() => {
   showPointMenu();
   choiceList.refit();
 });
-for (const part of [canvas, dock, ...panelsOnTop]) sizes.observe(part);
+for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
@@ -506,6 +499,42 @@ function modeChanged(): void {
   loads.select(null);
 }
 
+/** Results are worked out while building only if the player asks for something that needs them. */
+function checkIfWanted(): void {
+  const { stress, strain, forces } = shownLayers;
+  const isMoved = shownLayers.movement || movement.value > 0;
+  modes.check(tools.active === 'load' || stress || strain || forces || isMoved);
+}
+
+function switchLayers(choice: LayerChoice): void {
+  const switched = choice.movement !== shownLayers.movement;
+  shownLayers = choice;
+  if (switched) {
+    const target = choice.movement && shownAnalysis?.possible ? exaggeration : 0;
+    if (player.active || prefersStillness()) movement.set(target);
+    else if (target > 0 || movement.value > 0) movement.moveTo(target);
+    // So that it is enlarged as suits the bridge when it is switched on again.
+    if (!choice.movement) {
+      movementScale.reset();
+      showScales();
+    }
+  }
+  checkIfWanted();
+  showLayers();
+  // Not `show`, because no shapes have changed.
+  showAnalysis();
+  showToolbar();
+}
+
+/** Bends the bridge as far as its newest results ask for. */
+function bend(): void {
+  const target = shownLayers.movement ? exaggeration : 0;
+  // It has been straight until now, because these are the first results since it was switched on.
+  const isFirst = target > 0 && movement.value === 0;
+  if (isFirst && !prefersStillness()) movement.moveTo(target);
+  else movement.set(target);
+}
+
 /** Puts the layers that the player chose on the view. */
 function showLayers(): void {
   if (player.active) {
@@ -521,13 +550,15 @@ function showLayers(): void {
 /** Shows results only in modes that have them, and only for the structure they belong to. */
 function showAnalysis(): void {
   const testing = modes.rules.results === 'test' && settled();
+  // First, so that the surroundings stay pale while one makes way for the other.
+  showWaiting();
   // Both draw on the same view, so one leaves before the other enters.
   if (!testing) {
     progressBefore = null;
     designTest.stop();
     if (player.active) {
       player.stop();
-      layers.show(null);
+      showLayers();
     }
   }
   // To build on. Those that only look at the bridge or pick from it do without.
@@ -620,21 +651,34 @@ function showKept(): void {
   });
 }
 
+/** What is on its way to the view: how the design stands, or the first moment of a test. */
+function waitingFor(): { checking: boolean; starting: boolean } {
+  const { results } = modes.rules;
+  const isBuilt = editor.design.structure.members.length > 0;
+  const isRefused = designTest.status.state === 'refused';
+  return {
+    checking: isBuilt && results === 'own-weight' && !currentAnalysis(),
+    starting: isBuilt && results === 'test' && !player.active && !isRefused,
+  };
+}
+
+function showWaiting(): void {
+  const { checking, starting } = waitingFor();
+  viewport.setWaiting(checking || starting);
+}
+
 function showOwnWeight(): void {
   const analysis = currentAnalysis();
   const { status } = designTest;
   if (status.state === 'refused') viewport.setFaulty(status.member);
   else viewport.setFaulty(analysis?.possible === false ? analysis.member : null);
-  const checking = modes.rules.results === 'own-weight';
   const { members } = editor.design.structure;
-  const waiting = checking && !analysis && members.length > 0;
-  viewport.setWaiting(waiting);
+  const { checking, starting } = waitingFor();
   // Results of a moment ago stay, so that the player sees stress change with an edit. They would be
   // in the way of a drag, and of members that come and go.
-  if (waiting && lastAnalysis()) return;
-  // The player can still close them, to go on building without results.
-  if (checking && !analysis?.possible) layers.showNothing();
-  else if (!checking && !player.active) layers.show(null);
+  if (checking && lastAnalysis()) return;
+  if (starting && shownAnalysis?.possible) return;
+  if (!analysis?.possible && !player.active) layers.show(checking || starting ? 'pending' : null);
   if (analysis === shownAnalysis) return;
   const shownMesh = shownAnalysis?.possible ? shownAnalysis.mesh : null;
   shownAnalysis = analysis;
@@ -668,7 +712,9 @@ function showScales(): void {
   exaggeration = movementScale.for(mesh, sag, result);
   const strain = fullStrain(largestStrain(result));
   viewport.setFullStrain(strain);
-  layers.show({ exaggeration, fullStrain: strain, closable: true });
+  layers.show({ exaggeration, fullStrain: strain });
+  bend();
+  showLayers();
 }
 
 function showLoads(): void {

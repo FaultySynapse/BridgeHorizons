@@ -130,13 +130,12 @@ pub fn structure_joints(structure: JsValue, site: JsValue) -> Result<JsValue, Js
     Ok(shapes.serialize(&as_null)?)
 }
 
-#[wasm_bindgen(js_name = structureCost)]
-pub fn structure_cost(structure: JsValue, site: JsValue, width: f64) -> Result<f64, JsError> {
-    Ok(bh_model::structure_cost(
-        &read::<Structure>(structure)?,
-        &read::<Site>(site)?,
-        width,
-    )?)
+/// `CostBreakdown` in `app/src/engine/types.ts`.
+#[wasm_bindgen(js_name = costBreakdown)]
+pub fn cost_breakdown(structure: JsValue, site: JsValue, width: f64) -> Result<JsValue, JsError> {
+    let bill =
+        bh_model::cost_breakdown(&read::<Structure>(structure)?, &read::<Site>(site)?, width)?;
+    Ok(serde_wasm_bindgen::to_value(&bill)?)
 }
 
 /// The numbers behind materials and joints, as `Handbook` in `app/src/engine/types.ts`.

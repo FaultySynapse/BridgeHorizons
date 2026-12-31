@@ -287,14 +287,14 @@
 }
 
 @media (max-width: 34.99rem) {
-  /* Below the button for the goals, beside the layers. The open list needs that place. */
+  /* Below the button for the goals, beside the layers. An open drawer needs that place. */
   .manual-button {
     position: absolute;
     top: calc(100% + 1rem + 44px);
     left: 0;
   }
 
-  #ui:has(> .goals:not([hidden])) .manual-button {
+  #ui:has(> .drawer:not([hidden])) .manual-button {
     display: none;
   }
 }
