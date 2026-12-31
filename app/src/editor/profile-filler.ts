@@ -1,4 +1,4 @@
-import type { Engine, Member } from '../engine';
+import type { Engine, MaterialId, Member } from '../engine';
 import { type ProfileType, profileFor, replaceMember } from './adjust';
 import { selectedMember } from './design';
 import type { Editor } from './index';
@@ -6,7 +6,8 @@ import type { Editor } from './index';
 /** How to choose heights for a profile. See `profileFor`. */
 export interface ProfileLimits {
   slenderShare: number;
-  lowest: number;
+  /** The lowest height for this material. */
+  lowestOf(material: MaterialId): number;
 }
 
 /**
@@ -49,8 +50,8 @@ export class ProfileFiller {
     try {
       let before = selectedMember(this.editor.design);
       while (before) {
-        const { slenderShare, lowest } = this.limits;
-        const profile = profileFor(before, type, slenderShare, lowest);
+        const { slenderShare, lowestOf } = this.limits;
+        const profile = profileFor(before, type, slenderShare, lowestOf(before.material));
         const after = await this.engine.withHeightProfile(before, profile);
         // The selection has not moved, or this would no longer be waiting.
         if (this.waiting !== request || !after) return;

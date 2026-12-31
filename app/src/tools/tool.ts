@@ -1,6 +1,14 @@
 import type { Design, Editor, SizeSteps } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { JointShape, Member, MemberPart, MemberShape, Point, Trim } from '../engine';
+import type {
+  JointShape,
+  MaterialId,
+  Member,
+  MemberPart,
+  MemberShape,
+  Point,
+  Trim,
+} from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 
 /** What the player can work with. `modify` is what is left when no tool is picked. */
@@ -45,8 +53,8 @@ export interface ToolOptions {
   editor: Editor;
   camera: Camera;
   gridStep: number;
-  /** Height of a new point. */
-  height: number;
+  /** Height of a new member of this material. */
+  heightOf(material: MaterialId): number;
   shapes: ShapeSizes;
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;

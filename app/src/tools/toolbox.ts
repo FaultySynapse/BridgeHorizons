@@ -125,13 +125,13 @@ export class Toolbox implements PointerInputHandlers {
 
   /** Changes that and the member that is being drawn, or only the selected one if there is no tool. */
   restyle(style: Partial<MemberStyle>): void {
-    const { editor } = this.options;
+    const { editor, heightOf } = this.options;
     if (this.current === 'modify') {
-      editor.apply((design) => restyle(design, style));
+      editor.apply((design) => restyle(design, style, heightOf));
       return;
     }
     this.newStyle = { ...this.newStyle, ...style };
-    editor.apply((design) => restyleNew(design, this.newStyle));
+    editor.apply((design) => restyleNew(design, this.newStyle, heightOf));
     this.options.onPreview();
   }
 

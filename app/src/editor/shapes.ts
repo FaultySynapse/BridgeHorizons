@@ -1,5 +1,5 @@
 import type { MaterialId, Member, Point, PresetShape } from '../engine';
-import { movePoint } from './adjust';
+import { movePoint, rounded } from './adjust';
 import { changeSelected, type Design, isPreset, isShape, selectedMember } from './design';
 
 // Edits for ready-made shapes: circles, and those that fill the box around the line between two ends.
@@ -107,9 +107,7 @@ export interface SizeSteps {
 export function resizeShape(design: Design, about: number, { sizeStep, least }: SizeSteps): Design {
   const member = selectedMember(design);
   if (!member || !isShape(member)) return design;
-  // Without the rounding errors of decimal steps, which would count as a change.
-  const rounded = Number((Math.round(about / sizeStep) * sizeStep).toFixed(6));
-  const height = Math.max(least, rounded);
+  const height = Math.max(least, rounded(Math.round(about / sizeStep) * sizeStep));
   if (member.stations.every((station) => station.height === height)) return design;
   return changeSelected(design, {
     stations: member.stations.map((station) => ({ ...station, height })),

@@ -52,7 +52,8 @@ export function plateOver(roles: readonly Role[]): Point[] {
     roles.flatMap((role) => {
       const { axis, on, ends } = role;
       const reach = reachOf(role, roles) + armOf(role);
-      const spots = ends ? [on.s - ends * reach] : [on.s - reach, on.s + reach];
+      // The joint itself counts too, or two that both end there would only have a plate beside it.
+      const spots = ends ? [on.s - ends * reach, on.s] : [on.s - reach, on.s + reach];
       return spots.flatMap((s) => {
         const { at, way, height } = axis.at(Math.min(axis.length, Math.max(0, s)));
         const wide = height / 2 - MARGIN;

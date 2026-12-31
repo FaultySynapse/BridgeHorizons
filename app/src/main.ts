@@ -34,16 +34,14 @@ import { type Footing, LoadFootings } from './load-footings';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
-  DEFAULT_HEIGHT,
   DRAWN_ROOM,
   FIRST_CURVE,
   FIRST_LOAD,
   FIRST_SHAPE,
   GRID_STEP,
-  HEIGHT_STEP,
+  heightsOf,
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
-  LOWEST_HEIGHT,
   SHAPES,
   SHOWN_MOVEMENT,
   SLENDER_SHARE,
@@ -190,7 +188,7 @@ const tools = new Toolbox({
   editor,
   camera: viewport,
   gridStep: GRID_STEP,
-  height: DEFAULT_HEIGHT,
+  heightOf: (material) => heightsOf(material).usual,
   shapes: SHAPES,
   style: { material: scenario.materials[0], curve: FIRST_CURVE },
   shape: FIRST_SHAPE,
@@ -218,7 +216,7 @@ const tools = new Toolbox({
 const profiles = new ProfileFiller(
   engine,
   editor,
-  { slenderShare: SLENDER_SHARE, lowest: LOWEST_HEIGHT },
+  { slenderShare: SLENDER_SHARE, lowestOf: (material) => heightsOf(material).lowest },
   (reason) => {
     problem = reason;
     showToolbar();
@@ -319,8 +317,12 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   changeHeight: (direction) =>
     editor.apply((design) => {
       const member = selectedMember(design);
-      const size = isShape(member) ? member?.stations[0]?.height : undefined;
-      if (size === undefined) return changeHeight(design, direction * HEIGHT_STEP, LOWEST_HEIGHT);
+      if (!member) return design;
+      const size = isShape(member) ? member.stations[0]?.height : undefined;
+      if (size === undefined) {
+        const { step, lowest } = heightsOf(member.material);
+        return changeHeight(design, direction * step, lowest);
+      }
       return resizeShape(design, size + direction * SHAPES.sizeStep, SHAPES);
     }),
   toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),

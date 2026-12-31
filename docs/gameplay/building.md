@@ -23,13 +23,13 @@ Asked for on 2026-12-30, and built in a first version:
 - **Drawing** is one drag from start to end. Dragging any place on the path bends it there, and the middle is marked and snaps. Curve type and material stay in view and can change at any moment. After the drag there is a button to confirm.
 - **Shapes** are ovals and polygons that the player scales and moves, and that otherwise are members.
 - **Trimming** removes parts of members, split where they cross. They come back into view with the trim tool, and can be restored.
+- **Cables** are cheaper than steel, and cannot be pushed.
 
 Asked for on the same day, and not built yet. v offered the details as ideas to improve on, and the issues have them:
 
 - Where a press could mean several things, the player picks from a list. Hovering shows what would be selected, and the members involved. ([#153](https://github.com/FaultySynapse/BridgeHorizons/issues/153))
 - **Shaping** is by dragging too: the thickness of the whole member, evenly or as an arch, and its place. Edges snap to the grid at the points. A small menu at a point changes or removes only that one. Selecting a member later brings the same controls back. ([#155](https://github.com/FaultySynapse/BridgeHorizons/issues/155))
 - A member's thickness can lie above its line, below it, or half on each side as now, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading. [#170](https://github.com/FaultySynapse/BridgeHorizons/issues/170))
-- **Cables** are cheaper than steel, and cannot be pushed. ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157))
 - **Helpers** take over laborious work, such as making a truss or repeating a part along a line. ([#164](https://github.com/FaultySynapse/BridgeHorizons/issues/164))
 
 ## Current direction
@@ -99,14 +99,15 @@ What works now, as a placeholder:
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.
-- Minus and plus change the height at the selected point, or of the whole member when no point is selected.
+- A new member is 1 m high, and at least 0.25 m, except for a cable. Minus and plus change the height at the selected point, or of the whole member when no point is selected.
 - Undo steps back one drag at a time, even into a member that is done or was taken back.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. The member then goes back to how it was before the drag.
 - Two fingers, the mouse wheel or the right button move the view. Without the build tool, one finger or the left button does too, except on the selected member. Fit brings everything back into view.
 
-Cables, as a placeholder. They work with the load tool and in Test, but cannot be picked yet ([#157](https://github.com/FaultySynapse/BridgeHorizons/issues/157)):
+Cables, as a placeholder. They are in the material menu wherever steel is, and [how they should behave](https://github.com/FaultySynapse/BridgeHorizons/issues/166) is open:
 
 - A cable is a member of [steel rope](../../crates/bh-model/src/material.rs), with any curve, and as thick as the player likes. It can be far thinner than other members, because it holds four times as much as steel and costs 60% as much for its volume.
+- A new one is 0.2 m thick, a fifth of other members, and minus and plus change that in steps of 5 cm, down to 5 cm. A member that becomes a cable gets as much thinner, and thicker again when it becomes something else.
 - One that is pushed goes slack. It does no harm, holds nothing, and pulls again when it is stretched. One that is pulled too hard snaps at once.
 - What only stands on cables sinks and falls. The load tool says that it is not held. A cable that is short and thick crumples to three quarters of its length at most, and one up to a few times longer than it is thick holds. The load tool can call a thick one held that crumples in Test.
 - A circle or a preset shape of cable material is solid, and takes a push like any other.

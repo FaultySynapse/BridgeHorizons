@@ -10,6 +10,7 @@ const MATERIAL_NAMES: Record<MaterialId, string> = {
   steel: 'Steel',
   concrete: 'Concrete',
   timber: 'Timber',
+  cable: 'Cable',
 };
 
 /** Curves to pick from. The others are shapes. */

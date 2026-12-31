@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { press, startDrag } from './drawing';
+import { press, settledCost, startDrag } from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
 const width = (page: Page) => page.getByText(/^Width /);
@@ -34,7 +34,7 @@ test('a drag places a shape that can change into another, and be road', async ({
   await expect(page.getByRole('combobox', { name: 'Height profile' })).toBeHidden();
   await expect(page.getByRole('combobox', { name: 'Curve' })).toBeHidden();
   await expect(shape(page)).toHaveValue('octagon');
-  const before = (await cost(page).textContent()) ?? '';
+  const before = await settledCost(page);
   await shape(page).selectOption('triangle');
   await expect(cost(page)).not.toHaveText(before);
   await press(page, 'Undo');
@@ -44,7 +44,7 @@ test('a drag places a shape that can change into another, and be road', async ({
 
 test('it is moved by its middle, and scaled by an end', async ({ page, hasTouch }) => {
   const before = (await width(page).textContent()) ?? '';
-  const price = (await cost(page).textContent()) ?? '';
+  const price = await settledCost(page);
   await dragFrom(page, hasTouch, [(LEFT + RIGHT) / 2, LEVEL], [(LEFT + RIGHT) / 2 + 0.2, LEVEL]);
   await expect(width(page)).toHaveText(before);
   await expect(cost(page)).toHaveText(price);

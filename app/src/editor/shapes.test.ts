@@ -70,7 +70,7 @@ test.each([
 
 test('a shape with two ends can become another, but no path or circle', () => {
   const curveOf = (before: CurveType, asked: CurveType) =>
-    restyle(design(before), { curve: asked }).structure.members[0]?.curve;
+    restyle(design(before), { curve: asked }, () => 1).structure.members[0]?.curve;
   expect(curveOf('oval', 'triangle')).toBe('triangle');
   expect(curveOf('oval', 'smooth')).toBe('oval');
   expect(curveOf('oval', 'circle')).toBe('oval');
