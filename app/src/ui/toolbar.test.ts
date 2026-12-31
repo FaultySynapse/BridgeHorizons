@@ -95,13 +95,20 @@ test('the pattern tool says which member to press, and what can change', () => {
   expect(hint({})).toMatch(/^Drag from corner to corner/);
   expect(hint({ filling: 'second' })).toMatch(/on the other side/);
   expect(hint({ filling: 'no room' })).toMatch(/no room/);
-  const can = { canHaveMore: true, canHaveFewer: true, canBeThicker: true, canBeThinner: true };
+  const can = {
+    canHaveMore: true,
+    canHaveFewer: true,
+    canBeThicker: true,
+    canBeThinner: true,
+    canMove: false,
+  };
   const made = { count: 4, height: 0.5, ...can };
-  expect(hint({ made })).toMatch(/^Change it as a whole/);
+  expect(hint({ made })).toMatch(/^Drag its ends/);
+  expect(hint({ made: { ...made, canMove: true } })).toMatch(/^Drag its corners/);
   expect(hint({ made, filling: 'second' })).toMatch(/on the other side/);
   expect(hint({ kind: 'copies' })).toMatch(/^Drag a member to copy it/);
   expect(hint({ kind: 'copies', picked: 2, made })).toMatch(/^Pick more/);
-  expect(hint({ kind: 'copies', made })).toMatch(/^Add more/);
+  expect(hint({ kind: 'copies', made })).toMatch(/^Drag the dot/);
   const crowded = (filling: 'second' | 'no room', listed = false) =>
     hintFor({
       ...STATE,

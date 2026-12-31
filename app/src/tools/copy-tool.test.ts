@@ -220,3 +220,57 @@ test('pointing lights up what a press would mean, next to what is picked', () =>
   tools.hover(pixel(3.1, 5));
   expect(onMarks).not.toHaveBeenCalled();
 });
+
+test('the dot in the first copy changes the distance of all, and the button does so finely', () => {
+  const world = begin();
+  const { tools, editor } = world;
+  drag(world, [3, 5], [3, 8]);
+  editor.apply((design) => tools.withCount(design, 1));
+  expect(tools.handles.points).toEqual([at(5, 8)]);
+  // The dot goes before the copy that it is on.
+  drag(world, [5, 8], [5, 9]);
+  expect(starts(world).slice(2)).toEqual([at(0, 9), at(0, 13)]);
+  tools.hold('pattern');
+  tools.pull('pattern', pixel(0, 0), pixel(1, 0));
+  tools.release('pattern');
+  expect(starts(world).slice(2)).toEqual([at(0.25, 9), at(0.5, 13)]);
+  editor.undo();
+  editor.undo();
+  expect(starts(world).slice(2)).toEqual([at(0, 8), at(0, 11)]);
+});
+
+test('the dot keeps copies on the grid when the middle of what they are of is not', () => {
+  const [low] = DESIGN.structure.members as [Member];
+  const stations = low.stations.map((s, i) => ({ ...s, position: at(2, 3 * i) }));
+  const post = { ...low, stations };
+  const world = begin({ ...DESIGN, structure: { members: [post], joints: [] } });
+  drag(world, [2, 0], [6, 0]);
+  expect(world.tools.handles.points).toEqual([at(6, 1.5)]);
+  drag(world, [6, 1.5], [7.1, 1.6]);
+  expect(starts(world)).toEqual([at(2, 0), at(7, 0)]);
+});
+
+test('a press on the dot that does not move leaves the copies as they are', () => {
+  const world = begin();
+  drag(world, [3, 5], [3, 8]);
+  world.draw();
+  press(world, 5, 8);
+  expect(world.tools.picked).toBe(0);
+  expect(world.editor.design.copies).not.toBeNull();
+});
+
+test('a drag of the dot and back changes nothing, also for a middle that has no end of decimals', () => {
+  const [low] = DESIGN.structure.members as [Member];
+  const ends = [at(2, 0), at(2 + 1 / 3, 3.1234567)];
+  const stations = low.stations.map((s, i) => ({ ...s, position: ends[i] ?? at(0) }));
+  const world = begin({
+    ...DESIGN,
+    structure: { members: [{ ...low, stations }], joints: [] },
+  });
+  drag(world, [2, 0], [6, 0]);
+  const before = world.editor.design;
+  world.tools.grab(pixel(6.2, 1.5));
+  world.tools.move(pixel(8.2, 1.5), true);
+  world.tools.drop(pixel(6.2, 1.5), true);
+  expect(world.editor.design).toBe(before);
+});

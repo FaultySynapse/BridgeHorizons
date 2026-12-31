@@ -2,6 +2,7 @@ import { mapOf, newlyOpen, scenarioAt } from './campaign';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
 import {
+  canMovePattern,
   canRemovePoint,
   changeHeight,
   changePattern,
@@ -311,6 +312,7 @@ const player: TestPlayer = new TestPlayer({
   controls: new PlaybackPanel(dock, TEST_SPEEDS, {
     toggle: (direction) => player.toggle(direction),
     seek: (time) => player.seek(time),
+    hold: (held) => player.holdTimeline(held),
     setSpeed: (speed) => player.setSpeed(speed),
   }),
   memory: TEST_MEMORY,
@@ -859,6 +861,7 @@ function patternStateOf(design: Design): PatternState['made'] {
     canHaveFewer: tools.withCount(design, -1) !== design,
     canBeThicker: canSize(1),
     canBeThinner: canSize(-1),
+    canMove: canMovePattern(design),
   };
 }
 
