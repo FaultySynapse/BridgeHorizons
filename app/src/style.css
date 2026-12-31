@@ -438,6 +438,7 @@ body {
 }
 
 .goals .sign-button {
+  flex: none;
   gap: 0.25rem;
   padding: 0 0.5rem;
   font-size: 0.875rem;
@@ -504,14 +505,18 @@ body {
 }
 
 /* What a test has just added. The colour stays without motion. */
-.goals [data-new] {
+.goals :is(li, h2)[data-new] {
   border-radius: 0.375rem;
+  background: #fdf0c8;
   box-shadow: 0 0 0 3px var(--sign-yellow);
   animation: glow 1s ease-in-out infinite alternate;
 }
 
-.goals :is(li, h2)[data-new] {
-  background: #fdf0c8;
+/* Its own colours, because the edge of a sign covers a glow. */
+.goals .sign-button[data-new] {
+  --sign: var(--sign-yellow);
+  --sign-ink: var(--ink);
+  animation: brighten 1s ease-in-out infinite alternate;
 }
 
 .goals [data-new] .medal {
@@ -524,6 +529,12 @@ body {
   }
 }
 
+@keyframes brighten {
+  to {
+    filter: brightness(1.2);
+  }
+}
+
 @keyframes pop {
   to {
     scale: 1.15;
@@ -531,7 +542,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .goals [data-new],
+  .goals [data-new][data-new],
   .goals [data-new] .medal {
     animation: none;
   }

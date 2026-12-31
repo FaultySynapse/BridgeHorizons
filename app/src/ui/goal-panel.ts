@@ -20,6 +20,8 @@ export interface Kept {
 
 /** Milliseconds for which something new stands out. */
 const NEW_FOR = 8000;
+/** Room for the glow around what is new, in CSS pixels. */
+const GLOW = 6;
 
 type Mark = 'open' | 'done' | 'missed';
 
@@ -141,13 +143,12 @@ export class GoalPanel {
     }
   }
 
-  /** Shows all of them, or as many as fit from the first. */
+  /** Shows all of them, or as many as fit from the first. They can be in two columns. */
   private scrollTo(items: readonly HTMLElement[]): void {
-    const [first] = items;
-    const last = items.at(-1);
-    if (!first || !last) return;
-    const end = last.offsetTop + last.offsetHeight - this.list.clientHeight;
-    this.list.scrollTop = Math.min(first.offsetTop, Math.max(end, 0));
+    if (items.length === 0) return;
+    const top = Math.min(...items.map((item) => item.offsetTop)) - GLOW;
+    const bottom = Math.max(...items.map((item) => item.offsetTop + item.offsetHeight)) + GLOW;
+    this.list.scrollTop = Math.min(top, Math.max(bottom - this.list.clientHeight, 0));
   }
 
   /** Cheap to call for every frame of a test. */

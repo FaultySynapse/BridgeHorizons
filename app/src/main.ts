@@ -602,8 +602,9 @@ function keep(standings: AchievementStanding[]): void {
   const before = progress.all;
   if (!progress.addPass(scenario.id, earned)) return;
   progressBefore = before;
-  goals.celebrate(keptHere(), scenariosOpened().length > 0);
+  // First, because what it says takes room from the list, which scrolls to what is new.
   showToolbar();
+  goals.celebrate(keptHere(), scenariosOpened().length > 0);
 }
 
 function showMap(): void {

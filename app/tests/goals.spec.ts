@@ -89,9 +89,12 @@ test('opens by itself when a test adds something, and points that out for a whil
   await expect(goals(page)).toBeHidden();
   await runTest(page);
   await expect(goals(page)).toBeVisible();
+  const others = page.getByRole('button', { name: 'All scenarios', exact: true });
+  await expect(others).toHaveCSS('background-color', 'rgb(246, 196, 69)');
   // The way to the next scenario, the goal and one achievement.
   await expect(fresh).toHaveText([/All scenarios/, /Goal.*Passed/, /stress.*Earned/]);
   await expect(fresh).toHaveCount(0, { timeout: 15_000 });
+  await expect(others).toHaveCSS('background-color', 'rgb(11, 102, 68)');
   await expect(goals(page)).toBeVisible();
   // The same again is nothing new.
   await press(page, 'Scenario');
@@ -110,6 +113,26 @@ test('points out only the achievement that is new, in place of the cost', async 
   await expect(goals(page).locator('[data-new]')).toHaveText([/stress.*Earned/]);
   await expect(page.locator('.cost-panel')).toBeHidden();
 });
+
+for (const [width, height] of [
+  [320, 568],
+  [667, 375],
+] as const) {
+  test(`scrolls to a new achievement at ${width}×${height}`, async ({ page }) => {
+    await startWith(page, { 'first-crossing': ['thrifty', 'timber'] });
+    await page.reload();
+    await drawStrongBridge(page);
+    await page.setViewportSize({ width, height });
+    await runTest(page);
+    const fresh = goals(page).locator('li[data-new]');
+    await expect(fresh).toBeVisible();
+    const row = await fresh.boundingBox();
+    const list = await goals(page).boundingBox();
+    if (!row || !list) throw new Error('Not shown');
+    expect(row.y).toBeGreaterThanOrEqual(list.y);
+    expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height);
+  });
+}
 
 test('opens out from under its button, and follows it', async ({ page }) => {
   const button = page.getByRole('button', { name: 'Scenario', exact: true });
