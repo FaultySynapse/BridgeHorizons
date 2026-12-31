@@ -1,3 +1,4 @@
+import type { DevState } from '../dev-mode';
 import type { Achievement, Route, Site, Vehicle } from '../engine';
 import type { Access } from '../progress';
 import { describeAchievement, nameAchievement } from './goal-text';
@@ -45,10 +46,17 @@ export class ScenarioMap {
   private readonly warning = document.createElement('p');
   private readonly tree = document.createElement('div');
 
+  private readonly devButton = document.createElement('button');
+  private readonly unlockButton = document.createElement('button');
+  private dev: DevState = 'off';
+
   private readonly onBuy: (id: string) => void;
 
-  /** `onBuy` is called when the player pays to open a scenario. Show the outcome with `update`. */
-  constructor(root: HTMLElement, onBuy: (id: string) => void) {
+  /**
+   * `onBuy` is called when the player pays to open a scenario, and `onDev` when they change dev
+   * mode. Show the outcome with `update`.
+   */
+  constructor(root: HTMLElement, onBuy: (id: string) => void, onDev: (state: DevState) => void) {
     this.onBuy = onBuy;
     this.dialog.className = 'map';
     this.dialog.setAttribute('aria-label', 'Scenarios');
@@ -76,9 +84,20 @@ export class ScenarioMap {
       if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
       target.closest('.stage')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
+    // PLACEHOLDER: in reach of every player for now (#212).
+    const footer = document.createElement('footer');
+    for (const button of [this.devButton, this.unlockButton]) {
+      button.type = 'button';
+      button.className = 'sign-button';
+      footer.append(button);
+    }
+    this.devButton.addEventListener('click', () => onDev(this.dev === 'off' ? 'on' : 'off'));
+    this.unlockButton.addEventListener('click', () =>
+      onDev(this.dev === 'unlocked' ? 'on' : 'unlocked'),
+    );
     // Keys must not reach the design behind it.
     this.dialog.addEventListener('keydown', (event) => event.stopPropagation());
-    this.dialog.append(header, this.tree);
+    this.dialog.append(header, this.tree, footer);
     root.append(this.dialog);
   }
 
@@ -93,11 +112,15 @@ export class ScenarioMap {
    * `points` are those left to spend. `lasts` is whether progress is still there after moving to
    * another scenario.
    */
-  update(points: number, first: MapEntry, lasts: boolean): void {
+  update(points: number, first: MapEntry, lasts: boolean, dev: DevState): void {
     const count = document.createElement('b');
     count.append(icon('star'), String(points));
     this.points.replaceChildren(count, ` achievement ${noun(points)} to spend`);
     this.warning.hidden = lasts;
+    this.dev = dev;
+    this.devButton.textContent = dev === 'off' ? 'Dev mode' : 'Leave dev mode';
+    this.unlockButton.hidden = dev === 'off';
+    this.unlockButton.textContent = dev === 'unlocked' ? 'Lock again' : 'Unlock all';
     this.tree.replaceChildren(this.list([first]));
   }
 

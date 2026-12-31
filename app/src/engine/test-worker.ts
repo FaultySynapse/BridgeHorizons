@@ -1,4 +1,5 @@
 import { meshArrays } from './mesh-arrays';
+import { nextPartSize } from './part-size';
 import init, { AnalysisProblem, RecordedTest } from './pkg/bh_wasm.js';
 import type { TestMessage, TestRecording, TestReport, TestRequest } from './types';
 
@@ -7,8 +8,6 @@ import type { TestMessage, TestRecording, TestReport, TestRequest } from './type
  * enlarge movement from it, and weight can take that long to come on.
  */
 const FIRST_FRAMES = 30;
-/** Frames in each later message. More would make the player wait longer when a test runs slowly. */
-const FRAMES = 10;
 
 const ready = init();
 // The request reports a failed load. This stops it from also being reported as unhandled.
@@ -23,11 +22,12 @@ self.addEventListener('message', async ({ data }: MessageEvent<TestRequest>) => 
     let frames = FIRST_FRAMES;
     let complete = false;
     while (!complete) {
+      const began = performance.now();
       const part: TestRecording = test.record(frames);
       complete = test.isOver();
       const report: TestReport = test.report();
       send({ type: 'part', part, report, complete, gaveUp: test.isStuck() }, buffers(part));
-      frames = FRAMES;
+      frames = nextPartSize(frames, performance.now() - began);
     }
   } catch (error) {
     if (error instanceof AnalysisProblem) {

@@ -16,6 +16,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - **Cost** is a price per volume for each material and a price for each joint. Cost should be predictable and should not penalise strange shapes. A road surface is free.
 - **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points, which are used up. The player chooses what to open first.
 - **The scenario screen** fills the view, shows the achievements of each scenario as tokens, and has a styled tree. (v wrote "changeling tokens". We read this as challenge tokens. [#163](https://github.com/FaultySynapse/BridgeHorizons/issues/163))
+- **Dev mode**, with a button that unlocks all scenarios, makes it easier to test the others.
 
 ## Current direction
 
@@ -49,7 +50,8 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 - The points left to spend are at the top. They are spent with one press on a button that names the price.
 - v likes this screen's layout, theme and style. The other menus use the same road signs, in green, white and black, so that the blue and red of stress stand out ([#162](https://github.com/FaultySynapse/BridgeHorizons/issues/162)).
 - When a test opens a scenario, or earns enough points for one, a line says so as soon as playback shows the pass.
-- Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further, and the map says so. Designs are not kept there either.
+- Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further, and the map says so. Designs and dev mode are not kept there either.
+- **Dev mode**, at the bottom of the scenario screen, brings up **Unlock all**, which opens every scenario until the player presses **Lock again** or leaves dev mode. It gives no passes, medals or points and spends none. What the player then passes or earns in a test counts as usual and is kept for now, so that scenario stays open without its price. Anyone can switch it on for now ([#212](https://github.com/FaultySynapse/BridgeHorizons/issues/212)).
 - The game starts in the first scenario, and later in the one played last. Each scenario keeps the player's latest design on the device, and brings it back. Undo then goes back to an empty site. A member that was still being drawn is not kept.
 - Each scenario has five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned, but the lowest cost target and only timber rule each other out in the designs we tried.
 
@@ -58,7 +60,8 @@ Each joint has a price for its type, whatever its size. Joints with the ground c
 ## Open
 
 - [Which scenarios should there be, and how do they branch?](https://github.com/FaultySynapse/BridgeHorizons/issues/132)
+- [Who should be able to reach dev mode once the game is released, and should passes in scenarios that only it opened count?](https://github.com/FaultySynapse/BridgeHorizons/issues/212)
 
 Code: [`crates/bh-model/src/cost.rs`](../../crates/bh-model/src/cost.rs) and [`material.rs`](../../crates/bh-model/src/material.rs), with placeholder prices. Anchors are in [`site.rs`](../../crates/bh-model/src/site.rs) as blocks held completely still underneath, which is a placeholder. Vehicles and their routes are in [`vehicle.rs`](../../crates/bh-model/src/vehicle.rs). What a scenario asks for, and the judge of it, are in [`rules.rs`](../../crates/bh-model/src/rules.rs). Tests have no stationary loads yet ([#70](https://github.com/FaultySynapse/BridgeHorizons/issues/70)). Achievements are in [`achievements.rs`](../../crates/bh-model/src/achievements.rs), and [`score.rs`](../../crates/bh-model/src/score.rs) brings both together for one test. [`goal-panel.ts`](../../app/src/ui/goal-panel.ts) shows them, in the words of [`goal-text.ts`](../../app/src/ui/goal-text.ts). What the player has passed and earned is kept by [`app/src/progress/`](../../app/src/progress/index.ts), and their designs by [`saved-designs.ts`](../../app/src/saved-designs.ts). Every target, distance and time comes from the scenario and is a placeholder until tuned.
 
-The scenarios and their tree are in [`app/src/scenarios/`](../../app/src/scenarios/tree.ts), what opens them in [`unlock.ts`](../../app/src/progress/unlock.ts), and the map in [`scenario-map.ts`](../../app/src/ui/scenario-map.ts), with its pictures in [`site-sketch.ts`](../../app/src/ui/site-sketch.ts). [`tree.test.ts`](../../app/src/scenarios/tree.test.ts) has designs that pass each of them and earn every achievement.
+The scenarios and their tree are in [`app/src/scenarios/`](../../app/src/scenarios/tree.ts), what opens them in [`unlock.ts`](../../app/src/progress/unlock.ts), and the map in [`scenario-map.ts`](../../app/src/ui/scenario-map.ts), with dev mode from [`dev-mode.ts`](../../app/src/dev-mode.ts) and pictures from [`site-sketch.ts`](../../app/src/ui/site-sketch.ts). [`tree.test.ts`](../../app/src/scenarios/tree.test.ts) has designs that pass each of them and earn every achievement.

@@ -53,6 +53,17 @@ Code: [`yielding.rs`](../../crates/bh-fea/src/yielding.rs). `Motion::set_yieldin
 - **Shown stress goes past 100%** where it has given way, up to 140% at its limit of stretch.
 - Springing back is 100 times stiffer than giving way. A solver step that takes one for the other goes much too far, and is shortened.
 
+## Ground that slides
+
+Code: [`shearing.rs`](../../crates/bh-fea/src/shearing.rs). `Motion::set_shearing` says which sections do it. No site uses it yet.
+
+- **It is a solid that gives way in shear**, not a fluid or grains, so it is one more part of the same mesh. A slide shows as a band of elements that shear.
+- **It is wet clay that is loaded quickly**: its shear stress has one limit, however hard it is squeezed (Tresca's rule, in plane strain). Dry sand, which holds more the harder it is squeezed, is not there.
+- **A loaded area is all that counts**, so a wider footing holds more without any rule for it, and so does one near level ground compared with one at the edge of a bank.
+- **Pressure acts on the ground in the shape it has now.** Under a footing it is five times the strength. Measured in the shape as built, as for other materials, a small shear would turn part of that pressure into more shear, and the footing would sink too early. The shear is measured from where sliding has left the ground, so the limit is as true after a slide as before.
+- **It takes a little more as it slides**, which lets a slide find a balance.
+- **A slide has a brake.** Past a shear of 0.5, ground takes much more. Its elements could not follow much further without turning inside out, which would end the test. So a footing 2 m wide under three times what it can carry sinks about a metre and then holds. This is for the simulation, not from soil mechanics.
+
 ## Going slack
 
 Code: [`fibres.rs`](../../crates/bh-fea/src/fibres.rs). The elements of a [cable](analysis.md#cables) do it by themselves.
@@ -105,6 +116,13 @@ Code: [`bond.rs`](../../crates/bh-fea/src/bond.rs). Call `let_go` after each ste
 | Bar pulled past its limit: length under load, and after | 0.01% |
 | Cantilever loaded to 1.1–1.4 times where it first gives way: droop, against plastic theory | 4% |
 
+[`shearing.rs`](../../crates/bh-fea/tests/shearing.rs) checks ground:
+
+| Check | Holds at | Slides at |
+| --- | --- | --- |
+| Long strip footing on level clay, 8 elements wide, as a share of Prandtl's 5.14 × strength | 96% | 110% |
+| Upright bank, 16 elements high, as a share of the height 3.78 × strength ÷ weight | 95% | 112% |
+
 [`bond.rs`](../../crates/bh-fea/tests/bond.rs) pulls on a lap joint. It holds at 95% of its strength by theory and comes apart at 105%. Drawn joints that are pulled evenly [let go](../../crates/bh-sim/tests/test_run.rs) between 80% and 102% of their area times the strength.
 
 A [drawn steel beam](../../crates/bh-sim/tests/test_run.rs) built in at both ends stands at 90% of the load at which plastic theory says it collapses. At 120% it sags more than three times as far, and stays bent.
@@ -121,10 +139,11 @@ A [drawn steel beam](../../crates/bh-sim/tests/test_run.rs) built in at both end
 
 Nothing gives way in these. Stretching steel is not timed in WebAssembly yet. Natively, random steel designs took no longer than when steel snapped at once.
 
-So a test can play while it is still being computed until it breaks up, when a large one falls behind ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)). Pause, reverse and slow motion come from saved frames. Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
+So a test can play while it is still being computed until it breaks up, when a large one falls behind ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)). [`Playback`](../../app/src/playback/playback.ts) then slows down as what is ahead runs out, so that it hardly ever has to stop and wait. Pause, reverse and slow motion come from saved frames. Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizons/issues/8)).
 
 ## Limits
 
+- Ground is stronger with coarser elements: a bank of four elements high slides at about 120% of the known height, one of eight at about 110%. Its stress at nodes can read up to 1.7 times its strength in a slide, and more once the brake is on. It never cracks if `crack` is given an infinite strength for it, and holds a pull as well as a push.
 - A cable that snaps under a high pull whips back, and a heavy load that comes on at once makes cables shake. Either can take several times longer to compute than it plays ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)).
 - Merged joints never break. Members break beside them.
 - Glue and bolts snap, and do not stretch first ([#122](https://github.com/FaultySynapse/BridgeHorizons/issues/122)). Parts fall through each other where bolts have failed.

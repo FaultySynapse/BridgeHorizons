@@ -9,21 +9,28 @@ const PARAMETER = 'scenario';
 
 /**
  * The scenario that the address asks for, or else the one that was played last. The first if that is
- * still locked or not known.
+ * still locked or not known. Here and below, `unlocksAll` is whether every scenario is open anyway.
  */
 export function scenarioAt(
   search: string,
   last: string | null,
   tree: Tree,
   progress: Progress,
+  unlocksAll = false,
 ): Scenario {
   const id = new URLSearchParams(search).get(PARAMETER) ?? last;
   const stage = tree.find(({ scenario }) => scenario.id === id);
-  return stage && isOpen(stage, progress) ? stage.scenario : tree[0].scenario;
+  return stage && isOpen(stage, progress, unlocksAll) ? stage.scenario : tree[0].scenario;
 }
 
 /** What the player can open now and could not before, by name, with the price if there is one. */
-export function newlyOpen(tree: Tree, before: Progress, now: Progress): string[] {
+export function newlyOpen(
+  tree: Tree,
+  before: Progress,
+  now: Progress,
+  unlocksAll = false,
+): string[] {
+  if (unlocksAll) return [];
   return tree
     .filter((stage) => canOpen(stage, now) && !canOpen(stage, before))
     .map(({ scenario: { id, name }, ...gate }) =>
@@ -34,7 +41,12 @@ export function newlyOpen(tree: Tree, before: Progress, now: Progress): string[]
 }
 
 /** The tree as the player sees it, from its first scenario on. */
-export function mapOf(tree: Tree, progress: Progress, current: Scenario): MapEntry {
+export function mapOf(
+  tree: Tree,
+  progress: Progress,
+  current: Scenario,
+  unlocksAll = false,
+): MapEntry {
   const entry = (stage: Stage): MapEntry => {
     const { scenario, after, price } = stage;
     const { id, name, site, task, achievements } = scenario;
@@ -42,7 +54,7 @@ export function mapOf(tree: Tree, progress: Progress, current: Scenario): MapEnt
     return {
       id,
       name,
-      access: accessTo(id, stage, progress),
+      access: accessTo(id, stage, progress, unlocksAll),
       afterName: tree.find((other) => other.scenario.id === after)?.scenario.name ?? null,
       price,
       achievements: Object.entries(achievements).map(([key, what]) => ({
@@ -60,8 +72,8 @@ export function mapOf(tree: Tree, progress: Progress, current: Scenario): MapEnt
   return entry(tree[0]);
 }
 
-function isOpen(stage: Stage, progress: Progress): boolean {
-  const { state } = accessTo(stage.scenario.id, stage, progress);
+function isOpen(stage: Stage, progress: Progress, unlocksAll = false): boolean {
+  const { state } = accessTo(stage.scenario.id, stage, progress, unlocksAll);
   return state === 'open' || state === 'passed';
 }
 

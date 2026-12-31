@@ -251,9 +251,9 @@ export class Toolbox implements PointerInputHandlers {
     this.copies = kind === 'copies';
     this.pick(kind === 'copies' ? 'copy' : 'pattern');
     if (kind === 'copies') return;
-    this.changePattern(({ count, rails }) => ({
+    this.changePattern((pattern) => ({
       kind,
-      count: countOn(rails, kind, count, this.options.patterns.limits.mostSteps),
+      count: countOn(pattern, kind, pattern.count, this.options.patterns.limits.mostSteps),
     }));
     // One that has no room for this kind stays as it was.
     this.newPattern = this.options.editor.design.pattern?.kind ?? kind;
