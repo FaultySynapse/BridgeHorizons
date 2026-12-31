@@ -162,7 +162,10 @@ export function hintFor(state: ToolbarState): string {
   // While something is added, what is wrong elsewhere can wait.
   if (tool === 'build' || tool === 'shape' || isPattern(tool)) return dragHint(state);
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
-  if (tool === 'load') return state.loads.hanging ? HANGING : '';
+  if (tool === 'load') {
+    if (!state.loads.canAdd) return 'Build something first, to put loads on';
+    return state.loads.hanging ? HANGING : '';
+  }
   if (tool === 'joint') return describeBonds(state.joints) || dragHint(state);
   if (tool === 'modify') return selected ? '' : note;
   return dragHint(state);
@@ -175,6 +178,9 @@ function dragHint({ tool, hasDragged, ...state }: ToolbarState): string {
   switch (tool) {
     case 'build':
       return state.started ? '' : 'Drag from where the member starts to its end';
+    case 'shape':
+      // A circle has no ends. Its place is all there is to choose.
+      return state.newShape === 'circle' ? '' : 'Drag from end to end';
     case 'pattern':
       return pattern.made || pattern.filling !== 'first'
         ? ''

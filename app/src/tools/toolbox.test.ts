@@ -894,6 +894,18 @@ describe('what the player has dragged with', () => {
     expect(tools.hasDragged).toBe(false);
   });
 
+  test('tells the drag of a circle from that of other shapes', () => {
+    const world = setup();
+    world.tools.pick('shape');
+    drag(world, [0, 2], [4, 2]);
+    world.tools.pick('shape');
+    world.tools.pickShape('hexagon');
+    expect(world.tools.hasDragged).toBe(false);
+    drag(world, [0, 3], [4, 3]);
+    world.tools.pick('shape');
+    expect(world.tools.hasDragged).toBe(true);
+  });
+
   test('leaves out presses', () => {
     const world = setup();
     beginStart(world);
@@ -902,13 +914,15 @@ describe('what the player has dragged with', () => {
     expect(world.tools.hasDragged).toBe(false);
   });
 
-  test('is apart for each button, and counts once something changes', () => {
+  test('is apart for each button, and stays counted when brought back', () => {
     const { tools } = setup(SELECTED);
     const from = { x: 50, y: 500 };
     tools.hold('thickness');
     tools.pull('thickness', from, { x: 50, y: 499 });
     expect(tools.hasDragged).toBe(false);
     tools.pull('thickness', from, { x: 50, y: 460 });
+    expect(tools.hasDragged).toBe(true);
+    tools.pull('thickness', from, from);
     expect(tools.hasDragged).toBe(true);
     tools.letGo('thickness');
     tools.hold('thickness');

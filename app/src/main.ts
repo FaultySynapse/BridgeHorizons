@@ -186,7 +186,6 @@ let drawn: Drawn = {
 let problem: string | null = null;
 /** What can change about the new pattern. For the design that it was last worked out for, because it takes long enough to slow a drag. */
 let madePattern: { design: Design; state: PatternState['made'] } | null = null;
-/** Whether the game picked the road, because the player marked none. */
 /** What the cost of the design decides already about each part of the goal. */
 let outcomesSoFar: Outcome[] = challenge.goal.map(() => ({ type: 'undecided' }));
 /** What the design could still earn. */
@@ -914,6 +913,7 @@ function anyHanging(): boolean {
 function loadsState(): LoadsState {
   const load = loads.all[loads.selected ?? -1];
   return {
+    canAdd: editor.design.structure.members.length > 0,
     hanging: anyHanging(),
     selected: load
       ? { mass: load.mass, canGrow: loads.canResize(1), canShrink: loads.canResize(-1) }

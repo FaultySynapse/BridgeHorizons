@@ -58,7 +58,7 @@ const STATE: ToolbarState = {
   group: null,
   problem: null,
   ownWeightProblem: null,
-  loads: { hanging: false, selected: null },
+  loads: { canAdd: true, hanging: false, selected: null },
   canUndo: false,
   canRedo: false,
   hasInHand: false,
@@ -87,6 +87,12 @@ const HIDDEN_DRAGS: [name: string, state: ToolbarState, hint: RegExp, begun: Too
     { ...STATE, tool: 'build' },
     /^Drag from where/,
     [{ ...STATE, tool: 'build', started: true }],
+  ],
+  [
+    'a new shape',
+    { ...STATE, tool: 'shape', newShape: 'oval' },
+    /^Drag from end to end/,
+    [{ ...STATE, tool: 'shape', newShape: 'circle' }],
   ],
   [
     'a truss',
@@ -152,6 +158,8 @@ test('says what is wrong, and what cannot be seen', () => {
   expect(hintFor(STATE)).toBe('A note');
   const hanging = { ...STATE.loads, hanging: true };
   expect(hintFor({ ...STATE, tool: 'load', loads: hanging })).toMatch(/^Nothing under a load/);
+  const bare = { ...STATE.loads, canAdd: false };
+  expect(hintFor({ ...STATE, tool: 'load', loads: bare })).toMatch(/^Build something first/);
   const used = { ...JOINT, used: 0.5 };
   expect(hintFor({ ...STATE, tool: 'joint', paints: true, joints: [used] })).toMatch(/50%/);
   const crowded = { ...STATE.pattern, filling: 'no room' as const };

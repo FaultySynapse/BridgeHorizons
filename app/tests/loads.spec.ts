@@ -261,6 +261,7 @@ test('without the load tool, presses leave loads alone', async ({ page }) => {
 
 test('a load needs something to stand on', async ({ page }) => {
   await toggleTool(page, 'Loads');
+  await expect(hint(page)).toHaveText('Build something first, to put loads on');
   await addLoad(page, 0.5, 0.45);
   await expect(removeLoad(page)).toBeHidden();
   // Results that are still to come can be put away too.

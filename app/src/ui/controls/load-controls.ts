@@ -2,6 +2,8 @@ import { group, signButton, stepButton } from '../elements';
 import { formatMass } from '../format';
 
 export interface LoadsState {
+  /** Whether there is anything to put a load on. */
+  canAdd: boolean;
   /** Whether some load has nothing under it. */
   hanging: boolean;
   selected: { mass: number; canGrow: boolean; canShrink: boolean } | null;

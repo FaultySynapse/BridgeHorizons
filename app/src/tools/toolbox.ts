@@ -68,7 +68,10 @@ export interface ToolboxOptions extends ToolOptions {
 export type PatternChoice = PatternKind | 'copies';
 
 /** A way to drag that the player can learn: with a tool, or from a button. */
-type Gesture = ToolId | `from ${Pull}`;
+type Gesture = ToolId | 'circle' | `from ${Pull}`;
+
+/** How far a drag from a button has to go before it counts as one, in CSS pixels. */
+const PULL_STARTS = 4;
 
 /** Knows which tool is active, and passes presses on the view to it. */
 export class Toolbox implements PointerInputHandlers {
@@ -88,7 +91,7 @@ export class Toolbox implements PointerInputHandlers {
   private copies = false;
   /** Whether there was a new pattern or copies before the latest change. */
   private hadPattern = false;
-  /** Whether the press on the view has become a drag. */
+  /** Whether the press on the view or on a button has become a drag. */
   private dragging = false;
   /** What the player has dragged with before. */
   private readonly practised = new Set<Gesture>();
@@ -246,7 +249,7 @@ export class Toolbox implements PointerInputHandlers {
    * before, and so knows that this is possible.
    */
   get hasDragged(): boolean {
-    const isDragging = this.pulls ? this.pullChanges : this.dragging && this.tool.busy;
+    const isDragging = this.dragging && (this.tool.busy || this.pulls !== null);
     return isDragging || this.practised.has(this.gesture);
   }
 
@@ -256,18 +259,24 @@ export class Toolbox implements PointerInputHandlers {
    */
   hold(pull: Pull): boolean {
     if (!this.options.canEdit() || this.tool.busy || !this.tool.shaping?.hold(pull)) return false;
+    this.dragging = false;
     this.options.onPreview();
     return true;
   }
 
   /** The pointer that holds this button went from one pixel to another. */
   pull(pull: Pull, from: ScreenPoint, to: ScreenPoint): void {
-    if (this.pulls === pull) this.tool.shaping?.pull(from, to);
+    if (this.pulls !== pull) return;
+    const isFirst = !this.dragging && Math.hypot(to.x - from.x, to.y - from.y) >= PULL_STARTS;
+    if (isFirst) this.dragging = true;
+    this.tool.shaping?.pull(from, to);
+    // It can be too short to change anything yet.
+    if (isFirst) this.options.onMarks();
   }
 
   release(pull: Pull): void {
     if (this.pulls !== pull) return;
-    if (this.pullChanges) this.practised.add(this.gesture);
+    if (this.dragging) this.practised.add(this.gesture);
     this.tool.shaping?.release();
     // The edit may change nothing, but the preview still has to go.
     this.options.onPreview();
@@ -567,12 +576,9 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   private get gesture(): Gesture {
-    return this.pulls ? `from ${this.pulls}` : this.current;
-  }
-
-  /** Whether the drag from the held button changes anything so far. */
-  private get pullChanges(): boolean {
-    return this.dragged !== this.options.editor.design;
+    if (this.pulls) return `from ${this.pulls}`;
+    // A drag only finds a place for a circle, and draws any other shape.
+    return this.current === 'shape' && this.newShape === 'circle' ? 'circle' : this.current;
   }
 
   private get tool(): Tool {

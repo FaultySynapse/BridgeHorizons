@@ -1040,11 +1040,6 @@ body {
 
 /* On the narrowest phones, everything is tighter. */
 @media (max-width: 22rem) {
-  /* The line of text says what the tool does. */
-  .active-tool {
-    display: none;
-  }
-
   .layers {
     width: calc(100% - 4rem);
     padding: 0.25rem;
