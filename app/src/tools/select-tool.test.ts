@@ -284,3 +284,16 @@ test('the brush shows where a drag went and how far it reaches, until it ends', 
   tools.drop(pixel(10, 2), true);
   expect(tools.brush).toEqual([]);
 });
+
+test('a slow drag does not make the brush slower to draw', () => {
+  const { tools } = start();
+  tools.grab(pixel(1, 1));
+  // 4 m in steps of 5 mm.
+  for (let i = 1; i <= 800; i++) tools.move(pixel(1 + i / 200, 1), true);
+  const [{ points } = { points: [] }] = tools.brush;
+  // No closer than half of its 0.15 m.
+  expect(points.length).toBeGreaterThan(20);
+  expect(points.length).toBeLessThan(60);
+  expect(points[0]).toEqual(at(1, 1));
+  expect(points.at(-1)).toEqual(at(5, 1));
+});

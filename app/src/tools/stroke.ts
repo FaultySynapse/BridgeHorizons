@@ -37,14 +37,20 @@ export class Stroke<T> {
     return this.path.length > 1;
   }
 
-  /** All that the brush went over so far. It begins anew where the view has moved. */
+  /**
+   * All that the brush went over so far. It begins anew where the view has moved. Leaves out points
+   * that make no visible difference, so that a slow drag does not get slower to draw.
+   */
   get swaths(): Swath[] {
     const swaths: { points: Point[]; reach: number }[] = [];
     let end: Point | null = null;
     for (const { from, to, reach } of this.path) {
       const swath = swaths.at(-1);
-      if (swath && from === end) swath.points.push(to);
-      else swaths.push({ points: [to], reach });
+      if (swath && from === end) {
+        const [kept, newest] = swath.points.slice(-2);
+        if (kept && newest && distance(kept, newest) < reach / 2) swath.points.pop();
+        swath.points.push(to);
+      } else swaths.push({ points: [to], reach });
       end = to;
     }
     return swaths;
@@ -80,3 +86,5 @@ export class Stroke<T> {
     return (isRedrawn && before > 0) || this.over.size !== before;
   }
 }
+
+const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);

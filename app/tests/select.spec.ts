@@ -55,7 +55,7 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   await drag.to(...fromMetres(page, 11, 3));
   await expect(hint(page)).toHaveText('5 members selected');
   // The brush shows by its edge, even on a pale background, and goes once the drag ends.
-  expect(await darkest()).toBeLessThan(plain - 50);
+  await expect.poll(darkest).toBeLessThan(plain - 50);
   await drag.lift();
   await expect.poll(darkest).toBeGreaterThan(plain - 5);
   await expect(material).toHaveValue('steel');
