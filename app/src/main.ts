@@ -725,6 +725,7 @@ function showHandles(): void {
   showParts();
   const { filled, outlined, point } = highlightOf(tools.pointed, drawn);
   viewport.setHighlight(filled, outlined, point);
+  viewport.setBrush(tools.brush);
   choiceList.show(choiceState());
 }
 

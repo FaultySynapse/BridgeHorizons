@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { activeTool, press, settledCost, startDrag, toggleTool } from './drawing';
+import { activeTool, coloursDown, press, settledCost, startDrag, toggleTool } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
@@ -41,13 +41,23 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   expect(whole).not.toBe(bare);
 
   await toggleTool(page, 'Select');
-  await expect(hint(page)).toHaveText(/^Drag across members/);
+  await expect(hint(page)).toHaveText(/^Paint over members/);
   const material = page.getByRole('combobox', { name: 'Material' });
   await expect(material).toBeHidden();
+  // The darkest pixel across the brush, between two posts.
+  const darkest = async () => {
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    const [x, y] = fromMetres(page, 2, 4);
+    return Math.min(...(await coloursDown(page, x * width, y * height, 0.04 * width)).flat());
+  };
+  const plain = await darkest();
   const drag = await startDrag(page, hasTouch, ...fromMetres(page, -11, 4));
   await drag.to(...fromMetres(page, 11, 3));
   await expect(hint(page)).toHaveText('5 members selected');
+  // The brush shows by its edge, even on a pale background, and goes once the drag ends.
+  expect(await darkest()).toBeLessThan(plain - 50);
   await drag.lift();
+  await expect.poll(darkest).toBeGreaterThan(plain - 5);
   await expect(material).toHaveValue('steel');
 
   // One change for all of them.

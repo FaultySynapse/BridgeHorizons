@@ -59,10 +59,10 @@ test('a drag selects all that it crosses, however fast, and the next adds to the
 
 test('a drag beside a member leaves it out', () => {
   const { drag, selected } = start();
-  // A brush of 4 px is 0.1 m here, and the edge is at 3.5 m.
-  drag([1, 3.65], [9, 3.65]);
+  // A brush of 6 px is 0.15 m here, and the edge is at 3.5 m.
+  drag([1, 3.7], [9, 3.7]);
   expect(selected()).toEqual([]);
-  drag([1, 3.55], [9, 3.55]);
+  drag([1, 3.6], [9, 3.6]);
   expect(selected()).toEqual([3]);
 });
 
@@ -71,8 +71,6 @@ test('what is selected is lit and counted, also on the way', () => {
   press(5, 9);
   tools.grab(pixel(5, 1.5));
   onMarks.mockClear();
-  tools.move(pixel(5, 2), true);
-  expect(onMarks).not.toHaveBeenCalled();
   tools.move(pixel(5, 3), true);
   expect(onMarks).toHaveBeenCalledOnce();
   expect(lit()).toEqual(['member 3', 'member 1']);
@@ -262,4 +260,27 @@ test('a drag does not cross what is between two views', () => {
   tools.move(pixel(0.5, 1.2), true);
   tools.drop(pixel(0.5, 1.2), true);
   expect(selected()).toEqual([0]);
+});
+
+test('the brush shows where a drag went and how far it reaches, until it ends', () => {
+  const { tools, mode, onMarks } = start();
+  tools.grab(pixel(1, 1));
+  // A press that does not move paints nothing.
+  expect(tools.brush).toEqual([]);
+  onMarks.mockClear();
+  tools.move(pixel(2, 1), true);
+  tools.move(pixel(3, 1), true);
+  expect(onMarks).toHaveBeenCalledTimes(2);
+  const before = { points: [at(1, 1), at(2, 1), at(3, 1)], reach: expect.closeTo(0.15) };
+  expect(tools.brush).toEqual([before]);
+  // After a zoom it goes on elsewhere, and is as large on screen as before.
+  tools.zoom(pixel(3, 1), 2);
+  mode.zoom = 2;
+  tools.move(pixel(10, 2), true);
+  expect(tools.brush).toEqual([before, { points: [at(5, 1)], reach: expect.closeTo(0.075) }]);
+  mode.canEdit = false;
+  expect(tools.brush).toEqual([]);
+  mode.canEdit = true;
+  tools.drop(pixel(10, 2), true);
+  expect(tools.brush).toEqual([]);
 });

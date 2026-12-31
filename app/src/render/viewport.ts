@@ -26,6 +26,7 @@ import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
 import { castShadows, Daylight, evenLight, skyLight } from './daylight';
 import { sizeOf } from './deformation';
+import { painted } from './dress/areas';
 import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
 import { forceArrows } from './forces';
@@ -37,6 +38,7 @@ import { JointView } from './joint-view';
 import type { Room } from './layout';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
+import { look } from './marks';
 import { lookOf } from './materials';
 import { slabGeometry } from './member-geometry';
 import { PartView } from './part-view';
@@ -139,6 +141,11 @@ export class Viewport {
   private readonly joints = new JointView();
   private readonly parts = new PartView();
   private readonly highlight = new HighlightView();
+  /** PLACEHOLDER: white with a dark edge, to stand out from what it selects and from any background (#17). */
+  private readonly brush = new HighlightView({
+    fill: look(0xffffff, 0.5).fill,
+    line: look(0x1c2733, 1).line,
+  });
   private readonly highlightedPoint = new Markers(26, 0xe0701a);
   private readonly failedJoints = new FailedJointView();
   private readonly cursor = new Markers(22, 0xe0701a);
@@ -206,6 +213,7 @@ export class Viewport {
     this.joints.object.position.z = width / 2;
     this.parts.object.position.z = width / 2;
     this.highlight.object.position.z = width / 2;
+    this.brush.object.position.z = width / 2;
     this.highlightedPoint.object.position.z = width / 2;
     this.failedJoints.object.position.z = width / 2;
     this.cursor.object.position.z = width / 2;
@@ -225,6 +233,7 @@ export class Viewport {
       this.joints.object,
       this.parts.object,
       this.highlight.object,
+      this.brush.object,
       this.highlightedPoint.object,
       this.failedJoints.object,
       this.additions.object,
@@ -391,6 +400,12 @@ export class Viewport {
     this.highlightedPoint.set(point ? [point] : []);
     this.highlight.set(filled, outlined);
     this.requestFrame(false);
+  }
+
+  /** Shows what a brush went over: lines, and how far it reaches to each side of them in metres. */
+  setBrush(lines: Parameters<typeof painted>[0]): void {
+    const areas = painted(lines);
+    if (this.brush.set(areas, areas)) this.requestFrame(false);
   }
 
   /** Joints to mark on the structure as it moves. Must be a new list whenever it changes. */

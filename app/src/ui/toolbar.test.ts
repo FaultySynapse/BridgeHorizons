@@ -41,7 +41,7 @@ test('says how many members are selected, unless there is a choice or a problem'
   const hint = (hasMembers: boolean, count: number) =>
     hintFor({ ...selecting, select: { hasMembers, count } });
   expect(hint(false, 0)).toMatch(/^There is nothing/);
-  expect(hint(true, 0)).toMatch(/^Drag across members/);
+  expect(hint(true, 0)).toMatch(/^Paint over members/);
   expect(hint(true, 1)).toBe('1 member selected');
   expect(hint(true, 3)).toBe('3 members selected');
   const selected = { ...selecting, select: { hasMembers: true, count: 1 } };
