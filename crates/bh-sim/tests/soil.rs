@@ -38,6 +38,7 @@ fn banks() -> Site {
             soil(-18.0, -10.0, Some(End::Start)),
             soil(10.0, 18.0, Some(End::End)),
         ],
+        ..Site::default()
     }
 }
 
@@ -94,6 +95,7 @@ fn a_block_on_level_soil_sinks_past_prandtls_load() {
     // already take a fifth of the load off.
     let site = Site {
         anchors: vec![soil(-14.0, 14.0, None)],
+        ..Site::default()
     };
     let strength = MaterialId::Soil.properties().slides_at.unwrap();
     let expected = (2.0 + std::f64::consts::PI) * strength * 2.0 * WIDTH;
@@ -160,6 +162,7 @@ fn soil_that_goes_on_is_held_where_it_does_only() {
     ] {
         let site = Site {
             anchors: vec![soil(-6.0, 6.0, goes_on)],
+            ..Site::default()
         };
         let block = straight(MaterialId::Timber, [(-1.0, 0.4), (1.0, 0.4)], 1.0);
         let pin = |x: f64| Member {
@@ -269,6 +272,7 @@ fn mud_on_rock() -> Site {
             layer(MaterialId::Silt, [-20.0, 20.0], [0.0, -5.0]),
             layer(MaterialId::Rock, [-20.0, 20.0], [-5.0, -8.0]),
         ],
+        ..Site::default()
     }
 }
 
@@ -329,6 +333,7 @@ fn long_ground_is_only_fine_where_something_stands() {
     let elements = |to: f64| {
         let site = Site {
             anchors: vec![layer(MaterialId::Silt, [-10.0, to], [0.0, -5.0])],
+            ..Site::default()
         };
         let post = straight(MaterialId::Timber, [(0.0, -1.0), (0.0, 4.0)], 0.8);
         let run = TestRun::new(&Structure::from(vec![post]), &site, WIDTH).unwrap();

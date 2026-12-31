@@ -34,7 +34,8 @@ pub struct Material {
     pub ductility: f64,
     /// The shear stress at which it slides along itself, if it is ground that does. Pa
     pub slides_at: Option<f64>,
-    /// Game currency per m³
+    /// The usual price, in game currency per m³. A scenario can change it with its
+    /// [`Supply`](crate::Supply).
     pub cost_per_volume: f64,
 }
 

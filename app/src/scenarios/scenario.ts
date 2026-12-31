@@ -19,6 +19,7 @@ export interface Scenario {
   readonly id: string;
   /** What the player calls it. */
   readonly name: string;
+  /** The ground, and which prices and joints are not as usual. */
   readonly site: Site;
   /** What the place around it looks like. */
   readonly backdrop: Backdrop;

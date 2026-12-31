@@ -1,6 +1,7 @@
 import type { CostLine } from '../engine';
 import { MATERIAL_NAMES } from './controls/style-pickers';
 import { formatArea, formatCost, formatRate, formatVolume } from './format';
+import { capitalised, JOINTS } from './supply-text';
 
 /** The words of one line. */
 export interface CostRow {
@@ -31,7 +32,12 @@ export function describeCosts(lines: readonly CostLine[]): CostRow[] {
           rate: formatRate(rate, 'm³'),
           total,
         }
-      : { name: 'Joints', amount: formatArea(amount), rate: formatRate(rate, 'm²'), total };
+      : {
+          name: item.joint ? capitalised(JOINTS[item.joint]) : 'Joints',
+          amount: formatArea(amount),
+          rate: formatRate(rate, 'm²'),
+          total,
+        };
   });
 }
 

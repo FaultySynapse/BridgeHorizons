@@ -251,21 +251,26 @@ export function describeJoints(book: Handbook, width: number): JointText[] {
     glued:
       'For each MPa, a glued patch of 10 cm by 10 cm can hold about 1 tonne. A longer edge holds more.',
   };
-  return book.joints.map(({ joint: { type }, costPerVolume }) => ({
+  return book.joints.map(({ joint: { type }, costPerVolume, isAvailable }) => ({
     name: JOINT_NAMES[type],
     text: JOINT_TEXTS[type],
     facts: [
       { name: 'Holds', value: strengths[type], meaning: meanings[type] },
       { name: 'Between', value: JOINT_PAIRS[type] },
-      costPerVolume > 0
-        ? {
-            name: 'Price',
-            value: formatRate(costPerVolume * width, 'm²'),
-            meaning: 'It goes by the area that the two share, as you see it from the side.',
-          }
-        : { name: 'Price', value: 'Free' },
+      priceOf(costPerVolume * width, isAvailable),
     ],
   }));
+}
+
+function priceOf(rate: number, isAvailable: boolean): Fact {
+  const name = 'Price';
+  if (!isAvailable) return { name, value: 'Not available here' };
+  if (rate === 0) return { name, value: 'Free' };
+  return {
+    name,
+    value: formatRate(rate, 'm²'),
+    meaning: 'It goes by the area that the two share, as you see it from the side.',
+  };
 }
 
 /** How joints with the ground differ. */

@@ -20,6 +20,17 @@ test('each line has an amount, a rate and a total in the units of what it is for
   expect(amountOf(12.345_6)).toBe('12.35 m³');
 });
 
+test('names the type of joints where each has a price of its own', () => {
+  const line = (joint: 'merged' | 'bolted', rate: number): CostLine => ({
+    item: { type: 'joints', joint },
+    amount: 1,
+    rate,
+    cost: rate,
+  });
+  const names = describeCosts([line('merged', 125), line('bolted', 375)]).map(({ name }) => name);
+  expect(names).toEqual(['Merged joints', 'Bolted joints']);
+});
+
 test('the lines add up to the rounded total', () => {
   expect(roundToSum([10.4, 20.4, 30.4])).toEqual([11, 20, 30]);
   expect(roundToSum([10.7, 20.6, 30])).toEqual([11, 20, 30]);
