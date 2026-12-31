@@ -1,34 +1,37 @@
-import type { Place } from '../layout';
-import type { Built } from './build-up';
+import type { MemberArea } from '../../engine';
+import { grown, joined, shared, without } from './areas';
 import type { Meeting, Role } from './meetings';
 import { grouped, type Piece, type Stud } from './pieces';
 import { add, areaOf, centreOf, left, pointsOf, strip } from './plane';
 import { boltsOn, clusters, plateOver, strapsOver } from './plates';
 import { seamsIn } from './seams';
+import { depthOf, middleOf, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. */
 export const PLATE = { thickness: 0.025, chamfer: 0.007, bolt: 0.034 };
-const STRAP = { thickness: 0.016, chamfer: 0.004, step: 0.004 };
-/** Of the plate around an opening: how far it reaches past it, and where its bolts are. */
-const OPENING = { arm: 0.3, bolts: 0.12, high: 0.46 };
-/** The dark edge of an opening, and the flanges of the steel in it. */
-const EDGE = { gap: 0.02, flange: 0.05, high: 0.02 };
-/** The plate where steel comes out of wood, seen from its edge. */
+const STRAP = { chamfer: 0.004, step: 0.004 };
+/** Of the plate around a pocket: how far it reaches past it, and where its bolts are. */
+const OPENING = { arm: 0.3, bolts: 0.12, edge: 0.05 };
+/** Room around steel in a pocket, the iron that lines it, and how far that sticks out: less than the room. */
+const POCKET = { room: 0.012, lining: 0.022, lip: 0.006 };
+/** Where steel comes out of the side of wood, seen from its edge. */
 const CAP = { high: 0.03, reach: 0.06 };
-const STEP = 0.003;
+/** How deep iron lies in wood, and how far it sticks out. */
+const INLAY = { deep: 0.014, out: 0.005 };
 
-/** What lies on both faces of members where they meet. */
+/** What holds members together where they meet. */
 interface Fixture {
   readonly pieces: Piece[];
   readonly studs: Stud[];
 }
 
-export const middleOf = ({ back, front }: Pick<Place, 'back' | 'front'>) => (back + front) / 2;
-
 /** One plate over all steel joints that are close to each other. Nothing else shows under it. */
-export function platesOn(meetings: readonly Meeting[], built: readonly Built[]): Fixture[] {
+export function platesOn(
+  meetings: readonly Meeting[],
+  workpieces: readonly Workpiece[],
+): Fixture[] {
   return clusters(meetings).flatMap((cluster) => {
-    const base = baseOf(cluster, built);
+    const base = baseOf(cluster, workpieces);
     if (!base) return [];
     const { roles, on, under } = base;
     const area = areaOf(plateOver(roles));
@@ -40,21 +43,26 @@ export function platesOn(meetings: readonly Meeting[], built: readonly Built[]):
   });
 }
 
-/** Iron straps along all wood that meets in one place. */
-export function strapsOn(meetings: readonly Meeting[], built: readonly Built[]): Fixture[] {
+/** Iron straps along all wood that meets in one place, let into its faces. */
+export function strapsOn(
+  meetings: readonly Meeting[],
+  workpieces: readonly Workpiece[],
+): Fixture[] {
   return clusters(meetings).flatMap((cluster) => {
-    const base = baseOf(cluster, built);
+    const base = baseOf(cluster, workpieces);
     if (!base) return [];
     return strapsOver(base.roles).flatMap(({ member, area, bolts }, i) => {
-      const own = built[member];
+      const own = workpieces[member];
       if (!own) return [];
       // On its own member, which may be thinner than what that goes into.
       const { front: under } = own.place;
       const on = { ...base.on, twinAbout: middleOf(own.place) };
       // Each crosses the others, so none may be as far out as another.
-      const front = under + STRAP.thickness + STRAP.step * i;
+      const front = under + INLAY.out + STRAP.step * i;
       const { chamfer } = STRAP;
-      const strap = { ...on, surface: 'iron', area, back: under - 0.01, front, chamfer } as const;
+      const back = under - INLAY.deep;
+      const strap = { ...on, surface: 'iron', area, back, front, chamfer } as const;
+      for (const { member: other } of base.roles) inlay(workpieces[other], [area], under);
       const studs = bolts.map((at) => boltAt(at, front, boltFor(own), 'lag', on));
       return [{ pieces: [strap], studs }];
     });
@@ -62,12 +70,12 @@ export function strapsOn(meetings: readonly Meeting[], built: readonly Built[]):
 }
 
 /** What a group of joints is held by, and how far out the front of their members is. */
-function baseOf(cluster: readonly Meeting[], built: readonly Built[]) {
+function baseOf(cluster: readonly Meeting[], workpieces: readonly Workpiece[]) {
   const [first] = cluster;
-  const owner = first && built[first.host.member];
+  const owner = first && workpieces[first.host.member];
   if (!owner) return null;
   const roles = cluster.flatMap(({ host, guest }) => [host, guest]);
-  const places = roles.flatMap(({ member }) => built[member]?.place ?? []);
+  const places = roles.flatMap(({ member }) => workpieces[member]?.place ?? []);
   const under = Math.max(...places.map(({ front }) => front));
   const back = Math.min(...places.map((place) => place.back));
   const { members, grain } = owner;
@@ -87,83 +95,109 @@ function boltAt(
 }
 
 /** Smaller on slender wood. */
-const boltFor = ({ shape: { axis } }: Built) =>
+const boltFor = ({ shape: { axis } }: Workpiece) =>
   Math.min(0.036, 0.09 * Math.min(...axis.map(({ height }) => height)));
 
-/** Openings in wooden beams where steel goes through or ends. */
-export function openingsIn(meetings: readonly Meeting[], built: readonly Built[]): Fixture[] {
+/** Takes out of the faces of wood what lies in them. */
+function inlay(wood: Workpiece | undefined, areas: readonly MemberArea[], under: number): void {
+  if (wood?.shape.material !== 'timber' || Math.abs(wood.place.front - under) > 1e-6) return;
+  const half = depthOf(wood.place);
+  wood.cuts.push({ areas, from: half - INLAY.deep, to: half });
+}
+
+/** Pockets in wooden beams where steel goes through or ends. */
+export function pocketsIn(
+  meetings: readonly Meeting[],
+  workpieces: readonly Workpiece[],
+): Fixture[] {
   const woodOf = ({ host, guest }: Meeting) =>
-    built[host.member]?.shape.material === 'timber' ? host : guest;
+    workpieces[host.member]?.shape.material === 'timber' ? host : guest;
   const beams = grouped(meetings, (meeting) => woodOf(meeting).member);
   return [...beams].flatMap(([member, own]) => {
-    const beam = built[member];
-    return beam ? clusters(own).map((cluster) => openingIn(cluster, beam, woodOf, built)) : [];
+    const beam = workpieces[member];
+    return beam ? clusters(own).map((cluster) => pocketIn(cluster, beam, woodOf, workpieces)) : [];
   });
 }
 
 /**
- * One plate on a beam around all steel that meets it in one place. The steel shows in it, as if it
- * went through.
+ * Cuts a pocket for all steel that meets a beam in one place. Where steel ends in the beam, the
+ * pocket is open to the front and lined with iron. Where it goes through, there is wood on both sides
+ * of it. A plate that is let into the wood holds the steel.
  */
-function openingIn(
+function pocketIn(
   cluster: readonly Meeting[],
-  beam: Built,
+  beam: Workpiece,
   woodOf: (meeting: Meeting) => Role,
-  built: readonly Built[],
+  workpieces: readonly Workpiece[],
 ): Fixture {
   const [first] = cluster;
   if (!first) return { pieces: [], studs: [] };
   const { on, axis } = woodOf(first);
-  const { place, grain, members } = beam;
-  const held = { members, twinAbout: middleOf(place), heldAt: on.at };
-  const common = { ...held, grain, back: place.front - 0.02 };
-  const slots = cluster.map((meeting) => {
-    const steel = woodOf(meeting) === meeting.host ? meeting.guest : meeting.host;
-    const area = meeting.joint.region;
-    const spots = pointsOf(area.outline).map((at) => axis.nearest(at).s);
-    return { bar: built[steel.member], area, spots };
+  const { place, grain, members, shape } = beam;
+  const half = depthOf(place);
+  const middle = middleOf(place);
+  const held = { members, twinAbout: middle, heldAt: on.at };
+  const common = { ...held, grain };
+  const slots = cluster.flatMap(({ joint, host, guest }) => {
+    const wood = woodOf({ host, guest } as Meeting);
+    const role = wood === host ? guest : host;
+    const bar = workpieces[role.member];
+    return bar ? [{ bar, area: joint.region, isOpen: role.ends !== 0 && wood.ends === 0 }] : [];
   });
-  const spots = slots.flatMap((slot) => slot.spots);
+  const pieces: Piece[] = [];
+  const linings: MemberArea[] = [];
+  const openings: MemberArea[] = [];
+  for (const { bar, area, isOpen } of slots) {
+    const room = grown([area], POCKET.room);
+    if (!isOpen) {
+      beam.cuts.push({ areas: room, from: 0, to: depthOf(bar.place) + POCKET.room });
+      for (const edge of seamsIn(shape, bar.shape, area, [])) {
+        const cap = areaOf(strip(edge, -CAP.high, 0.01, CAP.reach));
+        pieces.push({
+          ...common,
+          surface: 'iron',
+          area: cap,
+          back: middle,
+          front: middle + depthOf(bar.place) + CAP.reach,
+        });
+      }
+      continue;
+    }
+    const outer = grown([area], POCKET.room + POCKET.lining);
+    beam.cuts.push({ areas: outer, from: 0, to: half });
+    openings.push(...room);
+    linings.push(...outer);
+  }
+  if (linings.length > 0) {
+    const inBeam = shared(joined(linings), grown(beam.areas, POCKET.lip));
+    for (const area of without(inBeam, openings)) {
+      const front = place.front + POCKET.lip;
+      pieces.push({ ...common, surface: 'iron', area, back: middle, front, chamfer: 0.004 });
+    }
+  }
+  const spots = slots.flatMap(({ area }) => pointsOf(area.outline).map((at) => axis.nearest(at).s));
   const low = Math.max(0, Math.min(...spots) - OPENING.arm);
   const high = Math.min(axis.length, Math.max(...spots) + OPENING.arm);
-  const spotAt = (s: number, row: number) => {
+  const spotAt = (s: number, row: number, more = 0) => {
     const { at, way, height } = axis.at(s);
-    return add(at, left(way), row * height);
+    return add(at, left(way), row * height + more);
   };
   // Follows a beam that bends.
   const steps = Array.from({ length: 7 }, (_, i) => low + (i * (high - low)) / 6);
-  const area = areaOf([
-    ...steps.map((s) => spotAt(s, -OPENING.high)),
-    ...steps.reverse().map((s) => spotAt(s, OPENING.high)),
+  const whole = areaOf([
+    ...steps.map((s) => spotAt(s, -0.5, OPENING.edge)),
+    ...steps.reverse().map((s) => spotAt(s, 0.5, -OPENING.edge)),
   ]);
-  const front = place.front + PLATE.thickness;
-  const pieces: Piece[] = [{ ...common, surface: 'iron', area, front, chamfer: PLATE.chamfer }];
+  const plates = without([whole], linings);
+  inlay(beam, plates, place.front);
+  const front = place.front + INLAY.out;
+  const back = place.front - INLAY.deep;
+  for (const area of plates) {
+    pieces.push({ ...common, surface: 'iron', area, back, front, chamfer: STRAP.chamfer });
+  }
   const rows = on.height < 0.5 ? [-0.24, 0.24] : [-0.3, 0, 0.3];
   const studs = [low + OPENING.bolts, high - OPENING.bolts].flatMap((s) =>
     rows.map((row) => boltAt(spotAt(s, row), front, boltFor(beam), 'lag', held)),
   );
-  slots.forEach(({ bar, area }, i) => {
-    if (!bar) return;
-    // Each ends where it meets one before it.
-    const before = slots.slice(0, i).map((slot) => slot.area);
-    const z = front + STEP * (slots.length - i);
-    const face = { ...common, grain: bar.grain, faceOnly: true };
-    pieces.push({ ...face, surface: 'steel', area, front: z });
-    // Covers the top of the wood in front of a bar that is thinner.
-    for (const edge of seamsIn(beam.shape, bar.shape, area, before)) {
-      const cap = areaOf(strip(edge, -CAP.high, 0.01, CAP.reach));
-      const back = 2 * held.twinAbout - front;
-      const { heldAt } = held;
-      pieces.push({ surface: 'iron', area: cap, back, front, grain, members, heldAt });
-    }
-    for (const edge of seamsIn(bar.shape, beam.shape, area, before)) {
-      const dark = areaOf(strip(edge, -EDGE.gap, EDGE.gap / 2));
-      const flange = areaOf(strip(edge, 0, EDGE.flange));
-      pieces.push(
-        { ...face, surface: 'gap', area: dark, front: z + 0.001 },
-        { ...common, surface: 'steel', area: flange, front: z + EDGE.high, chamfer: 0.006 },
-      );
-    }
-  });
   return { pieces, studs };
 }

@@ -1,7 +1,20 @@
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three';
-import type { Point } from '../../engine';
+import type { MemberArea, Point } from '../../engine';
 import type { Piece } from './pieces';
-import { add, inwards, length, minus, pointsOf, signedArea, tidy } from './plane';
+import {
+  add,
+  cross,
+  dot,
+  isIn,
+  left,
+  length,
+  minus,
+  mix,
+  pointsOf,
+  signedArea,
+  tidy,
+  unit,
+} from './plane';
 
 /** Triangles with three corners each, and texture coordinates in metres. */
 export interface Triangles {
@@ -43,16 +56,9 @@ function nearSideOf(piece: Piece): Triangles {
   const { area, back, front, grain, bends, faceOnly } = piece;
   const chamfer = Math.min(piece.chamfer ?? 0, front - back);
   const made: Triangles = { position: [], normal: [], uv: [] };
-  // Material is on the left of every edge.
-  const rings = [area.outline, ...area.holes].map((ring, i) => {
-    const points = tidy(pointsOf(ring));
-    return signedArea(points) > 0 === (i === 0) ? points : points.reverse();
-  });
-  const inner = rings.map((ring, i) => {
-    const side = i === 0 ? chamfer : -chamfer;
-    const ways = inwards(ring);
-    return ring.map((at, k) => add(at, ways[k] ?? at, side));
-  });
+  const edges = ringsOf(area).map((ring) => slope(ring, chamfer, piece.smooth ?? []));
+  const rings = edges.map(({ low }) => low);
+  const inner = edges.map(({ high }) => high);
 
   const face = (outlines: readonly Point[][], z: number, up: 1 | -1) => {
     const { points, corners } = cover(outlines, bends === true);
@@ -97,14 +103,98 @@ function nearSideOf(piece: Piece): Triangles {
     });
   };
 
-  face(inner, front, 1);
+  const { front: near, back: far } = piece.shows ?? {};
+  if (near) for (const part of near) face(ringsOf(part), front, 1);
+  else face(inner, front, 1);
   if (faceOnly) return made;
-  face(rings, back, -1);
+  if (far) for (const part of far) face(ringsOf(part), back, -1);
+  else face(rings, back, -1);
   rings.forEach((ring, i) => {
     band(ring, ring, back, front - chamfer, 0);
     if (chamfer > 0) band(ring, inner[i] ?? ring, front - chamfer, front, Math.SQRT1_2);
   });
   return made;
+}
+
+/** The edges of an area, with material on the left of each. */
+const ringsOf = ({ outline, holes }: MemberArea) =>
+  [outline, ...holes].map((ring, i) => {
+    const points = tidy(pointsOf(ring));
+    return signedArea(points) > 0 === (i === 0) ? points : points.reverse();
+  });
+
+/**
+ * Where the slope along the edge of a face starts and ends, as many places each. There is none where
+ * the edge is `smooth`.
+ */
+function slope(
+  ring: Point[],
+  size: number,
+  smooth: readonly MemberArea[],
+): { low: Point[]; high: Point[] } {
+  if (size === 0) return { low: ring, high: ring };
+  const edges = smooth.length > 0 ? splitAt(ring, smooth) : ring.map((at) => ({ at, size: 1 }));
+  const [low, high]: [Point[], Point[]] = [[], []];
+  const put = (at: Point, way: Point, by: number) => {
+    low.push(at);
+    high.push(add(at, way, by));
+  };
+  edges.forEach(({ at, size: after }, i) => {
+    const { at: last, size: before } = edges.at(i - 1) as Edge;
+    const next = (edges[(i + 1) % edges.length] as Edge).at;
+    const [from, to] = [unit(minus(at, last)), unit(minus(next, at))];
+    if (before === after) {
+      const middle = unit(add(from, to));
+      put(at, left(middle), (size * after) / Math.max(0.35, dot(middle, from)));
+      return;
+    }
+    const turn = cross(from, to);
+    if (Math.abs(turn) > 0.3) {
+      // Along the edge without a slope.
+      if (after === 0) put(at, to, size / turn);
+      else put(at, from, -size / turn);
+      return;
+    }
+    // The slope runs out before it gets there.
+    if (before > 0)
+      put(add(at, from, -Math.min(size, length(minus(at, last)) / 2)), left(from), size);
+    put(at, at, 0);
+    if (after > 0) put(add(at, to, Math.min(size, length(minus(next, at)) / 2)), left(to), size);
+  });
+  return { low, high };
+}
+
+/** A corner, and whether the edge from there on has a slope. */
+interface Edge {
+  readonly at: Point;
+  readonly size: 0 | 1;
+}
+
+/** With more corners, where the edges run into any of the areas. */
+function splitAt(ring: readonly Point[], areas: readonly MemberArea[]): Edge[] {
+  const others = areas.flatMap(({ outline, holes }) => [outline, ...holes].map(pointsOf));
+  return ring.flatMap((a, i) => {
+    const b = ring[(i + 1) % ring.length] ?? a;
+    const along = minus(b, a);
+    const cuts = [0, 1];
+    for (const other of others) {
+      other.forEach((d, k) => {
+        const c = other.at(k - 1) ?? d;
+        const way = minus(d, c);
+        const across = cross(along, way);
+        if (Math.abs(across) < 1e-12) return;
+        const t = cross(minus(c, a), way) / across;
+        const u = cross(minus(c, a), along) / across;
+        if (t > 1e-6 && t < 1 - 1e-6 && u >= 0 && u <= 1) cuts.push(t);
+      });
+    }
+    cuts.sort((s, t) => s - t);
+    return cuts.slice(1).map((to, k): Edge => {
+      const from = cuts[k] ?? 0;
+      const isFlat = areas.some((area) => isIn(mix(a, b, (from + to) / 2), area));
+      return { at: mix(a, b, from), size: isFlat ? 0 : 1 };
+    });
+  });
 }
 
 /** All of these in one. */
