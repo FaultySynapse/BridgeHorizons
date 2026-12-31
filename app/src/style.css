@@ -723,6 +723,7 @@ body {
 
   .side option {
     color: CanvasText;
+    text-indent: 0;
   }
 
   .toolbar.fitted .heights {

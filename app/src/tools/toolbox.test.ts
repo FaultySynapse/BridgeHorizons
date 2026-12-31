@@ -252,6 +252,26 @@ describe('build tool', () => {
     expect(tools.style.side).toBe('above');
   });
 
+  test('turning a new member over changes neither its material nor the side for the next one', () => {
+    const world = setup();
+    const { editor, tools } = world;
+    const drawn = () => editor.design.structure.members.slice(2);
+    tools.toggle('build');
+    tools.restyle({ side: 'above' });
+    drag(world, [2, 2], [4, 2]);
+    drag(world, [4, 2], [0, 2]);
+    expect(drawn().map((m) => m.placement)).toEqual(['left']);
+    expect(tools.style.side).toBe('above');
+    tools.restyle({ material: 'timber' });
+    expect(drawn()).toMatchObject([{ material: 'timber', placement: 'left' }]);
+    drag(world, [4, 6], [8, 6]);
+    expect(drawn()[1]).toMatchObject({ material: 'timber', placement: 'left' });
+    // Picking what the switch already said for the next one still moves this one.
+    editor.undo();
+    tools.restyle({ side: 'above' });
+    expect(drawn().map((m) => m.placement)).toEqual(['right']);
+  });
+
   test('draws a cable thinner than others, also when it becomes one later', () => {
     const world = setup();
     const { editor, tools } = world;

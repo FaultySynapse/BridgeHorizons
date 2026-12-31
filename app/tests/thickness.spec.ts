@@ -60,6 +60,9 @@ test('the side is picked before drawing, and is left or right on a steep member'
   await dragMouse(page, [0.8, 0.45], [0.86, 0.2]);
   await expect.poll(() => names(page)).toEqual(['Left', 'Middle', 'Right']);
   await expect(thickness(page)).toHaveValue('above');
+  await dragMouse(page, [0.17, 0.2], [0.23, 0.45]);
+  await expect.poll(() => names(page)).toEqual(['Right', 'Middle', 'Left']);
+  await expect(thickness(page)).toHaveValue('above');
   // A circle has no sides.
   await press(page, 'Shape');
   await expect(thickness(page)).toBeHidden();

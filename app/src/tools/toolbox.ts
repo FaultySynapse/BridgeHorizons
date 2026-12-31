@@ -11,7 +11,7 @@ import {
   sideOf,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { JointShape, MemberPart, ShapeType } from '../engine';
+import type { JointShape, MemberPart, Placement, ShapeType } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
@@ -56,6 +56,8 @@ export class Toolbox implements PointerInputHandlers {
   private current: ToolId;
   private newStyle: MemberStyle;
   private newShape: ShapeType;
+  /** Of the member that is being drawn, before the design changed. */
+  private placement: Placement | undefined;
 
   constructor(options: ToolboxOptions) {
     this.options = options;
@@ -132,7 +134,7 @@ export class Toolbox implements PointerInputHandlers {
       return;
     }
     this.newStyle = { ...this.newStyle, ...style };
-    editor.apply((design) => restyleNew(design, this.newStyle, heightOf));
+    editor.apply((design) => restyleNew(design, style, heightOf));
     this.options.onPreview();
   }
 
@@ -152,7 +154,13 @@ export class Toolbox implements PointerInputHandlers {
     this.tool.designChanged();
     this.switchTo(toolFor(design, this.current));
     // Such as after an undo. What is picked must be what is being drawn.
-    this.newStyle = styleInHand(design) ?? this.newStyle;
+    const inHand = styleInHand(design);
+    const placement = design.isNew ? selectedMember(design)?.placement : undefined;
+    // One that is turned over keeps its material on the same side of its line, which is then another
+    // side on screen. The player did not pick that for the next one.
+    const isTurned = placement !== undefined && placement === this.placement;
+    if (inHand) this.newStyle = isTurned ? { ...inHand, side: this.newStyle.side } : inHand;
+    this.placement = placement;
   }
 
   /** Call when the finished members have been drawn. */

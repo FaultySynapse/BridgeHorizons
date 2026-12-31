@@ -28,8 +28,8 @@ export interface StyleActions {
 }
 
 /**
- * The curve type, material and side of the line, always at the same place, from before a member is drawn until the
- * player is done with it, and again when it is selected later.
+ * The curve type, material and side of the line, always at the same place, from before a member is
+ * drawn until the player is done with it, and again when it is selected later.
  */
 export class StyleControls {
   private readonly row = row();

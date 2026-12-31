@@ -67,7 +67,9 @@ export class SidePicker {
 
   show(side: Side, slope: Slope): void {
     for (const option of this.select.options) {
-      option.text = SIDE_NAMES[slope][option.value as Side];
+      const name = SIDE_NAMES[slope][option.value as Side];
+      // Browsers may close an open list when it changes.
+      if (option.text !== name) option.text = name;
     }
     this.select.value = side;
     this.element.dataset.shown = SIDE_NAMES[slope][side].toLowerCase();

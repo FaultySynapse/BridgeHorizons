@@ -57,13 +57,13 @@ export function dropDraft(design: Design): Design {
 /** Changes what is being drawn. */
 export function restyleNew(
   design: Design,
-  style: MemberStyle,
+  style: Partial<MemberStyle>,
   heightOf: (material: MaterialId) => number,
 ): Design {
   const { draft, isNew } = design;
   if (isNew) return restyle(design, style, heightOf);
-  const { material, curve, side } = style;
   if (!draft) return design;
+  const { material, curve, side } = { ...draft, ...style };
   if (draft.material === material && draft.curve === curve && draft.side === side) return design;
   return { ...design, draft: { ...draft, material, curve, side } };
 }
