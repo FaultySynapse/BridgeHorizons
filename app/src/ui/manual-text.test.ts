@@ -22,7 +22,10 @@ const book: Handbook = {
   materials: [
     { ...material, id: 'steel', ductility: 0.07 },
     { ...material, id: 'cable', onlyPulls: true },
-    { ...material, id: 'soil', slidesAt: 50e3 },
+  ],
+  ground: [
+    { ...material, id: 'soil', slidesAt: 15e3 },
+    { ...material, id: 'rock' },
   ],
   joints: [
     { joint: { type: 'bolted' }, costPerVolume: 100, isAvailable: true },
@@ -49,8 +52,10 @@ test('compares what can be built with, and keeps soil apart', () => {
     'Lasting stretch before it breaks': ['7', 'None'],
   });
   expect(properties[0]?.meaning).toContain('0.5 m high is 10 of those');
-  expect(ground).toContain(
-    'slides along itself at 0.05 MPa, which is about 5 tonnes on each square metre, and weighs 2,000 kg/m³',
+  expect(ground.map(({ name }) => name)).toEqual(['Soil', 'Rock']);
+  expect(ground[1]?.text).toContain('takes 4 MPa when it is pulled and 1,200 MPa');
+  expect(ground[0]?.text).toContain(
+    'slides along itself at 15 kPa, which is a sideways pull of about 1.5 tonnes on each square metre, and weighs 2,000 kg/m³',
   );
 });
 

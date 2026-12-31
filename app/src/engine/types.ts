@@ -495,7 +495,10 @@ export interface MaterialEntry {
 
 /** The numbers behind materials and joints on a site, to look up. Mirrors `bh-model`, which explains each. */
 export interface Handbook {
+  /** What can be built with. */
   materials: MaterialEntry[];
+  /** What only the ground is made of. */
+  ground: MaterialEntry[];
   joints: { joint: JointType; costPerVolume: number; isAvailable: boolean }[];
   /** Pa */
   glueStrength: number;

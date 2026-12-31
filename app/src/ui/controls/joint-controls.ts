@@ -37,23 +37,6 @@ export const JOINT_NAMES: Record<JointType['type'], string> = {
   separate: 'No interaction',
 };
 
-const JOINT_HINTS: Record<JointType['type'], string> = {
-  merged: 'They are one solid piece here',
-  bolted: 'Both are kept whole and bolted together, and the bolts can fail',
-  glued: 'They are glued along the marked edge, and it can come off',
-  slide: 'They slide along the marked edge and can lift off',
-  separate: 'They pass each other without touching',
-};
-
-const GROUND_HINTS: Record<JointType['type'], string> = {
-  merged: 'It is one solid piece with the ground here',
-  bolted:
-    'It sits in the ground, and bolts keep it from lifting off or sliding. The bolts can fail',
-  glued: 'It is glued to the ground along the marked edge, and it can come off',
-  slide: 'It rests on the ground along the marked edge, and can slide and lift off',
-  separate: 'It hangs on the circle, and passes the ground without touching',
-};
-
 /** What a joint of this type is called. A member only passes the ground where a circle holds it. */
 export function jointName(type: JointType['type'], onGround: boolean): string {
   return type === 'separate' && onGround ? 'On the circle' : JOINT_NAMES[type];
@@ -120,39 +103,15 @@ export function typeLabel(name: string, able: number, all: number): string {
   return able > 0 && able < all ? `${name} (${able} of ${all})` : name;
 }
 
-export function jointHint(joints: readonly JointState[]): string {
-  const [only] = joints;
-  if (only && joints.length === 1) {
-    if (only.used !== null) return describeBond(only.used);
-    return (only.onGround ? GROUND_HINTS : JOINT_HINTS)[only.type];
-  }
-  const counts = new Map<string, number>();
-  for (const type of Object.keys(JOINT_NAMES) as JointType['type'][]) {
-    for (const { onGround } of joints.filter((joint) => joint.type === type)) {
-      const passes = type === 'separate' && !onGround;
-      const name = passes ? 'with no interaction' : jointName(type, onGround).toLowerCase();
-      counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
-  }
-  const parts = [...counts].map(([name, count]) => `${count} ${name}`);
-  return `${joints.length} joints selected: ${parts.join(', ')}${describeBonds(joints)}`;
-}
-
-/** How near the worst of several joints is to giving way, or nothing if that is unknown. */
-function describeBonds(joints: readonly JointState[]): string {
+/** How near the selected joints are to giving way, or an empty string if that is unknown. */
+export function describeBonds(joints: readonly JointState[]): string {
   const used = joints.flatMap(({ used }) => used ?? []);
-  if (used.length === 0) return '';
+  const [only] = used;
+  if (only === undefined) return '';
+  if (joints.length === 1) return describeBond(only);
   const failing = used.filter(givesWay).length;
-  if (failing > 0) return `. ${failing} of them ${failing === 1 ? 'gives' : 'give'} way`;
-  return `. The one nearest its limit is at ${Math.floor(100 * Math.max(...used))}%`;
-}
-
-/** What the joint tool says when no joint is selected. */
-export function jointToolHint(hasJoints: boolean, paints: boolean): string {
-  if (!hasJoints) return 'There are no joints yet. They form where members overlap';
-  return paints
-    ? 'Drag over joints to select them. Press one to add it or take it out'
-    : 'Press a joint to choose how it holds';
+  if (failing > 0) return `${failing} of these joints ${failing === 1 ? 'gives' : 'give'} way`;
+  return `The joint nearest its limit is at ${Math.floor(100 * Math.max(...used))}%`;
 }
 
 /** How near a joint is to giving way. */

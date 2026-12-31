@@ -53,7 +53,8 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   const plain = await darkest();
   const drag = await startDrag(page, hasTouch, ...fromMetres(page, -11, 4));
   await drag.to(...fromMetres(page, 11, 3));
-  await expect(hint(page)).toHaveText('5 members selected');
+  // The player is doing it.
+  await expect(hint(page)).toBeHidden();
   // The brush shows by its edge, even on a pale background, and goes once the drag ends.
   await expect.poll(darkest).toBeLessThan(plain - 50);
   await drag.lift();
@@ -63,7 +64,6 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   // One change for all of them.
   await material.selectOption('timber');
   await expect(cost(page)).not.toHaveText(whole);
-  await expect(hint(page)).toHaveText('5 members selected');
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(whole);
   await expect(material).toHaveValue('steel');
@@ -71,13 +71,14 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   // With one of another material, the picker says so.
   await press(page, 'Select none');
   await expect(material).toBeHidden();
+  // Nor does it come back once the player knows.
+  await expect(hint(page)).toBeHidden();
   await pressAt(...fromMetres(page, 4, 4));
   await material.selectOption('timber');
   await expect(cost(page)).not.toHaveText(whole);
   const again = await startDrag(page, hasTouch, ...fromMetres(page, -11, 4));
   await again.to(...fromMetres(page, 11, 3));
   await again.lift();
-  await expect(hint(page)).toHaveText('5 members selected');
   await expect(material.locator('option:checked')).toHaveText('Several');
   await material.selectOption('steel');
   await expect(material).toHaveValue('steel');
@@ -85,7 +86,6 @@ test('one drag selects a row of posts but not the deck, to change or delete them
 
   // A press takes one out, and that one stays.
   await pressAt(...fromMetres(page, 4, 4));
-  await expect(hint(page)).toHaveText('4 members selected');
   await page.getByRole('button', { name: 'Delete selected' }).focus();
   await page.keyboard.press('Enter');
   // That puts the tool down.
@@ -95,10 +95,9 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   expect(await settledCost(page)).not.toBe(bare);
   await press(page, 'Undo');
   await expect(cost(page)).toHaveText(whole);
-  await expect(hint(page)).toHaveText('4 members selected');
+  await expect(material).toBeVisible();
 
   await pressAt(...fromMetres(page, 4, 4));
-  await expect(hint(page)).toHaveText('5 members selected');
   await page.keyboard.press('Delete');
   await expect(cost(page)).toHaveText(bare);
   await expect(activeTool(page)).toBeHidden();

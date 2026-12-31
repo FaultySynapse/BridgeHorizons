@@ -128,15 +128,3 @@ export class PatternControls {
     if (height !== null) this.height.textContent = formatHeights([height, height]);
   }
 }
-
-export function patternHint({ kind, made, filling, picked }: PatternState): string {
-  if (kind === 'copies') {
-    if (made) return 'Drag the dot to change the distance';
-    if (picked > 0) return 'Pick more, or drag them to where the first copy goes';
-    return 'Drag a member to copy it, or press several to pick them first';
-  }
-  if (made) return made.canMove ? 'Drag its corners to change it' : 'Drag its ends to fill less';
-  if (filling === 'second') return 'Now press the member on the other side';
-  if (filling === 'no room') return 'There is no room between those two';
-  return 'Drag from corner to corner, or press two members to fill between them';
-}

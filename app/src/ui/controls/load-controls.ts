@@ -42,9 +42,3 @@ export class LoadControls {
 
 /** What to say when some load has nothing under it. */
 export const HANGING = 'Nothing under a load, so it is ignored';
-
-export function loadHint({ canAdd, hanging, selected }: LoadsState): string {
-  if (hanging) return HANGING;
-  if (!canAdd) return 'Build something first, to put loads on';
-  return selected ? 'Drag the load, or press to add another' : 'Press where a load should stand';
-}
