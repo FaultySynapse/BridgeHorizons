@@ -15,6 +15,7 @@ export const MIDDLE_PIER: Scenario = {
     route: { from: { x: -22, y: 0 }, to: { x: 22, y: 0 } },
     goal: [{ type: 'vehiclesCross', within: 60 }],
   },
+  vehicleLook: 'truck',
   achievements: {
     thrifty: { type: 'costsAtMost', cost: 14_000 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },

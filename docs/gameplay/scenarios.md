@@ -39,7 +39,7 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 
 | Scenario | What is special | Opens after | Costs |
 | --- | --- | --- | --- |
-| First crossing | A truck of 24 tonnes over 20 m | | |
+| First crossing | A car of 1.5 tonnes over 20 m | | |
 | Heavy load | A truck of 60 tonnes over the same gap | First crossing | |
 | Middle pier, a checkpoint | 36 m, with a block to stand on halfway | Heavy load | 4 |
 | Step up, a branch | The far bank is 2 m higher, and there is no steel | First crossing | 2 |

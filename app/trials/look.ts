@@ -11,6 +11,7 @@ import { Recording } from '../src/playback';
 import { isIn } from '../src/render/dress/plane';
 import { Viewport } from '../src/render/viewport';
 import { FIRST_CROSSING } from '../src/scenarios/first-crossing';
+import { TRUCK } from '../src/scenarios/vehicles';
 
 type P = [x: number, y: number, height?: number];
 const m = (
@@ -654,7 +655,8 @@ const SCENES: Record<string, () => Structure> = {
 };
 
 const canvas = document.querySelector('canvas') as HTMLCanvasElement;
-const { site, task } = FIRST_CROSSING;
+const { site } = FIRST_CROSSING;
+const task = { ...FIRST_CROSSING.task, vehicle: TRUCK };
 const [x, y] = [14, 5];
 const viewport = new Viewport(
   canvas,
@@ -662,6 +664,7 @@ const viewport = new Viewport(
   1,
   { min: { x: -x, y: -y, z: 0 }, max: { x, y, z: 0 } } as never,
   true,
+  'truck',
   () => {},
 );
 viewport.setGrid(false);

@@ -11,10 +11,15 @@ use crate::round::Circle;
 pub(crate) const ACROSS: usize = 2;
 /// Metres. Soil is meshed as finely as this at its top, because it slides along bands there.
 const SOIL_ELEMENT: f64 = 0.5;
+/// Metres. The same for hard ground, all the way down. Cracks run between elements, so larger ones would
+/// leave a narrow piling with no way to break but level.
+const PILING_ELEMENT: f64 = 0.5;
 /// How many times as deep each layer of soil is as the one above it. Small elements all the way down
 /// would take far longer, and what stands on the soil shears it most near the top. That is its left
 /// edge, so soil has to be drawn from left to right.
 const LAYER_GROWTH: f64 = 1.5;
+/// Enough for a piling 10 m deep.
+const MAX_ACROSS: usize = 20;
 /// Elements along a member are made longer rather than exceed this by much.
 const MAX_ALONG: usize = 400;
 /// The same for the long elements of a cable, which is often far more slender. Enough for it to hang
@@ -70,6 +75,24 @@ pub(crate) fn sweep(
     section: usize,
     edges: &[[Point; 2]],
 ) -> Result<Swept, ModelError> {
+    sweep_as(member, section, edges, ACROSS)
+}
+
+/// The same for a block of hard ground, which is far thicker than most members.
+pub(crate) fn sweep_piling(member: &Member, edges: &[[Point; 2]]) -> Result<Swept, ModelError> {
+    let deepest = (member.stations.iter()).fold(0.0, |most: f64, s| most.max(s.height));
+    // As many as fit an element of about that size, up to rounding.
+    let across = (deepest / PILING_ELEMENT - 0.1).ceil() as usize;
+    sweep_as(member, 0, edges, across.clamp(ACROSS, MAX_ACROSS))
+}
+
+/// `across` is how many elements a solid member has through its depth.
+fn sweep_as(
+    member: &Member,
+    section: usize,
+    edges: &[[Point; 2]],
+    across: usize,
+) -> Result<Swept, ModelError> {
     let strips = member.strips()?;
     let mut sides: Vec<Sides> = strips.iter().map(Sides::new).collect();
     let is_cable = is_cable(member);
@@ -86,7 +109,7 @@ pub(crate) fn sweep(
         let across = ((layers - 0.1).ceil() as usize).max(ACROSS);
         (across, deepest / SOIL_ELEMENT, MAX_ALONG)
     } else {
-        (ACROSS, ACROSS as f64, MAX_ALONG)
+        (across, across as f64, MAX_ALONG)
     };
     let growth = if member.material.properties().slides_at.is_some() {
         LAYER_GROWTH

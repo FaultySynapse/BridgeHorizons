@@ -10,8 +10,9 @@ use bh_fea::{Element, Mesh, Vec2};
 use bh_model::{Joint, ModelError, PartId, Point, Site, Structure, Trimmed};
 
 use crate::carve::{Cut, trim};
+use crate::results::can_ground_break;
 use crate::shapes;
-use crate::sweep::{ACROSS, Swept, sweep};
+use crate::sweep::{ACROSS, Swept, sweep, sweep_piling};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Circle {
@@ -103,7 +104,13 @@ fn mesh_whole(
     if let PartId::Member(member) = part {
         edges.extend(&trimmed[member].edge);
     }
-    let mut swept = sweep(shape, 0, &edges)?;
+    let is_piling =
+        matches!(part, PartId::Anchor(_)) && can_ground_break(&shape.material.properties());
+    let mut swept = if is_piling {
+        sweep_piling(shape, &edges)?
+    } else {
+        sweep(shape, 0, &edges)?
+    };
     let around = |joint: &Joint| -> Option<Circle> {
         let cuts = joint.cuts_back();
         let PartId::Member(kept) = joint.kept else {

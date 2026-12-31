@@ -15,6 +15,7 @@ export const SOFT_BANKS: Scenario = {
     route: { from: { x: -20, y: 0 }, to: { x: 20, y: 0 } },
     goal: [{ type: 'vehiclesCross', within: 40 }],
   },
+  vehicleLook: 'truck',
   // Concrete arches push outwards, which soil hardly holds, so none of these ask for one.
   achievements: {
     thrifty: { type: 'costsAtMost', cost: 9000 },
