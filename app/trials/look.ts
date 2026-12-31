@@ -11,6 +11,7 @@ import { Recording } from '../src/playback';
 import { isIn } from '../src/render/dress/plane';
 import { Viewport } from '../src/render/viewport';
 import { FIRST_CROSSING } from '../src/scenarios/first-crossing';
+import { TRUCK } from '../src/scenarios/vehicles';
 
 type P = [x: number, y: number, height?: number];
 const m = (
@@ -460,11 +461,78 @@ const triangle = (): Member[] => [
     [-0.45, 3.8],
   ]),
 ];
+/** A deck that lies on both banks, a strut into the side of one, and a mast in the top of the other. */
+const onPilings = (material: MaterialId, joint: JointType, height = 1): Structure => {
+  const members = [
+    m(
+      material,
+      height,
+      [
+        [-12.5, 0],
+        [12.5, 0],
+      ],
+      road,
+    ),
+    m(material, 0.7 * height, [
+      [-11.5, -3],
+      [-5, 0],
+    ]),
+    m(material, 0.7 * height, [
+      [12, -2],
+      [12, 4],
+    ]),
+    m(material, 0.7 * height, [
+      [10.8, -2.5],
+      [5, -2.5],
+    ]),
+  ];
+  return {
+    members,
+    joints: members.flatMap(({ stations }, member) =>
+      stations.flatMap(({ position }) =>
+        [0, 1].map((anchor) => ({
+          between: [{ member }, { anchor }] as [{ member: number }, { anchor: number }],
+          near: position,
+          joint,
+        })),
+      ),
+    ),
+  };
+};
 /** Wood is never bolted to wood. */
 const typesFor = <T extends JointType['type']>(a: string, b: string, types: readonly T[]) =>
   types.filter((type) => type !== 'bolted' || a !== 'timber' || b !== 'timber');
 
 const SCENES: Record<string, () => Structure> = {
+  /** Level with the banks. */
+  pilingFlush: () => ({
+    members: [
+      m(
+        'steel',
+        1,
+        [
+          [-12.5, -0.5],
+          [12.5, -0.5],
+        ],
+        road,
+      ),
+    ],
+    joints: [],
+  }),
+  ...Object.fromEntries(
+    (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
+      (['merged', 'bolted', 'glued', 'slide'] as const).map((type) => [
+        `piling-${material}-${type}`,
+        () =>
+          onPilings(
+            material,
+            type === 'glued' || type === 'slide' ? { type, kept: null } : { type },
+            material === 'cable' ? 0.3 : 1,
+          ),
+      ]),
+    ),
+  ),
+
   planksWarren: () => all(warren(), { type: 'merged' }),
   planksWeak: () => all(kingpost(), { type: 'merged' }),
   planksTriangles: () => all(triangles(), { type: 'merged' }),
@@ -566,7 +634,8 @@ const SCENES: Record<string, () => Structure> = {
 };
 
 const canvas = document.querySelector('canvas') as HTMLCanvasElement;
-const { site, task } = FIRST_CROSSING;
+const { site } = FIRST_CROSSING;
+const task = { ...FIRST_CROSSING.task, vehicle: TRUCK };
 const [x, y] = [14, 5];
 const viewport = new Viewport(
   canvas,
@@ -574,6 +643,7 @@ const viewport = new Viewport(
   1,
   { min: { x: -x, y: -y, z: 0 }, max: { x, y, z: 0 } } as never,
   true,
+  'truck',
   () => {},
 );
 viewport.setGrid(false);

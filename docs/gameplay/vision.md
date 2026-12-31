@@ -39,7 +39,7 @@ What works now, as a placeholder:
 - The bridge stands over a river between two grassy banks, with a road, trees and hills. It is the same for every scenario, and nothing can be built on it or run into it. What is under water still shows a little.
 - While stress or strain is shown, the surroundings turn pale, so that they do not compete with it.
 - The grid shows only where the player can build, so not in Test.
-- The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles.
+- The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. The first scenario has a car instead.
 
 ## Joints and members
 
@@ -77,6 +77,19 @@ What we made of it, for v to react to:
 - A member that is trimmed ends where the cut is, and is joined as if it had been drawn that way.
 - Members that ignore each other lie side by side, within the thickness of their material.
 
+Where a member goes into a piling or another hard anchor, the seat is cut out of the concrete, and is open to the player's side unless the member is cast in. This is our proposal ([#219](https://github.com/FaultySynapse/BridgeHorizons/issues/219)):
+
+| Joint | At hard ground |
+| --- | --- |
+| Bolted | A steel shoe lines the seat. The nuts of its anchor bolts show beside the member, if that is thinner than the ground. A cable ends in a steel sleeve |
+| Glued | The member goes into a pocket that is filled with light grout |
+| Sliding | Rubber bearings near both ends of the seat, and a gap around the rest |
+| Merged | One piece of concrete, without a gap or an edge between them. The ground is still a little darker |
+| Held by a circle | A gap all around the member, which hangs on the circle |
+
+- Where the ground is the one that keeps the space, the member ends at its face, with a line of grout or rubber between them.
+- The seat, the shoe and the bolts belong to the ground. A member that comes off leaves them behind.
+
 ## Open
 
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
@@ -84,4 +97,4 @@ What we made of it, for v to react to:
 
 - [How should members look that pass each other in one layer?](https://github.com/FaultySynapse/BridgeHorizons/issues/167)
 
-Code: [`scenery.ts`](../../app/src/render/scenery.ts) for the surroundings, [`materials.ts`](../../app/src/render/materials.ts) and [`daylight.ts`](../../app/src/render/daylight.ts) for the look, [`layout.ts`](../../app/src/render/layout.ts) for what lies where across the bridge, [`dress/`](../../app/src/render/dress/dress.ts) for joints and profiles, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), [`railings.ts`](../../app/src/render/railings.ts), [`truck.ts`](../../app/src/render/truck.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them. [`analysis-view.ts`](../../app/src/render/analysis-view.ts) and [`moving-bracing.ts`](../../app/src/render/moving-bracing.ts) do so while stress shows and in Test.
+Code: [`scenery.ts`](../../app/src/render/scenery.ts) for the surroundings, [`materials.ts`](../../app/src/render/materials.ts) and [`daylight.ts`](../../app/src/render/daylight.ts) for the look, [`layout.ts`](../../app/src/render/layout.ts) for what lies where across the bridge, [`dress/`](../../app/src/render/dress/dress.ts) for joints and profiles, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), [`railings.ts`](../../app/src/render/railings.ts), [`truck.ts`](../../app/src/render/truck.ts) and [`car.ts`](../../app/src/render/car.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them. [`analysis-view.ts`](../../app/src/render/analysis-view.ts) and [`moving-bracing.ts`](../../app/src/render/moving-bracing.ts) do so while stress shows and in Test.

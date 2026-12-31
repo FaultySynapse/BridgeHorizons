@@ -27,7 +27,7 @@ export interface JointToolState {
   paints: boolean;
 }
 
-export const JOINT_NAMES: Record<JointType['type'], string> = {
+const JOINT_NAMES: Record<JointType['type'], string> = {
   merged: 'Merged',
   bolted: 'Bolted',
   glued: 'Glued',
@@ -49,8 +49,13 @@ const GROUND_HINTS: Record<JointType['type'], string> = {
     'It sits in the ground, and bolts keep it from lifting off or sliding. The bolts can fail',
   glued: 'It is glued to the ground along the marked edge, and it can come off',
   slide: 'It rests on the ground along the marked edge, and can slide and lift off',
-  separate: 'It passes the ground without touching',
+  separate: 'It hangs on the circle, and passes the ground without touching',
 };
+
+/** What a joint of this type is called. A member only passes the ground where a circle holds it. */
+export function jointName(type: JointType['type'], onGround: boolean): string {
+  return type === 'separate' && onGround ? 'On the circle' : JOINT_NAMES[type];
+}
 
 /** What the picker is at while the selected joints differ. No type has this value. */
 const MIXED = '';
@@ -100,9 +105,10 @@ export class JointControls {
         continue;
       }
       const type = option.value as JointType['type'];
-      const able = joints.filter(({ choices }) => choices.includes(type)).length;
-      option.hidden = option.disabled = able === 0;
-      option.text = typeLabel(type, able, joints.length);
+      const able = joints.filter(({ choices }) => choices.includes(type));
+      option.hidden = option.disabled = able.length === 0;
+      const onGround = able.length > 0 && able.every(({ onGround }) => onGround);
+      option.text = typeLabel(jointName(type, onGround), able.length, joints.length);
     }
     const [only] = types;
     this.type.value = types.size === 1 && only ? only : MIXED;
@@ -110,8 +116,8 @@ export class JointControls {
 }
 
 /** Says how many of the selected joints can have a type, if not all can. */
-export function typeLabel(type: JointType['type'], able: number, all: number): string {
-  return able > 0 && able < all ? `${JOINT_NAMES[type]} (${able} of ${all})` : JOINT_NAMES[type];
+export function typeLabel(name: string, able: number, all: number): string {
+  return able > 0 && able < all ? `${name} (${able} of ${all})` : name;
 }
 
 export function jointHint(joints: readonly JointState[]): string {
@@ -120,12 +126,16 @@ export function jointHint(joints: readonly JointState[]): string {
     if (only.used !== null) return describeBond(only.used);
     return (only.onGround ? GROUND_HINTS : JOINT_HINTS)[only.type];
   }
-  const counts = (Object.keys(JOINT_NAMES) as JointType['type'][]).flatMap((type) => {
-    const count = joints.filter((joint) => joint.type === type).length;
-    if (count === 0) return [];
-    return `${count} ${type === 'separate' ? 'with no interaction' : JOINT_NAMES[type].toLowerCase()}`;
-  });
-  return `${joints.length} joints selected: ${counts.join(', ')}${describeBonds(joints)}`;
+  const counts = new Map<string, number>();
+  for (const type of Object.keys(JOINT_NAMES) as JointType['type'][]) {
+    for (const { onGround } of joints.filter((joint) => joint.type === type)) {
+      const passes = type === 'separate' && !onGround;
+      const name = passes ? 'with no interaction' : jointName(type, onGround).toLowerCase();
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  }
+  const parts = [...counts].map(([name, count]) => `${count} ${name}`);
+  return `${joints.length} joints selected: ${parts.join(', ')}${describeBonds(joints)}`;
 }
 
 /** How near the worst of several joints is to giving way, or nothing if that is unknown. */

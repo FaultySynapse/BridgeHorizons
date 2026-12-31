@@ -43,12 +43,12 @@ test('asks for something to test when nothing is built', async ({ page }) => {
   await expect(playback(page)).toBeHidden();
 });
 
-test('a truck crosses a strong bridge, and nothing breaks', async ({ page }) => {
+test('a car crosses a strong bridge, and nothing breaks', async ({ page }) => {
   await drawStrongBridge(page);
   await runTest(page);
   await expect(playback(page).locator('.marks i')).toHaveCount(0);
   const end = Number(await timeline(page).getAttribute('max'));
-  // About 32 m at 4 m/s, and two seconds more.
+  // About 32 m at 5 m/s, and two seconds more.
   expect(end).toBeGreaterThan(8);
   expect(end).toBeLessThan(20);
   await timeline(page).fill('1');

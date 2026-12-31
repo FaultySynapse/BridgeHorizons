@@ -249,3 +249,23 @@ export async function holdEngine(page: Page) {
     page.evaluate((name) => void window.dispatchEvent(new Event(name)), event);
   return { hold: () => tell('hold'), release: () => tell('release') };
 }
+
+/** Starts with these achievements, as if from an earlier visit. */
+export async function startWith(page: Page, progress: Record<string, string[]>): Promise<void> {
+  const saved = Object.entries(progress).map(([id, achievements]) => [id, { achievements }]);
+  await page.addInitScript(
+    (text) => {
+      // This also runs when the page moves on, which must not undo what happened since.
+      if (window.localStorage.getItem('bridge-horizons.progress.1')) return;
+      window.localStorage.setItem('bridge-horizons.progress.1', text);
+    },
+    JSON.stringify({ passed: Object.fromEntries(saved), bought: {} }),
+  );
+}
+
+/** Opens the scenario with a heavy truck, which matters more beside the weight of a bridge than a car does. */
+export async function openWithTruck(page: Page): Promise<void> {
+  await startWith(page, { 'first-crossing': [] });
+  await page.goto('./?scenario=heavy-load');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+}

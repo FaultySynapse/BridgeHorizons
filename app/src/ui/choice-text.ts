@@ -1,6 +1,6 @@
 import type { Member, PartId } from '../engine';
 import type { Choice } from '../tools';
-import { JOINT_NAMES } from './controls/joint-controls';
+import { jointName } from './controls/joint-controls';
 import { type Style, styleName } from './controls/style-pickers';
 import { formatHeights } from './format';
 
@@ -46,7 +46,10 @@ function describe(
       const sides = between.map((part) =>
         'member' in part ? lowerFirst(nameOf(part.member)) : 'ground',
       );
-      const name = JOINT_NAMES[joint.type];
+      const name = jointName(
+        joint.type,
+        between.some((part) => 'anchor' in part),
+      );
       return {
         name: joint.type === 'separate' ? name : `${name} joint`,
         detail: sides.join(' and '),

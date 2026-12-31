@@ -17,7 +17,12 @@ const vehicle: Vehicle = {
 
 test('draws the gap between the banks, up to the height of the far one', () => {
   const site = { anchors: [block(-14, -10, 0), block(-1, 1, -3), block(10, 14, 2)] };
-  const sketch = sketchSite(site, { from: { x: -14, y: 0 }, to: { x: 14, y: 2 } }, vehicle);
+  const sketch = sketchSite(
+    site,
+    { from: { x: -14, y: 0 }, to: { x: 14, y: 2 } },
+    vehicle,
+    'truck',
+  );
   // Up is negative in SVG.
   expect(sketch).toContain('class="gap" d="M-10 0L10 -2"');
   expect(sketch.match(/class="concrete"/g)).toHaveLength(3);
@@ -28,7 +33,12 @@ test('draws the gap between the banks, up to the height of the far one', () => {
 
 test('its frame holds the whole site and a vehicle longer than the bank', () => {
   const site = { anchors: [block(-14, -10, 0), block(10, 14, 2)] };
-  const sketch = sketchSite(site, { from: { x: -14, y: 0 }, to: { x: 14, y: 2 } }, vehicle);
+  const sketch = sketchSite(
+    site,
+    { from: { x: -14, y: 0 }, to: { x: 14, y: 2 } },
+    vehicle,
+    'truck',
+  );
   const [left, top, width, height] = (/viewBox="([^"]+)"/.exec(sketch)?.[1] ?? '')
     .split(' ')
     .map(Number) as [number, number, number, number];
@@ -40,11 +50,23 @@ test('its frame holds the whole site and a vehicle longer than the bank', () => 
   expect(top + height).toBeGreaterThan(4);
 });
 
+test('a car is drawn lower than a truck, on as many wheels as it has', () => {
+  const site = { anchors: [block(-14, -10, 0), block(10, 14, 0)] };
+  const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
+  const top = (look: 'car' | 'truck') => {
+    const sketch = sketchSite(site, route, vehicle, look);
+    expect(sketch.match(/class="wheel"/g)).toHaveLength(3);
+    return Number(/class="cab"[^>]* y="([^"]+)"/.exec(sketch)?.[1]);
+  };
+  // Up is negative in SVG.
+  expect(top('car')).toBeGreaterThan(top('truck'));
+});
+
 test('draws each bank as what it is made of', () => {
   const soft = block(10, 14, 0);
   const site = { anchors: [block(-14, -10, 0), { body: { ...soft.body, material: 'soil' } }] };
   const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
-  const sketch = sketchSite(site as Site, route, vehicle);
+  const sketch = sketchSite(site as Site, route, vehicle, 'truck');
   expect(sketch.match(/class="concrete"/g)).toHaveLength(1);
   expect(sketch.match(/class="soil"/g)).toHaveLength(1);
 });

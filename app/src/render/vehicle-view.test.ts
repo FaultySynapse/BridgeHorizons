@@ -20,7 +20,7 @@ const boundsOf = (object: Object3D) => new Box3().setFromObject(object, true);
 const AXLES = [0, 3.8, 5.1];
 
 test('stands on the road, reaches past its axles, and stays between the railings', () => {
-  const view = new VehicleView();
+  const view = new VehicleView('truck');
   view.set(truck(AXLES, 10));
   const { min, max } = boundsOf(view.object);
   expect(min.y).toBeCloseTo(0, 2);
@@ -32,7 +32,7 @@ test('stands on the road, reaches past its axles, and stays between the railings
 });
 
 test('has the same shape when it is first seen on a slope', () => {
-  const [level, sloping] = [new VehicleView(), new VehicleView()];
+  const [level, sloping] = [new VehicleView('truck'), new VehicleView('truck')];
   level.set(truck(AXLES, 10));
   sloping.set(truck(AXLES, 10, 0.4));
   sloping.set(truck(AXLES, 10));
@@ -47,7 +47,7 @@ test('tilts with a slope, and follows movement that is drawn larger', () => {
   const state = truck(AXLES, 10, angle);
   const shift = { x: 0.01, y: -0.05 };
   const wheels = state.wheels.map((wheel) => ({ ...wheel, shift }));
-  const view = new VehicleView();
+  const view = new VehicleView('truck');
   view.setExaggeration(11);
   view.set({ ...state, wheels });
   const [body, ...drawn] = view.object.children;
@@ -62,7 +62,7 @@ test('tilts with a slope, and follows movement that is drawn larger', () => {
 });
 
 test('its wheels roll as far as it drives', () => {
-  const view = new VehicleView();
+  const view = new VehicleView('truck');
   view.set(truck(AXLES, 0));
   const turns = () => view.object.children.slice(1).map(({ rotation }) => rotation.z);
   const before = turns();
@@ -75,7 +75,7 @@ test('its wheels roll as far as it drives', () => {
 });
 
 test('is built again for a vehicle with other axles', () => {
-  const view = new VehicleView();
+  const view = new VehicleView('truck');
   view.set(truck(AXLES, 10));
   let [kept, gone] = [0, 0];
   view.object.traverse((part) => {
@@ -93,4 +93,19 @@ test('is built again for a vehicle with other axles', () => {
 
 test('leaves room for wheels between its side rails', () => {
   expect(gapsBetween([0, -5.1, -3.8])).toEqual([[-3.8 + 0.65, -0.65]]);
+});
+
+test('a car is small and low, and rolls on small wheels', () => {
+  const view = new VehicleView('car');
+  view.set(truck([0, 2.6], 10));
+  const { min, max } = boundsOf(view.object);
+  expect(min.y).toBeCloseTo(0, 2);
+  expect(max.y).toBeGreaterThan(1.2);
+  expect(max.y).toBeLessThan(1.7);
+  // It faces right, with its first axle at 10.
+  expect(max.x).toBeCloseTo(10.85, 1);
+  expect(min.x).toBeCloseTo(6.6, 1);
+  expect(Math.max(max.z, -min.z)).toBeLessThan(1.1);
+  view.set(truck([0, 2.6], 10 + 0.33 * Math.PI));
+  expect(view.object.children[1]?.rotation.z).toBeCloseTo(-10 / 0.33 - Math.PI);
 });

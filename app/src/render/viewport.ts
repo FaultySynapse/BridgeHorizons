@@ -21,15 +21,16 @@ import type {
   Point,
   VehicleState,
 } from '../engine';
+import type { VehicleLook } from '../vehicle-look';
 import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
-import { GROUND_TINT } from './colours';
 import { castShadows, Daylight, evenLight, skyLight } from './daylight';
 import { sizeOf } from './deformation';
 import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
 import { forceArrows } from './forces';
 import { Grid } from './grid';
+import { GroundView } from './ground-view';
 import { AIR } from './haze';
 import { HighlightView } from './highlight-view';
 import { JointView } from './joint-view';
@@ -94,6 +95,7 @@ export class Viewport {
   private readonly raycaster = new Raycaster();
   private readonly bridge: BridgeView;
   private readonly ground = new Group();
+  private readonly piling = new GroundView();
   /** The soil as built, for as long as `soil` has nothing to show. */
   private readonly stillSoil = new Group();
   private readonly soil: SoilView;
@@ -110,7 +112,7 @@ export class Viewport {
   /** The road of that mesh before it moves, once needed. */
   private builtRoad: RoadLine | null = null;
   private readonly loads: LoadView;
-  private readonly vehicle = new VehicleView();
+  private readonly vehicle: VehicleView;
   private readonly forces = new ForceView();
   /** What the arrows show, or null while there is nothing to show. */
   private result: AnalysisResult | null = null;
@@ -153,7 +155,8 @@ export class Viewport {
   /**
    * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
    * `site` is what to show when there is nothing to frame, and `surroundings` whether to draw what
-   * is around the bridge, its shadows, and what it reflects. `onReading` is told what is read out
+   * is around the bridge, its shadows, and what it reflects. `look` is that of the vehicle in a
+   * test. `onReading` is told what is read out
    * whenever a frame is drawn.
    */
   constructor(
@@ -162,9 +165,11 @@ export class Viewport {
     gridStep: number,
     site: Bounds,
     surroundings: boolean,
+    look: VehicleLook,
     onReading: (reading: SpotReading | null) => void,
   ) {
     this.onReading = onReading;
+    this.vehicle = new VehicleView(look);
     this.site = site;
     const width = 2 * room.front;
     this.width = width;
@@ -193,8 +198,9 @@ export class Viewport {
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
     // A little narrower, so that members show where they reach into the ground.
-    this.ground.scale.z = 0.998;
+    this.stillSoil.scale.z = 0.998;
     this.soil.object.scale.z = 0.998;
+    this.ground.add(this.stillSoil, this.piling.object);
     this.points.object.position.z = width / 2;
     this.additions.object.position.z = width / 2;
     this.joints.object.position.z = width / 2;
@@ -236,6 +242,7 @@ export class Viewport {
   setBridge(bridge: Bridge): void {
     this.shown = bridge;
     this.bridge.set(bridge);
+    this.piling.set(this.bridge.groundPieces);
     // While results wait, those on screen are of the members before.
     if (!this.waiting) this.analysis.setForm(this.bridge.form);
     this.placeShadows();
@@ -250,23 +257,20 @@ export class Viewport {
 
   /** The parts of the site that members can be built into. */
   setGround(anchors: MemberShape[]): void {
-    this.ground.traverse((child) => {
-      if (!(child instanceof Mesh)) return;
+    for (const child of this.stillSoil.children) {
+      if (!(child instanceof Mesh)) continue;
       child.geometry.dispose();
       child.material.dispose();
-    });
-    this.stillSoil.clear();
-    this.ground.clear();
-    this.ground.add(this.stillSoil);
-    for (const anchor of anchors) {
-      const isSoil = anchor.material === 'soil';
-      const color = isSoil ? 0xffffff : GROUND_TINT;
-      const surface = new MeshStandardMaterial({ ...lookOf(anchor.material), color });
-      const block = new Mesh(slabGeometry(anchor, -this.width / 2, this.width / 2), surface);
-      (isSoil ? this.stillSoil : this.ground).add(block);
     }
-    this.ground.traverse(castShadows);
+    this.stillSoil.clear();
+    for (const anchor of anchors.filter(({ material }) => material === 'soil')) {
+      const surface = new MeshStandardMaterial(lookOf(anchor.material));
+      const block = slabGeometry(anchor, -this.width / 2, this.width / 2);
+      this.stillSoil.add(new Mesh(block, surface));
+    }
+    this.stillSoil.traverse(castShadows);
     this.bridge.setGround(anchors);
+    this.piling.set(this.bridge.groundPieces);
     this.scenery?.set(anchors.flatMap(({ areas }) => areas));
     this.analysis.setForm(this.bridge.form);
     this.placeShadows();

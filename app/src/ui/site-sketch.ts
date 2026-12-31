@@ -1,10 +1,14 @@
 import type { Point, Route, Site, Vehicle } from '../engine';
+import type { VehicleLook } from '../vehicle-look';
 
 /** Reaches past the edges of any picture. */
 const FAR = 300;
 /** Room for the vehicle and some sky, in metres. */
 const ABOVE = 5;
 const WHEEL = 0.55;
+const CAR_WHEEL = 0.36;
+
+const DRAW: Record<VehicleLook, typeof truck> = { car, truck };
 
 /**
  * A small picture of a place from the side, as SVG: its ground, the gap and what has to cross. It is
@@ -12,7 +16,12 @@ const WHEEL = 0.55;
  *
  * PLACEHOLDER: ground is drawn with straight sides that go all the way down.
  */
-export function sketchSite({ anchors }: Site, { from, to }: Route, vehicle: Vehicle): string {
+export function sketchSite(
+  { anchors }: Site,
+  { from, to }: Route,
+  vehicle: Vehicle,
+  look: VehicleLook,
+): string {
   const outlines = anchors.map(({ body }) => outline(body.stations));
   const xs = outlines.flat().map(({ x }) => x);
   const tops = outlines.map((points) => Math.max(...points.map(({ y }) => y)));
@@ -38,7 +47,7 @@ export function sketchSite({ anchors }: Site, { from, to }: Route, vehicle: Vehi
     box('road', -FAR, near, from.y + 0.25, from.y - 0.25),
     box('road', far, FAR, to.y + 0.25, to.y - 0.25),
     `<path class="gap" d="M${near} ${-from.y}L${far} ${-to.y}"/>`,
-    truck(vehicle, front, from.y + 0.25, length),
+    DRAW[look](vehicle, front, from.y + 0.25, length),
   ];
   const view = `${left} ${-top} ${right - left} ${top - bottom}`;
   return `<svg viewBox="${view}" aria-hidden="true">${parts.join('')}</svg>`;
@@ -79,15 +88,36 @@ function hills(foot: number): string {
 
 /** Its cab is above the first axle, and what it carries above the others. */
 function truck({ axles }: Vehicle, front: number, road: number, length: number): string {
-  const wheels = axles.map(
-    ({ position }) =>
-      `<circle class="wheel" cx="${front - 1 - position}" cy="${-road - WHEEL}" r="${WHEEL}"/>`,
-  );
   const cab = front - 2.1;
   return [
     box('bed', front - length - 1.9, cab - 0.2, road + 3, road + WHEEL + 0.3),
     box('cab', cab, front, road + 2.7, road + WHEEL),
     box('glass', front - 0.9, front, road + 2.3, road + 1.6),
-    ...wheels,
+    ...wheels(axles, front - 1, road, WHEEL),
   ].join('');
+}
+
+/** A low body with a cabin that is slanted at both ends. */
+function car({ axles }: Vehicle, front: number, road: number, length: number): string {
+  const rear = front - length - 1.7;
+  const [sill, roof] = [road + 0.95, road + 1.5];
+  const cabin = [
+    { x: rear + 0.3, y: sill },
+    { x: rear + 0.8, y: roof },
+    { x: front - 2, y: roof },
+    { x: front - 1.2, y: sill },
+  ];
+  return [
+    shape('glass', cabin),
+    box('cab', rear, front, sill, road + CAR_WHEEL - 0.1),
+    ...wheels(axles, front - 0.85, road, CAR_WHEEL),
+  ].join('');
+}
+
+/** Of a vehicle with its first axle at `first`. */
+function wheels(axles: Vehicle['axles'], first: number, road: number, radius: number): string[] {
+  return axles.map(
+    ({ position }) =>
+      `<circle class="wheel" cx="${first - position}" cy="${-road - radius}" r="${radius}"/>`,
+  );
 }
