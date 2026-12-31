@@ -118,6 +118,7 @@ export class PatternTool extends Tool {
       this.options.onMarks();
       return true;
     }
+    this.refused = false;
     this.start = this.gridPointAt(at);
     this.cursor = this.start;
     this.options.onMarks();
@@ -157,6 +158,7 @@ export class PatternTool extends Tool {
   }
 
   override tap(at: ScreenPoint): void {
+    this.refused = false;
     this.waitingTaps.push(at);
     this.membersDrawn();
   }

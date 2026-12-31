@@ -42,6 +42,6 @@ export class Hud {
     this.cost.textContent = `Cost ${formatCost(cost)}`;
     this.over.hidden = !isOver;
     this.panel.toggleAttribute('data-over', isOver);
-    this.breakdown.show(cost, lines);
+    this.breakdown.show(lines);
   }
 }

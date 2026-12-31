@@ -13,7 +13,8 @@
     "lint": "biome ci .",
     "format": "biome check --write .",
     "test": "vitest run src",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "optimize": "node trials/optimize.mjs"
   },
   "dependencies": {
     "@fontsource-variable/overpass": "6.0.2",

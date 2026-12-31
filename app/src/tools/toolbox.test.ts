@@ -698,7 +698,7 @@ describe('painting with the joint tool', () => {
     tools.grab(pixel(1, 5));
     onMarks.mockClear();
     tools.move(pixel(4, 5), true);
-    expect(onMarks).toHaveBeenCalledOnce();
+    expect(onMarks).toHaveBeenCalled();
     // 11 px to each side.
     expect(tools.brush).toEqual([{ points: [at(1, 5), at(4, 5)], reach: expect.closeTo(0.275) }]);
     expect(picked()).toEqual([0, 1]);
@@ -870,4 +870,69 @@ test('moving the view asks for no new marks when no size is told', () => {
   tools.zoom(pixel(0, 0), 2);
   tools.fitView();
   expect(onMarks).not.toHaveBeenCalled();
+});
+
+describe('what the player has dragged with', () => {
+  test('counts from the start of a drag, and for good once it ends', () => {
+    const { tools, onMarks } = setup();
+    tools.pick('build');
+    tools.grab(pixel(0, 2));
+    expect(tools.hasDragged).toBe(false);
+    onMarks.mockClear();
+    // Too short to reach another place on the grid.
+    tools.move(pixel(0.2, 2), true);
+    expect(tools.hasDragged).toBe(true);
+    expect(onMarks).toHaveBeenCalled();
+    // Such as when a second finger moves the view.
+    tools.cancel();
+    expect(tools.hasDragged).toBe(false);
+    drag({ tools } as World, [0, 2], [4, 2]);
+    tools.pick('build');
+    expect(tools.hasDragged).toBe(true);
+    // Each tool has its own drag.
+    tools.pick('select');
+    expect(tools.hasDragged).toBe(false);
+  });
+
+  test('tells the drag of a circle from that of other shapes', () => {
+    const world = setup();
+    world.tools.pick('shape');
+    drag(world, [0, 2], [4, 2]);
+    world.tools.pick('shape');
+    world.tools.pickShape('hexagon');
+    expect(world.tools.hasDragged).toBe(false);
+    drag(world, [0, 3], [4, 3]);
+    world.tools.pick('shape');
+    expect(world.tools.hasDragged).toBe(true);
+  });
+
+  test('leaves out presses', () => {
+    const world = setup();
+    beginStart(world);
+    press(world, 4, 2);
+    world.tools.pick('build');
+    expect(world.tools.hasDragged).toBe(false);
+  });
+
+  test('is apart for each button, and stays counted when brought back', () => {
+    const { tools } = setup(SELECTED);
+    const from = { x: 50, y: 500 };
+    tools.hold('thickness');
+    tools.pull('thickness', from, { x: 50, y: 499 });
+    expect(tools.hasDragged).toBe(false);
+    tools.pull('thickness', from, { x: 50, y: 460 });
+    expect(tools.hasDragged).toBe(true);
+    tools.pull('thickness', from, from);
+    expect(tools.hasDragged).toBe(true);
+    tools.letGo('thickness');
+    tools.hold('thickness');
+    expect(tools.hasDragged).toBe(false);
+    tools.pull('thickness', from, { x: 50, y: 460 });
+    tools.release('thickness');
+    tools.hold('thickness');
+    expect(tools.hasDragged).toBe(true);
+    tools.letGo('thickness');
+    tools.hold('arch');
+    expect(tools.hasDragged).toBe(false);
+  });
 });

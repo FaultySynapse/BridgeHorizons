@@ -3,6 +3,7 @@
 @import "./ui/scenario-map.css";
 @import "./ui/confirm-dialog.css";
 @import "./ui/point-menu.css";
+@import "./ui/manual.css";
 @import "./ui/cost-panel.css";
 
 :root {
@@ -182,6 +183,7 @@ body {
 .toolbar select,
 .modes button,
 .goals-button,
+.manual-button,
 .playback button,
 .playback select,
 .switches button {
@@ -933,11 +935,6 @@ body {
     line-height: 1;
   }
 
-  /* Below the name, because there is no room beside it. */
-  .goals-button::after {
-    display: block;
-    margin: 0.125rem auto 0;
-  }
 
   .drawer {
     grid-row: 3;
@@ -946,6 +943,22 @@ body {
   /* An open drawer leaves less of the view, so the explanation makes way. */
   #ui:has(> .drawer:not([hidden])) .legend p {
     display: none;
+  }
+}
+
+/* Below the name, where there is no room beside it. */
+@media (max-width: 34.99rem), (max-width: 40rem) and (max-height: 30rem) {
+  .goals-button::after {
+    display: block;
+    margin: 0.125rem auto 0;
+  }
+}
+
+/* Smaller on the smallest phones held sideways, which leaves room for the menu at a point beside it. */
+@media (min-width: 35rem) and (max-width: 40rem) and (max-height: 30rem) {
+  .goals-button {
+    font-size: 0.6875rem;
+    line-height: 1;
   }
 }
 
@@ -1275,11 +1288,6 @@ body {
 
 /* On the narrowest phones, everything is tighter. */
 @media (max-width: 22rem) {
-  /* The line of text says what the tool does. */
-  .active-tool {
-    display: none;
-  }
-
   .layers {
     width: calc(100% - 4rem);
     padding: 0.25rem;

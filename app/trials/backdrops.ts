@@ -3,7 +3,7 @@ import { SETTINGS } from '../src/backdrop';
 import { startEngine } from '../src/engine';
 import { DRAWN_ROOM, STRUCTURE_WIDTH } from '../src/placeholders';
 import { Viewport } from '../src/render/viewport';
-import { TREE } from '../src/scenarios';
+import { clearancesOf, TREE } from '../src/scenarios';
 
 // Shows any backdrop around the ground of any scenario, with a plain deck across:
 // `/trials/backdrops.html?backdrop=canyon&scenario=middle-pier`. Without a backdrop, it is that of
@@ -32,7 +32,7 @@ const nowhere = { anchors: [] };
 const members = scenario.site.anchors.map(({ body }) => body);
 const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
 const start = performance.now();
-if (ground) viewport.setGround(ground.members);
+if (ground) viewport.setGround(ground.members, clearancesOf(scenario.task.goal));
 const built = performance.now() - start;
 const stations = [from, to].map((position) => ({ position, height: 0.9 }));
 const deck = { material: 'steel', curve: 'straight', stations, road: true } as const;
@@ -48,6 +48,9 @@ if (found) {
   const road = found.road ?? { members: [], picked: false, ramps: new Float64Array() };
   viewport.setBridge({ members: found.members, draft: null, joints: found.joints, road });
 }
+viewport.setClearances(
+  clearancesOf(scenario.task.goal).map(({ area }) => ({ area, blocked: asked.has('blocked') })),
+);
 viewport.fitView();
 const inside = viewport as unknown as {
   setView(view: unknown): void;

@@ -174,7 +174,8 @@ dialog[open]::backdrop {
 /* High contrast drops shadows and backgrounds. With the id, this wins over the look of each menu. */
 @media (forced-colors: active) {
   #ui [aria-pressed="true"],
-  #ui [aria-expanded="true"] {
+  #ui [aria-expanded="true"],
+  .manual .tabs [aria-selected="true"] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;

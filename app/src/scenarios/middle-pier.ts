@@ -1,4 +1,4 @@
-import { block, type Scenario } from './scenario';
+import { block, keepClear, type Scenario } from './scenario';
 import { HEAVY_TRUCK } from './vehicles';
 
 /**
@@ -20,6 +20,7 @@ export const MIDDLE_PIER: Scenario = {
     goal: [
       { type: 'vehiclesCross', within: 60 },
       { type: 'costsAtMost', cost: 10_500 },
+      keepClear('boats', { left: 7, right: 19, bottom: -8, top: -2 }),
     ],
   },
   vehicleLook: 'truck',

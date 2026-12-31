@@ -1,4 +1,5 @@
 import { mapOf, newlyOpen, scenarioAt } from './campaign';
+import { hinders, keptClear } from './clearances';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
 import {
@@ -78,7 +79,7 @@ import { stressSwatches } from './render/stress-scale';
 import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
 import { SavedDesigns } from './saved-designs';
-import { challengeOf, TREE } from './scenarios';
+import { challengeOf, clearancesOf, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { prefersStillness } from './stillness';
 import { TestLoads } from './test-loads';
@@ -94,8 +95,10 @@ import type { GroupState } from './ui/controls/select-controls';
 import { Drawers } from './ui/drawers';
 import type { ScreenPoint } from './ui/gestures';
 import { GoalPanel, type Kept } from './ui/goal-panel';
+import { describeHindrance } from './ui/goal-text';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
+import { Manual } from './ui/manual';
 import { ModeSwitch } from './ui/mode-switch';
 import { describeReading, describeSpan, PlaceLabel } from './ui/place-label';
 import { PlaybackPanel } from './ui/playback-panel';
@@ -179,6 +182,11 @@ const goals = new GoalPanel(
 showKept();
 
 const engine = startEngine();
+new Manual(document.body, header, {
+  materials: scenario.materials,
+  width: STRUCTURE_WIDTH,
+  load: () => engine.handbook(site),
+});
 const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();
   profiles.designChanged();
@@ -195,8 +203,6 @@ let drawn: Drawn = {
 let problem: string | null = null;
 /** What can change about the new pattern. For the design that it was last worked out for, because it takes long enough to slow a drag. */
 let madePattern: { design: Design; state: PatternState['made'] } | null = null;
-/** Whether the game picked the road, because the player marked none. */
-let roadPicked = false;
 /** What the cost of the design decides already about each part of the goal. */
 let outcomesSoFar: Outcome[] = challenge.goal.map(() => ({ type: 'undecided' }));
 /** What the design could still earn. */
@@ -216,7 +222,6 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   if ((editor.canUndo || editor.canRedo) && settled()) {
     designs.save(scenario.id, editor.design.structure);
   }
-  roadPicked = latest.road.picked && latest.road.members.length > 0;
   viewport.setBridge({
     members: latest.members,
     draft: latest.active,
@@ -226,6 +231,7 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   showHandles();
   showAnalysis();
   outcomesSoFar = latest.goal;
+  showClearances();
   withinReach = latest.achievements;
   hud.setCost(
     latest.cost,
@@ -474,6 +480,7 @@ for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
+showClearances();
 const left = designs.enter(scenario.id);
 // As an edit, so that it is taken back if it is no longer possible. This also shows it.
 // The level may have lost a material since.
@@ -487,7 +494,7 @@ async function showGround(): Promise<void> {
   const members = site.anchors.map(({ body }) => body);
   const nowhere = { anchors: [] };
   const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
-  if (ground) viewport.setGround(ground.members);
+  if (ground) viewport.setGround(ground.members, clearancesOf(challenge.goal));
 }
 
 /** The one place to start or stop what belongs to a mode, or to the results shown while building. */
@@ -495,6 +502,7 @@ function modeChanged(): void {
   modeSwitch.show(modes.current);
   viewport.soften();
   viewport.setGrid(modes.rules.edit);
+  showClearances();
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
   tools.cancel();
@@ -782,8 +790,8 @@ function testNote(): string {
   }
 }
 
-function roadNote(): string {
-  return roadPicked ? 'No member is marked as road, so the game picked one' : '';
+function showClearances(): void {
+  viewport.setClearances(keptClear(challenge.goal, outcomesSoFar, modes.rules.edit));
 }
 
 function show(): void {
@@ -908,7 +916,7 @@ function jointStates(): JointState[] {
 function designNote(): string {
   if (modes.rules.results === 'own-weight' && anyHanging()) return HANGING;
   if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
-  return roadNote();
+  return '';
 }
 
 function showToolbar(): void {
@@ -918,11 +926,13 @@ function showToolbar(): void {
     editing: modes.rules.edit,
     tool: tools.active,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
+    warning: hinders(outcomesSoFar).map(describeHindrance).join('. '),
     newStyle: tools.style,
     newShape: tools.shape,
     started: design.draft !== null,
     selected: selectedState(),
     pulls: tools.pulls,
+    hasDragged: tools.hasDragged,
     moved:
       tools.pulls === 'nudge' && tools.span ? describeSpan(tools.span.from, tools.span.to) : null,
     joints: jointStates(),
@@ -935,14 +945,8 @@ function showToolbar(): void {
       filling: tools.filling,
       picked: tools.picked,
     },
-    trim: {
-      hasParts: drawn.parts?.length !== 0,
-      overlapping: tools.parts?.pointed.length ?? 0,
-      choosing: tools.choosing !== null,
-    },
     select: { hasMembers: design.structure.members.length > 0, count: tools.selectedCount },
     group: groupState(design),
-    choices: { count: tools.pointed.among.length, listed: tools.choosing !== null },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),

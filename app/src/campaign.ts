@@ -1,5 +1,5 @@
 import { accessTo, type Progress } from './progress';
-import type { Scenario, Stage } from './scenarios';
+import { clearancesOf, type Scenario, type Stage } from './scenarios';
 import { describePoints, type MapEntry } from './ui/scenario-map';
 
 type Tree = readonly [Stage, ...Stage[]];
@@ -66,6 +66,7 @@ export function mapOf(
       vehicle: task.vehicle,
       vehicleLook,
       backdrop,
+      clear: clearancesOf(task.goal).map(({ area }) => area),
       current: scenario === current,
       href: `?${new URLSearchParams({ [PARAMETER]: id })}`,
       next: tree.filter((other) => other.after === id).map(entry),

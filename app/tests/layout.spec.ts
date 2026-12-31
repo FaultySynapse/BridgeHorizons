@@ -33,6 +33,7 @@ const PANELS = [
   '.modes',
   '.hud',
   '.goals-button',
+  '.manual-button',
   '.goals',
   '.cost-panel',
   '.layers',
@@ -217,7 +218,7 @@ test('nothing covers anything else in Build with a member selected, at any phone
 
 test('the thickness can change while the cost is open on an upright phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
-  const cost = page.locator('.cost-panel tfoot td');
+  const cost = page.locator('.cost-panel tbody tr').first().locator('td').last();
   await page.getByRole('button', { name: /^Cost / }).click();
   const before = (await cost.textContent()) ?? '';
   await press(page, 'Higher');
@@ -307,10 +308,10 @@ test('the controls for a level bridge leave its points in view on upright phones
       [412, 801],
     ] as const) {
       await page.setViewportSize({ width, height });
-      const hint = await page.locator('.hint').boundingBox();
+      const dock = await page.locator('.dock').boundingBox();
       // The points are halfway up the view, and a fingertip reaches 22 px.
       const at = `${state}, ${width}×${height}`;
-      expect.soft(hint?.y, at).toBeGreaterThan(height / 2 + 22);
+      expect.soft(dock?.y, at).toBeGreaterThan(height / 2 + 22);
     }
   };
   await expectInView('selected');

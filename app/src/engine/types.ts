@@ -10,8 +10,10 @@ export interface Station {
   height: number;
 }
 
-/** Only the ground is made of soil. */
-export type MaterialId = 'steel' | 'concrete' | 'timber' | 'cable' | 'soil';
+/** What only the ground is made of. Soil is firm clay, and silt soft mud. */
+export type GroundMaterial = 'soil' | 'silt' | 'rock';
+
+export type MaterialId = 'steel' | 'concrete' | 'timber' | 'cable' | GroundMaterial;
 
 /** Runs through its points. */
 export type PathType = 'straight' | 'smooth';
@@ -25,7 +27,11 @@ export type PresetShape = 'oval' | 'triangle' | 'hexagon' | 'octagon';
 /** A circle has one point, its centre, and its height is its diameter. */
 export type ShapeType = 'circle' | PresetShape;
 
-export type CurveType = PathType | ShapeType;
+/**
+ * Only the ground can be a layer. It is straight between its points, which go from left to right, and
+ * the height at each is measured straight up.
+ */
+export type CurveType = PathType | ShapeType | 'layer';
 
 /**
  * Where a member's height goes, seen along the line from its first point to its last. For one that
@@ -120,8 +126,8 @@ export interface Structure {
 /** A part of the ground that members can be built into. */
 export interface Anchor {
   body: Member;
-  /** The end where more of the same ground follows, which keeps it from moving that way. */
-  goesOn?: 'start' | 'end';
+  /** Where more ground follows, which keeps it from moving that way. */
+  goesOn?: 'start' | 'end' | 'both';
 }
 
 /** What is there before the player builds, and what can be had there. */
@@ -172,7 +178,29 @@ export type GoalPart =
   /** A stationary load is at most `limit` metres from where it began, `at` seconds into the test. */
   | { type: 'loadStays'; load: number; limit: number; at: number }
   /** A budget. Known before the test, but a design over it only fails once it would have passed. */
-  | { type: 'costsAtMost'; cost: number };
+  | { type: 'costsAtMost'; cost: number }
+  /**
+   * No member lies where something else has to get past. Known before the test too, and it fails a
+   * design in the same way.
+   */
+  | Clearance;
+
+/** What has to get past a structure. */
+export type Passing = 'ships' | 'boats' | 'traffic' | 'planes';
+
+export interface Clearance {
+  type: 'keepsClear';
+  of: Passing;
+  area: Rectangle;
+}
+
+/** Upright, in the design plane, in metres. */
+export interface Rectangle {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+}
 
 /** Something optional to aim for in a scenario. */
 export type Achievement =
@@ -205,7 +233,8 @@ export type FailureReason =
   | { type: 'vehicleTooLate'; vehicle: number }
   /** In metres from where it began. */
   | { type: 'loadMoved'; load: number; distance: number }
-  | { type: 'overBudget'; by: number };
+  | { type: 'overBudget'; by: number }
+  | { type: 'inTheWay'; of: Passing };
 
 /** The score of a test so far. Times are in seconds since the test began. */
 export interface TestReport {
@@ -309,7 +338,7 @@ export interface Evaluation {
   cost: number;
   /** What adds up to the cost. What is free or not used has no line. */
   costLines: CostLine[];
-  /** One for each part of the goal asked about. Before a test, only its cost can decide one. */
+  /** One for each part of the goal asked about. Before a test, only what the design alone shows can decide one. */
   goal: Outcome[];
   /** One for each achievement asked about. Before a test, none is earned. */
   achievements: AchievementStanding[];
@@ -349,6 +378,8 @@ export interface AnalysisMesh {
   /** The ground that slides, laid out like the nodes and triangles, with nodes of its own. */
   soilNodes?: Float64Array<ArrayBuffer>;
   soilTriangles?: Uint32Array<ArrayBuffer>;
+  /** For each anchor of the site, how many triangles there are up to its last. */
+  soilAnchors?: Uint32Array<ArrayBuffer>;
   /** The ground that can break, in the same way. */
   pilingNodes?: Float64Array<ArrayBuffer>;
   pilingTriangles?: Uint32Array<ArrayBuffer>;
@@ -462,6 +493,43 @@ export type TestMessage =
       /** The index of the member at fault, or null if it is not one member. */
       member: number | null;
     };
+
+/** What a material can do. Mirrors `Material` in `bh-model`. */
+export interface MaterialEntry {
+  id: MaterialId;
+  /** kg/m³ */
+  density: number;
+  /** Pa */
+  youngsModulus: number;
+  poissonRatio: number;
+  /** Pa */
+  tensileStrength: number;
+  /** Pa */
+  compressiveStrength: number;
+  /** Whether it goes slack when it is pushed. */
+  onlyPulls: boolean;
+  /** How much it stretches for good before it breaks, as a share of its length. */
+  ductility: number;
+  /** The shear stress at which it slides along itself, if it is soil. Pa */
+  slidesAt: number | null;
+  /** Game currency per m³ */
+  costPerVolume: number;
+}
+
+/** The numbers behind materials and joints on a site, to look up. Mirrors `bh-model`, which explains each. */
+export interface Handbook {
+  /** What can be built with. */
+  materials: MaterialEntry[];
+  /** What only the ground is made of. */
+  ground: MaterialEntry[];
+  joints: { joint: JointType; costPerVolume: number; isAvailable: boolean }[];
+  /** Pa */
+  glueStrength: number;
+  /** Pa */
+  anchorBoltStrength: number;
+  /** Metres. */
+  fullStrengthOverlap: number;
+}
 
 /** Something heavy that the player puts on the structure. Mirrors `bh-model`. */
 export interface TestLoad {

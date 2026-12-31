@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { SETTINGS } from '../backdrop';
 import type {
   Achievement,
   CurveType,
@@ -13,7 +14,7 @@ import { costInPlace, testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
 import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
-import { challengeOf } from './scenario';
+import { challengeOf, clearancesOf } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { type Stage, TREE } from './tree';
 import { CAR } from './vehicles';
@@ -81,6 +82,9 @@ const DESIGNS: Record<string, (Member[] | Structure)[]> = {
   ],
 };
 
+const structureOf = (design: Member[] | Structure): Structure =>
+  Array.isArray(design) ? { members: design, joints: [] } : design;
+
 describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {
   test('can be passed, and every achievement earned, but not all by one of these', {
     timeout: 60_000,
@@ -93,7 +97,7 @@ describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {
     };
     const earned: string[][] = [];
     for (const design of DESIGNS[scenario.id] ?? []) {
-      const structure = Array.isArray(design) ? { members: design, joints: [] } : design;
+      const structure = structureOf(design);
       for (const { material } of structure.members) expect(scenario.materials).toContain(material);
       const { report } = await testInPlace(structure, setting);
       expect(report.verdict).toBe('passed');
@@ -166,6 +170,62 @@ test('cheap steel does not make a plain beam enough over the middle pier', {
   const members = [member('steel', 'straight', [-27, 0, 0.4], [27, 0, 0.4])];
   const cost = await costInPlace({ members, joints: [] }, stage.scenario.site, STRUCTURE_WIDTH);
   expect(cost).toBeGreaterThan(10_500);
+});
+
+const LIMITED = TREE.filter(({ scenario }) => clearancesOf(scenario.task.goal).length > 0);
+
+test.each(LIMITED)(
+  '$scenario.name does not pass with something in the way',
+  {
+    timeout: 60_000,
+  },
+  async ({ scenario }) => {
+    const setting = {
+      site: scenario.site,
+      width: STRUCTURE_WIDTH,
+      challenge: challengeOf(scenario),
+    };
+    const [design = []] = DESIGNS[scenario.id] ?? [];
+    const working = structureOf(design);
+    for (const { of, area } of clearancesOf(scenario.task.goal)) {
+      const x = (area.left + area.right) / 2;
+      // Loose beside the bridge, so that it holds as before.
+      const post = member(
+        'timber',
+        'straight',
+        [x, area.bottom + 1, 0.2],
+        [x, area.bottom + 2, 0.2],
+      );
+      const members = [...working.members, post];
+      const { report } = await testInPlace({ ...working, members }, setting);
+      expect(report.goal).toContainEqual({
+        type: 'notMet',
+        time: 0,
+        reason: { type: 'inTheWay', of },
+      });
+      expect(report.verdict).toBe('failed');
+    }
+  },
+);
+
+test.each(LIMITED)('$scenario.name keeps clear of its own ground', async ({ scenario }) => {
+  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
+  const ground = scenario.site.anchors.map(({ body }) => body);
+  const { report } = await testInPlace({ members: ground, joints: [] }, setting);
+  // Ships and boats need water in it.
+  const lowest = Math.min(
+    ...ground.flatMap(({ stations }) =>
+      stations.map(({ position, height }) => position.y - height / 2),
+    ),
+  );
+  for (const { of, area } of clearancesOf(scenario.task.goal)) {
+    const { floor, below } = SETTINGS[scenario.backdrop];
+    if (of !== 'ships' && of !== 'boats') continue;
+    expect(floor).toBe('water');
+    expect(area.top).toBeGreaterThan(lowest - below + 3);
+  }
+  const reasons = report.goal.flatMap((part) => (part.type === 'notMet' ? [part.reason.type] : []));
+  expect(reasons).not.toContain('inTheWay');
 });
 
 test.each(TREE)('$scenario.name has a budget above its cost targets', ({ scenario }) => {

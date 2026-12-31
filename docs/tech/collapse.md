@@ -28,7 +28,7 @@ Steps use the second-order backward difference formula. It takes almost nothing 
 3. `step` with the loads for each moment. Loads act at points of the material, so they follow it. **Use 120 steps per second.** A step much longer than the last is taken in parts.
 4. Read movement, speed and stress at any time. Movement is true to scale.
 
-Parts that rest on others with [contacts](analysis.md#contacts) slide and lift off as they move. Which points press is first taken from the last step, and the stiffness includes how a push turns as the parts do. The shape at rest is first looked for with all points pressing, and once that gets slow or seems done, with those that do. A part that swings on a small circle still needs a few factorisations for every step. Points that rest on ground come and go all the time, and only change the factorisation that is there. Anything harder that lands gets a new one, because without it a thrown block can end up on the other side of what it hits.
+Parts that rest on others with [contacts](analysis.md#contacts) slide and lift off as they move. Which points press is first taken from the last step, and the stiffness includes how a push turns as the parts do. The shape at rest is first looked for with all points pressing, and once that gets slow or seems done, with those that do. A part that swings on a small circle still needs a few factorisations for every step. Points that rest on ground that slides, or where a bond still holds, come and go all the time, and only change the factorisation that is there. Anything harder that lands gets a new one, because without it a thrown block can end up on the other side of what it hits.
 
 It knows nothing about vehicles, pass criteria or playback.
 
@@ -55,7 +55,7 @@ Code: [`yielding.rs`](../../crates/bh-fea/src/yielding.rs). `Motion::set_yieldin
 
 ## Ground that slides
 
-Code: [`shearing.rs`](../../crates/bh-fea/src/shearing.rs). `Motion::set_shearing` says which sections do it. In a test it is every anchor of [soil](analysis.md#from-a-drawing-to-a-model).
+Code: [`shearing.rs`](../../crates/bh-fea/src/shearing.rs). `Motion::set_shearing` says which sections do it. In a test it is every anchor of soil or silt, each with its own [strength](../../crates/bh-model/src/material.rs), as [part of the model](analysis.md#from-a-drawing-to-a-model).
 
 - **It is a solid that gives way in shear**, not a fluid or grains, so it is one more part of the same mesh. A slide shows as a band of elements that shear.
 - **It is wet clay that is loaded quickly**: its shear stress has one limit, however hard it is squeezed (Tresca's rule, in plane strain). Dry sand, which holds more the harder it is squeezed, is not there.

@@ -1,5 +1,14 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, press, startWith, thicken, wholeTest } from './drawing';
+import {
+  draw,
+  drawBridge,
+  drawStrongBridge,
+  openWithTruck,
+  press,
+  startWith,
+  thicken,
+  wholeTest,
+} from './drawing';
 
 const goals = (page: Page) => page.getByRole('region', { name: 'Scenario', exact: true });
 const verdict = (page: Page) => page.locator('.verdict');
@@ -39,6 +48,22 @@ test('says while building what the design rules out', async ({ page }) => {
   await press(page, 'Undo');
   await page.keyboard.press('Escape');
   await expect(mark(page, /timber/)).toHaveAccessibleName('open');
+});
+
+test('says while building that the bridge is in the way of what passes below', async ({ page }) => {
+  await openWithTruck(page);
+  const note = page.getByText('The bridge is in the way of the traffic below');
+  await drawStrongBridge(page);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await expect(note).toBeHidden();
+  await draw(page, 0.4, 0.6, 0.56);
+  await expect(note).toBeVisible();
+  await page.keyboard.press('Escape');
+  await press(page, 'Scenario');
+  await expect(mark(page, /room for the traffic/)).toHaveAccessibleName('missed');
+  await press(page, 'Scenario');
+  await press(page, 'Undo');
+  await expect(note).toBeHidden();
 });
 
 test('a bridge that carries the vehicle passes, once playback gets there', async ({ page }) => {

@@ -7,6 +7,11 @@ export function formatCost(cost: number): string {
 /** For small numbers, whatever the unit. */
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
+/** A number without its unit. */
+export function formatNumber(value: number): string {
+  return number.format(value);
+}
+
 const fineNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 
 /** A volume in cubic metres. A small one is finer than other numbers, because a little can cost a lot. */

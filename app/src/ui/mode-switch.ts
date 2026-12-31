@@ -14,6 +14,7 @@ const SLIDE = 200;
 export class ModeSwitch {
   private readonly buttons = new Map<Mode, HTMLButtonElement>();
   private current: Mode | null = null;
+  private sliding: Animation | null = null;
 
   constructor(root: HTMLElement, onSwitch: (mode: Mode) => void) {
     const group = document.createElement('div');
@@ -59,7 +60,9 @@ export class ModeSwitch {
     const button = this.buttons.get(to);
     if (!button) return;
     const { left, right } = edgesOf(button);
-    button.animate(
+    // Safari keeps one going on a button that no longer has the plate.
+    this.sliding?.cancel();
+    this.sliding = button.animate(
       [
         { left: `${from.left - left}px`, right: `${right - from.right}px` },
         { left: '0px', right: '0px' },

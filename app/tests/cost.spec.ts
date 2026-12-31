@@ -33,7 +33,6 @@ test('pressing the cost shows amounts and rates that add up to it', async ({ pag
       totals.push(total);
     }
     expect(totals.reduce((sum, total) => sum + total, 0)).toBe(cost);
-    expect(amountIn(await breakdown(page).locator('tfoot td').textContent())).toBe(cost);
   }).toPass();
 
   await costButton(page).click();
