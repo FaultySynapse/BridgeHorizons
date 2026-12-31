@@ -138,7 +138,7 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await press(page, 'Dev mode');
   await expect(links).toHaveCount(1);
   await press(page, 'Unlock all');
-  await expect(links).toHaveCount(4);
+  await expect(links).toHaveCount(5);
   await expect(map(page)).toContainText('1 achievement point to spend');
 
   await map(page).getByRole('link', { name: 'Middle pier' }).click();
@@ -146,7 +146,7 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await expect(page.getByText('Cost $0')).toBeVisible();
   await openMap(page);
   await expect(map(page).locator('[aria-current]')).toContainText('Middle pier');
-  await expect(links).toHaveCount(4);
+  await expect(links).toHaveCount(5);
   await press(page, 'Lock again');
   await expect(links).toHaveCount(2);
   await expect(map(page).locator('[aria-current]')).toContainText('Locked');
@@ -171,13 +171,13 @@ test('all of the ground is in view before anything is built', async ({ page }) =
   await open(page, 'middle-pier');
   // Both banks and the pier, which reaches up to 3 m below the road.
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  const metre = (0.85 * width) / 44;
+  const metre = (0.85 * width) / 58;
   const colourAt = async (x: number, y: number) => {
     const clip = { x: width / 2 + x * metre, y: height / 2 - y * metre, width: 4, height: 1 };
     return (await screenshot(page, { clip })).toString('base64');
   };
-  const sky = await colourAt(9.5, -3.5);
-  for (const x of [-19.5, -0.5, 19.5]) await expect.poll(() => colourAt(x, -3.5)).not.toBe(sky);
+  const sky = await colourAt(12.5, -3.5);
+  for (const x of [-26.5, -0.5, 26.5]) await expect.poll(() => colourAt(x, -3.5)).not.toBe(sky);
 });
 
 test('the map fits on a narrow phone, and keys do not reach the design behind it', async ({

@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
   await drawStrongBridge(page);
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
 });
 
 test('dragging up from the height makes a member thicker, in one step to undo', async ({
@@ -31,19 +31,19 @@ test('dragging up from the height makes a member thicker, in one step to undo', 
   const before = await settledCost(page);
   const drag = await pull(page, hasTouch, /^Height/, 0, 50);
   await expect(hint(page)).toHaveText('Drag up for thicker, down for thinner');
-  await expect(heights(page)).toHaveText('Height 2 m');
+  await expect(heights(page)).toHaveText('Height 0.5 m');
   await drag.lift();
   await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
-  await expect(heights(page)).toHaveText('Height 2 m');
+  await expect(heights(page)).toHaveText('Height 0.5 m');
   await expect(page.getByText(/^Cost /)).not.toHaveText(before);
   await press(page, 'Undo');
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
   await expect(page.getByText(/^Cost /)).toHaveText(before);
 });
 
 test('an arch thickens the ends, and a move leaves them', async ({ page, hasTouch }) => {
   await (await pull(page, hasTouch, /^Arch$/, 0, 50)).lift();
-  await expect(heights(page)).toHaveText('Height 1 to 2 m');
+  await expect(heights(page)).toHaveText('Height 0.3 to 0.5 m');
   const { width } = page.viewportSize() ?? { width: 0 };
   // Four times as slow as the drag: this is 12 m of the 33 m across the view, or slightly more near
   // the bottom, which is closer.
@@ -51,10 +51,10 @@ test('an arch thickens the ends, and a move leaves them', async ({ page, hasTouc
   await expect(page.locator('.reading.held')).toHaveText(/^3(\.\d+)? m up$/);
   await drag.lift();
   await expect(page.locator('.reading.held')).toBeHidden();
-  await expect(heights(page)).toHaveText('Height 1 to 2 m');
+  await expect(heights(page)).toHaveText('Height 0.3 to 0.5 m');
   await press(page, 'Undo');
   await press(page, 'Undo');
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
 });
 
 test('the arrow keys do the same, and Escape drops a drag', async ({ page, hasTouch }) => {
@@ -62,15 +62,15 @@ test('the arrow keys do the same, and Escape drops a drag', async ({ page, hasTo
   const height = page.locator('.member').getByRole('button', { name: /^Height/ });
   await height.focus();
   await page.keyboard.press('ArrowUp');
-  await expect(heights(page)).toHaveText('Height 1.5 m');
+  await expect(heights(page)).toHaveText('Height 0.4 m');
   await page.keyboard.press('ArrowDown');
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
   const drag = await pull(page, hasTouch, /^Height/, 0, 50);
-  await expect(heights(page)).toHaveText('Height 2 m');
+  await expect(heights(page)).toHaveText('Height 0.5 m');
   await page.keyboard.press('Escape');
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
   await drag.lift();
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
 });
 
 test('a drag that is interrupted changes nothing', async ({ page, hasTouch }) => {
@@ -82,15 +82,15 @@ test('a drag that is interrupted changes nothing', async ({ page, hasTouch }) =>
     });
   });
   const drag = await pull(page, hasTouch, /^Height/, 0, 50);
-  await expect(heights(page)).toHaveText('Height 2 m');
+  await expect(heights(page)).toHaveText('Height 0.5 m');
   await button.evaluate((element: HTMLElement) => {
     const pointerId = Number(element.dataset.pointer);
     element.dispatchEvent(new PointerEvent('pointercancel', { pointerId }));
   });
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
   await drag.to(0.5, 0.2);
   await drag.lift();
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
   await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();
 });
 
@@ -106,8 +106,8 @@ test('the menu at a point changes only that one', async ({ page, hasTouch }) => 
   const box = await menu.boundingBox();
 
   await (await pull(page, hasTouch, /^Point height/, 0, 50)).lift();
-  await expect(page.getByText('Point height 2 m')).toBeVisible();
-  await expect(heights(page)).toHaveText('Height 1 to 2 m');
+  await expect(page.getByText('Point height 0.5 m')).toBeVisible();
+  await expect(heights(page)).toHaveText('Height 0.3 to 0.5 m');
 
   // Four times as slow as the drag: this is 8 m of the 33 m across the view.
   const move = await pull(page, hasTouch, /^Move point$/, (-8.2 * width) / 33, 0);
@@ -118,7 +118,7 @@ test('the menu at a point changes only that one', async ({ page, hasTouch }) => 
 
   await press(page, 'Delete point');
   await expect(menu).toBeHidden();
-  await expect(heights(page)).toHaveText('Height 1 m');
+  await expect(heights(page)).toHaveText('Height 0.3 m');
   // Pressing it again brings the menu back, and pressing elsewhere closes it.
   await press(page, 'Undo');
   await expect(menu).toBeVisible();

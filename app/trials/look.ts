@@ -751,7 +751,7 @@ async function show(
   if (eye) {
     const { camera } = viewport as unknown as { camera: PerspectiveCamera };
     camera.position.set(...eye);
-    camera.lookAt(tx, ty, STRUCTURE_WIDTH / 2);
+    camera.lookAt(tx, ty, DRAWN_ROOM.inner);
     camera.near = 0.3;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();

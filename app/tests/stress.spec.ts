@@ -7,6 +7,7 @@ import {
   screenshot,
   showStress,
   startDrag,
+  thicken,
   toggleTool,
 } from './drawing';
 
@@ -138,6 +139,7 @@ test('shows stress under own weight until it is switched off', async ({ page }) 
 
 test('does not tint the stress inside a joint', async ({ page }) => {
   await drawBridge(page);
+  await thicken(page);
   await page.keyboard.press('Escape');
   const { height } = page.viewportSize() ?? { height: 0 };
   // The lower half of the beam is in the ground here. There is hardly any stress, which is pale.
@@ -151,6 +153,7 @@ test('does not tint the stress inside a joint', async ({ page }) => {
 
 test('shows movement and says how much it is enlarged', async ({ page }) => {
   await drawBridge(page);
+  await thicken(page);
   // On a phone, the controls of a selected member would cover the beam.
   await page.keyboard.press('Escape');
   await showStress(page);

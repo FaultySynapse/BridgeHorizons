@@ -1,5 +1,5 @@
 import { type Scenario, soil } from './scenario';
-import { TRUCK } from './vehicles';
+import { CAR } from './vehicles';
 
 /**
  * PLACEHOLDER: the first crossing again, but between banks of clay that slide under too much weight.
@@ -11,14 +11,14 @@ export const SOFT_BANKS: Scenario = {
   site: { anchors: [soil(-20, -10, 'start'), soil(10, 20, 'end')] },
   materials: ['timber', 'concrete', 'steel', 'cable'],
   task: {
-    vehicle: TRUCK,
+    vehicle: CAR,
     route: { from: { x: -20, y: 0 }, to: { x: 20, y: 0 } },
     goal: [{ type: 'vehiclesCross', within: 40 }],
   },
-  vehicleLook: 'truck',
+  vehicleLook: 'car',
   // Concrete arches push outwards, which soil hardly holds, so none of these ask for one.
   achievements: {
-    thrifty: { type: 'costsAtMost', cost: 9000 },
+    thrifty: { type: 'costsAtMost', cost: 3000 },
     sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     steel: { type: 'madeOnlyOf', materials: ['steel'] },

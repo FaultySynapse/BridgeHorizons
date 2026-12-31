@@ -80,8 +80,22 @@ export async function dragMouse(
 /** A concrete beam across the gap, which its own weight bends more than concrete can take. */
 export const drawBridge = (page: Page, material?: string) => draw(page, 0.07, 0.93, 0.5, material);
 
-/** A steel beam across the gap, which carries the truck. */
+/** A steel beam across the gap, which carries the car. */
 export const drawStrongBridge = (page: Page) => drawBridge(page, 'steel');
+
+/** A steel beam across the gap that is a metre high, so that there is room to press on its edges. */
+export async function drawThickBridge(page: Page): Promise<void> {
+  await drawStrongBridge(page);
+  await thicken(page);
+}
+
+/** Makes the selected member a metre high, and says in how many steps. */
+export async function thicken(page: Page): Promise<number> {
+  const height = page.locator('.member output.heights');
+  let steps = 0;
+  for (; (await height.textContent()) !== 'Height 1 m'; steps++) await press(page, 'Higher');
+  return steps;
+}
 
 /** Shows stress under own weight, and any test loads. Nothing is selected afterwards. */
 export async function showStress(page: Page): Promise<void> {
@@ -124,7 +138,8 @@ export async function wholeTest(page: Page): Promise<string> {
     await drawn(page);
     await drawn(page);
   } while (end !== (await timeline.getAttribute('max')));
-  return end ?? '';
+  // Sliders hold fewer digits, and could not be filled in with more. The timeline takes this as its end.
+  return String(Math.floor(Number(end) * 1e10) / 1e10);
 }
 
 /** Whether a pixel has the colour of joints that fail. */

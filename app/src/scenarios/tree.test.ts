@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import type { CurveType, MaterialId, Member } from '../engine';
 import { testInPlace } from '../engine/run-in-place';
-import { STRUCTURE_WIDTH } from '../placeholders';
+import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
+import { HEAVY_LOAD } from './heavy-load';
 import { challengeOf } from './scenario';
-import { TREE } from './tree';
+import { SOFT_BANKS } from './soft-banks';
+import { type Stage, TREE } from './tree';
 import { CAR } from './vehicles';
 
 /** A member as a player could draw it: points on the grid, with their heights. */
@@ -19,35 +21,39 @@ function member(
 /** For each scenario, designs that pass it and between them earn every achievement. */
 const DESIGNS: Record<string, Member[][]> = {
   'first-crossing': [
-    [member('concrete', 'smooth', [-11, -1, 0.375], [0, 1, 0.375], [11, -1, 0.375])],
-    [member('timber', 'straight', [-13, 0, 0.5], [13, 0, 0.5])],
+    [member('concrete', 'smooth', [-11, -1, 0.2], [0, 1, 0.2], [11, -1, 0.2])],
+    [member('timber', 'straight', [-11, 0, 0.3], [11, 0, 0.3])],
   ],
   'heavy-load': [
-    [member('concrete', 'smooth', [-11, -2, 0.75], [0, 1, 0.75], [11, -2, 0.75])],
-    [member('timber', 'straight', [-11, 0, 0.5], [11, 0, 0.5])],
+    [member('concrete', 'smooth', [-16, -2, 1.2], [0, 1, 1.2], [16, -2, 1.2])],
+    [member('timber', 'smooth', [-16, -2, 0.9], [0, 1, 0.9], [16, -2, 0.9])],
   ],
   'middle-pier': [
     [
-      member('concrete', 'smooth', [-19, -1, 0.5], [-9, 0, 0.5], [0, -3, 0.5]),
-      member('concrete', 'smooth', [0, -3, 0.5], [9, 0, 0.5], [19, -1, 0.5]),
+      member('concrete', 'smooth', [-26, -2, 1.2], [-13, 0, 1.2], [0, -3, 1.2]),
+      member('concrete', 'smooth', [0, -3, 1.2], [13, 0, 1.2], [26, -2, 1.2]),
     ],
     [
-      member('timber', 'straight', [-19, 0, 0.5], [19, 0, 0.5]),
-      member('timber', 'straight', [0, -4, 0.5], [0, 0, 0.5]),
+      member('timber', 'smooth', [-26, -2, 0.8], [-13, 0, 0.8], [0, -3, 0.8]),
+      member('timber', 'smooth', [0, -3, 0.8], [13, 0, 0.8], [26, -2, 0.8]),
     ],
   ],
+  'long-gap': [
+    [member('concrete', 'smooth', [-26, -2, 1.6], [0, 3, 1.6], [26, -2, 1.6])],
+    [member('timber', 'smooth', [-26, -2, 1.8], [0, 3, 1], [26, -2, 1.8])],
+  ],
   'step-up': [
-    [member('concrete', 'smooth', [-11, -1, 0.5], [0, 2, 0.5], [11, 1, 0.5])],
-    [member('timber', 'straight', [-11, 0, 0.5], [-10, 0, 0.5], [10, 2, 0.5], [11, 2, 0.5])],
+    [member('concrete', 'smooth', [-13, -1, 1.2], [0, 2, 1.2], [13, 1, 1.2])],
+    [member('timber', 'smooth', [-13, -1, 0.4], [0, 2, 0.4], [13, 1, 0.4])],
   ],
   'soft-banks': [
-    [member('timber', 'straight', [-12, 0, 0.4], [12, 0, 0.4])],
+    [member('timber', 'straight', [-12, 0, 0.5], [12, 0, 0.5])],
     [
       member('timber', 'straight', [-12, 0, 0.5], [12, 0, 0.5]),
       member('timber', 'straight', [-11, 0, 0.5], [-11, -3, 0.5]),
       member('timber', 'straight', [11, 0, 0.5], [11, -3, 0.5]),
     ],
-    [member('steel', 'straight', [-11, 0, 0.2], [11, 0, 0.2])],
+    [member('steel', 'straight', [-12, 0, 0.2], [12, 0, 0.2])],
   ],
 };
 
@@ -71,6 +77,44 @@ describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {
     expect(new Set(earned.flat())).toEqual(new Set(keys));
     for (const some of earned) expect(some.length).toBeLessThan(keys.length);
   });
+});
+
+/** The first thing that anyone would try: a beam from bank to bank, as thick as it comes. */
+async function tryBeam({ scenario }: Stage, material: MaterialId) {
+  const { from, to } = scenario.task.route;
+  const height = heightsOf(material).usual;
+  // The banks are 4 m wide.
+  const [a, b] = [from.x + 2, to.x - 2];
+  const members = [
+    member(
+      material,
+      'straight',
+      [a, from.y, height],
+      [a + 2, from.y, height],
+      [b - 2, to.y, height],
+      [b, to.y, height],
+    ),
+  ];
+  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
+  return (await testInPlace({ members, joints: [] }, setting)).report.verdict;
+}
+
+test.each(['timber', 'steel'] as const)('a plain beam of %s carries the car', async (material) => {
+  expect(await tryBeam(TREE[0], material)).toBe('passed');
+});
+
+// On soft banks it is the ground that fails.
+const HARDER = TREE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
+
+test.each(HARDER)('a plain beam fails in $scenario.name', { timeout: 60_000 }, async (stage) => {
+  for (const material of ['timber', 'concrete'] as const) {
+    expect(await tryBeam(stage, material)).toBe('failed');
+  }
+});
+
+test('a plain beam of steel does not carry the heavy truck', { timeout: 60_000 }, async () => {
+  const stage = TREE.find(({ scenario }) => scenario === HEAVY_LOAD) ?? TREE[0];
+  expect(await tryBeam(stage, 'steel')).toBe('failed');
 });
 
 test.each(TREE)('$scenario.name shows the kind of vehicle that it has', ({ scenario }) => {

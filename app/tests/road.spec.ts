@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { coloursDown, draw, drawStrongBridge, press, showStress } from './drawing';
+import { coloursDown, draw, drawStrongBridge, press, showStress, thicken } from './drawing';
 
 const hint = (page: Page) => page.locator('.hint');
 const road = (page: Page) => page.getByRole('button', { name: 'Road', exact: true });
@@ -43,9 +43,10 @@ test('a vehicle does not drive on what is not marked', async ({ page }) => {
 });
 
 test('a ramp leads up to the deck in every mode', async ({ page }) => {
+  const steps = await thicken(page);
   await deselect(page);
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  // On the ground to the left of the deck, which is half a metre high.
+  // On the ground to the left of the deck, which is half a metre higher.
   const isRamp = async () => {
     const colours = await coloursDown(page, 0.05 * width, 0.46 * height, 0.04 * height);
     return colours.some((colour) => {
@@ -63,7 +64,7 @@ test('a ramp leads up to the deck in every mode', async ({ page }) => {
   await press(page, 'Design');
   await press(page, 'Close layers');
   // Undo makes the deck unfinished again, and Escape drops it.
-  await press(page, 'Undo');
+  for (let i = 0; i <= steps; i++) await press(page, 'Undo');
   await page.keyboard.press('Escape');
   await expect.poll(isRamp).toBe(false);
 });

@@ -39,7 +39,7 @@ What works now, as a placeholder:
 - The bridge stands over a river between two grassy banks, with a road, trees and hills. It is the same for every scenario, and nothing can be built on it or run into it. What is under water still shows a little.
 - While stress or strain is shown, the surroundings turn pale, so that they do not compete with it.
 - The grid shows only where the player can build, so not in Test.
-- The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. The first scenario has a car instead.
+- The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. Some scenarios have a car instead.
 
 ## Joints and members
 

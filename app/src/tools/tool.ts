@@ -1,11 +1,4 @@
-import type {
-  CopyLimits,
-  Design,
-  Editor,
-  PatternLimits,
-  SizeSteps,
-  ThicknessSteps,
-} from '../editor';
+import type { CopyLimits, Design, Editor, PatternLimits, SizeSteps, Thickness } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type {
   JointShape,
@@ -104,7 +97,7 @@ export interface ToolOptions {
     heightOf(material: MaterialId): number;
   };
   /** The steps for the thickness of a member of this material. */
-  stepsOf(material: MaterialId): ThicknessSteps;
+  stepsOf(material: MaterialId): Thickness;
   /** How far a drag goes for one of those steps, in CSS pixels. */
   pixelsPerStep: number;
   /** How far a member or a point goes when it is moved with a button, as a share of the drag. */

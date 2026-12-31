@@ -1,12 +1,22 @@
-import type { CopyLimits, PatternKind, PatternLimits, Side } from './editor';
+import {
+  type CopyLimits,
+  convertThickness,
+  type PatternKind,
+  type PatternLimits,
+  type Side,
+} from './editor';
 import type { CurveType, MaterialId, ShapeType } from './engine';
 import type { Room } from './render/layout';
 import type { ShapeSizes } from './tools';
 
 // Values that stand in for design decisions v has not made yet.
 
-/** PLACEHOLDER: out-of-plane width in metres that the simulation and the cost count with. */
-export const STRUCTURE_WIDTH = 4;
+/**
+ * PLACEHOLDER: out-of-plane width in metres that the simulation and the cost count with. It is about
+ * what the two sides of the bridge are thick together, and not the width of the road. The wider it
+ * is, the less a vehicle matters beside the weight of the bridge, and the harder it is to fail.
+ */
+export const STRUCTURE_WIDTH = 1;
 
 /**
  * PLACEHOLDER: how far the front of the bridge and the sides of the roadway are drawn from the
@@ -26,12 +36,21 @@ export interface Heights {
   readonly lowest: number;
 }
 
-/** PLACEHOLDER: the heights that suit a material (#32). A cable is a fifth as thick as others (#166). */
-export function heightsOf(material: MaterialId): Heights {
-  return material === 'cable'
-    ? { usual: 0.2, step: 0.05, lowest: 0.05 }
-    : { usual: 1, step: 0.25, lowest: 0.25 };
-}
+/**
+ * PLACEHOLDER: the heights that suit a material (#32). A beam of the usual height carries a car over
+ * the first gap, if it is not of concrete, but no truck over a later one. The steps are fine enough to
+ * find out how little is enough.
+ */
+const HEIGHTS: Record<MaterialId, Heights> = {
+  concrete: { usual: 0.8, step: 0.1, lowest: 0.2 },
+  timber: { usual: 0.5, step: 0.1, lowest: 0.2 },
+  steel: { usual: 0.3, step: 0.05, lowest: 0.1 },
+  cable: { usual: 0.2, step: 0.05, lowest: 0.05 },
+  // Only the ground is made of it, so nobody picks these.
+  soil: { usual: 1, step: 0.25, lowest: 0.25 },
+};
+
+export const heightsOf = (material: MaterialId): Heights => HEIGHTS[material];
 
 /** PLACEHOLDER: how far a drag from a button goes for each step of thickness, in CSS pixels (#32). */
 export const PIXELS_PER_STEP = 12;
@@ -68,11 +87,14 @@ export const FIRST_SHAPE: ShapeType = 'circle';
 /** PLACEHOLDER: the pattern picked at the start (#164). */
 export const FIRST_PATTERN: PatternKind = 'zigzag';
 
-/** PLACEHOLDER: the members of a pattern are this share as thick as a single one (#164). */
+/** PLACEHOLDER: the members of a pattern are about this share as thick as a single one (#164). */
 const PATTERN_SHARE = 0.5;
 
-export const patternHeightOf = (material: MaterialId): number =>
-  heightsOf(material).usual * PATTERN_SHARE;
+/** On the steps of the material, so that changing it there and back keeps the thickness. */
+export const patternHeightOf = (material: MaterialId): number => {
+  const thickness = heightsOf(material);
+  return convertThickness(thickness.usual * PATTERN_SHARE, thickness, thickness);
+};
 
 /**
  * PLACEHOLDER: a truss of 20 steps with crossed posts has 63 members. Its test takes about twice as

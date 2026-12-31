@@ -3,6 +3,7 @@ import {
   changePattern,
   confirmMember,
   confirmPattern,
+  convertThickness,
   countOn,
   type Design,
   dropDraft,
@@ -16,13 +17,12 @@ import {
   type PatternKind,
   restyle,
   restyleNew,
-  rounded,
   select,
   selectedMember,
   sideOf,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { JointShape, MemberPart, ShapeType, Station } from '../engine';
+import type { JointShape, MaterialId, MemberPart, ShapeType, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
@@ -200,13 +200,13 @@ export class Toolbox implements PointerInputHandlers {
 
   /** Changes that and the member that is being drawn, or only the selected one if there is no tool. */
   restyle(style: Partial<MemberStyle>): void {
-    const { editor, heightOf } = this.options;
+    const { editor, stepsOf } = this.options;
     if (this.current === 'modify') {
-      editor.apply((design) => restyle(design, style, heightOf));
+      editor.apply((design) => restyle(design, style, stepsOf));
       return;
     }
     this.newStyle = { ...this.newStyle, ...style };
-    editor.apply((design) => restyleNew(design, style, heightOf));
+    editor.apply((design) => restyleNew(design, style, stepsOf));
     this.restylePattern();
     this.options.onPreview();
   }
@@ -504,11 +504,15 @@ export class Toolbox implements PointerInputHandlers {
 
   /** The new pattern gets as much thinner or thicker as is usual for its material. */
   private restylePattern(): void {
-    const { editor, patterns } = this.options;
+    const { editor, patterns, stepsOf } = this.options;
+    const thicknessOf = (material: MaterialId) => ({
+      ...stepsOf(material),
+      usual: patterns.heightOf(material),
+    });
     const { material } = this.newStyle;
     this.changePattern(({ height, material: before }) => ({
       material,
-      height: rounded((height * patterns.heightOf(material)) / patterns.heightOf(before)),
+      height: convertThickness(height, thicknessOf(before), thicknessOf(material)),
     }));
     // One that would get too thick for its size stays as it was.
     const { pattern } = editor.design;

@@ -1,0 +1,26 @@
+import { block, type Scenario } from './scenario';
+import { HEAVY_TRUCK } from './vehicles';
+
+/**
+ * PLACEHOLDER: a gap of 50 m with nothing to stand on, which takes more than a beam. None of its
+ * numbers are tuned (#132).
+ */
+export const LONG_GAP: Scenario = {
+  id: 'long-gap',
+  name: 'Long gap',
+  site: { anchors: [block(-29, -25), block(25, 29)] },
+  materials: ['concrete', 'steel', 'timber', 'cable'],
+  task: {
+    vehicle: HEAVY_TRUCK,
+    route: { from: { x: -29, y: 0 }, to: { x: 29, y: 0 } },
+    goal: [{ type: 'vehiclesCross', within: 60 }],
+  },
+  vehicleLook: 'truck',
+  achievements: {
+    thrifty: { type: 'costsAtMost', cost: 12_000 },
+    sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
+    timber: { type: 'madeOnlyOf', materials: ['timber'] },
+    concrete: { type: 'madeOnlyOf', materials: ['concrete'] },
+    shoestring: { type: 'costsAtMost', cost: 9200 },
+  },
+};

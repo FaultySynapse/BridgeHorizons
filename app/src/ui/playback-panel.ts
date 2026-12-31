@@ -23,6 +23,9 @@ export interface PlaybackState {
 
 const NAMES = { pause: 'Pause', play: 'Play', reverse: 'Reverse' } as const;
 
+/** More than browsers round the timeline's value by, in seconds. */
+const ROUNDING = 1e-9;
+
 export class PlaybackPanel {
   private readonly panel = document.createElement('section');
   private readonly timeline = document.createElement('input');
@@ -44,7 +47,11 @@ export class PlaybackPanel {
     // Any time, or a drag to the end could stop just short of it.
     this.timeline.step = 'any';
     this.timeline.setAttribute('aria-label', 'Time');
-    this.timeline.addEventListener('input', () => actions.seek(Number(this.timeline.value)));
+    this.timeline.addEventListener('input', () => {
+      const time = Number(this.timeline.value);
+      // Browsers round the value, which must not put the end just out of reach.
+      actions.seek(this.length - time < ROUNDING ? this.length : time);
+    });
     this.timeline.addEventListener('pointerdown', ({ pointerId, button }) => {
       // A menu that opens instead can swallow the end of the press.
       if (button !== 0) return;

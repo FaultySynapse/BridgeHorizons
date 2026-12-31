@@ -1,15 +1,15 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, openWithTruck, press, showStress } from './drawing';
+import { drawBridge, drawThickBridge, openWithTruck, press, showStress, thicken } from './drawing';
 
 const reading = (page: Page) => page.locator('.reading:not(.held)');
 const layer = (page: Page, name: string) =>
   page.getByRole('region', { name: 'Layers' }).getByRole('button', { name });
 
 /** Presses the front of the beam in the middle, near its top or its underside. */
-async function pressBeam(page: Page, edge: 'top' | 'underside'): Promise<void> {
+async function pressBeam(page: Page, edge: 'top' | 'underside', across = 30): Promise<void> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  // The beam is a metre high, and the view about 30 m wide.
-  const quarter = (0.35 * width) / 30;
+  // The beam is a metre high, and the view about `across` metres wide.
+  const quarter = (0.35 * width) / across;
   await page.mouse.click(0.47 * width, height / 2 + (edge === 'top' ? -quarter : quarter));
 }
 
@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
 test('a press while building reads out the stress there and still selects the member', async ({
   page,
 }) => {
-  await drawStrongBridge(page);
+  await drawThickBridge(page);
   await page.keyboard.press('Escape');
   await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
@@ -58,7 +58,7 @@ test('a press while building reads out the stress there and still selects the me
 test('a reading moves to a dot of the selected member, and goes when the member changes', async ({
   page,
 }) => {
-  await drawStrongBridge(page);
+  await drawThickBridge(page);
   await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
@@ -71,13 +71,13 @@ test('a reading moves to a dot of the selected member, and goes when the member 
     .poll(async () => (await reading(page).boundingBox())?.x)
     .toBeGreaterThan(before + 0.1 * width);
   await press(page, 'Higher');
-  await expect(page.getByText('Height 1.25 m')).toBeVisible();
+  await expect(page.getByText('Height 1.05 m')).toBeVisible();
   await expect(layer(page, 'Stress')).toBeVisible();
   await expect(reading(page)).toBeHidden();
 });
 
 test('a reading near the top of the screen stays on it', async ({ page }) => {
-  await drawStrongBridge(page);
+  await drawThickBridge(page);
   await page.keyboard.press('Escape');
   await showStress(page);
   await expect(layer(page, 'Stress')).toBeVisible();
@@ -98,13 +98,14 @@ test('in Test the reading changes as the truck passes', async ({ page }) => {
   // Light, so that the truck matters.
   await openWithTruck(page);
   await drawBridge(page, 'timber');
+  await thicken(page);
   await press(page, 'Test');
   const timeline = page.getByRole('slider', { name: 'Time' });
   await expect(timeline).toBeVisible();
   await expect.poll(async () => Number(await timeline.getAttribute('max'))).toBeGreaterThan(6);
   await press(page, 'Pause');
   await timeline.fill('0');
-  await pressBeam(page, 'underside');
+  await pressBeam(page, 'underside', 40);
   await expect(reading(page)).toHaveText(/tension/);
   const empty = await share(page);
   await timeline.fill('5.5');
