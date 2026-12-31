@@ -44,7 +44,10 @@ fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
 }
 
 fn site(anchors: Vec<Anchor>) -> Site {
-    Site { anchors }
+    Site {
+        anchors,
+        ..Site::default()
+    }
 }
 
 fn load(x: f64, y: f64, mass: f64) -> TestLoad {

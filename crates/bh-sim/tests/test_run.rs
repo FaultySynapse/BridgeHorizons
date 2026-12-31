@@ -40,6 +40,7 @@ fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
 fn banks() -> Site {
     Site {
         anchors: vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)],
+        ..Site::default()
     }
 }
 
@@ -277,6 +278,7 @@ fn a_steel_bridge_sags_before_it_breaks_and_stays_bent() {
 fn a_steel_bridge_that_gives_way_under_its_own_weight_starts_at_rest() {
     let site = Site {
         anchors: vec![block(-66.0, -60.0, 0.0, 3.0), block(60.0, 66.0, 0.0, 3.0)],
+        ..Site::default()
     };
     let long = straight(MaterialId::Steel, &[(-63.0, 0.0, 1.0), (63.0, 0.0, 1.0)]);
     let recording = start(vec![long], site).record(30, &mut OwnWeightOnly);
@@ -427,6 +429,7 @@ fn a_slender_beam_breaks_and_leaves_its_pilings_whole() {
     };
     let site = Site {
         anchors: vec![weak(-16.0, -10.0), weak(10.0, 16.0)],
+        ..Site::default()
     };
     let slender = straight(MaterialId::Timber, &[(-13.0, 0.0, 0.5), (13.0, 0.0, 0.5)]);
     let mut run = start(vec![slender], site);
@@ -594,6 +597,7 @@ fn on_circles(member: Member, radius: f64, places: &[f64]) -> Structure {
 fn a_bridge_on_circles_snaps_in_the_middle_under_half_the_load() {
     let site = Site {
         anchors: vec![block(-11.0, -9.0, 0.0, 3.0), block(9.0, 11.0, 0.0, 3.0)],
+        ..Site::default()
     };
     let beam = straight(MaterialId::Timber, &[(-11.0, 0.0, 1.0), (11.0, 0.0, 1.0)]);
     let mut run = TestRun::new(&on_circles(beam, 0.2, &[-10.0, 10.0]), &site, WIDTH).unwrap();
@@ -620,6 +624,7 @@ fn a_bridge_on_circles_snaps_in_the_middle_under_half_the_load() {
 fn merged_beams_snap_under_the_load_that_breaks_one_solid() {
     let site = Site {
         anchors: vec![block(-14.0, -10.0, 0.0, 4.0), block(10.0, 14.0, 0.0, 4.0)],
+        ..Site::default()
     };
     let beam = |y: f64, height: f64| {
         straight(MaterialId::Timber, &[(-13.5, y, height), (13.5, y, height)])
@@ -648,6 +653,7 @@ fn merged_beams_snap_under_the_load_that_breaks_one_solid() {
 fn a_member_on_one_circle_swings_down_around_it() {
     let site = Site {
         anchors: vec![block(-1.0, 1.0, 0.0, 2.0)],
+        ..Site::default()
     };
     // The circle is in the middle of the first metre, which is in the ground.
     let bar = straight(MaterialId::Steel, &[(0.0, 0.0, 0.5), (5.0, 0.0, 0.5)]);
@@ -687,6 +693,7 @@ fn a_part_slides_down_another_and_falls_off_its_end() {
     // A ramp of steel, at a third of its length downwards, that starts in the ground.
     let site = Site {
         anchors: vec![block(-3.0, 0.0, 1.0, 4.0)],
+        ..Site::default()
     };
     let ramp = straight(MaterialId::Steel, &[(-3.0, 1.0, 1.0), (9.0, -3.0, 1.0)]);
     // Lies along the ramp with a quarter of its height in it, from 1 m to 3 m along it.
@@ -750,6 +757,7 @@ fn a_beam_that_tips_on_a_post_is_not_shot_off_it() {
             block(10.0, 16.0, -1.5, 3.0),
             block(-2.0, 2.0, -8.0, 2.0),
         ],
+        ..Site::default()
     };
     let slide = |a, b, kept| JointSetting {
         between: [a, b],
@@ -850,6 +858,7 @@ fn a_glued_block_is_pulled_off_a_ceiling() {
     // Its top goes a quarter of a metre into the bank, which keeps the space.
     let site = Site {
         anchors: vec![block(-4.0, 4.0, 3.0, 2.0)],
+        ..Site::default()
     };
     let hung = |joint| Structure {
         members: vec![straight(
@@ -882,6 +891,7 @@ fn a_bolted_plate_is_pulled_out_of_its_seat() {
             body: concrete,
             goes_on: None,
         }],
+        ..Site::default()
     };
     let plate = Structure {
         members: vec![straight(
@@ -913,6 +923,7 @@ fn the_ground_bears_what_is_bolted_to_it_however_hard_that_is_pressed_down() {
             body: concrete,
             goes_on: None,
         }],
+        ..Site::default()
     };
     let mut run = TestRun::new(&column(JointType::Bolted), &site, WIDTH).unwrap();
     // More than three times what the bolts would take the other way.
@@ -953,6 +964,7 @@ fn a_block_whose_anchor_bolts_have_failed_drops_back_into_its_seat() {
             body: concrete,
             goes_on: None,
         }],
+        ..Site::default()
     };
     let block = straight(MaterialId::Steel, &[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)]);
     let mut run = start(vec![block], site);
@@ -987,6 +999,7 @@ fn a_piling_that_is_pulled_too_hard_snaps_and_takes_what_is_glued_to_it_along() 
             body: post,
             goes_on: None,
         }],
+        ..Site::default()
     };
     let cap = straight(MaterialId::Steel, &[(-0.5, 0.0, 1.0), (0.5, 0.0, 1.0)]);
     let strength = MaterialId::Concrete.properties().tensile_strength * WIDTH;
@@ -1066,6 +1079,7 @@ fn a_narrow_piling_splits_between_two_posts_that_are_pushed_apart() {
             body: block,
             goes_on: None,
         }],
+        ..Site::default()
     };
     let post = |x: f64| straight(MaterialId::Steel, &[(x, -1.0, 0.25), (x, 0.25, 0.25)]);
     let glued = |member| {

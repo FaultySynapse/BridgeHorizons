@@ -1,8 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import { SETTINGS } from '../backdrop';
-import type { Achievement, CurveType, GoalPart, MaterialId, Member } from '../engine';
-import { testInPlace } from '../engine/run-in-place';
+import type {
+  Achievement,
+  CurveType,
+  GoalPart,
+  JointSetting,
+  MaterialId,
+  Member,
+  Structure,
+  Supply,
+} from '../engine';
+import { costInPlace, testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
+import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
 import { MUD_FLATS } from './mud-flats';
 import { ROCKY_GORGE } from './rocky-gorge';
@@ -22,8 +32,20 @@ function member(
   return { material, curve, stations };
 }
 
+/** These members, glued to the ground at both ends of the route instead of bolted. */
+function glued(...members: Member[]): Structure {
+  const joints = [0, 1].map(
+    (anchor): JointSetting => ({
+      between: [{ member: 0 }, { anchor }],
+      near: { x: 0, y: 0 },
+      joint: { type: 'glued', kept: null },
+    }),
+  );
+  return { members, joints };
+}
+
 /** For each scenario, designs that pass it and between them earn every achievement. */
-const DESIGNS: Record<string, Member[][]> = {
+const DESIGNS: Record<string, (Member[] | Structure)[]> = {
   'first-crossing': [
     [member('concrete', 'smooth', [-11, -1, 0.2], [0, 1, 0.2], [11, -1, 0.2])],
     [member('timber', 'straight', [-11, 0, 0.3], [11, 0, 0.3])],
@@ -49,7 +71,8 @@ const DESIGNS: Record<string, Member[][]> = {
   ],
   'step-up': [
     [member('concrete', 'smooth', [-13, -1, 1.2], [0, 2, 1.2], [13, 1, 1.2])],
-    [member('timber', 'smooth', [-13, -1, 0.4], [0, 2, 0.4], [13, 1, 0.4])],
+    // Bolts are dear here.
+    glued(member('timber', 'smooth', [-13, -1, 0.4], [0, 2, 0.4], [13, 1, 0.4])),
   ],
   'soft-banks': [
     [member('timber', 'straight', [-12, 0, 0.5], [12, 0, 0.5])],
@@ -61,6 +84,9 @@ const DESIGNS: Record<string, Member[][]> = {
     [member('steel', 'straight', [-12, 0, 0.2], [12, 0, 0.2])],
   ],
 };
+
+const structureOf = (design: Member[] | Structure): Structure =>
+  Array.isArray(design) ? { members: design, joints: [] } : design;
 
 /** These take long, so they have test files of their own. */
 const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE];
@@ -77,9 +103,10 @@ describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) =>
       challenge: challengeOf(scenario),
     };
     const earned: string[][] = [];
-    for (const members of DESIGNS[scenario.id] ?? []) {
-      for (const { material } of members) expect(scenario.materials).toContain(material);
-      const { report } = await testInPlace({ members, joints: [] }, setting);
+    for (const design of DESIGNS[scenario.id] ?? []) {
+      const structure = structureOf(design);
+      for (const { material } of structure.members) expect(scenario.materials).toContain(material);
+      const { report } = await testInPlace(structure, setting);
       expect(report.verdict).toBe('passed');
       earned.push(keys.filter((_, i) => report.achievements[i]?.standing === 'earned'));
     }
@@ -141,6 +168,17 @@ test.each([
   expect(verdict).toBe('failed');
 });
 
+test('cheap steel does not make a plain beam enough over the middle pier', {
+  timeout: 60_000,
+}, async () => {
+  const stage = TREE.find(({ scenario }) => scenario.id === 'middle-pier') ?? TREE[0];
+  expect((await tryBeam(stage, 'steel', 0.35)).goal[0]?.type).toBe('notMet');
+  // The next step up is over budget.
+  const members = [member('steel', 'straight', [-27, 0, 0.4], [27, 0, 0.4])];
+  const cost = await costInPlace({ members, joints: [] }, stage.scenario.site, STRUCTURE_WIDTH);
+  expect(cost).toBeGreaterThan(10_500);
+});
+
 const LIMITED = TREE.filter(({ scenario }) => clearancesOf(scenario.task.goal).length > 0);
 
 test.each(LIMITED)(
@@ -154,7 +192,8 @@ test.each(LIMITED)(
       width: STRUCTURE_WIDTH,
       challenge: challengeOf(scenario),
     };
-    const [working = []] = DESIGNS[scenario.id] ?? [];
+    const [design = []] = DESIGNS[scenario.id] ?? [];
+    const working = structureOf(design);
     for (const { of, area } of clearancesOf(scenario.task.goal)) {
       const x = (area.left + area.right) / 2;
       // Loose beside the bridge, so that it holds as before.
@@ -164,8 +203,8 @@ test.each(LIMITED)(
         [x, area.bottom + 1, 0.2],
         [x, area.bottom + 2, 0.2],
       );
-      const members = [...working, post];
-      const { report } = await testInPlace({ members, joints: [] }, setting);
+      const members = [...working.members, post];
+      const { report } = await testInPlace({ ...working, members }, setting);
       expect(report.goal).toContainEqual({
         type: 'notMet',
         time: 0,
@@ -205,6 +244,31 @@ test.each(TREE)('$scenario.name has a budget above its cost targets', ({ scenari
   for (const target of Object.values(scenario.achievements).flatMap(costs)) {
     expect(target).toBeLessThan(budget);
   }
+});
+
+test.each(TREE)('$scenario.name asks for nothing that its supply decides', ({ scenario }) => {
+  const { materials: offered, site, achievements } = scenario;
+  const { materials = {}, joints = {}, withoutJoints = [] } = site.supply ?? {};
+  for (const id of Object.keys(materials)) expect(offered).toContain(id);
+  for (const type of withoutJoints) expect(joints).not.toHaveProperty(type);
+  for (const share of [...Object.values(materials), ...Object.values(joints)]) {
+    expect(share).toBeGreaterThan(0);
+  }
+  for (const what of Object.values(achievements)) {
+    if (what.type === 'madeOnlyOf') expect(offered).toEqual(expect.arrayContaining(what.materials));
+    if (what.type === 'withoutJoints') expect(withoutJoints).not.toContain(what.joint.type);
+  }
+});
+
+test('a level can change what the same bridge costs', async () => {
+  const members = [member('timber', 'straight', [-11, 0, 0.3], [11, 0, 0.3])];
+  const cost = (supply: Supply) =>
+    costInPlace({ members, joints: [] }, { ...FIRST_CROSSING.site, supply }, STRUCTURE_WIDTH);
+  const usual = await cost({});
+  expect(await cost({ materials: { timber: 0.5 } })).toBeCloseTo(usual - 100 * 22 * 0.3);
+  // It lies on a metre of each bank, half above them.
+  const bolts = 125 * 2 * 0.15;
+  expect(await cost({ joints: { bolted: 3 } })).toBeCloseTo(usual + 2 * bolts);
 });
 
 test.each(TREE)('$scenario.name shows the kind of vehicle that it has', ({ scenario }) => {

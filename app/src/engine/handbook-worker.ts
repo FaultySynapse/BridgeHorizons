@@ -1,5 +1,5 @@
 import { handbook } from './pkg/bh_wasm.js';
 import { serve } from './serve';
-import type { Handbook } from './types';
+import type { Handbook, Site } from './types';
 
-serve((): Handbook => handbook());
+serve((site: Site): Handbook => handbook(site));

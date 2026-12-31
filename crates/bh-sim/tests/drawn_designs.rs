@@ -38,7 +38,14 @@ fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
 }
 
 fn analyse(members: Vec<Member>, anchors: Vec<Anchor>) -> Result<Analysis, SimError> {
-    Analysis::new(&Structure::from(members), &Site { anchors }, WIDTH)
+    Analysis::new(
+        &Structure::from(members),
+        &Site {
+            anchors,
+            ..Site::default()
+        },
+        WIDTH,
+    )
 }
 
 fn assert_within(actual: f64, expected: f64, tolerance: f64) {
@@ -327,6 +334,7 @@ fn width_does_not_change_the_answer_under_own_weight() {
         ];
         let site = Site {
             anchors: vec![block(-12.0, -6.0, 0.0, 3.0), block(6.0, 12.0, 0.0, 3.0)],
+            ..Site::default()
         };
         let analysis = Analysis::new(&Structure::from(members), &site, width).unwrap();
         let (mesh, result) = (analysis.mesh(), analysis.under_own_weight());
@@ -629,7 +637,10 @@ fn analyse_joined(
             joints,
             ..Structure::default()
         },
-        &Site { anchors },
+        &Site {
+            anchors,
+            ..Site::default()
+        },
         WIDTH,
     )
 }
@@ -1389,6 +1400,7 @@ fn ground_that_is_thinner_than_what_it_holds_carries_all_of_it() {
 fn strength_of_glue(members: Vec<Member>, joints: Vec<JointSetting>, bank: Anchor) -> f64 {
     let site = Site {
         anchors: vec![bank],
+        ..Site::default()
     };
     let run = TestRun::new(
         &Structure {
@@ -1476,6 +1488,7 @@ fn glue_on_what_is_let_into_the_ground_is_not_glue_on_the_ground() {
             ];
             let site = Site {
                 anchors: vec![ground],
+                ..Site::default()
             };
             let members = vec![lying, standing];
             let run = TestRun::new(
@@ -1590,7 +1603,15 @@ fn what_is_bolted_to_the_ground_takes_none_of_it_beside_a_member_that_does() {
             ..Structure::default()
         };
         let anchors = vec![site()];
-        let run = TestRun::new(&structure, &Site { anchors }, WIDTH).unwrap();
+        let run = TestRun::new(
+            &structure,
+            &Site {
+                anchors,
+                ..Site::default()
+            },
+            WIDTH,
+        )
+        .unwrap();
         let model = run.structure().model();
         (0..model.mesh.elements.len())
             .map(|e| {
