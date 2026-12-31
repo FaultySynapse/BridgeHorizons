@@ -12,6 +12,7 @@ import { boundaryEdges } from './boundary';
 import type { Form } from './bridge-view';
 import { castShadows } from './daylight';
 import { MovingDress } from './dress/moving-dress';
+import { Readiness } from './dress/readiness';
 import { MovingBracing } from './moving-bracing';
 import { type Spot, type SpotValues, spotAt, valuesAt } from './spot';
 import { StressMaterial } from './stress-material';
@@ -66,10 +67,14 @@ export class AnalysisView {
   );
   private readonly bracing = new MovingBracing();
   private readonly dressed = new MovingDress();
+  private readonly readiness = new Readiness();
   /** Whether that has yet to take on the newest mesh and form. */
   private isDressOld = false;
   /** Whether the surface is out of sight, and has yet to go where the structure is. */
   private isSurfaceOld = false;
+  /** Whether these have yet to be made for the newest mesh. Only once seen, so that breaks are quick. */
+  private isSurfaceUnmade = false;
+  private isOutlineUnmade = false;
   private form: Form | null = null;
   private mesh: AnalysisMesh | null = null;
   private result: AnalysisResult | null = null;
@@ -88,7 +93,13 @@ export class AnalysisView {
     // Movement changes the bounds on every update, and the structure is rarely out of view.
     this.surface.frustumCulled = false;
     castShadows(this.surface);
-    this.object.add(this.surface, this.outline, this.bracing.object, this.dressed.object);
+    this.object.add(
+      this.surface,
+      this.outline,
+      this.bracing.object,
+      this.dressed.object,
+      this.readiness.object,
+    );
     this.update();
   }
 
@@ -104,6 +115,7 @@ export class AnalysisView {
   spotUnder(raycaster: Raycaster): Spot | null {
     const { mesh, result, surface } = this;
     if (!mesh || !result || !this.object.visible) return null;
+    this.makeSurface(mesh);
     const { geometry } = surface;
     if (this.isSurfaceOld) moveSolid(geometry, mesh, result, this.layers.exaggeration);
     this.isSurfaceOld = false;
@@ -184,15 +196,26 @@ export class AnalysisView {
 
   private build(): void {
     const { mesh, form } = this;
-    this.surface.geometry.dispose();
-    this.outline.geometry.dispose();
-    if (mesh) {
-      const edges = boundaryEdges(mesh.triangles);
-      this.surface.geometry = solid(mesh, edges, slabsOf(mesh, form, this.width));
-      this.outline.geometry = frontLines(mesh, edges, this.width);
-    }
+    this.isSurfaceUnmade = true;
+    this.isOutlineUnmade = true;
     this.bracing.set(mesh, form?.ties ?? []);
     this.isDressOld = true;
+    this.readiness.set((mesh && form?.dress) ?? null);
+  }
+
+  private makeSurface(mesh: AnalysisMesh): void {
+    if (!this.isSurfaceUnmade) return;
+    this.isSurfaceUnmade = false;
+    this.surface.geometry.dispose();
+    const slabs = slabsOf(mesh, this.form, this.width);
+    this.surface.geometry = solid(mesh, boundaryEdges(mesh.triangles), slabs);
+  }
+
+  private makeOutline(mesh: AnalysisMesh): void {
+    if (!this.isOutlineUnmade) return;
+    this.isOutlineUnmade = false;
+    this.outline.geometry.dispose();
+    this.outline.geometry = frontLines(mesh, boundaryEdges(mesh.triangles), this.width);
   }
 
   setResult(result: AnalysisResult): void {
@@ -229,7 +252,9 @@ export class AnalysisView {
     this.isSurfaceOld = !isColoured;
     // Bolts and plates would cover the colours where these matter most.
     this.dressed.object.visible = !isColoured;
+    this.readiness.object.visible = !isColoured;
     if (isColoured) {
+      this.makeSurface(mesh);
       moveSolid(this.surface.geometry, mesh, result, exaggeration);
     } else {
       if (this.isDressOld) this.dressed.set(mesh, this.form?.dress ?? null);
@@ -241,6 +266,7 @@ export class AnalysisView {
     else if (strain) {
       colourSolid(this.surface.geometry, result.strain, this.fullStrain, BELOW_LIMIT);
     }
+    if (outline) this.makeOutline(mesh);
     this.outline.visible = outline;
   }
 }
@@ -307,17 +333,31 @@ function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, slabs: Sl
     stripes[vertex] = stripeCoordinate(x, y, z);
   }
 
-  const index: number[] = [];
+  const index = new Uint32Array(
+    (vertices / (COPIES * count)) * (2 * triangles.length + 3 * edges.length),
+  );
+  let at = 0;
+  const face = (a: number, b: number, c: number) => {
+    index[at++] = a;
+    index[at++] = b;
+    index[at++] = c;
+  };
   for (let first = 0; first < vertices; first += COPIES * count) {
     for (let i = 0; i < triangles.length; i += 3) {
-      const [a = 0, b = 0, c = 0] = triangles.subarray(i, i + 3);
-      const [front, back] = [first, first + count];
-      index.push(front + a, front + b, front + c, back + a, back + c, back + b);
+      const a = triangles[i] as number;
+      const b = triangles[i + 1] as number;
+      const c = triangles[i + 2] as number;
+      const back = first + count;
+      face(first + a, first + b, first + c);
+      face(back + a, back + c, back + b);
     }
     for (let i = 0; i < edges.length; i += 2) {
-      const [a = 0, b = 0] = edges.subarray(i, i + 2);
-      const [front, back] = [first + 2 * count, first + 3 * count];
-      index.push(front + a, back + a, back + b, front + a, back + b, front + b);
+      const a = edges[i] as number;
+      const b = edges[i + 1] as number;
+      const front = first + 2 * count;
+      const back = first + 3 * count;
+      face(front + a, back + a, back + b);
+      face(front + a, back + b, front + b);
     }
   }
 
@@ -327,7 +367,7 @@ function solid({ nodes, triangles }: AnalysisMesh, edges: Uint32Array, slabs: Sl
   geometry.setAttribute('normal', new BufferAttribute(normals, 3));
   geometry.setAttribute('stripe', new BufferAttribute(stripes, 1));
   geometry.setAttribute('shares', new BufferAttribute(new Float32Array(vertices * 2), 2));
-  geometry.setIndex(index);
+  geometry.setIndex(new BufferAttribute(index, 1));
   return geometry;
 }
 

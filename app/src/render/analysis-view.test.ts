@@ -47,6 +47,8 @@ function volume({ geometry }: Mesh): number {
 test('makes a closed solid of the right size, facing outwards', () => {
   const { view: v, surface, outline } = view();
   v.setMesh(mesh);
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: true, forces: false });
+  v.setResult(result);
   expect(volume(surface)).toBeCloseTo(2 * 1 * 4);
   surface.geometry.computeBoundingBox();
   expect(surface.geometry.boundingBox?.min.z).toBe(-2);
@@ -267,10 +269,23 @@ test('gives every copy of a node its stress', () => {
   for (let i = 0; i < shares.count; i++) expect(shares.getX(i)).toBe(i % 8 < 4 ? 0.25 : 0.75);
 });
 
+test('does not work out the coloured solid of a broken mesh while colours are off', () => {
+  const { view: v, surface } = view();
+  v.setLayers({ stress: false, strain: false, exaggeration: 1, outline: false, forces: false });
+  v.setMesh(mesh);
+  v.setResult(result);
+  expect(v.object.visible).toBe(true);
+  expect(surface.geometry.getAttribute('position')).toBeUndefined();
+  v.setLayers({ stress: true, strain: false, exaggeration: 1, outline: false, forces: false });
+  expect(volume(surface)).toBeGreaterThan(0);
+});
+
 test('every normal has a length, which shadows need', () => {
   const { view: v, surface } = view();
   v.setForm(form);
   v.setMesh(pair);
+  v.setLayers({ stress: true, strain: false, exaggeration: 0, outline: false, forces: false });
+  v.setResult(still);
   const normal = surface.geometry.getAttribute('normal');
   for (let i = 0; i < normal.count; i++) {
     expect(new Vector3().fromBufferAttribute(normal, i).length()).toBe(1);
