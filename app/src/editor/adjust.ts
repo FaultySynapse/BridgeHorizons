@@ -115,6 +115,18 @@ export function restyleGroup(
   return restyleAll(design, design.group, style, thicknessOf);
 }
 
+/** Makes members of the first of these materials, as in `restyle`, unless they are of one of them. */
+export function keepToMaterials(
+  design: Design,
+  materials: readonly [MaterialId, ...MaterialId[]],
+  thicknessOf: (material: MaterialId) => Thickness,
+): Design {
+  const others = design.structure.members.flatMap(({ material }, index) =>
+    materials.includes(material) ? [] : [index],
+  );
+  return restyleAll(design, others, { material: materials[0] }, thicknessOf);
+}
+
 function restyleAll(
   design: Design,
   indices: readonly number[],

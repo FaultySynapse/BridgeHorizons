@@ -30,6 +30,8 @@
 .cost-panel :is(th, td):first-child {
   padding-left: 0;
   text-align: left;
+  /* Types of joints have long names. They break only where there is no room. */
+  white-space: normal;
 }
 
 .cost-panel thead th {

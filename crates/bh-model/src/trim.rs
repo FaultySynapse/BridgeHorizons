@@ -785,6 +785,7 @@ mod tests {
                 body: straight(&[(-5.0, 0.0), (2.0, 0.0)]),
                 goes_on: None,
             }],
+            ..Site::default()
         };
         let mut structure = Structure::from(vec![beam()]);
         assert_eq!(member_parts(&structure, &site).unwrap().len(), 2);
@@ -820,7 +821,10 @@ mod tests {
         let price = MaterialId::Steel.properties().cost_per_volume;
         let volume = |structure: &Structure| {
             let joints = joints(structure, &site).unwrap();
-            let joints: f64 = joints.iter().map(|joint| joint.cost(1.0)).sum();
+            let joints: f64 = joints
+                .iter()
+                .map(|joint| joint.cost(1.0, &site.supply))
+                .sum();
             (structure_cost(structure, &site, 1.0).unwrap() - joints) / price
         };
         assert!((volume(&structure) - 28.0).abs() < 1e-6);

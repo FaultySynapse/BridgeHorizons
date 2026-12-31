@@ -144,17 +144,31 @@ async function expectRoomWithCosts(page: Page, state: string): Promise<void> {
   await button.click();
   await expect(panel).toBeVisible();
   await expectRoom(page, `${state} with costs`, false);
-  // Longer lines than the bridge here has.
+  // More and longer lines than the bridge here has, as where each type of joint has its own price.
   await panel.locator('tbody').evaluate((rows) => {
-    const long = ['Concrete', '105.35 m³', '$100/m³', '$10,535'];
-    const steel = ['Steel', '12.35 m³', '$1,000/m³', '$12,345'];
-    [long, steel].forEach((texts, row) => {
+    const lines = [
+      ['Steel', '12.35 m³', '$1,000/m³', '$12,345'],
+      ['Concrete', '105.35 m³', '$100/m³', '$10,535'],
+      ['Timber', '12.35 m³', '$200/m³', '$2,470'],
+      ['Cable', '12.35 m³', '$300/m³', '$3,705'],
+      ['Merged joints', '12.35 m²', '$125/m²', '$1,544'],
+      ['Bolted joints', '12.35 m²', '$375/m²', '$4,631'],
+      ['Glued joints', '12.35 m²', '$125/m²', '$1,544'],
+      ['Sliding joints', '12.35 m²', '$125/m²', '$1,544'],
+    ];
+    const [first] = rows.children;
+    if (!first) throw new Error('No line to copy');
+    const all = lines.map((texts) => {
+      const row = first.cloneNode(true) as Element;
       texts.forEach((text, cell) => {
-        const at = rows.children[row]?.children[cell];
+        const at = row.children[cell];
         if (at) at.textContent = text;
       });
+      return row;
     });
+    rows.replaceChildren(...all);
   });
+  await expectRoom(page, `${state} with many costs`, false);
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
     const [cut, room] = await panel.evaluate((p) => [

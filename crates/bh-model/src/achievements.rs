@@ -197,6 +197,7 @@ mod tests {
                 body: level(MaterialId::Concrete, -5.0, 1.0),
                 goes_on: None,
             }],
+            ..Site::default()
         };
         let standing = |second: MaterialId, choices: &[(PartId, JointType)]| {
             let setting = |&(other, joint): &(PartId, JointType)| JointSetting {

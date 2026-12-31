@@ -46,8 +46,9 @@ export class GoalPanel {
   private shown = '';
 
   /**
-   * The list goes in `root`, the button in `header`, and the verdict in `dock`. `drawers` opens it. `name` is that of the
-   * scenario, and `onScenarios` is called when the player wants to see the others.
+   * The list goes in `root`, the button in `header`, and the verdict in `dock`. `drawers` opens it.
+   * `name` is that of the scenario, `supply` has a line for each thing that is not as usual there, and
+   * `onScenarios` is called when the player wants to see the others.
    */
   constructor(
     root: HTMLElement,
@@ -57,6 +58,7 @@ export class GoalPanel {
     name: string,
     goal: readonly GoalPart[],
     achievements: readonly Achievement[],
+    supply: readonly string[],
     onScenarios: () => void,
   ) {
     const list = document.createElement('section');
@@ -81,6 +83,7 @@ export class GoalPanel {
     heading.append(document.createElement('b'));
     this.goalHeading = heading;
     list.append(title, heading, parts);
+    if (supply.length > 0) list.append(...group('Materials and joints', supply.map(line)));
     if (achievements.length > 0) list.append(...group('Achievements', this.achievements));
 
     const open = button('Goals', () => {});
@@ -161,6 +164,12 @@ function item(text: string): HTMLLIElement {
   words.textContent = text;
   element.append(sign, words, document.createElement('b'));
   mark(element, 'open');
+  return element;
+}
+
+function line(text: string): HTMLLIElement {
+  const element = document.createElement('li');
+  element.textContent = text;
   return element;
 }
 
