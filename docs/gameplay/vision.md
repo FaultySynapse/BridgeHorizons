@@ -63,7 +63,9 @@ v chose from pictures that only the river or road comes forward, and not the gro
 
 The cut shows layers of soil and rock, which v asked for. Each place has its own. PLACEHOLDER: they are only for looks, and say nothing of how strong the ground is.
 
-v: the cut "is a good opportunity for some visual gags with buried objects." Each place has a few to find, such as a dinosaur, a lost suitcase or a mole on the metro. They are flat pictures that hold nothing, away from the ground that is built on and beside the gap.
+v: the cut "is a good opportunity for some visual gags with buried objects", which "would look better as models and not stickers", in "a mix of expected items and jokes. For example, water main spilling water out of the cross section. Electrical wires basements." So each place has some of both: a water main, cables, a basement, roots and fossils, and a dinosaur, a rabbit in bed or a mole on the metro. They are only for looks, away from the ground that is built on and beside the gap.
+
+v prefers "a transparent surface and modeled river bend" for water, and confirmed that this means the bed. It should suit levels where one builds into the ground, "like building a support". The bed has stones, light that plays on it, and gets darker with depth. The river of the canyon is muddy, and harbour water shows less than a river. PLACEHOLDER: nothing can be built on the bed yet.
 
 ## Joints and members
 
@@ -116,7 +118,7 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 
 ## Open
 
-- [Which odd things should be buried in the ground?](https://github.com/FaultySynapse/BridgeHorizons/issues/257)
+- [What else should be buried in the ground?](https://github.com/FaultySynapse/BridgeHorizons/issues/257)
 - [Where should ships, boats, traffic and planes limit the bridge, and how strictly?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
 - [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)

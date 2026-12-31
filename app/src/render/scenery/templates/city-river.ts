@@ -1,8 +1,10 @@
 import { ExtrudeGeometry, Shape } from 'three';
 import { random } from '../../textures';
 import { City, row, skyline } from '../buildings';
-import { AMPHORA, BICYCLE, type Buried, bury, CHEST, METRO } from '../buried';
-import { type Course, cutBank, floorOf, footings, plain, rimOf, sideOfGap } from '../ground';
+import { type Buried, bury } from '../buried/buried';
+import { AMPHORA, BASEMENT, BICYCLE, CABLES, WATER_MAIN } from '../buried/finds';
+import { CHEST, METRO, SEWER } from '../buried/jokes';
+import { type Course, cutBank, footings, plain, rimOf, sideOfGap } from '../ground';
 import { riverBoat } from '../harbour';
 import { afloat, birds } from '../motion';
 import { type Planted, plant } from '../plants';
@@ -10,8 +12,20 @@ import { section } from '../section';
 import { Batch } from '../shapes';
 import type { Template } from '../template';
 import { lamp } from '../traffic';
+import { bedAtCut, type River, river } from '../water';
 
-const BURIED: Buried = { left: [AMPHORA, METRO], right: [BICYCLE, CHEST] };
+const WATER: River = {
+  surface: 'river',
+  speed: 0.5,
+  depth: 3.2,
+  bed: 'silt',
+  stones: 40,
+  stone: 0x7d7a70,
+};
+const BURIED: Buried = {
+  left: [[CABLES, AMPHORA, METRO], [BASEMENT]],
+  right: [[WATER_MAIN], [SEWER, BICYCLE, CHEST]],
+};
 
 const FAR = 700;
 const COURSE: Course = {
@@ -79,10 +93,10 @@ export const cityRiver: Template = (place) => {
       ...sideOfGap(bank, COURSE, place, { face: 'masonry', far: FAR, steps: () => [[0.5, 1]] }),
       ...(cities[i]?.shadows(bank, rimOf(bank, COURSE, place), surfaces) ?? []),
     ]),
-    ...footings(place, 'masonry'),
-    ...section(place, 'city'),
+    ...footings(place, 'masonry', WATER.depth),
+    ...section(place, 'city', bedAtCut(place, WATER)),
     ...bury(place, BURIED),
-    ...floorOf(place, 'river', { speed: 0.5 }),
+    ...river(place, COURSE, WATER),
     ...[far, ...cities].flatMap((city) => city.meshes(surfaces)),
     ...street.meshes(surfaces('plain')),
     ...plant('oak', trees, surfaces, 'shadeOnStone'),

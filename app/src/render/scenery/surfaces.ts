@@ -1,12 +1,17 @@
 import {
   AlwaysDepth,
+  CustomBlending,
   DoubleSide,
   LessDepth,
   type Material,
   MeshLambertMaterial,
   type MeshLambertMaterialParameters,
+  NotEqualStencilFunc,
+  ReplaceStencilOp,
   ShaderMaterial,
+  SrcColorFactor,
   type Texture,
+  ZeroFactor,
 } from 'three';
 import { clock, hazy } from '../haze';
 import type { Room } from '../layout';
@@ -104,8 +109,11 @@ function hills(colour: Rgb, seed: number): Material {
 /** How much of what is built below the bottom of the gap that hides in front of the bridge. */
 const THIN = 0.5;
 
-/** Lets more show through what is in front of the bridge, where it would hide what is built below. */
-function thinInFront(material: Material, front: number): Material {
+/**
+ * Lets more show through what is in front of the bridge, where it would hide what is built below, and
+ * even more while that has colours that stand for stress. It gets thinner over so many metres.
+ */
+function thinInFront(material: Material, front: number, over: number): Material {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -121,10 +129,12 @@ function thinInFront(material: Material, front: number): Material {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        if (ahead > ${(FACE * front).toFixed(4)}) diffuseColor.a = ${THIN.toFixed(2)};`,
+        float thin = ${THIN.toFixed(2)} - 0.2 * fade;
+        diffuseColor.a = min(diffuseColor.a, mix(1.0, thin, smoothstep(
+          ${(FACE * front - over).toFixed(4)}, ${(FACE * front).toFixed(4)}, ahead)));`,
       );
   };
-  material.customProgramCacheKey = () => `${key} thin in front of ${front}`;
+  material.customProgramCacheKey = () => `${key} thin in front of ${front} ${over}`;
   return material;
 }
 
@@ -135,6 +145,7 @@ function solid(material: Material): Material {
   copy.onBeforeCompile = material.onBeforeCompile;
   copy.customProgramCacheKey = material.customProgramCacheKey;
   copy.transparent = false;
+  copy.depthWrite = false;
   copy.opacity = 1;
   // The one it was copied from may still wait for its picture.
   if (picture) void pictures.put(copy, picture);
@@ -183,19 +194,71 @@ function passingBy(material: Material, front: number): Material {
   return material;
 }
 
+/** Lets the light that comes through waves play on the bed of a river, less the deeper it is. */
+function underWater(map: Texture): Material {
+  const material = wide({ map, vertexColors: true });
+  const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, { clock, waves: { value: ripples() } });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform float clock;\nuniform sampler2D waves;\nvoid main() {')
+      .replace(
+        '#include <color_fragment>',
+        `float one = texture2D(waves, 1.3 * vMapUv + vec2(0.021, 0.034) * clock).r;
+        float other = texture2D(waves, 1.7 * vMapUv.yx - vec2(0.027, 0.018) * clock).r;
+        float light = pow(max(0.0, 1.0 - 5.0 * abs(one - other)), 3.0);
+        diffuseColor.rgb *= 0.9 + 0.9 * light * vColor.r;
+        #include <color_fragment>`,
+      );
+  };
+  material.customProgramCacheKey = () => `${key} under water`;
+  return material;
+}
+
+let rippled: Texture | null = null;
+
+function ripples(): Texture {
+  if (rippled) return rippled;
+  const waves = noise(61, [7, 7], 3);
+  rippled = texture([1, 1], 'values', (pixel) => {
+    const tone = 255 * (waves[pixel] ?? 0);
+    return [tone, tone, tone];
+  });
+  return rippled;
+}
+
 /** The bottom of the gap. What is built below it still shows, and so does the grid. */
 const floor = (map: Texture, opacity: number, variation?: Variation, picture?: string) =>
   wide({ map, opacity, transparent: true, depthWrite: false }, variation, picture);
 
-/** The crests catch the sky. Real reflections would take phones too long over so much of the view. */
-function water([r, g, b]: Rgb, picture?: string): Material {
+/**
+ * How `clear` it is, from 0 to 1. The crests catch the sky. Real reflections would take phones too
+ * long over so much of the view.
+ */
+function water([r, g, b]: Rgb, clear: number, picture?: string): Material {
   const waves = noise(53, [10, 10], 4);
   const map = texture([9, 5], 'colours', (pixel) => {
     const crest = (waves[pixel] ?? 0) ** 2;
     return [r + 50 * crest, g + 52 * crest, b + 56 * crest];
   });
   map.anisotropy = 2;
-  return floor(map, 0.88, LOOSE, picture);
+  const material = floor(map, 1, LOOSE, picture);
+  const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    // Looking down one sees the bed, and further away more and more of the sky.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `float slant = 1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal)));
+      diffuseColor.a = mix(${(1 - clear).toFixed(2)}, 0.97, slant * slant * slant);
+      #include <color_fragment>`,
+    );
+  };
+  material.customProgramCacheKey = () => `${key} water ${clear}`;
+  return material;
 }
 
 /** Slabs with joints between them, in metres. */
@@ -279,6 +342,33 @@ const ribbon: Window = (x, y) => {
 };
 const curtain: Window = (x, y) => (x < 1 || y < 1 ? 'frame' : y < 7 ? 'band' : 'glass');
 
+/** Water that falls, whiter and thinner the further it gets. */
+function spill(): Material {
+  const material = lit({ color: 0xbfe0ea, transparent: true, depthWrite: false, side: DoubleSide });
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, { clock, waves: { value: ripples() } });
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'varying vec2 along;\nvoid main() {')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nalong = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        'void main() {',
+        'uniform float clock;\nuniform sampler2D waves;\nvarying vec2 along;\nvoid main() {',
+      )
+      .replace(
+        '#include <color_fragment>',
+        `float foam = texture2D(waves, vec2(1.5 * along.x, 0.7 * along.y - 0.9 * clock)).r
+          + texture2D(waves, vec2(0.5 * along.x + 0.3, 0.4 * along.y - 0.6 * clock)).r;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), smoothstep(0.8, 1.3, foam));
+        diffuseColor.a = (0.55 + 0.4 * smoothstep(0.7, 1.3, foam)) * (1.0 - smoothstep(0.55, 1.0, along.y));`,
+      );
+  };
+  material.customProgramCacheKey = () => 'spill';
+  return material;
+}
+
 /** Leaves the colours, and changes only how far away they count as: this many metres further. */
 function behind(metres: number): Material {
   return new ShaderMaterial({
@@ -315,6 +405,9 @@ const MAKE = {
   apron: () => floor(slabs([140, 140, 136], 6, 0.8), 0.92, LINED),
   tarmac: () =>
     floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92, LOOSE, 'asphalt'),
+  /** The bed of a river, with colours that get darker with depth. */
+  gravel: () => underWater(grain(cloud(), [150, 136, 110], 0.6, 0.75, 6)),
+  silt: () => underWater(grain(cloud(), [128, 122, 100], 0.7, 0.5, 9)),
   /** The ground where it is cut. */
   meadow: () => geology('meadow'),
   city: () => geology('city'),
@@ -322,9 +415,9 @@ const MAKE = {
   desert: () => geology('desert'),
   masonry,
   strata,
-  river: () => water([48, 72, 82], 'water'),
-  sea: () => water([36, 66, 84], 'water'),
-  mud: () => water([92, 88, 66]),
+  river: () => water([48, 72, 82], 0.6, 'water'),
+  sea: () => water([36, 66, 84], 0.45, 'water'),
+  mud: () => water([92, 88, 66], 0.35),
   footing: () =>
     wide({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }, LINED, 'concrete'),
   foliage,
@@ -345,8 +438,26 @@ const MAKE = {
     // Each part of a shadow only counts once, where several lie on each other.
     passingBy(lit({ color: 0x4a4d52, transparent: true, depthFunc: LessDepth }), front),
   birds: () => lit({ vertexColors: true, side: DoubleSide }),
-  /** For flat pictures on the cut through the ground, each covering those before it. */
-  buried: () => lit({ vertexColors: true, depthWrite: false }),
+  /** Opens the cut through the ground, so that what is inside shows. */
+  opening: () => behind(500),
+  /** Keeps what is drawn later out of there. */
+  closing: () => behind(0),
+  /** Each part of it only counts once, where several lie on each other. */
+  shadeOnCut: () =>
+    // It has to come before the models. So it cannot count as see-through, which is drawn last.
+    lit({
+      color: 0,
+      emissive: 0x8a7f78,
+      blending: CustomBlending,
+      blendSrc: ZeroFactor,
+      blendDst: SrcColorFactor,
+      depthWrite: false,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: NotEqualStencilFunc,
+      stencilZPass: ReplaceStencilOp,
+    }),
+  spill,
   /** Seen by nobody. It moves what was drawn there so far to behind the bridge. */
   behind: (front) => behind(3 * front),
   shadeOnGrass: () => lit({ color: 0x2f3a22 }),
@@ -354,13 +465,13 @@ const MAKE = {
 } satisfies Record<string, (front: number) => Material>;
 
 /** What the player can build below, so it lets that show. */
-const SEEN_THROUGH: ReadonlySet<string> = new Set([
-  'apron',
-  'tarmac',
-  'river',
-  'sea',
-  'mud',
-  'lane',
+const SEEN_THROUGH: ReadonlyMap<string, number> = new Map([
+  ['apron', 0.01],
+  ['tarmac', 0.01],
+  ['lane', 0.01],
+  ['river', 9],
+  ['sea', 9],
+  ['mud', 9],
 ]);
 
 export type SurfaceName = keyof typeof MAKE | 'road';
@@ -377,7 +488,8 @@ export function makeSurfaces({ inner, front }: Room): Surfaces {
     if (isSolid) material = solid(find(name));
     else if (name === 'road') material = lit({ map: asphalt(2 * inner) });
     else material = MAKE[name](front);
-    if (!isSolid && SEEN_THROUGH.has(name)) thinInFront(material, front);
+    const over = SEEN_THROUGH.get(name);
+    if (!isSolid && over) thinInFront(material, front, over);
     made.set(key, material);
     return material;
   };

@@ -203,6 +203,8 @@ export class Viewport {
       antialias: true,
       // `dissolve` starts from the last picture.
       preserveDrawingBuffer: true,
+      // So that shadows in the cut through the ground only count once where they overlap.
+      stencil: true,
     });
     this.dissolve = new Dissolve(canvas);
     // What the player takes hold of must not have an old picture over it.
