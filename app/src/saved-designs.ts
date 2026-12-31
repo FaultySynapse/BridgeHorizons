@@ -1,4 +1,4 @@
-import type { Placement, Structure } from './engine';
+import type { MaterialId, Placement, Structure } from './engine';
 
 /** The 1 is the version of what is saved. */
 const DESIGN = 'bridge-horizons.design.1.';
@@ -94,7 +94,7 @@ export function parseStructure(text: string | null): Structure | null {
   }
 }
 
-const MATERIALS: Record<Structure['members'][number]['material'], true> = {
+const MATERIALS: Record<Exclude<MaterialId, 'soil'>, true> = {
   steel: true,
   concrete: true,
   timber: true,

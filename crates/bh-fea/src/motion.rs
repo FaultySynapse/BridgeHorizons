@@ -97,9 +97,9 @@ pub struct Motion {
     copied_from: Vec<usize>,
     /// One for each point of each contact, where it was at the end of the last step.
     followers: Vec<Follower>,
-    /// On how many sides each follower pressed when the factorisation was made.
+    /// On how many sides each follower presses in the factorisation.
     pressing: Vec<usize>,
-    /// Whether that changed in the last step.
+    /// Whether that changed in the last step, other than on ground.
     is_landing: bool,
     work: Work,
 }
@@ -127,6 +127,14 @@ struct Factor {
     rate: f64,
     /// The displacements it was made for.
     at: Vec<Vec2>,
+    /// What each follower that presses adds to it.
+    touches: Vec<Vec<Stiffening>>,
+}
+
+/// Stiffness against one movement: this much for each unit that the equations add up to.
+struct Stiffening {
+    stiffness: f64,
+    along: Vec<(usize, f64)>,
 }
 
 /// What stays the same within a step. A rate of change at the end of the step is `rate` times
@@ -235,6 +243,21 @@ impl Motion {
         self.elements[element].stretch_at_corners()
     }
 
+    /// How much ground has sheared for good at each node, averaged over the elements that meet there.
+    /// 1 is a slide as wide as the band that slides is thick.
+    pub fn slides(&self) -> Vec<f64> {
+        let mut sums = vec![(0.0, 0.0); self.model.mesh.nodes.len()];
+        for (element, e) in self.elements.iter().zip(&self.model.mesh.elements) {
+            for (node, slid) in e.nodes.iter().zip(element.slid_at_nodes()) {
+                sums[*node].0 += slid;
+                sums[*node].1 += 1.0;
+            }
+        }
+        (sums.into_iter())
+            .map(|(sum, count): (f64, f64)| sum / count.max(1.0))
+            .collect()
+    }
+
     pub(crate) fn yielding(&self, element: usize) -> Option<Yielding> {
         self.elements[element].yielding
     }
@@ -294,7 +317,7 @@ impl Motion {
         let e = &self.model.mesh.elements[element];
         let nodes = self.model.mesh.corners(element);
         let moved = e.nodes.map(|n| self.now.displacements[n]);
-        let sampled = GAUSS_2X2.map(|at| self.elements[element].stress_at(&nodes, &moved, at));
+        let sampled = self.elements[element].stresses_at(&nodes, &moved, GAUSS_2X2);
         let most = self.elements[element].most_stress();
         LOCAL_NODES.map(|at| {
             let stress = weighted(&sampled, extrapolation(at));
@@ -310,13 +333,18 @@ impl Motion {
 
     /// Stress at each node, averaged over the elements that meet there.
     pub fn average_stresses(&self) -> Vec<Stress> {
-        self.averages(|element| self.nodal_stresses(element))
+        self.average_stresses_of(|_| true)
     }
 
-    /// Strain at each node against the shape as built, averaged over the elements that meet there.
-    /// What stays after giving way is part of it. The axes turn with the material.
-    pub fn average_strains(&self) -> Vec<Strain> {
-        self.averages(|element| {
+    /// The same over some of the elements only, by index. It is zero at nodes that none of them have.
+    pub fn average_stresses_of(&self, is_asked: impl Fn(usize) -> bool) -> Vec<Stress> {
+        self.averages(is_asked, |element| self.nodal_stresses(element))
+    }
+
+    /// Strain at each node against the shape as built, averaged over those of the asked elements that
+    /// meet there. What stays after giving way is part of it. The axes turn with the material.
+    pub fn average_strains_of(&self, is_asked: impl Fn(usize) -> bool) -> Vec<Strain> {
+        self.averages(is_asked, |element| {
             let nodes = self.model.mesh.corners(element);
             let moved =
                 (self.model.mesh.elements[element].nodes).map(|n| self.now.displacements[n]);
@@ -325,12 +353,17 @@ impl Motion {
         })
     }
 
-    fn averages<T>(&self, of_element: impl Fn(usize) -> [T; 8]) -> Vec<T>
+    fn averages<T>(
+        &self,
+        is_asked: impl Fn(usize) -> bool,
+        of_element: impl Fn(usize) -> [T; 8],
+    ) -> Vec<T>
     where
         T: Into<[f64; 3]> + From<[f64; 3]>,
     {
         let mut sums = vec![([0.0; 3], 0.0); self.model.mesh.nodes.len()];
-        for (i, e) in self.model.mesh.elements.iter().enumerate() {
+        let elements = self.model.mesh.elements.iter().enumerate();
+        for (i, e) in elements.filter(|(i, _)| is_asked(*i)) {
             for (node, value) in e.nodes.iter().zip(of_element(i)) {
                 let (sum, count) = &mut sums[*node];
                 for (sum, value) in sum.iter_mut().zip(value.into()) {
@@ -340,7 +373,7 @@ impl Motion {
             }
         }
         (sums.into_iter())
-            .map(|(sum, count)| sum.map(|v| v / count).into())
+            .map(|(sum, count)| sum.map(|v| v / f64::max(count, 1.0)).into())
             .collect()
     }
 
@@ -735,9 +768,10 @@ impl Motion {
         let mut is_guess = step.rate > 0.0 && !self.followers.is_empty();
         let mut unbalanced = if is_guess {
             // Even a small turn since then would leave the pulls far from balance, and a part that is
-            // landing is about to turn.
+            // landing is about to turn. Ground slides rather than turns, and does so all the time.
             let mesh = &self.model.mesh;
-            let has_turned = |f: &Factor| has_turned(mesh, &f.at, &u);
+            let is_ground = |i: usize| self.elements[i].shearing.is_some();
+            let has_turned = |f: &Factor| has_turned(mesh, is_ground, &f.at, &u);
             if self.is_landing || self.factor.as_ref().is_some_and(has_turned) {
                 self.factor = None;
             }
@@ -754,9 +788,16 @@ impl Motion {
             };
             if pressing != self.pressing {
                 // What comes to rest on something is suddenly far stiffer, and the other way round.
-                self.pressing = pressing;
-                self.is_landing = true;
-                self.factor = None;
+                let before = std::mem::replace(&mut self.pressing, pressing);
+                last_size = None;
+                self.factor = if self.only_ground_changed(&before) {
+                    // Counts as a new one, so that it cannot go to and fro forever.
+                    factors_left = factors_left.checked_sub(1)?;
+                    (self.factor.take()).and_then(|f| self.press_again(f, &before, &u))
+                } else {
+                    self.is_landing = true;
+                    None
+                };
             }
             let factor = match self.factor.take() {
                 Some(factor) => factor,
@@ -776,6 +817,9 @@ impl Motion {
                         ldl,
                         rate: step.rate,
                         at: u.clone(),
+                        touches: (0..self.followers.len())
+                            .map(|i| self.stiffening(i, &u))
+                            .collect(),
                     }
                 }
             };
@@ -967,6 +1011,63 @@ impl Motion {
             }
         }
         unbalanced
+    }
+
+    /// Whether all followers that press differently than `before` rest on ground, or are part of it. It
+    /// is soft and gives way slowly, so points on it come and go often and hardly matter. Anything
+    /// harder that lands is stopped so suddenly that only a new factorisation finds the right balance.
+    fn only_ground_changed(&self, before: &[usize]) -> bool {
+        let is_ground = |element: usize| self.elements[element].shearing.is_some();
+        (self.followers.iter().zip(&self.pressing).zip(before))
+            .filter(|((_, now), before)| now != before)
+            .all(|((follower, _), _)| {
+                let contact = &self.model.contacts[follower.contact];
+                is_ground(contact.points[follower.point].element) || is_ground(contact.line[0].0)
+            })
+    }
+
+    /// Brings a factorisation up to date with which followers press, if that is all that changed since
+    /// they pressed as in `before`. It takes far less time than making a new one.
+    fn press_again(&self, mut factor: Factor, before: &[usize], u: &[Vec2]) -> Option<Factor> {
+        for (i, (now, before)) in self.pressing.iter().zip(before).enumerate() {
+            if now == before {
+                continue;
+            }
+            let has_room = |touch: Touch| {
+                let pair = (touch.point.element, touch.on.element);
+                self.equations.contacts.contains_key(&pair)
+            };
+            if !(self.touches_if(i, u, Some(&self.pressing))).all(has_room) {
+                return None;
+            }
+            let after = self.stiffening(i, u);
+            // Adding first keeps it stiff enough all along.
+            for Stiffening { stiffness, along } in &after {
+                factor.ldl.add(*stiffness, along)?;
+            }
+            for Stiffening { stiffness, along } in &factor.touches[i] {
+                factor.ldl.add(-stiffness, along)?;
+            }
+            factor.touches[i] = after;
+        }
+        Some(factor)
+    }
+
+    /// What a follower adds to the stiffness where it presses, but for how its push turns.
+    fn stiffening(&self, follower: usize, u: &[Vec2]) -> Vec<Stiffening> {
+        let stiffness = self.followers[follower].stiffness(&self.model);
+        self.touches_if(follower, u, Some(&self.pressing))
+            .map(|touch| Stiffening {
+                stiffness,
+                along: (tie_weights(&self.model, touch.point, touch.on).iter())
+                    .flat_map(|&(node, weight)| {
+                        let equations = self.equations.of_node[node];
+                        [0, 1].map(|c| equations[c].map(|e| (e, weight * touch.normal[c])))
+                    })
+                    .flatten()
+                    .collect(),
+            })
+            .collect()
     }
 
     /// How the unbalanced force falls with each displacement.
@@ -1196,10 +1297,18 @@ impl Equations {
 
 /// Whether any element has turned so far between two sets of displacements that contacts push another
 /// way.
-fn has_turned(mesh: &Mesh, before: &[Vec2], after: &[Vec2]) -> bool {
+fn has_turned(
+    mesh: &Mesh,
+    is_ground: impl Fn(usize) -> bool,
+    before: &[Vec2],
+    after: &[Vec2],
+) -> bool {
     /// In radians. More than a standing structure turns in a step, and less than a falling part.
     const LEAST: f64 = 1e-3;
-    (mesh.elements.iter()).any(|element| {
+    (mesh.elements.iter().enumerate()).any(|(i, element)| {
+        if is_ground(i) {
+            return false;
+        }
         let across = |u: &[Vec2]| {
             let [a, b] = [0, 2].map(|i| element.nodes[i]);
             [0, 1].map(|c| mesh.nodes[b][c] + u[b][c] - mesh.nodes[a][c] - u[a][c])

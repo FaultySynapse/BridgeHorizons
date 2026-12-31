@@ -2,13 +2,19 @@
 
 use std::collections::BTreeSet;
 
-use bh_fea::{Mesh, Vec2};
+use bh_fea::{Element, Mesh, Vec2};
 use bh_model::{EdgePoint, Member, ModelError, Point, Strip};
 
 use crate::round::Circle;
 
 /// Elements through a member's depth. Two give stress within a few percent.
 pub(crate) const ACROSS: usize = 2;
+/// Metres. Soil is meshed as finely as this at its top, because it slides along bands there.
+const SOIL_ELEMENT: f64 = 0.5;
+/// How many times as deep each layer of soil is as the one above it. Small elements all the way down
+/// would take far longer, and what stands on the soil shears it most near the top. That is its left
+/// edge, so soil has to be drawn from left to right.
+const LAYER_GROWTH: f64 = 1.5;
 /// Elements along a member are made longer rather than exceed this by much.
 const MAX_ALONG: usize = 400;
 /// The same for the long elements of a cable, which is often far more slender. Enough for it to hang
@@ -44,6 +50,8 @@ pub(crate) struct Swept {
     pub ends_touch: bool,
     /// The nodes along the right edge.
     pub right: Vec<usize>,
+    /// The nodes along its first and its last end. None if it is not swept.
+    pub ends: [Vec<usize>; 2],
     /// The circles that it already has holes for.
     pub holes: Vec<Circle>,
 }
@@ -71,8 +79,19 @@ pub(crate) fn sweep(
     // One that only pulls hardly resists being bent, which more elements through its depth would.
     let (across, along_each_depth, max_along) = if is_cable {
         (1, 1.0 / CABLE_ELEMENT, MAX_ALONG_CABLE)
+    } else if member.material.properties().slides_at.is_some() {
+        let deepest = (member.stations.iter()).fold(0.0, |most: f64, s| most.max(s.height));
+        let layers = (1.0 + deepest / SOIL_ELEMENT * (LAYER_GROWTH - 1.0)).log(LAYER_GROWTH);
+        // The last one may be a little deeper than it should.
+        let across = ((layers - 0.1).ceil() as usize).max(ACROSS);
+        (across, deepest / SOIL_ELEMENT, MAX_ALONG)
     } else {
         (ACROSS, ACROSS as f64, MAX_ALONG)
+    };
+    let growth = if member.material.properties().slides_at.is_some() {
+        LAYER_GROWTH
+    } else {
+        1.0
     };
     let sizings: Vec<Vec<Sizing>> = sides
         .iter()
@@ -115,13 +134,22 @@ pub(crate) fn sweep(
     let mut mesh = Mesh::default();
     for ribs in &mut grids {
         unfold(ribs, line);
-        mesh.append(&between(ribs, across, section));
+        mesh.append(&between(ribs, across, growth, section));
     }
     let ends_touch = is_ring && !close_ring(&mut mesh, across);
     let right: BTreeSet<usize> = (mesh.elements.iter().step_by(across))
         // The bottom side's corners and the node between them.
         .flat_map(|e| [e.nodes[0], e.nodes[1], e.nodes[4]])
         .collect();
+    let nodes_of = |elements: &[Element], corners: [usize; 3]| {
+        let nodes = (elements.iter()).flat_map(|e| corners.map(|corner| e.nodes[corner]));
+        nodes.collect::<BTreeSet<usize>>().into_iter().collect()
+    };
+    let last = mesh.elements.len() - across;
+    let ends = [
+        nodes_of(&mesh.elements[..across], [0, 7, 3]),
+        nodes_of(&mesh.elements[last..], [1, 5, 2]),
+    ];
     Ok(Swept {
         grid_nodes: mesh.nodes.len(),
         mesh,
@@ -129,6 +157,7 @@ pub(crate) fn sweep(
         laps: Strip::any_lap(&strips),
         ends_touch,
         right: right.into_iter().collect(),
+        ends,
         holes: Vec::new(),
     })
 }
@@ -182,11 +211,27 @@ fn crossing(rib: Rib, other: Rib) -> Option<f64> {
     (at > 0.0 && at < 1.0).then_some(at)
 }
 
-/// A grid of elements from the first line across to the last.
-fn between(ribs: &[Rib], across: usize, section: usize) -> Mesh {
+/// A grid of elements from the first line across to the last. Each is `growth` times as deep as the
+/// one to its left.
+fn between(ribs: &[Rib], across: usize, growth: f64, section: usize) -> Mesh {
     let last = (ribs.len() - 1) as f64;
-    Mesh::mapped(ribs.len() / 2, across, section, |along, across| {
+    // How far from the left edge, as a share, after some elements. The middle one of three nodes on a
+    // side has to be halfway.
+    let depth = |rows: usize| {
+        if growth == 1.0 {
+            rows as f64 / across as f64
+        } else {
+            (growth.powi(rows as i32) - 1.0) / (growth.powi(across as i32) - 1.0)
+        }
+    };
+    Mesh::mapped(ribs.len() / 2, across, section, |along, share| {
         let [right, left] = ribs[(along * last).round() as usize];
+        let across = if growth == 1.0 {
+            share
+        } else {
+            let halves = ((1.0 - share) * 2.0 * across as f64).round() as usize;
+            1.0 - f64::midpoint(depth(halves / 2), depth(halves.div_ceil(2)))
+        };
         [0, 1].map(|c| right[c] * (1.0 - across) + left[c] * across)
     })
 }

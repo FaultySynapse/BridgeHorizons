@@ -83,6 +83,7 @@ mod tests {
             Site {
                 anchors: vec![Anchor {
                     body: beam(MaterialId::Concrete),
+                    goes_on: None,
                 }],
             },
         );

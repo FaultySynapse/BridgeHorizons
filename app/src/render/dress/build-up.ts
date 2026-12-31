@@ -6,9 +6,16 @@ import { add, areaOf, axisOf, disc, isIn, left, pointsOf, stretches, strip, tidy
 import { carve, depthOf, middleOf, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. They say nothing about strength. */
-const CHAMFER = { timber: 0.022, plank: 0.008, concrete: 0.035, steel: 0.008, cable: 0.06 };
+const CHAMFER = {
+  timber: 0.022,
+  plank: 0.008,
+  concrete: 0.035,
+  steel: 0.008,
+  cable: 0.06,
+  soil: 0.03,
+};
 /** At most this share of the height. A rope is as good as round. */
-const CHAMFER_SHARE = { timber: 1 / 8, concrete: 1 / 8, steel: 1 / 8, cable: 1 / 3 };
+const CHAMFER_SHARE = { timber: 1 / 8, concrete: 1 / 8, steel: 1 / 8, cable: 1 / 3, soil: 1 / 8 };
 /** Thickness of a flange, and at most this share of the height of its member. */
 const FLANGE = 0.055;
 const FLANGE_SHARE = 0.2;

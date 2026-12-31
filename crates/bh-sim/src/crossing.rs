@@ -143,6 +143,7 @@ mod tests {
                     weights: vec![],
                     ground: vec![],
                     bonds: bonds.collect(),
+                    soil: vec![],
                 },
             })
         };

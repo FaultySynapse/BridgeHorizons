@@ -33,6 +33,7 @@ fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
 fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
     Anchor {
         body: straight(MaterialId::Steel, &[(from, y, height), (to, y, height)]),
+        goes_on: None,
     }
 }
 
@@ -270,7 +271,14 @@ fn says_which_member_is_the_problem() {
     assert_eq!(bad_anchor, Some(SimError::Anchor { anchor: 0 }));
     let crossing = [(-4.0, 0.0), (4.0, 0.0), (4.0, 3.0), (2.0, 3.0), (2.0, -3.0)];
     let body = straight(MaterialId::Steel, &crossing.map(|(x, y)| (x, y, 0.5)));
-    let bad_anchor = analyse(vec![beam(0.0)], vec![Anchor { body }]).err();
+    let bad_anchor = analyse(
+        vec![beam(0.0)],
+        vec![Anchor {
+            body,
+            goes_on: None,
+        }],
+    )
+    .err();
     assert_eq!(bad_anchor, Some(SimError::Anchor { anchor: 0 }));
     let structure = Structure::default();
     for width in [0.0, f64::NAN] {
@@ -298,6 +306,7 @@ fn anchor_is_held_underneath_only() {
             MaterialId::Timber,
             &[(-20.0, 0.0, height), (20.0, 0.0, height)],
         ),
+        goes_on: None,
     };
     // A thin plate that rides on top without adding much.
     let plate = straight(MaterialId::Timber, &[(-1.0, 1.95, 0.1), (1.0, 1.95, 0.1)]);
@@ -1456,6 +1465,7 @@ fn glue_on_what_is_let_into_the_ground_is_not_glue_on_the_ground() {
                     MaterialId::Concrete,
                     &[along(-10.0, -3.0, 6.0), along(10.0, -3.0, 6.0)],
                 ),
+                goes_on: None,
             };
             let joints = vec![
                 join(beam, bank, JointType::Glued { kept: Some(bank) }),
@@ -1603,6 +1613,7 @@ fn the_ground_above_what_goes_through_it_still_holds() {
             MaterialId::Concrete,
             &[(-10.0, -2.0, 4.0), (10.0, -2.0, 4.0)],
         ),
+        goes_on: None,
     };
     let beam = straight(MaterialId::Timber, &[(-12.0, -1.5, 1.0), (12.0, -1.5, 1.0)]);
     let post = straight(MaterialId::Timber, &[(0.0, -0.5, 1.0), (0.0, 4.0, 1.0)]);

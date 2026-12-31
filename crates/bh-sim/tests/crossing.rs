@@ -53,6 +53,7 @@ fn banks() -> Site {
             CurveType::Straight,
             &[(from, -2.0, 4.0), (to, -2.0, 4.0)],
         ),
+        goes_on: None,
     };
     Site {
         anchors: vec![block(-14.0, -10.0), block(10.0, 14.0)],
@@ -389,6 +390,7 @@ fn a_member_that_ignores_the_deck_is_not_in_the_way() {
             CurveType::Straight,
             &[(-3.0, -8.0, 4.0), (3.0, -8.0, 4.0)],
         ),
+        goes_on: None,
     });
     let highest = |joint| {
         let structure = Structure {

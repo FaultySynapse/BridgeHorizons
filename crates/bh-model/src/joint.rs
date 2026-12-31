@@ -54,6 +54,14 @@ pub enum JointType {
 impl JointType {
     /// Every type that can join two materials, the one it is until the player chooses first.
     pub fn choices(a: MaterialId, b: MaterialId) -> Vec<Self> {
+        if [a, b].contains(&MaterialId::Soil) {
+            // Nothing can be bolted to it. It clings to what is in it.
+            return vec![
+                Self::Glued { kept: None },
+                Self::Slide { kept: None },
+                Self::Separate,
+            ];
+        }
         let mut choices = vec![
             Self::Bolted,
             Self::Glued { kept: None },
@@ -161,7 +169,7 @@ impl Joint {
         match self.joint {
             JointType::Bolted if self.is_seated() => Some(Bond::ANCHOR_BOLTS),
             JointType::Bolted => Some(Bond::bolts(a, b)),
-            JointType::Glued { .. } => Some(Bond::GLUE),
+            JointType::Glued { .. } => Some(Bond::glue(a, b)),
             JointType::Merged | JointType::Slide { .. } | JointType::Separate => None,
         }
     }
@@ -605,9 +613,23 @@ mod tests {
     }
 
     #[test]
+    fn soil_clings_to_members_and_nothing_can_be_bolted_to_it() {
+        let choices = JointType::choices(MaterialId::Timber, MaterialId::Soil);
+        assert_eq!(choices[0], JointType::Glued { kept: None });
+        assert!(!choices.contains(&JointType::Bolted));
+        let [timber, steel, soil] =
+            [MaterialId::Timber, MaterialId::Steel, MaterialId::Soil].map(MaterialId::properties);
+        let glue = |a, b| Bond::glue(a, b).strength;
+        assert_eq!(Some(glue(&timber, &soil)), soil.slides_at);
+        assert_eq!(glue(&soil, &timber), glue(&timber, &soil));
+        assert!(glue(&timber, &steel) > 100.0 * glue(&timber, &soil));
+    }
+
+    #[test]
     fn members_are_joined_to_the_ground_but_anchors_not_to_each_other() {
         let block = |x: f64| Anchor {
             body: shape(CurveType::Straight, 4.0, &[(x, -2.0), (x + 5.0, -2.0)]),
+            goes_on: None,
         };
         let site = Site {
             anchors: vec![block(0.0), block(4.0)],
@@ -701,7 +723,10 @@ mod tests {
     fn only_merged_members_make_room_and_the_ground_never_does() {
         let along = |y: f64| straight(&[(0.0, y), (10.0, y)]);
         let structure = Structure::from(vec![along(0.0), along(0.5)]);
-        let ground = Anchor { body: along(-0.75) };
+        let ground = Anchor {
+            body: along(-0.75),
+            goes_on: None,
+        };
         let site = Site {
             anchors: vec![ground],
         };
@@ -776,6 +801,7 @@ mod tests {
         beam.material = MaterialId::Timber;
         let ground = Anchor {
             body: shape(CurveType::Straight, 4.0, &[(-3.0, -2.0), (2.0, -2.0)]),
+            goes_on: None,
         };
         let site = Site {
             anchors: vec![ground],
@@ -878,6 +904,7 @@ mod tests {
         let site = Site {
             anchors: vec![Anchor {
                 body: straight(&[(0.0, 0.0)]),
+                goes_on: None,
             }],
         };
         let expected = PartError {

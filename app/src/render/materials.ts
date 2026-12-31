@@ -144,7 +144,27 @@ function cable(): Look {
   return { map, bumpMap, bumpScale: 1, roughness: 0.55, metalness: 0.5 };
 }
 
-const MAKERS: Record<MaterialId | 'plank', () => Look> = { concrete, timber, plank, steel, cable };
+/** PLACEHOLDER: brown clay with a few darker layers, seen from the side. */
+function soil(): Look {
+  const cloud = noise(31, [6, 6], 7);
+  const layers = noise(37, [2, 12], 5);
+  const metres = [6, 6] as const;
+  const map = texture(metres, 'colours', (pixel) => {
+    const tone = 0.72 + 0.3 * (cloud[pixel] ?? 0) + 0.3 * ((layers[pixel] ?? 0) - 0.5);
+    return [146 * tone, 106 * tone, 72 * tone];
+  });
+  const bumpMap = texture(metres, 'values', (pixel) => grey(255 * (cloud[pixel] ?? 0)));
+  return { map, bumpMap, bumpScale: 1.5, roughness: 1, metalness: 0 };
+}
+
+const MAKERS: Record<MaterialId | 'plank', () => Look> = {
+  concrete,
+  timber,
+  plank,
+  steel,
+  cable,
+  soil,
+};
 const made = new Map<MaterialId | 'plank', Look>();
 
 /** What a material looks like, for one of the renderer's own materials. Made when first needed. */

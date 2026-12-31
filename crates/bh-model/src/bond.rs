@@ -12,10 +12,23 @@ pub struct Bond {
 
 impl Bond {
     /// PLACEHOLDER: a common structural glue, in a layer 2 mm thick. The same for every material.
-    pub(crate) const GLUE: Self = Self {
+    const GLUE: Self = Self {
         strength: 10e6,
         stiffness: 0.5e12,
     };
+
+    /// Soil clings to what is in it for as long as it does not slide itself.
+    ///
+    /// PLACEHOLDER: with all of its strength, also when it is pulled, over 5 mm. Smooth steel would get
+    /// less.
+    pub(crate) fn glue(a: &Material, b: &Material) -> Self {
+        const SHIFT: f64 = 5e-3;
+        let weaker = [a, b].into_iter().filter_map(|m| m.slides_at);
+        weaker.reduce(f64::min).map_or(Self::GLUE, |strength| Self {
+            strength,
+            stiffness: strength / SHIFT,
+        })
+    }
 
     /// Bolts bear on the material around them, so the softer one decides how much they hold.
     ///

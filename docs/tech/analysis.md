@@ -109,7 +109,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
    - Where a member lies over itself, by crossing or by bending with no room on the inside, its layers share one thickness and are tied together. They weigh and carry as one solid.
    - Where a member closes into a ring, its ends are joined along the depth they share. An angle of up to 0.1 radians between them is closed. A wider one stays a notch, as drawn.
    - A [cable](../../crates/bh-sim/src/cables.rs) is split where it is joined to anything, because its pull changes there. Its elements are four times longer than it is deep, and square where it is cut back to the edge of another part. The line between two of them lies along that edge, also at an angle. A circle or a preset shape of cable material is solid, and so is the part of a cable around a circle, like the eye at the end of a real one.
-3. Hold the underside of each anchor.
+3. Hold the underside of each anchor, and the end where [more of the same ground follows](../../crates/bh-model/src/site.rs) from moving along.
+   - An anchor of soil has elements of half a metre at its top, because it slides along bands there, and each layer is half as deep again as the one above it. Nothing makes it thicker. A member in it takes its place. The soil pushes on the member and clings to it with all of its [strength](../../crates/bh-model/src/bond.rs) until it has shifted by 5 mm. In a still picture it only gives, and never slides. A bank with a free side should be less than about 8 m deep, because this soil cannot stand higher under its own weight.
 4. Load it with its own weight, and that of the [road surface](vehicle.md#what-it-drives-on). [Test loads](../../crates/bh-sim/src/loads.rs) each press on a metre of the nearest top surface that is not inside something else. Members that ignore each other do not cover each other. For the still picture, the weight of a cable that hangs free is put where it is held. Otherwise it would seem to sag like a very soft beam.
 5. [Report](../../crates/bh-sim/src/results.rs) movement, and stress as a share of the material's strength. In a material that snaps, the strongest pull and the strongest push at a point are each judged alone. Both are reported, and the worse one counts. Steel gives way first, so the worse one is its von Mises stress.
 6. Report strain in the directions where the material becomes longest and shortest. It is measured against the shape as built, with what has given way.
@@ -136,6 +137,8 @@ Phones are not measured yet ([#8](https://github.com/FaultySynapse/BridgeHorizon
 | Two merged beams, against one as deep: weight, sag, edge stress | 0.1%, 2%, 2% |
 | Beam on two circles: midspan strain, along and across | 1%, 2% |
 | Two legs of one member, half over each other: tip deflection, against one deep beam | 1% |
+
+[`soil.rs`](../../crates/bh-sim/tests/soil.rs) checks soil. A block 2 m wide on it holds at 90% of Prandtl's load and sinks at 130%. Near the free side of a bank, soil takes less: a fifth less at 5 m from it.
 
 [`shapes.rs`](../../crates/bh-sim/tests/shapes.rs) checks preset shapes. Ovals, hexagons and octagons on two circles, 4 to 16 times as long as they are deep, have the midspan stress of theory within 3%. A slender triangle out of a wall sinks within 9% of a wedge, because the bolts in the wall give. Hexagons and triangles on two posts sag as almost the same ones drawn point by point, within 15%. The slender ends of those differ a little.
 

@@ -17,7 +17,13 @@ export interface Room {
 }
 
 /** PLACEHOLDER (#159): how deep members are, as a share of the layer. */
-const DEPTH: Record<MaterialId, number> = { concrete: 1, timber: 0.68, steel: 0.36, cable: 0.36 };
+const DEPTH: Record<MaterialId, number> = {
+  concrete: 1,
+  timber: 0.68,
+  steel: 0.36,
+  cable: 0.36,
+  soil: 1,
+};
 /** Of its share of the layer, for a member that passes others, so that they do not touch. */
 const SLIM = 0.92;
 

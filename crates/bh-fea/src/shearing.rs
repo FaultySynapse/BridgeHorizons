@@ -53,57 +53,32 @@ impl Shearing {
         strain: Strain,
         before: &Lasting,
     ) -> Response {
-        let [[along, across, _], _, [_, _, rigidity]] = elastic_tangent(material);
         let shape = Shape::new(strain);
-        let (pressure, mut tangent) = shape.squeeze(f64::midpoint(along, across));
-
         let relaxed = relaxed(before);
         let stretch = shape.stretch(relaxed);
-        let shear = stretch.shear;
-        let limit = self.limit(before.amount);
-        // A point left exactly on its limit springs back like any other, whatever rounding says.
-        let slides = rigidity * shear > limit * (1.0 + 1e-9);
-        let (slid, slope) = if slides {
-            // Up to where the brake comes on, and from there on.
-            let to =
-                |hardening: f64, limit: f64| (rigidity * shear - limit) / (rigidity + hardening);
-            let brake = BRAKE * self.strength;
-            let freely = to(self.hardening, limit);
-            let (slid, hardening) = if before.amount >= FREE {
-                (to(brake, limit), brake)
-            } else if before.amount + freely > FREE {
-                // As if the brake had always been on, from a lower strength.
-                let lower = self.limit(FREE) - brake * (FREE - before.amount);
-                (to(brake, lower), brake)
-            } else {
-                (freely, self.hardening)
-            };
-            (slid, rigidity * hardening / (rigidity + hardening))
-        } else {
-            (0.0, rigidity)
-        };
-        let stress = rigidity * (shear - slid);
+        let slide = self.slide(material, &stretch, before);
+        let (evenly, rigidity) = stiffnesses(material);
+        let Stretch {
+            shear, sinh, cosh, ..
+        } = stretch;
 
-        // Per change in `stretch.sum`, which is twice the hyperbolic cosine of the shear, and how
-        // that changes. Both have a limit where there is no shear.
-        let (per, more) = if !slides && shear < 1e-3 {
-            (rigidity / 2.0, -rigidity / 12.0)
+        // How `per` changes for each unit of twice `stretch.cosh`.
+        let more = if slide.amount == 0.0 && shear < SMALL {
+            -rigidity / 12.0
         } else {
-            let (sinh, cosh) = (shear.sinh(), shear.cosh());
-            (
-                stress / (2.0 * sinh),
-                (slope * sinh - stress * cosh) / (4.0 * sinh * sinh * sinh),
-            )
+            (slide.slope * sinh - slide.stress * cosh) / (4.0 * sinh * sinh * sinh)
         };
+        let mut tangent = shape.squeeze_slope(evenly);
+        let bend = shape.bend(relaxed, &stretch);
         for (i, row) in tangent.iter_mut().enumerate() {
             for (j, sum) in row.iter_mut().enumerate() {
-                *sum += per * stretch.bend[i][j] + more * stretch.slope[i] * stretch.slope[j];
+                *sum += slide.per * bend[i][j] + more * stretch.slope[i] * stretch.slope[j];
             }
         }
-        let lasting = if slides {
-            let left = shear - slid;
-            let share = left.sinh() / shear.sinh();
-            let even = left.cosh() - share * shear.cosh();
+        let lasting = if slide.amount > 0.0 {
+            let left = shear - slide.amount;
+            let share = left.sinh() / sinh;
+            let even = left.cosh() - share * cosh;
             let relaxed =
                 [0, 1, 2].map(|i| share * relaxed[i] + even * shape.normal[i] / shape.area);
             Lasting {
@@ -112,15 +87,71 @@ impl Shearing {
                     yy: (1.0 - relaxed[1]) / 2.0,
                     gamma_xy: -relaxed[2],
                 },
-                amount: before.amount + slid,
+                amount: before.amount + slide.amount,
             }
         } else {
             *before
         };
         Response {
-            stress: pressure.plus(Stress::from(stretch.slope.map(|s| per * s))),
+            stress: (shape.squeeze(evenly))
+                .plus(Stress::from(stretch.slope.map(|s| slide.per * s))),
             tangent,
             lasting,
+        }
+    }
+
+    /// Only the stress of [`Shearing::respond`], which takes a third of the time.
+    pub(crate) fn stress(
+        &self,
+        material: &IsotropicElastic,
+        strain: Strain,
+        before: &Lasting,
+    ) -> Stress {
+        let shape = Shape::new(strain);
+        let stretch = shape.stretch(relaxed(before));
+        let per = self.slide(material, &stretch, before).per;
+        let (evenly, _) = stiffnesses(material);
+        (shape.squeeze(evenly)).plus(Stress::from(stretch.slope.map(|s| per * s)))
+    }
+
+    fn slide(&self, material: &IsotropicElastic, stretch: &Stretch, before: &Lasting) -> Slide {
+        let (_, rigidity) = stiffnesses(material);
+        let shear = stretch.shear;
+        let limit = self.limit(before.amount);
+        // A point left exactly on its limit springs back like any other, whatever rounding says.
+        if rigidity * shear <= limit * (1.0 + 1e-9) {
+            let stress = rigidity * shear;
+            let per = if shear < SMALL {
+                rigidity / 2.0
+            } else {
+                stress / (2.0 * stretch.sinh)
+            };
+            return Slide {
+                amount: 0.0,
+                stress,
+                slope: rigidity,
+                per,
+            };
+        }
+        // Up to where the brake comes on, and from there on.
+        let to = |hardening: f64, limit: f64| (rigidity * shear - limit) / (rigidity + hardening);
+        let brake = BRAKE * self.strength;
+        let freely = to(self.hardening, limit);
+        let (amount, hardening) = if before.amount >= FREE {
+            (to(brake, limit), brake)
+        } else if before.amount + freely > FREE {
+            // As if the brake had always been on, from a lower strength.
+            let lower = self.limit(FREE) - brake * (FREE - before.amount);
+            (to(brake, lower), brake)
+        } else {
+            (freely, self.hardening)
+        };
+        let stress = rigidity * (shear - amount);
+        Slide {
+            amount,
+            stress,
+            slope: rigidity * hardening / (rigidity + hardening),
+            per: stress / (2.0 * stretch.sinh),
         }
     }
 
@@ -131,7 +162,7 @@ impl Shearing {
         strain: Strain,
         before: &Lasting,
     ) -> Stress {
-        let s = self.respond(material, strain, before).stress;
+        let s = self.stress(material, strain, before);
         let Shape { normal, area } = Shape::new(strain);
         // How far the ground is stretched along the axes, without its turn.
         let [yy, xx, minus_xy] = normal;
@@ -143,6 +174,26 @@ impl Shearing {
             xy: (a * c * s.xx + (a * b + c * c) * s.xy + b * c * s.yy) / area,
         }
     }
+}
+
+/// Against an even change in area, and against shear.
+fn stiffnesses(material: &IsotropicElastic) -> (f64, f64) {
+    let [[along, across, _], _, [_, _, rigidity]] = elastic_tangent(material);
+    (f64::midpoint(along, across), rigidity)
+}
+
+/// A shear below which the limits for no shear at all are used.
+const SMALL: f64 = 1e-3;
+
+/// What a point does under a shear.
+struct Slide {
+    /// The shear that it loses for good by sliding.
+    amount: f64,
+    /// The shear stress that is left, and how it changes with shear.
+    stress: f64,
+    slope: f64,
+    /// The shear stress for each unit of twice `Stretch::cosh`.
+    per: f64,
 }
 
 /// The shape that a point would spring back to: the inverse of its squared stretch, as xx, yy and
@@ -171,9 +222,10 @@ const NORMAL_SLOPE: Tangent = [[0.0, 2.0, 0.0], [2.0, 0.0, 0.0], [0.0, 0.0, -1.0
 struct Stretch {
     /// The elastic shear there would be without any more sliding.
     shear: f64,
-    /// How twice its hyperbolic cosine changes with strain, once and twice.
+    sinh: f64,
+    cosh: f64,
+    /// How twice `cosh` changes with strain.
     slope: [f64; 3],
-    bend: Tangent,
 }
 
 impl Shape {
@@ -186,45 +238,57 @@ impl Shape {
         }
     }
 
-    /// The stress of a change in area, and its slope. `stiffness` is the even stress for each unit
-    /// of it.
+    /// The stress of a change in area. `stiffness` is the even stress for each unit of it.
     ///
     /// Under a footing the pressure is several times the strength. So it has to act evenly on the
     /// ground in the shape it has now. If it did so in the shape as built, a small shear would already
     /// turn a good part of it into shear stress, and the ground would seem weaker than it is.
-    fn squeeze(&self, stiffness: f64) -> (Stress, Tangent) {
+    fn squeeze(&self, stiffness: f64) -> Stress {
         // A logarithm lets no element be squeezed to nothing.
+        let per = stiffness * self.area.ln() / self.area;
+        Stress::from(self.normal.map(|n| per * n))
+    }
+
+    fn squeeze_slope(&self, stiffness: f64) -> Tangent {
         let (area, log) = (self.area, self.area.ln());
         let per = stiffness * log / area;
         let slope = stiffness * (1.0 - log) / (area * area * area);
-        let tangent = std::array::from_fn(|i| {
+        std::array::from_fn(|i| {
             std::array::from_fn(|j| {
                 slope * self.normal[i] * self.normal[j] + per * NORMAL_SLOPE[i][j]
             })
-        });
-        (Stress::from(self.normal.map(|n| per * n)), tangent)
+        })
     }
 
     fn stretch(&self, relaxed: [f64; 3]) -> Stretch {
         let [yy, xx, minus_xy] = self.normal;
-        let along = relaxed.map(|r| 2.0 * r);
-        let total = xx * relaxed[0] + yy * relaxed[1] - 2.0 * minus_xy * relaxed[2];
-        let cubed = self.area.powi(3);
-        let n = self.normal;
-        let above = (total / self.area / 2.0 - 1.0).max(0.0);
+        let half = (xx * relaxed[0] + yy * relaxed[1] - 2.0 * minus_xy * relaxed[2]) / 2.0;
+        let above = (half / self.area - 1.0).max(0.0);
+        let sinh = (above * (above + 2.0)).sqrt();
+        let square = self.area * self.area;
         Stretch {
-            shear: (above + (above * (above + 2.0)).sqrt()).ln_1p(),
-            slope: [0, 1, 2].map(|i| along[i] / self.area - total * n[i] / cubed),
-            bend: std::array::from_fn(|i| {
-                std::array::from_fn(|j| {
-                    (3.0 * total * n[i] * n[j] / (self.area * self.area)
-                        - along[i] * n[j]
-                        - n[i] * along[j]
-                        - total * NORMAL_SLOPE[i][j])
-                        / cubed
-                })
-            }),
+            shear: (above + sinh).ln_1p(),
+            sinh,
+            cosh: 1.0 + above,
+            slope: [0, 1, 2]
+                .map(|i| 2.0 * (relaxed[i] - half * self.normal[i] / square) / self.area),
         }
+    }
+
+    /// How [`Stretch::slope`] changes with each strain.
+    fn bend(&self, relaxed: [f64; 3], stretch: &Stretch) -> Tangent {
+        let (n, square) = (self.normal, self.area * self.area);
+        let along = relaxed.map(|r| 2.0 * r / self.area);
+        let total = 2.0 * stretch.cosh;
+        std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                (3.0 * total * n[i] * n[j] / square
+                    - along[i] * n[j]
+                    - n[i] * along[j]
+                    - total * NORMAL_SLOPE[i][j])
+                    / square
+            })
+        })
     }
 }
 

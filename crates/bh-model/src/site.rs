@@ -10,9 +10,21 @@ pub struct Site {
 
 /// A part of the ground that members can rest on or be built into.
 ///
-/// PLACEHOLDER: its right-hand edge, which is the underside of one drawn from left to right, is
-/// held completely still. Softer ground needs other ways to hold it, and materials of its own.
+/// Its right-hand edge, which is the underside of one drawn from left to right, is held completely
+/// still, as if rock began there.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Anchor {
     pub body: Member,
+    /// The end where more of the same ground follows, which keeps it from moving that way.
+    #[serde(default)]
+    pub goes_on: Option<End>,
+}
+
+/// An end of a body, in the order of its stations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum End {
+    Start,
+    End,
 }

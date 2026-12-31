@@ -32,6 +32,7 @@ fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
 fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
     Anchor {
         body: straight(MaterialId::Steel, &[(from, y, height), (to, y, height)]),
+        goes_on: None,
     }
 }
 
@@ -409,6 +410,7 @@ fn the_ground_never_breaks() {
     // Weaker than the timber built into it.
     let weak = |from, to| Anchor {
         body: straight(MaterialId::Concrete, &[(from, 0.0, 3.0), (to, 0.0, 3.0)]),
+        goes_on: None,
     };
     let site = Site {
         anchors: vec![weak(-16.0, -10.0), weak(10.0, 16.0)],
@@ -863,7 +865,10 @@ fn a_bolted_plate_is_pulled_out_of_its_seat() {
     // It sits half a metre deep in the underside of a bank.
     let concrete = straight(MaterialId::Concrete, &[(-4.0, 3.0, 2.0), (4.0, 3.0, 2.0)]);
     let site = Site {
-        anchors: vec![Anchor { body: concrete }],
+        anchors: vec![Anchor {
+            body: concrete,
+            goes_on: None,
+        }],
     };
     let plate = Structure {
         members: vec![straight(
@@ -891,7 +896,10 @@ fn the_ground_bears_what_is_bolted_to_it_however_hard_that_is_pressed_down() {
     };
     let concrete = straight(MaterialId::Concrete, &[(-4.0, -1.5, 3.0), (4.0, -1.5, 3.0)]);
     let site = Site {
-        anchors: vec![Anchor { body: concrete }],
+        anchors: vec![Anchor {
+            body: concrete,
+            goes_on: None,
+        }],
     };
     let mut run = TestRun::new(&column(JointType::Bolted), &site, WIDTH).unwrap();
     // More than three times what the bolts would take the other way.
@@ -928,7 +936,10 @@ impl LoadCase for Lift {
 fn a_block_whose_anchor_bolts_have_failed_drops_back_into_its_seat() {
     let concrete = straight(MaterialId::Concrete, &[(-4.0, -1.5, 3.0), (4.0, -1.5, 3.0)]);
     let site = Site {
-        anchors: vec![Anchor { body: concrete }],
+        anchors: vec![Anchor {
+            body: concrete,
+            goes_on: None,
+        }],
     };
     let block = straight(MaterialId::Steel, &[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)]);
     let mut run = start(vec![block], site);
