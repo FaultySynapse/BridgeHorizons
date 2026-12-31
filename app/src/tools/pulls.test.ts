@@ -106,14 +106,14 @@ describe('a button that is held', () => {
     expect(editor.design).toBe(dragged);
   });
 
-  test('cannot be taken while another finger draws', () => {
-    const { editor, tools } = setup({ ...SELECTED, isNew: true });
-    expect(tools.grab(pixel(20, 20))).toBe(true);
-    tools.move(pixel(24, 20), true);
+  test('cannot be taken while another finger drags', () => {
+    const { editor, tools } = setup(SELECTED);
+    const { x, y } = editor.design.structure.members[1]?.stations[0]?.position ?? at(0);
+    expect(tools.grab(pixel(x, y))).toBe(true);
+    tools.move(pixel(x, y + 3), true);
     expect(tools.hold('thickness')).toBe(false);
-    tools.drop(pixel(24, 20), true);
-    expect(editor.design.structure.members).toHaveLength(3);
-    expect(tools.subject.active).toBeNull();
+    tools.drop(pixel(x, y + 3), true);
+    expect(editor.design.structure.members[1]?.stations[0]?.position).toEqual(at(x, y + 3));
   });
 
   test('does nothing without a member or while the design cannot change', () => {
@@ -126,15 +126,6 @@ describe('a button that is held', () => {
     world.tools.step('thickness', 0, 1);
     expect(world.tools.pulls).toBeNull();
     expect(world.editor.design).toBe(SELECTED);
-  });
-
-  test('works on a new member, which stays new', () => {
-    const { editor, tools } = setup({ ...SELECTED, isNew: true });
-    tools.hold('arch');
-    tools.pull('arch', FROM, up(40));
-    tools.release('arch');
-    expect(editor.design.isNew).toBe(true);
-    expect(tools.active).toBe('build');
   });
 });
 

@@ -62,7 +62,7 @@ interface Drag {
   readonly moved: boolean;
 }
 
-/** Shapes the selected member by dragging, whichever tool is active. */
+/** Shapes the selected member by dragging. */
 export class Shaping implements Pullable {
   private readonly options: ToolOptions;
   private readonly targets: Targets;
@@ -149,14 +149,13 @@ export class Shaping implements Pullable {
     return from && to ? { from: from.position, to: to.position } : null;
   }
 
-  /** Shows where the member can be bent. Returns whether the pointer is over it. */
-  hover(at: ScreenPoint | null): boolean {
+  /** Shows where the member can be bent. */
+  hover(at: ScreenPoint | null): void {
     const place = at && this.options.camera.pointAt(at);
     const point = place && this.pointAt(at, place, REACH) !== null;
     const middle = place && this.middleAt(at, place);
     const path = place && !point && !middle ? this.pathAt(at, place) : null;
     this.setHovered(path?.station.position ?? null);
-    return Boolean(point || middle || path);
   }
 
   /**

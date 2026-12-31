@@ -1,6 +1,8 @@
 import type { JointType } from '../../engine';
 import { givesWay } from '../../joint-use';
-import { button, picker, row } from '../elements';
+import { group, signButton } from '../elements';
+import { PickButton } from '../pick-button';
+import { MIXED } from './style-pickers';
 
 export interface JointState {
   type: JointType['type'];
@@ -57,31 +59,29 @@ export function jointName(type: JointType['type'], onGround: boolean): string {
   return type === 'separate' && onGround ? 'On the circle' : JOINT_NAMES[type];
 }
 
-/** What the picker is at while the selected joints differ. No type has this value. */
-const MIXED = '';
-
 /** Selects many joints, and sets up those that are selected. */
 export class JointControls {
-  private readonly row = row();
+  private readonly group = group();
   private readonly paint: HTMLButtonElement;
-  private readonly type = picker('Joint type', { [MIXED]: 'Several types', ...JOINT_NAMES });
+  private readonly type: PickButton;
   private readonly keepOther: HTMLButtonElement;
   private readonly none: HTMLButtonElement;
 
   constructor(root: HTMLElement, actions: JointActions) {
-    this.paint = button('Paint select', actions.togglePaint);
-    this.type.addEventListener('change', () => {
-      actions.setJoint(this.type.value as JointType['type']);
-    });
-    this.keepOther = button('Keep the other', actions.keepOther);
-    this.none = button('None', actions.selectNone, 'Select none');
-    this.row.classList.add('one-line');
-    this.row.append(this.paint, this.type, this.keepOther, this.none);
-    root.append(this.row);
+    this.paint = signButton('brush', 'Paint', actions.togglePaint, 'Paint select');
+    const names = { [MIXED]: 'Several types', ...JOINT_NAMES };
+    this.type = new PickButton('Joint type', names, 'joint', (type) =>
+      actions.setJoint(type as JointType['type']),
+    );
+    this.keepOther = signButton('swap', 'Swap', actions.keepOther, 'Keep the other');
+    this.keepOther.title = 'Keep the other';
+    this.none = signButton('close', 'None', actions.selectNone, 'Select none');
+    this.group.append(this.paint, this.type.element, this.keepOther, this.none);
+    root.append(this.group);
   }
 
   get shown(): boolean {
-    return !this.row.hidden;
+    return !this.group.hidden;
   }
 
   focus(): void {
@@ -90,7 +90,7 @@ export class JointControls {
 
   /** Null while the joint tool is not active. */
   update(state: JointToolState | null): void {
-    this.row.hidden = !state;
+    this.group.hidden = !state;
     if (!state) return;
     const { joints, paints } = state;
     this.paint.setAttribute('aria-pressed', String(paints));
@@ -99,7 +99,7 @@ export class JointControls {
     const types = new Set(joints.map(({ type }) => type));
     this.keepOther.hidden = !types.has('glued') && !types.has('slide');
     if (hasNone) return;
-    for (const option of this.type.options) {
+    for (const option of this.type.select.options) {
       if (option.value === MIXED) {
         option.hidden = option.disabled = true;
         continue;
@@ -111,7 +111,7 @@ export class JointControls {
       option.text = typeLabel(jointName(type, onGround), able.length, joints.length);
     }
     const [only] = types;
-    this.type.value = types.size === 1 && only ? only : MIXED;
+    this.type.show(types.size === 1 && only ? only : MIXED);
   }
 }
 

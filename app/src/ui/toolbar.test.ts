@@ -76,8 +76,7 @@ const STATE: ToolbarState = {
   loads: { canAdd: true, hanging: false, selected: null },
   canUndo: false,
   canRedo: false,
-  canCancel: false,
-  canFinish: false,
+  hasInHand: false,
 };
 
 test('says how a joint holds, with a member or with the ground', () => {
@@ -103,12 +102,10 @@ test('says what the active tool is waiting for', () => {
     road: false,
     profile: null,
   };
-  const drawn = { ...STATE, tool: 'build' as const, selected: { ...selected, isNew: true } };
-  expect(hintFor(drawn)).toMatch(/draw the next one/);
-  expect(hintFor({ ...STATE, selected: { ...selected, isNew: false } })).toMatch(/to bend it$/);
+  expect(hintFor({ ...STATE, selected })).toMatch(/to bend it$/);
   expect(hintFor({ ...STATE, tool: 'shape' })).toMatch(/where parts should turn/);
   expect(hintFor({ ...STATE, tool: 'shape', newShape: 'oval' })).toMatch(/^Drag from end to end/);
-  const oval = { ...selected, curve: 'oval' as const, isNew: false };
+  const oval = { ...selected, curve: 'oval' as const };
   expect(hintFor({ ...STATE, selected: oval })).toMatch(/^Drag to move it/);
   expect(hintFor({ ...STATE, tool: 'load' })).toBe('Press where a load should stand');
   expect(hintFor({ ...STATE, tool: 'joint' })).toMatch(/Press a joint/);
@@ -163,9 +160,8 @@ test('the pattern tool says which member to press, and what can change', () => {
   const made = { count: 4, height: 0.5, ...can };
   expect(hint({ made })).toMatch(/^Drag its ends/);
   expect(hint({ made: { ...made, canMove: true } })).toMatch(/^Drag its corners/);
-  expect(hint({ made, filling: 'second' })).toMatch(/on the other side/);
   expect(hint({ kind: 'copies' })).toMatch(/^Drag a member to copy it/);
-  expect(hint({ kind: 'copies', picked: 2, made })).toMatch(/^Pick more/);
+  expect(hint({ kind: 'copies', picked: 2 })).toMatch(/^Pick more/);
   expect(hint({ kind: 'copies', made })).toMatch(/^Drag the dot/);
   const crowded = (filling: 'second' | 'no room', listed = false) =>
     hintFor({

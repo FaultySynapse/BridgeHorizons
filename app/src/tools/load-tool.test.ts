@@ -5,7 +5,7 @@ import { at, DESIGN, pixel, setup } from './fixture';
 /** Picks the tool, in a world where loads are drawn at the level y = 6. */
 function setUp(design: Design = DESIGN) {
   const world = setup(design);
-  world.tools.toggle('load');
+  world.tools.pick('load');
   const positions = () => world.loads.all.map(({ position }) => position);
   return { ...world, positions };
 }

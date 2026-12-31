@@ -1,4 +1,4 @@
-import { button, row } from '../elements';
+import { group, signButton, stepButton } from '../elements';
 import { formatMass } from '../format';
 
 export interface LoadsState {
@@ -17,25 +17,24 @@ export interface LoadActions {
 
 /** Changes the selected test load. */
 export class LoadControls {
-  private readonly row = row();
+  private readonly group = group();
   private readonly mass = document.createElement('output');
   private readonly lighter: HTMLButtonElement;
   private readonly heavier: HTMLButtonElement;
 
   constructor(root: HTMLElement, actions: LoadActions) {
-    this.lighter = button('−', () => actions.changeLoad(-1), 'Lighter');
-    this.heavier = button('+', () => actions.changeLoad(1), 'Heavier');
-    this.mass.className = 'heights';
-    const remove = button('Remove', actions.removeLoad, 'Remove load');
-    this.row.classList.add('fitted');
-    this.row.append(this.lighter, this.mass, this.heavier, remove);
-    root.append(this.row);
+    this.lighter = stepButton('−', () => actions.changeLoad(-1), 'Lighter');
+    this.heavier = stepButton('+', () => actions.changeLoad(1), 'Heavier');
+    this.mass.className = 'number';
+    const remove = signButton('bin', 'Remove', actions.removeLoad, 'Remove load');
+    this.group.append(this.lighter, this.mass, this.heavier, remove);
+    root.append(this.group);
   }
 
   update(selected: LoadsState['selected']): void {
-    this.row.hidden = !selected;
+    this.group.hidden = !selected;
     if (!selected) return;
-    this.mass.textContent = `Load ${formatMass(selected.mass)}`;
+    this.mass.textContent = formatMass(selected.mass);
     this.lighter.disabled = !selected.canShrink;
     this.heavier.disabled = !selected.canGrow;
   }

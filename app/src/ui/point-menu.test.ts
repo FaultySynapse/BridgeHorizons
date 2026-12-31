@@ -37,3 +37,33 @@ test('stays on the screen for a point that is not', () => {
   expect(placeMenu({ x: 180, y: 900 }, SIZE, PHONE).y).toBe(356);
   expect(placeMenu({ x: 180, y: -200 }, SIZE, PHONE).y).toBe(104);
 });
+
+test('goes where it covers least of the member', () => {
+  const small = { width: 100, height: 60 };
+  const desk = { left: 0, right: 1000, bottom: 600, panels: [] };
+  const at = { x: 500, y: 300 };
+  const place = (...line: [number, number][]) =>
+    placeMenu(
+      at,
+      small,
+      desk,
+      line.map(([x, y]) => ({ x, y })),
+    );
+  // Level, upright, and a corner that points down.
+  expect(place([0, 300], [500, 300], [1000, 300])).toEqual({ x: 450, y: 204 });
+  expect(place([500, 0], [500, 300], [500, 600])).toEqual({ x: 536, y: 270 });
+  expect(place([460, 0], [500, 300], [540, 0])).toEqual({ x: 450, y: 336 });
+  // An upright member at the right edge, so that only the other side has room.
+  const narrow = { ...desk, right: 600 };
+  const upright = [0, 600].map((y) => ({ x: 500, y }));
+  expect(placeMenu(at, small, narrow, upright)).toEqual({ x: 364, y: 270 });
+});
+
+test('stays where it is while that is free, wherever the member goes', () => {
+  const upright = [0, 600].map((y) => ({ x: 180, y }));
+  const at = { x: 180, y: 300 };
+  const below = { x: 40, y: 336 };
+  expect(placeMenu(at, SIZE, PHONE, upright, below)).toEqual(below);
+  // The controls below have grown.
+  expect(placeMenu(at, SIZE, { ...PHONE, bottom: 380 }, [], below)).toEqual({ x: 40, y: 204 });
+});

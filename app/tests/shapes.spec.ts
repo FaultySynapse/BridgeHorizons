@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { press, settledCost, startDrag, toggleTool } from './drawing';
 
 const cost = (page: Page) => page.getByText(/^Cost /);
-const width = (page: Page) => page.getByText(/^Width /);
+const width = (page: Page) => page.locator('output', { hasText: /^Width / });
 const shape = (page: Page) => page.getByRole('combobox', { name: 'Shape' });
 
 /** The view is about 33 m wide, so this is about 6 m. */

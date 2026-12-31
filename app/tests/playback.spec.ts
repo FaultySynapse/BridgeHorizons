@@ -9,6 +9,7 @@ import {
   press as pressButton,
   testing,
   thicken,
+  toggleTool,
   wholeTest,
 } from './drawing';
 
@@ -85,7 +86,7 @@ test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const [x, y] = [0.19 * width, 0.505 * height];
-  await pressButton(page, 'Joint');
+  await toggleTool(page, 'Joint');
   if (hasTouch) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
   await page.getByRole('combobox', { name: 'Joint type' }).selectOption('glued');
