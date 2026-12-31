@@ -51,6 +51,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     heightOf: (material) => (material === 'cable' ? 0.2 : 1),
     stepsOf: () => ({ step: 0.25, lowest: 0.25 }),
     pixelsPerStep: 10,
+    fineness: 0.25,
     style: { material: 'steel', curve: 'straight', side: 'middle' },
     shape: 'circle',
     shapes: { circle: 0.5, length: 2, sizeStep: 0.1, least: 0.1, gridStep: 0.25, handle: 2 },

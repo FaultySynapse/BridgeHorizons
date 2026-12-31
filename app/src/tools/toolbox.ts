@@ -3,6 +3,7 @@ import {
   type Design,
   dropDraft,
   dropMember,
+  isShape,
   type MemberStyle,
   restyle,
   restyleNew,
@@ -11,7 +12,7 @@ import {
   sideOf,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { JointShape, MemberPart, ShapeType } from '../engine';
+import type { JointShape, MemberPart, ShapeType, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
@@ -135,6 +136,19 @@ export class Toolbox implements PointerInputHandlers {
     this.newStyle = { ...this.newStyle, ...style };
     editor.apply((design) => restyleNew(design, style, heightOf));
     this.options.onPreview();
+  }
+
+  /**
+   * The selected point as it was before the press under way, for controls next to it. None while it
+   * is dragged itself, or for a shape, whose points have nothing of their own to change.
+   */
+  get point(): Station | null {
+    const { editor } = this.options;
+    const { selection } = editor.design;
+    const member = selectedMember(editor.design);
+    if (!this.options.canEdit() || !member || isShape(member)) return null;
+    if (this.tool.busy && !this.pulls) return null;
+    return member.stations[selection?.point ?? -1] ?? null;
   }
 
   /** What the button that is held changes, or null. */
@@ -291,7 +305,7 @@ export class Toolbox implements PointerInputHandlers {
 
   /** What is told beside a place moves with the view. The rest is drawn in it. */
   private showSpan(): void {
-    if (this.span) this.options.onMarks();
+    if (this.span || this.point) this.options.onMarks();
   }
 
   private get tool(): Tool {

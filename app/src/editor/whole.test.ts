@@ -65,7 +65,7 @@ describe('thickness', () => {
     expect(heights(thicken(above, 0.25, STEPS))).toEqual([1.5, 1.5]);
   });
 
-  test('changes only the selected point if there is one', () => {
+  test('can change only one point', () => {
     const before = design(
       [
         [0, 1],
@@ -75,7 +75,9 @@ describe('thickness', () => {
       'left',
       1,
     );
-    expect(heights(thicken(before, 0.5, STEPS))).toEqual([1, 2.5, 3]);
+    expect(heights(thicken(before, 0.5, STEPS, 1))).toEqual([1, 2.5, 3]);
+    expect(heights(thicken(before, -9, STEPS, 1))).toEqual([1, 0.25, 3]);
+    expect(heights(thicken(before, 0.5, STEPS))).toEqual([1.5, 2.5, 3.5]);
   });
 
   test('takes every step of a cable, whose steps are not exact', () => {

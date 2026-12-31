@@ -109,7 +109,8 @@ test('one drag draws a member, a second bends it, and a third draws the next', a
   const bend = await startDrag(page, hasTouch, 0.36, 0.5);
   await bend.to(0.36, 0.4);
   await expect(label).toHaveText(/ across, \d+ m up$/);
-  await expect(page.getByText(/^Point height/)).toBeVisible();
+  // The menu would be in the way of the drag.
+  await expect(page.getByRole('group', { name: 'Point' })).toBeHidden();
   await bend.lift();
   await expect(cost(page)).not.toHaveText(straight);
   await expect(page.getByRole('button', { name: 'Delete point' })).toBeEnabled();
@@ -195,8 +196,9 @@ test('adjusts the heights of a member and of one point', async ({ page, hasTouch
   await expect(cost(page)).not.toHaveText(before);
 
   await tap(page, hasTouch, 0.8, 0.4);
-  await press(page, 'Lower');
+  await press(page, 'Thinner here');
   await expect(page.getByText('Point height 1.25 m')).toBeVisible();
+  await expect(page.getByText('Height 1.25 to 1.5 m', { exact: true })).toBeVisible();
   for (let i = 0; i < 3; i++) await press(page, 'Undo');
   await expect(cost(page)).toHaveText(before);
 });
@@ -269,11 +271,10 @@ test('bends a selected member by the dot in its middle, and drags its end to mak
   await press(page, 'Build');
   await seeDot(page, across(0), 0.5);
   const remove = page.getByRole('button', { name: 'Delete point' });
-  await expect(remove).toBeDisabled();
+  await expect(remove).toBeHidden();
   const straight = await settledCost(page);
   const drag = await startDrag(page, hasTouch, across(0), 0.5);
   await drag.to(across(0), 0.35);
-  await expect(page.getByText(/^Point height/)).toBeVisible();
   await drag.lift();
   await expect(cost(page)).not.toHaveText(straight);
   await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
@@ -341,7 +342,8 @@ test('enter is done with the member after a button was clicked', async ({ page, 
 
 test('a member can cross itself, and leaves a hole where it loops', async ({ page, hasTouch }) => {
   await zoomOut(page, 2);
-  const middleColour = () => colourAt(page, 0.5, 0.35);
+  // Below where the menu at the last point comes, with its shadow.
+  const middleColour = () => colourAt(page, 0.5, 0.42);
   const ground = await middleColour();
   await press(page, 'Build');
   await dragMouse(page, [0.1, 0.5], [0.2, 0.6]);
@@ -353,7 +355,7 @@ test('a member can cross itself, and leaves a hole where it loops', async ({ pag
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
   // The middle of the loop is open, so pressing there deselects.
   await expect.poll(middleColour).toBe(ground);
-  await tap(page, hasTouch, 0.5, 0.35);
+  await tap(page, hasTouch, 0.5, 0.42);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
 });
 

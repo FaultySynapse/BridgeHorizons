@@ -38,6 +38,7 @@ import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
   DRAWN_ROOM,
+  FINENESS,
   FIRST_CURVE,
   FIRST_LOAD,
   FIRST_SHAPE,
@@ -79,7 +80,9 @@ import { type LayerChoice, LayersPanel } from './ui/layers-panel';
 import { ModeSwitch } from './ui/mode-switch';
 import { describeReading, describeSpan, PlaceLabel } from './ui/place-label';
 import { PlaybackPanel } from './ui/playback-panel';
+import { PointMenu } from './ui/point-menu';
 import { listenToPointer } from './ui/pointer-input';
+import type { PullActions } from './ui/pull-button';
 import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
 import { Toolbar } from './ui/toolbar';
@@ -198,6 +201,7 @@ const tools = new Toolbox({
   shapes: SHAPES,
   stepsOf: heightsOf,
   pixelsPerStep: PIXELS_PER_STEP,
+  fineness: FINENESS,
   style: { material: scenario.materials[0], curve: FIRST_CURVE, side: FIRST_SIDE },
   shape: FIRST_SHAPE,
   drawn: () => drawn,
@@ -333,6 +337,37 @@ const commands = {
     if (player.active) player.playPause();
   },
 };
+const pulls: PullActions = {
+  hold: (pull) => tools.hold(pull),
+  pull: (pull, from, to) => tools.pull(pull, from, to),
+  release: (pull) => tools.release(pull),
+  letGo: (pull) => tools.letGo(pull),
+  step: (pull, across, up) => tools.step(pull, across, up),
+};
+/** What comes, goes and changes size along the top of the view. */
+const panelsOnTop = [header, ...ui.querySelectorAll('.goals-button, .goals, .layers')];
+const pointMenu = new PointMenu(
+  ui,
+  {
+    ...pulls,
+    changePointHeight: (direction) =>
+      editor.apply((design) => {
+        const member = selectedMember(design);
+        const point = design.selection?.point ?? null;
+        if (!member || point === null) return design;
+        const { step, lowest } = heightsOf(member.material);
+        return changeHeight(design, direction * step, lowest, point);
+      }),
+    removePoint: commands.removePoint,
+  },
+  () => {
+    // Within the safe area, so that no notch lies over it.
+    const { left, right } = ui.getBoundingClientRect();
+    const panels = panelsOnTop.map((panel) => panel.getBoundingClientRect());
+    return { left, right, bottom: dock.getBoundingClientRect().top, panels };
+  },
+  () => toolbar.focusMember(),
+);
 const toolbar = new Toolbar(dock, scenario.materials, {
   ...commands,
   toggleTool: (tool) => tools.toggle(tool),
@@ -349,11 +384,7 @@ const toolbar = new Toolbar(dock, scenario.materials, {
       }
       return resizeShape(design, size + direction * SHAPES.sizeStep, SHAPES);
     }),
-  hold: (pull) => tools.hold(pull),
-  pull: (pull, from, to) => tools.pull(pull, from, to),
-  release: (pull) => tools.release(pull),
-  letGo: (pull) => tools.letGo(pull),
-  step: (pull, across, up) => tools.step(pull, across, up),
+  ...pulls,
   toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
@@ -375,6 +406,9 @@ listenToShortcuts((command) => {
   if (modes.rules.edit || command === 'playPause') commands[command]();
 });
 listenToPointer(canvas, tools);
+// The view has followed by then, because it began to listen first.
+const sizes = new ResizeObserver(showPointMenu);
+for (const part of [canvas, dock, ...panelsOnTop]) sizes.observe(part);
 modeSwitch.show(modes.current);
 void showGround();
 const left = designs.enter(scenario.id);
@@ -602,20 +636,36 @@ function roadNote(): string {
 
 function show(): void {
   showAnalysis();
-  showHandles();
   showToolbar();
+  // After the controls, because the menu at a point keeps off them.
+  showHandles();
   // Shapes and cost follow a moment later, because the engine works in the background.
   shapes.refresh(tools.subject);
 }
 
 /** What the player can take hold of: points, joints and parts of members. */
 function showHandles(): void {
+  showPointMenu();
   const { points, current, additions } = tools.handles;
   viewport.setPoints(points, current, additions);
-  const { span } = tools;
+  // The menu at the point is where the label would be.
+  const span = tools.pulls === 'nudge' ? null : tools.span;
   spanLabel.show(span && { at: viewport.pixelAt(span.to), text: describeSpan(span.from, span.to) });
   showJoints();
   showParts();
+}
+
+function showPointMenu(): void {
+  const { point, dragged } = tools;
+  const at = point && viewport.pixelAt(point.position);
+  const { clientWidth, clientHeight } = canvas;
+  const inView = at && at.x >= 0 && at.y >= 0 && at.x <= clientWidth && at.y <= clientHeight;
+  const now = selectedMember(dragged)?.stations[dragged.selection?.point ?? -1];
+  // One that is used with the keys stays, at the edge.
+  const shows = at && now && (inView || pointMenu.hasFocus);
+  const held = tools.pulls !== null;
+  const canRemove = canRemovePoint(editor.design);
+  pointMenu.update(shows ? { at, height: now.height, canRemove, held } : null);
 }
 
 function showParts(): void {
@@ -676,6 +726,8 @@ function showToolbar(): void {
     started: design.draft !== null,
     selected: selectedState(),
     pulls: tools.pulls,
+    moved:
+      tools.pulls === 'nudge' && tools.span ? describeSpan(tools.span.from, tools.span.to) : null,
     joint: jointState(),
     hasJoints: drawn.joints.length > 0,
     trim: {
@@ -720,8 +772,6 @@ function selectedState(): SelectedState | null {
     road: member.road ?? false,
     heights,
     profile: profiles.current,
-    point: typeof tools.dragged.selection?.point === 'number',
-    canRemovePoint: canRemovePoint(design),
     isNew: design.isNew,
   };
 }
