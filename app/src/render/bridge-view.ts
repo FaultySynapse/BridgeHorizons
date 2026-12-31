@@ -16,7 +16,8 @@ import { castShadows } from './daylight';
 import { dress } from './dress/dress';
 import { DressedView } from './dress/dressed-view';
 import { cutBackIn, meetingsOf } from './dress/meetings';
-import type { Dress } from './dress/pieces';
+import type { Dress, Piece } from './dress/pieces';
+import { groundIn, groundwork } from './dress/seats';
 import type { Look } from './dress/surfaces';
 import { layOut, type Place, type Room } from './layout';
 import { slabGeometry } from './member-geometry';
@@ -30,6 +31,13 @@ export interface Bridge {
   readonly joints: readonly JointShape[];
   readonly road: Road;
 }
+
+const NOTHING: Bridge = {
+  members: [],
+  draft: null,
+  joints: [],
+  road: { members: [], picked: false, ramps: new Float64Array() },
+};
 
 /** A design in 3D: where each member is, what it is made of, and what ties the two sides together. */
 export interface Form {
@@ -70,6 +78,8 @@ export class BridgeView {
     dress: { pieces: [], studs: [], cutBack: new Map() },
     ties: [],
   };
+  /** The hard ground, cut to fit the members, and what is fixed to it. */
+  private builtGround: readonly Piece[] = [];
   /** A plain block for each member on both sides, to find what is pressed. Made when first needed. */
   private blocks: Mesh[] | null = null;
 
@@ -81,6 +91,10 @@ export class BridgeView {
   /** How the design is spread out across, for whatever else draws it. */
   get form(): Form {
     return this.builtForm;
+  }
+
+  get groundPieces(): readonly Piece[] {
+    return this.builtGround;
   }
 
   set(bridge: Bridge): void {
@@ -123,9 +137,10 @@ export class BridgeView {
       key: JSON.stringify([all, joints, road, ties]),
       // A deck is solid there, so that all of its road is seen to move.
       places: places.map((place, index) => (isRoad(index) ? { ...place, back: 0 } : place)),
-      dress: dress(all, meetings, places, roads, cutBackIn(joints)),
+      dress: dress(all, meetings, places, roads, cutBackIn(joints), groundIn(joints)),
       ties,
     };
+    this.builtGround = groundwork(this.ground, all, places, joints, this.room.front);
     this.dressed.set(this.builtForm.dress, this.lookOf);
     this.bracing.traverse(castShadows);
     this.applyExtent();
@@ -158,7 +173,7 @@ export class BridgeView {
   /** The ground, which bracing keeps out of. */
   setGround(ground: readonly MemberShape[]): void {
     this.ground = ground;
-    if (this.shown) this.set(this.shown);
+    this.set(this.shown ?? NOTHING);
   }
 
   /** Points out one member, or none. Returns whether that changes anything. */

@@ -460,7 +460,59 @@ const triangle = (): Member[] => [
     [-0.45, 3.8],
   ]),
 ];
+/** A deck that lies on both banks, a strut into the side of one, and a mast in the top of the other. */
+const onPilings = (material: MaterialId, joint: JointType, height = 1): Structure => {
+  const members = [
+    m(
+      material,
+      height,
+      [
+        [-12.5, 0],
+        [12.5, 0],
+      ],
+      road,
+    ),
+    m(material, 0.7 * height, [
+      [-11.5, -3],
+      [-5, 0],
+    ]),
+    m(material, 0.7 * height, [
+      [12, -2],
+      [12, 4],
+    ]),
+    m(material, 0.7 * height, [
+      [10.8, -2.5],
+      [5, -2.5],
+    ]),
+  ];
+  return {
+    members,
+    joints: members.flatMap(({ stations }, member) =>
+      stations.flatMap(({ position }) =>
+        [0, 1].map((anchor) => ({
+          between: [{ member }, { anchor }] as [{ member: number }, { anchor: number }],
+          near: position,
+          joint,
+        })),
+      ),
+    ),
+  };
+};
 const SCENES: Record<string, () => Structure> = {
+  ...Object.fromEntries(
+    (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
+      (['merged', 'bolted', 'glued', 'slide', 'separate'] as const).map((type) => [
+        `piling-${material}-${type}`,
+        () =>
+          onPilings(
+            material,
+            type === 'glued' || type === 'slide' ? { type, kept: null } : { type },
+            material === 'cable' ? 0.3 : 1,
+          ),
+      ]),
+    ),
+  ),
+
   planksWarren: () => all(warren(), bolted),
   planksWeak: () => all(kingpost(), bolted),
   planksTriangles: () => all(triangles(), bolted),

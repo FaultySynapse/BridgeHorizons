@@ -10,6 +10,7 @@ import { type Dress, grouped, type Piece } from './pieces';
 import { areaOf, centreOf, disc, isOn, pointsOf, type Stretch, strip } from './plane';
 import { isPlanked, plank } from './planks';
 import { cornersAt, fingersAlong, lineAlong, seamsIn } from './seams';
+import type { groundIn } from './seats';
 import { depthOf, middleOf, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. */
@@ -34,6 +35,7 @@ export function dress(
   places: readonly Place[],
   roads: ReadonlySet<number>,
   cutBack: Dress['cutBack'],
+  ground: ReturnType<typeof groundIn> = [],
 ): Dress {
   const workpieces = members.map((shape, i): Workpiece => {
     const { back, front } = places[i] ?? { back: 0, front: 0 };
@@ -51,6 +53,14 @@ export function dress(
       smooth: [],
     };
   });
+  for (const { member, gone, smooth } of ground) {
+    const own = workpieces[member];
+    if (!own) continue;
+    const rest = without(own.areas, gone);
+    // One that would be gone still has to show.
+    if (sizeOf(rest) > 0.02 * sizeOf(own.areas)) own.areas = rest;
+    own.smooth.push(...smooth);
+  }
   /** Those that a member goes into where they meet. */
   const over = members.map((_, i) =>
     meetings.flatMap(({ craft, host, guest }) =>

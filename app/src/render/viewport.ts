@@ -30,6 +30,7 @@ import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
 import { forceArrows } from './forces';
 import { Grid } from './grid';
+import { GroundView } from './ground-view';
 import { AIR } from './haze';
 import { HighlightView } from './highlight-view';
 import { JointView } from './joint-view';
@@ -93,6 +94,8 @@ export class Viewport {
   private readonly raycaster = new Raycaster();
   private readonly bridge: BridgeView;
   private readonly ground = new Group();
+  private readonly soil = new Group();
+  private readonly piling = new GroundView();
   private readonly analysis: AnalysisView;
   private readonly road: RoadView;
   private readonly railings: Railings;
@@ -188,7 +191,8 @@ export class Viewport {
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
     // A little narrower, so that members show where they reach into the ground.
-    this.ground.scale.z = 0.998;
+    this.soil.scale.z = 0.998;
+    this.ground.add(this.soil, this.piling.object);
     this.points.object.position.z = width / 2;
     this.additions.object.position.z = width / 2;
     this.joints.object.position.z = width / 2;
@@ -229,6 +233,7 @@ export class Viewport {
   setBridge(bridge: Bridge): void {
     this.shown = bridge;
     this.bridge.set(bridge);
+    this.piling.set(this.bridge.groundPieces);
     // While results wait, those on screen are of the members before.
     if (!this.waiting) this.analysis.setForm(this.bridge.form);
     this.placeShadows();
@@ -243,18 +248,19 @@ export class Viewport {
 
   /** The parts of the site that members can be built into. */
   setGround(anchors: MemberShape[]): void {
-    for (const child of this.ground.children) {
+    for (const child of this.soil.children) {
       if (!(child instanceof Mesh)) continue;
       child.geometry.dispose();
       child.material.dispose();
     }
-    this.ground.clear();
-    for (const anchor of anchors) {
+    this.soil.clear();
+    for (const anchor of anchors.filter(({ material }) => material === 'soil')) {
       const surface = new MeshStandardMaterial({ ...lookOf(anchor.material), color: GROUND_TINT });
-      this.ground.add(new Mesh(slabGeometry(anchor, -this.width / 2, this.width / 2), surface));
+      this.soil.add(new Mesh(slabGeometry(anchor, -this.width / 2, this.width / 2), surface));
     }
-    this.ground.traverse(castShadows);
+    this.soil.traverse(castShadows);
     this.bridge.setGround(anchors);
+    this.piling.set(this.bridge.groundPieces);
     this.scenery?.set(anchors.flatMap(({ areas }) => areas));
     this.analysis.setForm(this.bridge.form);
     this.placeShadows();
