@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, toggleTool } from './drawing';
+import { drawStrongBridge, press, settledCost, toggleTool } from './drawing';
 
 const manual = (page: Page) => page.getByRole('dialog', { name: 'Manual' });
 const openPage = (page: Page, name: string) => manual(page).getByRole('tab', { name }).click();
@@ -72,9 +72,7 @@ test('keys that change the bridge do nothing behind the manual', async ({ page }
   await page.goto('./');
   await expect(page.getByText('Cost $0')).toBeVisible();
   await drawStrongBridge(page);
-  const cost = page.getByText(/^Cost \$[1-9]/);
-  await expect(cost).toBeVisible();
-  const before = await cost.textContent();
+  const before = await settledCost(page);
   // Every control for the member is in the manual under the name that it shows.
   const names = await page
     .locator('.tools .member button:visible:not(.step)')
@@ -91,7 +89,7 @@ test('keys that change the bridge do nothing behind the manual', async ({ page }
   await expect(manual(page)).toBeHidden();
   // Escape only closed the manual, so the member is still selected.
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
-  await expect(cost).toHaveText(before ?? '');
+  expect(await settledCost(page)).toBe(before);
 });
 
 test('the manual tries again after its numbers could not load', async ({ page }) => {
