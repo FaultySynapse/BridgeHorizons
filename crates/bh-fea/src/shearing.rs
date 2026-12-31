@@ -19,6 +19,8 @@ pub struct Shearing {
 
 /// The lasting shear from which it takes much more, as if the slide had run its course. Elements
 /// that shear much further than this are too crooked to follow, and turn inside out.
+///
+/// PLACEHOLDER: with [`BRAKE`], it decides how deep something that is far too heavy sinks (#214).
 const FREE: f64 = 0.5;
 /// How much more it then takes for each unit of lasting shear, as a multiple of its strength.
 const BRAKE: f64 = 5.0;

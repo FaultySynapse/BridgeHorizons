@@ -486,9 +486,10 @@ impl Motion {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
                 self.make_room_at(&u);
                 Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
-                if most_used(&self.model, &u)
-                    .into_iter()
-                    .any(|used| used > 1.0)
+                if self.is_folded(&u)
+                    || most_used(&self.model, &u)
+                        .into_iter()
+                        .any(|used| used > 1.0)
                 {
                     return Err(MotionError::NoRest);
                 }
@@ -632,9 +633,7 @@ impl Motion {
         let velocities: Vec<Vec2> = (displacements.iter().zip(&step.past_velocity))
             .map(|(u, past)| [0, 1].map(|c| rate * u[c] + past[c]))
             .collect();
-        let folds = (self.elements.iter().zip(&self.model.mesh.elements))
-            .any(|(element, e)| element.is_folded(&e.nodes.map(|n| displacements[n])));
-        if folds || self.is_false(&velocities) {
+        if self.is_folded(&displacements) || self.is_false(&velocities) {
             return false;
         }
         let stresses = self.settle(&displacements);
@@ -650,6 +649,12 @@ impl Motion {
         self.time += duration;
         self.work.steps += 1;
         true
+    }
+
+    /// Whether ground would be inside out anywhere.
+    fn is_folded(&self, u: &[Vec2]) -> bool {
+        (self.elements.iter().zip(&self.model.mesh.elements))
+            .any(|(element, e)| element.is_folded(&e.nodes.map(|n| u[n])))
     }
 
     /// Whether a balance is one that nothing could have reached, such as with parts pushed through
