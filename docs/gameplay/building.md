@@ -71,7 +71,7 @@ How we read shaping by dragging, to be tried out:
 - **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
 - **Move** shifts the member on the same grid as points.
 - It stops at the least thickness, and keeps its shape there.
-- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. That speed and grid are our guess ([#25](https://github.com/FaultySynapse/BridgeHorizons/issues/25)). It keeps clear of the point and goes away while the point is dragged itself. On low screens the other controls make room for it.
+- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. That speed and grid are our guess ([#25](https://github.com/FaultySynapse/BridgeHorizons/issues/25)). It keeps clear of the point and goes away while the point is dragged itself. On low screens the other controls make room for it, and on phones it waits while the goals are open.
 
 How we read thickness above, on or below the line, to be tried out:
 

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, settledCost, startDrag } from './drawing';
+import { drawStrongBridge, press, settledCost, showStress, startDrag } from './drawing';
 
 const heights = (page: Page) => page.locator('.member output.heights');
 const hint = (page: Page) => page.locator('.hint');
@@ -169,4 +169,49 @@ test('the keys keep their place when the menu at a point goes', async ({ page, h
   await menu.getByRole('button', { name: 'Delete point' }).press('Enter');
   await expect(menu).toBeHidden();
   await expect(page.locator('.member').getByRole('button', { name: /^Height/ })).toBeFocused();
+});
+
+test('the menu at a point makes way for panels that open or grow', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'A phone has no room for both.');
+  const menu = page.getByRole('group', { name: 'Point' });
+  const boxOf = async (selector: string) => {
+    const box = await page.locator(selector).boundingBox();
+    if (!box) throw new Error(`${selector} is not on screen`);
+    return box;
+  };
+  const keepsClearOf = (selector: string) =>
+    expect
+      .poll(async () => {
+        const [a, b] = [await boxOf('.point-menu'), await boxOf(selector)];
+        return (
+          a.x >= b.x + b.width ||
+          b.x >= a.x + a.width ||
+          a.y >= b.y + b.height ||
+          b.y >= a.y + a.height
+        );
+      })
+      .toBe(true);
+  // An end goes up to where the list of goals opens.
+  const left = await startDrag(page, hasTouch, 0.07, 0.5);
+  await left.to(0.1, 0.33);
+  await left.lift();
+  await expect(menu).toBeVisible();
+  await press(page, 'Goals');
+  await expect(page.locator('.goals')).toBeVisible();
+  await keepsClearOf('.goals');
+  await expect(menu).toBeVisible();
+  await press(page, 'Goals');
+  await press(page, 'Undo');
+
+  // The other goes up to the layers, which grow once there are results.
+  await showStress(page);
+  await page.mouse.click(640, 360);
+  const right = await startDrag(page, hasTouch, 0.93, 0.5);
+  await right.to(0.9, 0.28);
+  await right.lift();
+  await expect(menu).toBeVisible();
+  for (const layer of ['Stress', 'Forces', 'Stress', 'Forces']) {
+    await press(page, layer);
+    await keepsClearOf('.layers');
+  }
 });

@@ -344,6 +344,8 @@ const pulls: PullActions = {
   letGo: (pull) => tools.letGo(pull),
   step: (pull, across, up) => tools.step(pull, across, up),
 };
+/** What comes, goes and changes size along the top of the view. */
+const panelsOnTop = [header, ...ui.querySelectorAll('.goals-button, .goals, .layers')];
 const pointMenu = new PointMenu(
   ui,
   {
@@ -361,9 +363,7 @@ const pointMenu = new PointMenu(
   () => {
     // Within the safe area, so that no notch lies over it.
     const { left, right } = ui.getBoundingClientRect();
-    const panels = [header, ...ui.querySelectorAll('.layers')].map((e) =>
-      e.getBoundingClientRect(),
-    );
+    const panels = panelsOnTop.map((panel) => panel.getBoundingClientRect());
     return { left, right, bottom: dock.getBoundingClientRect().top, panels };
   },
   () => toolbar.focusMember(),
@@ -408,7 +408,7 @@ listenToShortcuts((command) => {
 listenToPointer(canvas, tools);
 // The view has followed by then, because it began to listen first.
 const sizes = new ResizeObserver(showPointMenu);
-for (const part of [canvas, header, dock]) sizes.observe(part);
+for (const part of [canvas, dock, ...panelsOnTop]) sizes.observe(part);
 modeSwitch.show(modes.current);
 void showGround();
 const left = designs.enter(scenario.id);

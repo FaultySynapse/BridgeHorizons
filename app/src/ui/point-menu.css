@@ -27,11 +27,15 @@
 .press-shield {
   position: fixed;
   pointer-events: auto;
+  /* So that a double tap does not zoom the page. */
+  touch-action: none;
 }
 
-/* The list has the same place on a phone. */
-#ui:has(> .goals:not([hidden])) > .point-menu {
-  visibility: hidden;
+/* On a phone the list needs the room. */
+@media (max-width: 34.99rem), (max-height: 30rem) {
+  #ui:has(> .goals:not([hidden])) > .point-menu {
+    visibility: hidden;
+  }
 }
 
 /*
