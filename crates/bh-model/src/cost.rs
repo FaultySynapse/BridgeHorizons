@@ -2,7 +2,8 @@ use crate::joint::{areas_given_up, bodies};
 use crate::{ModelError, Site, Structure, joints};
 
 /// What a structure costs: each member's volume times its material's cost per volume, and a price
-/// for each joint, including those with the ground. Material that members do not both keep is paid once.
+/// for the area of each joint, including those with the ground. Material that members do not both
+/// keep is paid once.
 ///
 /// PLACEHOLDER: what is trimmed is free (#165).
 ///
@@ -22,7 +23,7 @@ pub fn structure_cost(structure: &Structure, site: &Site, width: f64) -> Result<
     });
     Ok(joints
         .iter()
-        .fold(materials, |total, joint| total + joint.joint.cost()))
+        .fold(materials, |total, joint| total + joint.cost(width)))
 }
 
 #[cfg(test)]
@@ -75,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    fn each_joint_adds_its_price_whatever_its_size() {
+    fn each_joint_adds_a_price_for_the_area_it_covers() {
         let cost =
             |structure: &Structure, site: &Site| structure_cost(structure, site, 4.0).unwrap();
         let (open, ground) = (
@@ -90,19 +91,34 @@ mod tests {
         let one = Structure::from(vec![beam(MaterialId::Steel)]);
         let mut two = Structure::from(vec![beam(MaterialId::Steel), beam(MaterialId::Steel)]);
         let steel = cost(&one, &open);
-        let (merged, bolted) = (JointType::Merged.cost(), JointType::Bolted.cost());
-        assert!(merged > 0.0 && bolted > 0.0);
-        assert!((cost(&one, &ground) - steel - bolted).abs() < 1e-9);
+        // All of them cover the whole beam.
+        let covered = 125.0 * 10.0 * 0.5 * 4.0;
+        assert!((cost(&one, &ground) - steel - covered).abs() < 1e-6);
         // The second lies in the first, so all of its material is there already.
-        assert!((cost(&two, &ground) - steel - merged - 2.0 * bolted).abs() < 1e-6);
+        assert!((cost(&two, &ground) - steel - 3.0 * covered).abs() < 1e-6);
         two.joints = vec![JointSetting {
             between: [PartId::Member(0), PartId::Member(1)],
             near: Point { x: 5.0, y: 0.0 },
             joint: JointType::Bolted,
         }];
-        assert!((cost(&two, &open) - 2.0 * steel - bolted).abs() < 1e-9);
+        assert!((cost(&two, &open) - 2.0 * steel - covered).abs() < 1e-6);
         two.joints[0].joint = JointType::Separate;
         assert!((cost(&two, &open) - 2.0 * steel).abs() < 1e-9);
+        // Half as much overlap costs half as much, and it does not matter that only one is kept there.
+        for station in &mut two.members[1].stations {
+            station.position.x += 5.0;
+        }
+        two.joints[0].near = Point { x: 7.5, y: 0.0 };
+        for joint in [
+            JointType::Bolted,
+            JointType::Slide { kept: None },
+            JointType::Glued { kept: None },
+        ] {
+            two.joints[0].joint = joint;
+            let kept_twice = if joint == JointType::Bolted { 2.0 } else { 1.5 };
+            let expected = kept_twice * steel + covered / 2.0;
+            assert!((cost(&two, &open) - expected).abs() < 1e-6, "{joint:?}");
+        }
     }
 
     #[test]
@@ -120,7 +136,7 @@ mod tests {
         let mut structure = Structure::from(members);
         let cost = |structure: &Structure| {
             let joints = joints(structure, &Site::default()).unwrap();
-            let prices: f64 = joints.iter().map(|j| j.joint.cost()).sum();
+            let prices: f64 = joints.iter().map(|j| j.cost(4.0)).sum();
             let price = MaterialId::Steel.properties().cost_per_volume * 0.5 * 4.0;
             (structure_cost(structure, &Site::default(), 4.0).unwrap() - prices) / price
         };
