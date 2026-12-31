@@ -139,9 +139,40 @@ pub(crate) fn from_ground(
             }
         });
     for Push { at: [a, b], force } in pushes.iter().copied().chain(glued) {
-        let share = force[0].hypot(force[1]);
+        // One that has just begun to hold still has its place.
+        let share = force[0].hypot(force[1]).max(1e-6);
         add([a, b], share, true, force);
         add([b, a], share, true, force.map(|f| -f));
+    }
+    // An edge where nothing presses or holds just now is listed too, so that there are always as many.
+    for contact in &model.contacts {
+        let ([point, ..], [(line, _), ..]) = (&contact.points[..], &contact.line[..]) else {
+            continue;
+        };
+        for (on_member, other) in [
+            (*point, *line),
+            (
+                MaterialPoint {
+                    element: *line,
+                    local: [0.0; 2],
+                },
+                point.element,
+            ),
+        ] {
+            let (a, b) = (part_of(on_member.element), part_of(other));
+            if a < member_count && b >= member_count {
+                sums.entry((a, b, true)).or_insert_with(|| {
+                    let at = model.mesh.position(on_member.element, on_member.local);
+                    let shift = model.mesh.value_at(displacements, on_member);
+                    let nothing = OutsideForce {
+                        at,
+                        shift,
+                        newtons: [0.0; 2],
+                    };
+                    (nothing, 1.0)
+                });
+            }
+        }
     }
     (sums.into_values())
         .map(|(sum, shares)| OutsideForce {

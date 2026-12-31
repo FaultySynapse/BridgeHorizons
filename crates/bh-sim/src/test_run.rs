@@ -8,8 +8,9 @@ use crate::SimError;
 use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
 use crate::results::{
-    AnalysisMesh, AnalysisResult, Share, SoilState, Stretch, TRIANGLES, member_triangles,
-    node_count, read_soil, share_of_limit, soil,
+    AnalysisMesh, AnalysisResult, PilingState, Share, SoilState, Stretch, TRIANGLES,
+    can_ground_break, member_triangles, node_count, piling_nodes, pilings, read_pilings, read_soil,
+    share_of_limit, soil,
 };
 use crate::surface::Ways;
 
@@ -95,6 +96,8 @@ pub struct TestRun {
     /// All of it, even while it comes on.
     weight: Loads,
     pieces: Pieces,
+    /// For the last mesh that was recorded.
+    shown: Shown,
     /// Whether weight comes on over time, because the structure cannot rest.
     eases_in: bool,
     frames_done: usize,
@@ -118,11 +121,14 @@ impl TestRun {
                 compression: m.compressive_strength,
             })
             .collect();
-        // The ground never breaks.
-        strengths[of_members.end..].fill(Strength {
-            tension: f64::INFINITY,
-            compression: f64::INFINITY,
-        });
+        for (strength, material) in (strengths.iter_mut().zip(&materials)).skip(of_members.end) {
+            if !can_ground_break(material) {
+                *strength = Strength {
+                    tension: f64::INFINITY,
+                    compression: f64::INFINITY,
+                };
+            }
+        }
         let original_nodes = model.mesh.nodes.len();
         let explain = |error| match error {
             MotionError::Model(error) => parts.explain(error),
@@ -168,6 +174,7 @@ impl TestRun {
             weight,
             // Replaced as soon as the first mesh is recorded.
             pieces: Pieces::default(),
+            shown: Shown::default(),
             eases_in,
             frames_done: 0,
             meshes_done: 0,
@@ -210,7 +217,7 @@ impl TestRun {
             self.frames_done += 1;
             if self.motion.model().mesh.nodes.len() > before {
                 self.begin_mesh(&mut recording);
-                recording.frames.extend(self.last_frame_on_new_mesh());
+                recording.frames.extend(self.last_frame_on_new_mesh(before));
             }
             self.save(&mut recording);
         }
@@ -253,6 +260,7 @@ impl TestRun {
     }
 
     fn begin_mesh(&mut self, recording: &mut Recording) {
+        self.shown = Shown::now(&self.motion, &self.parts, self.original_nodes);
         let mesh = self.mesh();
         self.pieces = Pieces::of(&mesh);
         recording.meshes.push(mesh);
@@ -269,19 +277,14 @@ impl TestRun {
         recording.frames.push(frame);
     }
 
-    /// Members only. Nodes as built come first, then copies in the order they were made.
+    /// Nodes as built come first, then copies in the order they were made.
     fn mesh(&self) -> AnalysisMesh {
         let mesh = &self.motion.model().mesh;
-        let as_built = self.members_nodes();
-        // Anchors never break, so every copy belongs to a member.
-        let anchors = self.original_nodes - as_built;
-        let number = |node: usize| {
-            if node < as_built {
-                node
-            } else {
-                node - anchors
-            }
-        };
+        let mut numbers = vec![usize::MAX; mesh.nodes.len()];
+        for (i, &node) in self.shown.members.iter().enumerate() {
+            numbers[node] = i;
+        }
+        let number = |node: usize| numbers[node];
         let members = self.parts.members();
         let elements = members.last().map_or(0, |m| m.elements.end);
         AnalysisMesh {
@@ -296,14 +299,17 @@ impl TestRun {
                 .map(|nodes| nodes.map(number))
                 .collect(),
             soil: read_soil(mesh, &self.parts),
+            pilings: read_pilings(mesh, &self.parts, &self.shown.pilings),
         }
     }
 
     fn result(&self) -> AnalysisResult {
         let mut stress = vec![Share::default(); self.motion.displacements().len()];
         let of_members = self.parts.members().last().map_or(0, |m| m.elements.end);
-        let is_soil = |i: usize| soil(&self.parts).any(|part| part.elements.contains(&i));
-        let averages = (self.motion).average_stresses_of(|i| i < of_members || is_soil(i));
+        let is_shown_ground = |i: usize| {
+            (soil(&self.parts).chain(pilings(&self.parts))).any(|part| part.elements.contains(&i))
+        };
+        let averages = (self.motion).average_stresses_of(|i| i < of_members || is_shown_ground(i));
         let strain: Vec<Stretch> = (self
             .motion
             .average_strains_of(|i| i < of_members)
@@ -311,7 +317,7 @@ impl TestRun {
         .map(Stretch::from)
         .collect();
         let elements = &self.motion.model().mesh.elements;
-        for part in self.parts.members() {
+        for part in self.parts.members().iter().chain(pilings(&self.parts)) {
             for node in elements[part.elements.clone()].iter().flat_map(|e| e.nodes) {
                 stress[node] = share_of_limit(&averages[node], &part.material);
             }
@@ -339,6 +345,12 @@ impl TestRun {
                     })
                 })
                 .collect(),
+            pilings: (self.shown.pilings.iter())
+                .map(|&node| PilingState {
+                    displacement: self.motion.displacements()[node],
+                    stress: stress[node],
+                })
+                .collect(),
         }
     }
 
@@ -354,24 +366,18 @@ impl TestRun {
         weights
     }
 
-    /// The frame before a break, with values repeated for the nodes that the break added.
-    fn last_frame_on_new_mesh(&self) -> Option<Frame> {
+    /// The frame before a break, with values repeated for the nodes that the break added to the
+    /// `before` that there were.
+    fn last_frame_on_new_mesh(&self, before: usize) -> Option<Frame> {
         let last = self.last_frame.as_ref()?;
-        let as_built = self.members_nodes();
-        let anchors = self.original_nodes - as_built;
-        let before = last.result.stress.len() + anchors;
-        let now = self.motion.displacements().len();
-        let sources: Vec<usize> = (0..as_built)
-            .chain(self.original_nodes..now)
-            .map(|node| self.motion.node_among_first(before, node))
-            .map(|node| {
-                if node < as_built {
-                    node
-                } else {
-                    node - anchors
-                }
-            })
-            .collect();
+        // Where each was listed. Both lists are in the order of the nodes, and only get longer.
+        let places = |nodes: &[usize]| -> Vec<usize> {
+            (nodes.iter())
+                .map(|&node| self.motion.node_among_first(before, node))
+                .map(|node| nodes.binary_search(&node).expect("it is still listed"))
+                .collect()
+        };
+        let sources = places(&self.shown.members);
         let displacements: Vec<Vec2> = (sources.iter())
             .map(|&n| last.result.displacements[n])
             .collect();
@@ -386,20 +392,45 @@ impl TestRun {
                 ground: last.result.ground.clone(),
                 bonds: last.result.bonds.clone(),
                 soil: last.result.soil.clone(),
+                pilings: (places(&self.shown.pilings).iter())
+                    .map(|&n| last.result.pilings[n])
+                    .collect(),
             },
         })
     }
 
-    fn members_nodes(&self) -> usize {
-        node_count(self.parts.members())
-    }
-
-    /// Leaves out the values of anchors, which lie between those of nodes as built and copies.
+    /// Leaves out the values of anchors.
     fn of_members<T: Copy>(&self, values: &[T]) -> Vec<T> {
-        [
-            &values[..self.members_nodes()],
-            &values[self.original_nodes..],
-        ]
-        .concat()
+        self.shown
+            .members
+            .iter()
+            .map(|&node| values[node])
+            .collect()
+    }
+}
+
+/// The nodes of the model that a recording has, as built and then copies in the order they were made.
+#[derive(Default)]
+struct Shown {
+    members: Vec<usize>,
+    pilings: Vec<usize>,
+}
+
+impl Shown {
+    /// `original` is how many nodes there were before anything broke.
+    fn now(motion: &Motion, parts: &Parts, original: usize) -> Self {
+        let of_members = node_count(parts.members());
+        let mut shown = Self {
+            members: (0..of_members).collect(),
+            pilings: piling_nodes(parts).collect(),
+        };
+        for copy in original..motion.displacements().len() {
+            if motion.node_among_first(original, copy) < of_members {
+                shown.members.push(copy);
+            } else {
+                shown.pilings.push(copy);
+            }
+        }
+        shown
     }
 }

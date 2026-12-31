@@ -2,13 +2,15 @@
 //!
 //! The TypeScript side of this boundary is `app/src/engine/`.
 
+use std::ops::Range;
+
 use bh_model::{
     Achievement, Challenge, Design, HeightProfile, JointType, Member, Outline, PartId, Point,
     Route, Site, Structure, TestLoad, Trim,
 };
 use bh_sim::{
-    Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, Share,
-    SoilState, Stretch, Trial, VehicleState, ramps, with_road,
+    Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, PilingState,
+    Share, SoilState, Stretch, Trial, VehicleState, ramps, with_road,
 };
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::Serialize;
@@ -273,6 +275,21 @@ impl LoadableStructure {
     pub fn soil_triangles(&self) -> Uint32Array {
         indices(self.mesh.soil.triangles.as_flattened())
     }
+
+    #[wasm_bindgen(getter, js_name = pilingNodes)]
+    pub fn piling_nodes(&self) -> Float64Array {
+        Float64Array::from(self.mesh.pilings.nodes.as_flattened())
+    }
+
+    #[wasm_bindgen(getter, js_name = pilingTriangles)]
+    pub fn piling_triangles(&self) -> Uint32Array {
+        indices(self.mesh.pilings.triangles.as_flattened())
+    }
+
+    #[wasm_bindgen(getter, js_name = pilingAnchors)]
+    pub fn piling_anchors(&self) -> Uint32Array {
+        ends(&self.mesh.pilings.anchors)
+    }
 }
 
 /// `AnalysisResult` in `app/src/engine/types.ts`, and where the loads stand. Getters copy.
@@ -309,6 +326,11 @@ impl LoadedStructure {
     #[wasm_bindgen(getter)]
     pub fn soil(&self) -> Float32Array {
         soil(&self.0.result.soil)
+    }
+
+    #[wasm_bindgen(getter, js_name = pilingDisplacements)]
+    pub fn piling_displacements(&self) -> Float32Array {
+        piling_displacements(&self.0.result.pilings)
     }
 
     /// For each joint that can give way, its index among all joints, and how much of what it can take
@@ -378,6 +400,15 @@ impl RecordedTest {
                     "soilTriangles",
                     indices(mesh.soil.triangles.as_flattened()).into(),
                 ),
+                (
+                    "pilingNodes",
+                    Float64Array::from(mesh.pilings.nodes.as_flattened()).into(),
+                ),
+                (
+                    "pilingTriangles",
+                    indices(mesh.pilings.triangles.as_flattened()).into(),
+                ),
+                ("pilingAnchors", ends(&mesh.pilings.anchors).into()),
             ])
         });
         let frames = (part.structure.frames.iter().zip(&part.vehicle))
@@ -426,6 +457,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
         ground,
         bonds,
         soil: soil_states,
+        pilings,
     } = &frame.result;
     object([
         ("time", frame.time.into()),
@@ -440,6 +472,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
         ("ground", outside_forces(ground).into()),
         ("loose", loose(bonds).into()),
         ("soil", soil(soil_states).into()),
+        ("pilingDisplacements", piling_displacements(pilings).into()),
         ("vehicle", vehicle),
     ])
 }
@@ -491,6 +524,12 @@ fn soil(states: &[SoilState]) -> Float32Array {
     rounded(&values)
 }
 
+/// How far each node has moved in x and y.
+fn piling_displacements(states: &[PilingState]) -> Float32Array {
+    let values: Vec<f64> = states.iter().flat_map(|s| s.displacement).collect();
+    rounded(&values)
+}
+
 /// Half the memory, and fine enough to draw.
 fn rounded(values: &[f64]) -> Float32Array {
     let values: Vec<f32> = values.iter().map(|&v| v as f32).collect();
@@ -507,8 +546,11 @@ fn road(mesh: &AnalysisMesh) -> Uint32Array {
 
 /// Where the triangles of each member end.
 fn members(mesh: &AnalysisMesh) -> Uint32Array {
-    let ends: Vec<usize> = mesh.member_triangles.iter().map(|t| t.end).collect();
-    indices(&ends)
+    ends(&mesh.member_triangles)
+}
+
+fn ends(ranges: &[Range<usize>]) -> Uint32Array {
+    indices(&ranges.iter().map(|range| range.end).collect::<Vec<_>>())
 }
 
 /// The joints that have let go somewhere, by their index among all joints.

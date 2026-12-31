@@ -30,7 +30,10 @@ pub use crossing::{Crossing, CrossingRecording};
 pub use error::SimError;
 pub use forces::OutsideForce;
 pub use ramps::RampPiece;
-pub use results::{AnalysisMesh, AnalysisResult, BondState, Share, SoilMesh, SoilState, Stretch};
+pub use results::{
+    AnalysisMesh, AnalysisResult, BondState, PilingMesh, PilingState, Share, SoilMesh, SoilState,
+    Stretch,
+};
 pub use road::{ramps, with_road};
 pub use test_run::{FRAMES_PER_SECOND, Force, Frame, LoadCase, OwnWeightOnly, Recording, TestRun};
 pub use trial::Trial;

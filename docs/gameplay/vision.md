@@ -88,7 +88,7 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 | Held by a circle | A gap all around the member, which hangs on the circle |
 
 - Where the ground is the one that keeps the space, the member ends at its face, with a line of grout or rubber between them.
-- The seat, the shoe and the bolts belong to the ground. A member that comes off leaves them behind.
+- The seat, the shoe and the bolts belong to the ground. A member that comes off leaves them behind. Where a piling cracks, they move with the piece that they are on.
 
 ## Open
 

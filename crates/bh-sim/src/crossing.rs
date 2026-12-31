@@ -42,7 +42,9 @@ fn most_used(Frame { mesh, result, .. }: &Frame) -> f64 {
         return f64::INFINITY;
     }
     let of_bonds = result.bonds.iter().map(|bond| bond.used);
-    (result.stress.iter().map(|share| share.worst()))
+    let of_pilings = result.pilings.iter().map(|state| &state.stress);
+    (result.stress.iter().chain(of_pilings))
+        .map(|share| share.worst())
         .chain(of_bonds)
         .fold(0.0, f64::max)
 }
@@ -117,13 +119,13 @@ impl Crossing {
 
 #[cfg(test)]
 mod tests {
-    use crate::results::{AnalysisResult, BondState, Share};
+    use crate::results::{AnalysisResult, BondState, PilingState, Share};
 
     use super::*;
 
     #[test]
-    fn a_joint_near_its_limit_counts_as_much_as_a_member() {
-        let used = |stress: f64, bonds: &[(f64, f64)], mesh: usize| {
+    fn a_joint_or_a_piling_near_its_limit_counts_as_much_as_a_member() {
+        let frame_of = |stress: f64, bonds: &[(f64, f64)], mesh: usize| {
             let stress = Share {
                 tension: stress,
                 compression: 0.0,
@@ -133,7 +135,7 @@ mod tests {
                 used,
                 left,
             });
-            most_used(&Frame {
+            Frame {
                 time: 0.0,
                 mesh,
                 result: AnalysisResult {
@@ -144,12 +146,23 @@ mod tests {
                     ground: vec![],
                     bonds: bonds.collect(),
                     soil: vec![],
+                    pilings: vec![],
                 },
-            })
+            }
         };
+        let used = |stress, bonds: &[_], mesh| most_used(&frame_of(stress, bonds, mesh));
         assert_eq!(used(0.5, &[], 0), 0.5);
         assert_eq!(used(0.5, &[(0.2, 1.0), (0.95, 1.0)], 0), 0.95);
         assert_eq!(used(0.5, &[(0.2, 1.0)], 0), 0.5);
+        let mut frame = frame_of(0.5, &[], 0);
+        frame.result.pilings = vec![PilingState {
+            displacement: [0.0; 2],
+            stress: Share {
+                tension: 0.1,
+                compression: 0.7,
+            },
+        }];
+        assert_eq!(most_used(&frame), 0.7);
         // A part of a joint let go, or a member broke.
         assert_eq!(used(0.5, &[(0.2, 0.99)], 0), f64::INFINITY);
         assert_eq!(used(0.5, &[(0.2, 1.0)], 1), f64::INFINITY);

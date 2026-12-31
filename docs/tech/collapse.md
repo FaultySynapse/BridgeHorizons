@@ -81,6 +81,7 @@ Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each st
 - **Cracks run between elements.** A side shared by two elements comes apart by copying its nodes. The lines between elements already run square across each member, which is how a beam snaps.
 - **Each separate piece cracks at its most overloaded node**, along the side most square to the pull or push there, by one side per step. One at a time lets a break relieve the rest of its piece. Otherwise a member under an even pull would shatter everywhere at once.
 - **For a material that snaps, the limit is the stress the player sees**: the strongest pull and push at a node, averaged over its elements, each against its own strength. One that gives way breaks at its limit of stretch instead, also averaged at a node, but only while it still carries that stress.
+- **Hard ground breaks in the same way**, if it is of a material that snaps, so of concrete. Its mesh is not cut where a member sits in it, so it is as strong there as if it were whole. The recording has it as a mesh of its own, `pilings`, next to that of the members, and [`ground-view.ts`](../../app/src/render/ground-view.ts) draws the pieces.
 - **Nothing is ever removed**, so mass is kept, and joints and loads stay attached to the same material. Loads must be made again after a break, because there are new nodes.
 - Pieces pass through each other. v has said that is fine.
 

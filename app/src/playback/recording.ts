@@ -42,6 +42,7 @@ export class Recording {
     weights: new Float32Array(0),
     ground: new Float32Array(0),
     soil: new Float32Array(0),
+    pilingDisplacements: new Float32Array(0),
   };
 
   /** `budget` is in bytes. Only the frames at breaks and the meshes can take it over. */
@@ -121,7 +122,15 @@ export class Recording {
 
   private blend(before: TestFrame, after: TestFrame, share: number): AnalysisResult {
     const { blended } = this;
-    const keys = ['stress', 'strain', 'displacements', 'weights', 'ground', 'soil'] as const;
+    const keys = [
+      'stress',
+      'strain',
+      'displacements',
+      'weights',
+      'ground',
+      'soil',
+      'pilingDisplacements',
+    ] as const;
     for (const key of keys) {
       const [from, to] = [before[key] ?? NOTHING, after[key] ?? NOTHING];
       if (blended[key].length !== from.length) blended[key] = new Float32Array(from.length);

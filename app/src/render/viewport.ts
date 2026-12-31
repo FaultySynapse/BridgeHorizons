@@ -298,6 +298,7 @@ export class Viewport {
     this.analysis.setMesh(mesh, this.bridge.form);
     this.failedJoints.setMesh(mesh);
     this.soil.setMesh(mesh);
+    this.piling.setMesh(mesh);
     // A break leaves the triangles as they are.
     const triangles = mesh?.triangles.length ?? 0;
     if (triangles !== this.triangles) this.spot = null;
@@ -510,7 +511,10 @@ export class Viewport {
    */
   private showAnalysis(): void {
     const { stress, exaggeration } = this.layers;
-    if (this.result) this.soil.move(this.result, exaggeration, stress);
+    if (this.result) {
+      this.soil.move(this.result, exaggeration, stress);
+      this.piling.move(this.result, exaggeration);
+    }
     this.stillSoil.visible = !this.soil.object.visible;
     const isMoved = this.ghost && this.layers.exaggeration > 0;
     this.bridge.setExtent(!this.analysis.object.visible ? 'whole' : isMoved ? 'ghost' : 'draft');

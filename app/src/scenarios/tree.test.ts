@@ -33,9 +33,10 @@ const DESIGNS: Record<string, Member[][]> = {
       member('concrete', 'smooth', [-26, -2, 1.2], [-13, 0, 1.2], [0, -3, 1.2]),
       member('concrete', 'smooth', [0, -3, 1.2], [13, 0, 1.2], [26, -2, 1.2]),
     ],
+    // Arches as light as those of wood would snap the pier when the truck pushes from one side.
     [
-      member('timber', 'smooth', [-26, -2, 0.8], [-13, 0, 0.8], [0, -3, 0.8]),
-      member('timber', 'smooth', [0, -3, 0.8], [13, 0, 0.8], [26, -2, 0.8]),
+      member('timber', 'straight', [-27, 0, 1.3], [27, 0, 1.3]),
+      member('timber', 'straight', [0, -4, 1], [0, 0, 1]),
     ],
   ],
   'long-gap': [
