@@ -9,7 +9,7 @@ import {
   setJoint,
   startMember,
 } from '../editor';
-import type { JointSetting, Member } from '../engine';
+import type { JointSetting, JointShape, Member } from '../engine';
 import { at, DESIGN, jointAt, pixel, setup, TOP_FACE } from './fixture';
 
 const [LEVEL] = DESIGN.structure.members as [Member];
@@ -591,6 +591,125 @@ describe('circles', () => {
       }
     },
   );
+});
+
+describe('shapes with two ends', () => {
+  const oval: Member = {
+    material: 'steel',
+    curve: 'oval',
+    stations: [2, 6].map((x) => ({ position: at(x, 5), height: 1 })),
+  };
+  const world = (shape = oval, joints: JointShape[] = []) =>
+    setup(
+      {
+        ...DESIGN,
+        structure: { members: [...DESIGN.structure.members, shape], joints: [] },
+        selection: { member: 2, point: null },
+      },
+      joints,
+    );
+  const drag = (
+    { tools }: ReturnType<typeof world>,
+    from: [number, number],
+    to: [number, number],
+  ) => {
+    expect(tools.grab(pixel(...from))).toBe(true);
+    tools.move(pixel(...to), true);
+    const { active } = tools.subject;
+    tools.drop(pixel(...to), true);
+    return active;
+  };
+  const stationsOf = (editor: Editor) => editor.design.structure.members[2]?.stations;
+
+  test('has its ends, its centre and one dot to take hold of', () => {
+    const { tools } = world();
+    expect(tools.handles.points).toEqual([at(2, 5), at(6, 5)]);
+    expect(tools.handles.additions).toEqual([at(4, 7.5), at(4, 5)]);
+    // It cannot be bent.
+    tools.hover(pixel(3, 5));
+    expect(tools.handles.additions).toHaveLength(2);
+  });
+
+  test.each([
+    ['its centre', [4, 5]],
+    ['any other place on it', [3, 5.3]],
+  ] as const)('dragging %s moves it as a whole', (_, [x, y]) => {
+    const shown = world();
+    const active = drag(shown, [x, y], [x + 1.3, y + 1]);
+    const moved = [3.25, 7.25].map((x) => ({ position: at(x, 6), height: 1 }));
+    expect(stationsOf(shown.editor)).toEqual(moved);
+    expect(active?.stations).toEqual(moved);
+    expect(shown.editor.design.structure.members).toHaveLength(3);
+  });
+
+  test('dragging an end turns and scales it', () => {
+    const { editor, ...rest } = world();
+    drag({ editor, ...rest }, [6, 5], [2, 13]);
+    expect(stationsOf(editor)).toEqual(
+      [at(2, 5), at(2, 13)].map((position) => ({ position, height: 2 })),
+    );
+    // Not onto its other end.
+    drag({ editor, ...rest }, [2, 13], [2, 5]);
+    expect(stationsOf(editor)?.[1]?.position).toEqual(at(2, 13));
+  });
+
+  test('dragging the dot beside it changes only its width', () => {
+    const shown = world();
+    drag(shown, [4, 7.5], [9, 7.8]);
+    expect(stationsOf(shown.editor)).toEqual(
+      [2, 6].map((x) => ({ position: at(x, 5), height: 1.6 })),
+    );
+  });
+
+  test('its ends snap to the fine grid', () => {
+    const shown = world();
+    drag(shown, [6, 5], [7.3, 5.1]);
+    expect(stationsOf(shown.editor)?.[1]?.position).toEqual(at(7.25, 5));
+  });
+
+  test('tells the size while an end is dragged, but not while it is moved', () => {
+    const { tools } = world();
+    tools.grab(pixel(6, 5));
+    tools.move(pixel(8, 5), true);
+    expect(tools.span).toEqual({ from: at(2, 5), to: at(8, 5) });
+    tools.cancel();
+    tools.grab(pixel(4, 5));
+    tools.move(pixel(5, 5), true);
+    expect(tools.span).toBeNull();
+  });
+
+  test('one that is small on screen moves from anywhere between its ends', () => {
+    // It is 40 pixels long, so its ends are within reach of all of it.
+    const small = { ...oval, stations: [2, 3].map((x) => ({ position: at(x, 5), height: 1 })) };
+    const grabbed = (x: number) => {
+      const shown = world(small);
+      drag(shown, [x, 5], [x, 7]);
+      return stationsOf(shown.editor)?.map(({ position }) => position);
+    };
+    for (const x of [2.1, 2.5, 2.9]) expect(grabbed(x)).toEqual([at(2, 7), at(3, 7)]);
+    expect(grabbed(3.04)).toEqual([at(2, 5), at(3, 7)]);
+    expect(grabbed(1.96)).toEqual([at(2, 7), at(3, 5)]);
+  });
+
+  test('it can be dragged again before it is drawn, but not from beside it', () => {
+    const shown = world();
+    drag(shown, [3, 5.3], [3, 7.3]);
+    drag(shown, [3, 7.3], [3, 8.3]);
+    expect(stationsOf(shown.editor)?.[0]?.position).toEqual(at(2, 8));
+    expect(shown.tools.grab(pixel(3, 8.8))).toBe(false);
+    shown.draw();
+    expect(shown.tools.grab(pixel(3, 8.8))).toBe(false);
+  });
+
+  test('a press on it that does not drag goes on to the joint there', () => {
+    const joint = jointAt(4, 5, 0);
+    const { editor, tools } = world(oval, [joint]);
+    tools.grab(pixel(4, 5));
+    tools.drop(pixel(4, 5), false);
+    expect(tools.joint).toBe(joint);
+    expect(editor.canUndo).toBe(false);
+    expect(stationsOf(editor)).toEqual(oval.stations);
+  });
 });
 
 test('what is trimmed follows a dragged member too', () => {

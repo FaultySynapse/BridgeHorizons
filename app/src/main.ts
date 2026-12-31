@@ -6,12 +6,12 @@ import {
   chosen,
   Editor,
   EMPTY_DESIGN,
-  isCircle,
+  isShape,
   notKept,
   removeMember,
   removePoint,
   removeSelected,
-  resizeCircle,
+  resizeShape,
   select,
   selectedHeights,
   selectedMember,
@@ -35,17 +35,17 @@ import { type Footing, LoadFootings } from './load-footings';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
-  CIRCLE,
   DRAWN_ROOM,
   FIRST_CURVE,
   FIRST_LOAD,
+  FIRST_SHAPE,
   GRID_STEP,
   heightsOf,
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   MOVEMENT_SECONDS,
+  SHAPES,
   SHOWN_MOVEMENT,
-  SIZE_HANDLE,
   SLENDER_SHARE,
   SPACE_AROUND_ROAD,
   STRUCTURE_WIDTH,
@@ -191,9 +191,9 @@ const tools = new Toolbox({
   camera: viewport,
   gridStep: GRID_STEP,
   heightOf: (material) => heightsOf(material).usual,
-  circle: CIRCLE,
-  sizeHandle: SIZE_HANDLE,
+  shapes: SHAPES,
   style: { material: scenario.materials[0], curve: FIRST_CURVE },
+  shape: FIRST_SHAPE,
   drawn: () => drawn,
   canEdit: () => modes.rules.edit,
   onPreview: show,
@@ -331,16 +331,17 @@ const toolbar = new Toolbar(dock, scenario.materials, {
   ...commands,
   toggleTool: (tool) => tools.toggle(tool),
   restyle: (style) => tools.restyle(style),
+  pickShape: (shape) => tools.pickShape(shape),
   changeHeight: (direction) =>
     editor.apply((design) => {
       const member = selectedMember(design);
       if (!member) return design;
-      const size = isCircle(member) ? member.stations[0]?.height : undefined;
+      const size = isShape(member) ? member.stations[0]?.height : undefined;
       if (size === undefined) {
         const { step, lowest } = heightsOf(member.material);
         return changeHeight(design, direction * step, lowest);
       }
-      return resizeCircle(design, size + direction * CIRCLE.sizeStep, CIRCLE);
+      return resizeShape(design, size + direction * SHAPES.sizeStep, SHAPES);
     }),
   toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),
   fillHeights: (type) => void profiles.fill(type),
@@ -660,6 +661,7 @@ function showToolbar(): void {
     tool: tools.active,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
     newStyle: tools.style,
+    newShape: tools.shape,
     started: design.draft !== null,
     selected: selectedState(),
     joint: jointState(),

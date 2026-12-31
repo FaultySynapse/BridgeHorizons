@@ -18,6 +18,7 @@ const STATE: ToolbarState = {
   tool: 'modify',
   note: 'A note',
   newStyle: { material: 'steel', curve: 'straight' },
+  newShape: 'circle',
   started: false,
   selected: null,
   joint: null,
@@ -46,6 +47,9 @@ test('says what the active tool is waiting for', () => {
   expect(hintFor(drawn)).toMatch(/draw the next one/);
   expect(hintFor({ ...STATE, selected: { ...selected, isNew: false } })).toMatch(/to bend it$/);
   expect(hintFor({ ...STATE, tool: 'shape' })).toMatch(/where parts should turn/);
+  expect(hintFor({ ...STATE, tool: 'shape', newShape: 'oval' })).toMatch(/^Drag from end to end/);
+  const oval = { ...selected, curve: 'oval' as const, isNew: false };
+  expect(hintFor({ ...STATE, selected: oval })).toMatch(/^Drag to move it/);
   expect(hintFor({ ...STATE, tool: 'load' })).toBe('Press where a load should stand');
   expect(hintFor({ ...STATE, tool: 'joint' })).toMatch(/Press a joint/);
   expect(hintFor({ ...STATE, tool: 'joint', hasJoints: false })).toMatch(/no joints yet/);

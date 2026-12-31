@@ -1,4 +1,4 @@
-import type { CircleSteps, Design, Editor } from '../editor';
+import type { Design, Editor, SizeSteps } from '../editor';
 import type { Subject } from '../editor/live-shapes';
 import type {
   JointShape,
@@ -26,9 +26,15 @@ export interface Camera {
   fitView(): void;
 }
 
-export interface CircleSizes extends CircleSteps {
-  readonly size: number;
+/** Everything about the size of ready-made shapes, in metres. */
+export interface ShapeSizes extends SizeSteps {
+  /** The diameter of a circle that one press places, and the length of another shape. */
+  readonly circle: number;
+  readonly length: number;
+  /** Their centres and ends snap to this. */
   readonly gridStep: number;
+  /** How far past the side the dot that changes the width is. */
+  readonly handle: number;
 }
 
 export interface Drawn {
@@ -51,10 +57,7 @@ export interface ToolOptions {
   gridStep: number;
   /** Height of a new member of this material. */
   heightOf(material: MaterialId): number;
-  /** For circles: the diameter of a new one, its steps and the least, and the grid for centres. */
-  circle: CircleSizes;
-  /** How far from the side of a circle the dot that changes its size is, in metres. */
-  sizeHandle: number;
+  shapes: ShapeSizes;
   /** The finished members as last drawn, which may be a moment behind the design. */
   drawn(): Drawn;
   /** What the tools show has changed, though the design has not. */

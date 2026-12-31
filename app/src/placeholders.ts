@@ -1,6 +1,6 @@
-import type { CurveType, MaterialId } from './engine';
+import type { CurveType, MaterialId, ShapeType } from './engine';
 import type { Room } from './render/layout';
-import type { CircleSizes } from './tools';
+import type { ShapeSizes } from './tools';
 
 // Values that stand in for design decisions v has not made yet.
 
@@ -33,19 +33,27 @@ export function heightsOf(material: MaterialId): Heights {
 }
 
 /**
- * PLACEHOLDER: the diameter of a new circle, its steps and the least (#120). Centres snap to a
- * finer grid than points, to fit in the middle of sloped members.
+ * PLACEHOLDER: in metres, the diameter of a circle and the length of another shape that one press
+ * places, the steps of their width and the least (#120, #185). They snap to a finer grid than points,
+ * to fit in the middle of sloped members. The dot that changes the width is `handle` past the side.
  */
-export const CIRCLE: CircleSizes = { size: 0.5, sizeStep: 0.1, least: 0.1, gridStep: 0.25 };
-
-/** PLACEHOLDER: how far from the side of a circle the dot that changes its size is, in metres (#120). */
-export const SIZE_HANDLE = 2;
+export const SHAPES: ShapeSizes = {
+  circle: 0.5,
+  length: 2,
+  sizeStep: 0.1,
+  least: 0.1,
+  gridStep: 0.25,
+  handle: 2,
+};
 
 /** PLACEHOLDER: the slender part of a tapered or arched profile, as a share of the deep part. */
 export const SLENDER_SHARE = 0.5;
 
 /** PLACEHOLDER: the curve selected at the start. The scenario chooses the material. */
 export const FIRST_CURVE: CurveType = 'straight';
+
+/** PLACEHOLDER: the shape picked at the start. */
+export const FIRST_SHAPE: ShapeType = 'circle';
 
 /** PLACEHOLDER: the largest movement is drawn about this large, as a share of the structure's size. */
 export const SHOWN_MOVEMENT = 0.05;

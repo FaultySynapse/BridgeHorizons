@@ -10,7 +10,7 @@ import {
   selectedMember,
 } from '../editor';
 import type { Subject } from '../editor/live-shapes';
-import type { JointShape, MemberPart } from '../engine';
+import type { JointShape, MemberPart, ShapeType } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { PointerInputHandlers } from '../ui/pointer-input';
 import { BuildTool } from './build-tool';
@@ -32,6 +32,8 @@ import { TrimTool } from './trim-tool';
 export interface ToolboxOptions extends ToolOptions {
   /** What new members are made of at the start, and their curve. */
   style: MemberStyle;
+  /** The shape to add at the start. */
+  shape: ShapeType;
   loads: LoadOptions;
   /** Whether the current mode allows changes. When it does not, only the view can be moved. */
   canEdit(): boolean;
@@ -52,17 +54,22 @@ export class Toolbox implements PointerInputHandlers {
   private readonly tools: Record<ToolId, Tool>;
   private current: ToolId;
   private newStyle: MemberStyle;
+  private newShape: ShapeType;
 
   constructor(options: ToolboxOptions) {
     this.options = options;
     this.newStyle = styleInHand(options.editor.design) ?? options.style;
+    this.newShape = options.shape;
     this.targets = new Targets(options);
     this.trim = new TrimTool(options, this.targets);
     this.tools = {
       modify: new ModifyTool(options, this.targets),
       build: new BuildTool(options, this.targets, () => this.newStyle),
       joint: new JointTool(options, this.targets),
-      shape: new ShapeTool(options, () => this.newStyle),
+      shape: new ShapeTool(options, () => ({
+        shape: this.newShape,
+        material: this.newStyle.material,
+      })),
       trim: this.trim,
       load: new LoadTool(options, options.loads),
     };
@@ -125,6 +132,16 @@ export class Toolbox implements PointerInputHandlers {
     }
     this.newStyle = { ...this.newStyle, ...style };
     editor.apply((design) => restyleNew(design, this.newStyle, heightOf));
+    this.options.onPreview();
+  }
+
+  /** What the shape tool adds. */
+  get shape(): ShapeType {
+    return this.newShape;
+  }
+
+  pickShape(shape: ShapeType): void {
+    this.newShape = shape;
     this.options.onPreview();
   }
 
