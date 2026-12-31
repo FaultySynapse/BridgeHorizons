@@ -29,7 +29,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - We read "within 10% of failure" as going past 90% of what a material, glue or bolts can take. For a material that is the number the player sees. For steel that is where it starts to stretch for good, which comes well before it snaps. It counts up to the moment the goal is met. A bridge that has broken misses this one, even if it passes.
 - "No bolted joins" counts every joint, also those with the ground, because the player sees those as bolted too. Different materials are bolted until the player chooses otherwise, so timber or steel on concrete banks needs circles or sliding joints there. The player reads it as "use no bolted joints".
 - If the simulation has to give up, the test is neither passed nor failed.
-- **Soil** is ground that slides when it is pressed too hard, and a structure on it then sinks and tilts. It should reward spreading the load: resting on more of the bank, wide footings, or piles that reach deep. No rule says so. It comes from how soil gives way. It holds nothing by bolts, but clings to what is in it. No scenario uses it yet ([#214](https://github.com/FaultySynapse/BridgeHorizons/issues/214)).
+- **Soil** is ground that slides when it is pressed too hard, and a structure on it then sinks and tilts. It should reward spreading the load: resting on more of the bank, wide footings, or piles that reach deep. No rule says so. It comes from how soil gives way. It holds nothing by bolts, but clings to what is in it. In a test the player sees it move, and it gets darker where it slides. Arches push it aside, so they are hard to stand on it. For now nothing warns of it before a test ([#221](https://github.com/FaultySynapse/BridgeHorizons/issues/221)).
 - Loads that are not transport, such as a port crane or an observation deck, add variety.
 - Space limits come from things that pass above or below: rivers, boats, trains, roads, buildings, planes.
 - Some limits are soft, such as allowing building down to a river bed in some scenarios.
@@ -43,6 +43,7 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 | Heavy load | A truck of 60 tonnes over the same gap | First crossing | |
 | Middle pier, a checkpoint | 36 m, with a block to stand on halfway | Heavy load | 4 |
 | Step up, a branch | The far bank is 2 m higher, and there is no steel | First crossing | 2 |
+| Soft banks | The first gap again, between banks of soil | Step up | |
 
 - Every achievement is worth one point, wherever it was earned. A scenario that costs points can be opened once the one before it is passed, and stays open. The prices are low enough that no choice leaves the player stuck.
 - **Scenarios**, in the list of goals, opens the scenario screen: a map that fills the view, with a road from each scenario to those it leads to. A road is only a dashed line until the scenario at its end is open. The map goes from left to right on wide screens and downwards on others, and starts at the scenario that the player is in.
@@ -54,12 +55,13 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 - Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further, and the map says so. Designs and dev mode are not kept there either.
 - **Dev mode**, at the bottom of the scenario screen, brings up **Unlock all**, which opens every scenario until the player presses **Lock again** or leaves dev mode. It gives no passes, medals or points and spends none. What the player then passes or earns in a test counts as usual and is kept for now, so that scenario stays open without its price. Anyone can switch it on for now ([#212](https://github.com/FaultySynapse/BridgeHorizons/issues/212)).
 - The game starts in the first scenario, and later in the one played last. Each scenario keeps the player's latest design on the device, and brings it back. Undo then goes back to an empty site. A member that was still being drawn is not kept.
-- Each scenario has five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned, but the lowest cost target and only timber rule each other out in the designs we tried.
+- Each scenario has four or five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned, but the lowest cost target and only timber rule each other out in the designs we tried.
 
 Each joint has a price for its type, whatever its size. Joints with the ground count too, and members that ignore each other pay nothing for it. Material that merged members share is paid once. That follows from v's wish that merged members are one solid, and bolted members keep both.
 
 ## Open
 
+- [How should players see that soil is weak, and what can they do about it?](https://github.com/FaultySynapse/BridgeHorizons/issues/221)
 - [Which scenarios should there be, and how do they branch?](https://github.com/FaultySynapse/BridgeHorizons/issues/132)
 - [Who should be able to reach dev mode once the game is released, and should passes in scenarios that only it opened count?](https://github.com/FaultySynapse/BridgeHorizons/issues/212)
 
