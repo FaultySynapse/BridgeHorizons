@@ -25,6 +25,8 @@ const MATERIAL_ICONS: Record<MaterialId, IconName> = {
   timber: 'timber',
   cable: 'cable',
   soil: 'soil',
+  silt: 'silt',
+  rock: 'rock',
 };
 
 /** Curves to pick from. The others are shapes. */
