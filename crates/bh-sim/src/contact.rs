@@ -58,7 +58,8 @@ pub(crate) struct Edge {
     pub bond: Option<Bond>,
 }
 
-/// The edge of one joint, given the part that is kept and the one that is cut back. `gone` is what
+/// The edge of one joint, given the part that is kept and the one that is cut back. The ground is not cut
+/// for what is bolted to it, and then the points are just inside of its material. `gone` is what
 /// each of them, in that order, gives up in other joints. There is nothing to glue there.
 pub(crate) fn touch(
     mesh: &Mesh,

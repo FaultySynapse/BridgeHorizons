@@ -29,8 +29,8 @@ pub enum JointType {
     /// One solid piece, with the material of the overlap there once. Only for similar materials.
     Merged,
     /// Both keep all of their material and are held to each other all over. The bolts themselves
-    /// are left out, as if their size and spacing had been chosen well. The ground makes room for a
-    /// member instead, and is bolted to it along the edge.
+    /// are left out, as if their size and spacing had been chosen well. The ground is only
+    /// bolted to a member along the edge, and bears it there.
     Bolted,
     /// One keeps the shared space, and the other is cut back to its edge and glued on there. Where
     /// the glue has let go, they are as in a sliding joint.
@@ -127,8 +127,8 @@ pub struct Joint {
     pub region: Outline,
     /// The one that would keep the shared space in a joint where only one does.
     pub kept: PartId,
-    /// Where the other one is cut back to, as straight pieces of the edge of the one that is kept.
-    /// Empty if neither is.
+    /// Where the other one is cut back to, or where a member that is bolted to the ground sits in it, as
+    /// straight pieces of the edge of the one that is kept. Empty in other joints.
     pub edge: Vec<[Point; 2]>,
     /// The types it could be. The first is what it is until the player chooses.
     pub choices: Vec<JointType>,
@@ -139,16 +139,27 @@ impl Joint {
         (self.between.iter()).any(|part| matches!(part, PartId::Anchor(_)))
     }
 
-    /// Whether only one of the two keeps the space they share. A member that is bolted to the ground
-    /// sits in a seat in it, so that the ground still bears it when the bolts have failed.
+    /// Whether only one of the two keeps the space they share.
     pub fn cuts_back(&self) -> bool {
-        self.joint.cuts_back() || (self.joint == JointType::Bolted && self.is_with_ground())
+        self.joint.cuts_back()
+    }
+
+    /// Whether the two only push on each other, and are only held, along an edge. A member that is
+    /// bolted to the ground sits in it like that, so that the ground still bears it when the bolts have
+    /// failed. The ground never breaks, so nothing has to be cut out of it for that, and whatever else
+    /// rests on it there still does.
+    pub fn meets_along_edge(&self) -> bool {
+        self.cuts_back() || self.is_seated()
+    }
+
+    fn is_seated(&self) -> bool {
+        self.joint == JointType::Bolted && self.is_with_ground() && !self.edge.is_empty()
     }
 
     /// What holds the two together, if it is something that can fail.
     pub fn bond(&self, a: &Material, b: &Material) -> Option<Bond> {
         match self.joint {
-            JointType::Bolted if self.is_with_ground() => Some(Bond::ANCHOR_BOLTS),
+            JointType::Bolted if self.is_seated() => Some(Bond::ANCHOR_BOLTS),
             JointType::Bolted => Some(Bond::bolts(a, b)),
             JointType::Glued { .. } => Some(Bond::GLUE),
             JointType::Merged | JointType::Slide { .. } | JointType::Separate => None,
@@ -442,10 +453,11 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
             .unwrap_or(joint.kept);
     }
     for joint in &mut joints {
-        if joint.joint == JointType::Bolted && joint.is_with_ground() {
+        let is_bolted_down = joint.joint == JointType::Bolted && joint.is_with_ground();
+        if is_bolted_down {
             joint.kept = a.id;
         }
-        if joint.cuts_back() {
+        if joint.cuts_back() || is_bolted_down {
             let (mut keeps, mut cut) = if joint.kept == a.id { (a, b) } else { (b, a) };
             // Nothing would be left of a part inside the other, so that one makes room instead.
             // Of two that are the same, the player's choice stays.
@@ -763,7 +775,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ground_makes_room_for_what_is_bolted_to_it() {
+    fn what_is_bolted_to_the_ground_sits_in_it() {
         // Of timber and half in the ground, which is stiffer.
         let mut beam = straight(&[(0.0, 0.0), (10.0, 0.0)]);
         beam.material = MaterialId::Timber;
@@ -779,7 +791,8 @@ mod tests {
             (JointType::Bolted, Beam(0))
         );
         assert_eq!(cut_back(&found, Beam(0)), []);
-        assert_eq!(cut_back(&found, Ground(0)), [found[0].region.clone()]);
+        assert_eq!(cut_back(&found, Ground(0)), []);
+        assert!(found[0].meets_along_edge());
         // Along its end and underside.
         let seat: f64 = (found[0].edge.iter()).map(|&[a, b]| (b - a).length()).sum();
         assert!((seat - 2.5).abs() < 1e-9, "{seat}");
@@ -787,7 +800,7 @@ mod tests {
         let post = straight(&[(8.0, -5.0), (8.0, 0.0)]);
         let found = joints_of(vec![beam, post], vec![]);
         assert_eq!(found[0].joint, JointType::Bolted);
-        assert!(!found[0].cuts_back() && found[0].edge.is_empty());
+        assert!(!found[0].meets_along_edge() && found[0].edge.is_empty());
     }
 
     fn circle(x: f64, y: f64, diameter: f64) -> Member {

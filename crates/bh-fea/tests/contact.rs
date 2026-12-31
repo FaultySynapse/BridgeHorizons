@@ -486,6 +486,24 @@ fn a_flexible_beam_may_lift_off_far_and_still_stand() {
 }
 
 #[test]
+fn a_part_that_has_lifted_off_its_seat_comes_to_rest_there() {
+    // Its seat is far stiffer than the beam, so counting it still would hardly let the beam move.
+    let (length, depth) = (10.0, 1.0);
+    let (model, bar) = resting(length, depth);
+    let tip = within(bar, [20, 2], [1.0, 0.5]);
+    let mut loads = Loads::new(&model);
+    loads.point(&model, tip, [0.0, 1e7]).unwrap();
+    let mut motion = Motion::new(model, &[DENSITY], 0.0).unwrap();
+    motion.rest(&loads).unwrap();
+    let expected = 1e7 * length.powi(3) / (3.0 * E * depth.powi(3) / 12.0);
+    let lift = motion.displacement_at(tip)[1];
+    assert!(
+        (lift / expected - 1.0).abs() < 0.02,
+        "{lift} not {expected}"
+    );
+}
+
+#[test]
 fn a_light_part_that_lifts_off_is_found_beside_a_heavy_load() {
     let (mut model, bar) = overhanging(2);
     // Beside the beam, a small block on the same seat.

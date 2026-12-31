@@ -331,6 +331,33 @@ fn falls_into_a_hole_but_rolls_over_a_crack() {
 }
 
 #[test]
+fn drives_over_what_is_let_into_the_ground() {
+    // None of these is road: a mast in the bank, and a girder that ends just below its top.
+    let level = member(
+        MaterialId::Steel,
+        CurveType::Straight,
+        &[(-11.0, -0.5, 1.0), (11.0, -0.5, 1.0)],
+    );
+    let mast = member(
+        MaterialId::Timber,
+        CurveType::Straight,
+        &[(-12.5, -2.0, 1.0), (-12.5, 6.0, 1.0)],
+    );
+    let girder = member(
+        MaterialId::Timber,
+        CurveType::Straight,
+        &[(-13.5, -0.5, 1.0), (-11.5, -0.5, 1.0)],
+    );
+    for other in [mast, girder] {
+        let recording = record(vec![road(level.clone()), other], &truck(20.0), 7.0);
+        let lowest =
+            (recording.vehicle.iter()).fold(f64::INFINITY, |y, state| y.min(state.position[1]));
+        assert!(lowest > 1.3, "{lowest}");
+        assert!(recording.vehicle.last().unwrap().position[0] > 12.0);
+    }
+}
+
+#[test]
 fn drives_up_a_step_after_clearing_a_hole() {
     // A hole of 1 m, then a step of 0.5 m.
     let members =

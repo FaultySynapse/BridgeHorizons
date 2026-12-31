@@ -50,7 +50,9 @@ pub(crate) fn merge(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> Ve
 /// in. `joints` are all those between the two.
 pub(crate) fn bolt(a: &Body, b: &Body, joints: &[&Joint], thickness: f64) -> Vec<(usize, Bond)> {
     let bolted: Vec<usize> = (0..joints.len())
-        .filter(|&joint| joints[joint].joint == JointType::Bolted && !joints[joint].cuts_back())
+        .filter(|&joint| {
+            joints[joint].joint == JointType::Bolted && !joints[joint].meets_along_edge()
+        })
         .collect();
     let bolts = bolted
         .first()

@@ -510,3 +510,31 @@ fn glue_a_curved_cable(placement: Placement) {
         assert!(analysis.is_ok(), "{out} {thick} {:?}", analysis.err());
     }
 }
+
+#[test]
+fn a_level_cable_hardly_sags_however_it_is_held_by_its_banks() {
+    // Its weight counts where it is held, because it pulls itself nearly straight.
+    for joint in [JointType::Bolted, JointType::Glued { kept: None }] {
+        for height in [0.05, 0.1, 0.2] {
+            let mut design = Structure::from(vec![cable((-12.0, -1.0), (12.0, -1.0), height)]);
+            design.joints = [-11.0, 11.0]
+                .into_iter()
+                .enumerate()
+                .map(|(bank, x)| JointSetting {
+                    between: [PartId::Member(0), PartId::Anchor(bank)],
+                    near: Point { x, y: -1.0 },
+                    joint,
+                })
+                .collect();
+            let analysis = Analysis::new(&design, &banks(), WIDTH).unwrap();
+            assert!(
+                analysis.sag() < 0.02,
+                "{joint:?} {height}: {}",
+                analysis.sag()
+            );
+            for bond in &analysis.under_own_weight().bonds {
+                assert!(bond.used < 0.5, "{joint:?} {height}: {}", bond.used);
+            }
+        }
+    }
+}

@@ -59,10 +59,12 @@ export function setJoint(design: Design, { between, near }: JointPlace, joint: J
 
 /**
  * One of the joint's choices, with what the player sees now written down. Else which of two alike is
- * kept could change with their order.
+ * kept could change with their order. What is bolted to the ground says nothing about it: there the
+ * member always seems kept, because it sits in the ground.
  */
-export function chosen({ kept }: JointShape, choice: JointType): JointType {
-  return 'kept' in choice ? { ...choice, kept: choice.kept ?? kept } : choice;
+export function chosen({ between, joint, kept }: JointShape, choice: JointType): JointType {
+  const isBoltedDown = joint.type === 'bolted' && between.some((part) => 'anchor' in part);
+  return 'kept' in choice && !isBoltedDown ? { ...choice, kept: choice.kept ?? kept } : choice;
 }
 
 /** The other part of a joint than the one that keeps the shared space. */

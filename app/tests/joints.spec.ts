@@ -57,7 +57,7 @@ test('chooses no interaction, which changes the cost, and undoes it', async ({
   await expect(type(page)).toHaveValue('bolted');
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
   await type(page).selectOption('separate');
-  await expect(hint(page)).toHaveText(/pass each other/);
+  await expect(hint(page)).toHaveText(/passes the ground without touching/);
   await expect(cost(page)).not.toHaveText(bolted ?? '');
   await press(page, 'Undo');
   await expect(type(page)).toHaveValue('bolted');
@@ -162,7 +162,7 @@ test('similar materials start out merged, and others cannot be', async ({ page, 
   await pickLeftJoint(page, hasTouch);
   await expect(type(page)).toHaveValue('merged');
   await type(page).selectOption('separate');
-  await expect(hint(page)).toHaveText(/pass each other/);
+  await expect(hint(page)).toHaveText(/passes the ground without touching/);
 });
 
 test('either part of a joint with an edge can keep the space', async ({ page, hasTouch }) => {
@@ -170,7 +170,7 @@ test('either part of a joint with an edge can keep the space', async ({ page, ha
   const other = page.getByRole('button', { name: 'Keep the other' });
   await expect(other).toBeHidden();
   await type(page).selectOption('slide');
-  await expect(hint(page)).toHaveText(/slide along the marked edge/);
+  await expect(hint(page)).toHaveText(/rests on the ground along the marked edge/);
   // The steel is kept, being stiffer, until the ground is.
   const whole = await cost(page).textContent();
   await press(page, 'Keep the other');
@@ -200,7 +200,7 @@ test('says how near a joint is to giving way, and when it does', async ({ page, 
   await expect(hint(page)).toHaveText(/% of what this joint can take/);
   // What only slides has nothing to give way.
   await type(page).selectOption('slide');
-  await expect(hint(page)).toHaveText(/slide along the marked edge/);
+  await expect(hint(page)).toHaveText(/rests on the ground along the marked edge/);
   await type(page).selectOption('bolted');
   await expect(hint(page)).toHaveText(new RegExp(` ${alone}%`));
 });
