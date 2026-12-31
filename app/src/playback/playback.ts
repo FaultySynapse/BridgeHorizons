@@ -16,10 +16,6 @@ export class Playback {
     return this.at;
   }
 
-  get end(): number {
-    return this.last;
-  }
-
   /** Null while paused. */
   get direction(): Direction | null {
     return this.running;

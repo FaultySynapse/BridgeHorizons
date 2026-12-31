@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, screenshot } from './drawing';
+import { drawStrongBridge, press, screenshot, wholeTest } from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
@@ -45,10 +45,9 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await drawStrongBridge(page);
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await press(page, 'Test');
-  const testing = () => page.workers().some((worker) => worker.url().includes('test-worker'));
   await expect(timeline(page)).toBeVisible();
-  await expect.poll(testing, { timeout: 20_000 }).toBe(false);
-  await timeline(page).fill((await timeline(page).getAttribute('max')) ?? '');
+  const end = await wholeTest(page);
+  await timeline(page).fill(end);
   await expect(page.locator('.hint')).toHaveText('New under Goals, Scenarios: Heavy load');
 
   await openMap(page);

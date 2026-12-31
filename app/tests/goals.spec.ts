@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, press } from './drawing';
+import { drawBridge, drawStrongBridge, press, wholeTest } from './drawing';
 
 const goals = (page: Page) => page.getByRole('region', { name: 'Goals' });
 const verdict = (page: Page) => page.locator('.verdict');
@@ -14,8 +14,7 @@ async function runTest(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await press(page, 'Test');
   await expect(timeline(page)).toBeVisible();
-  const testing = () => page.workers().some((w) => w.url().includes('test-worker'));
-  await expect.poll(testing, { timeout: 20_000 }).toBe(false);
+  await wholeTest(page);
   await timeline(page).press('End');
 }
 
@@ -89,11 +88,10 @@ test('nothing is kept before playback shows it', async ({ page }) => {
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await press(page, 'Test');
   await press(page, 'Pause');
-  const testing = () => page.workers().some((w) => w.url().includes('test-worker'));
-  await expect.poll(testing, { timeout: 20_000 }).toBe(false);
+  const end = await wholeTest(page);
   await timeline(page).fill('2');
   await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(0);
-  await timeline(page).fill((await timeline(page).getAttribute('max')) ?? '');
+  await timeline(page).fill(end);
   await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(2);
 });
 

@@ -1,5 +1,5 @@
 import type { AnalysisMesh, AnalysisResult, TestRecording, VehicleState } from './engine';
-import { type Direction, Playback, Recording } from './playback';
+import { type Direction, Playback, Recording, Timeline } from './playback';
 import type { Layers } from './render/analysis-view';
 import { chooseExaggeration, largestMovement } from './render/deformation';
 import { fullForce } from './render/forces';
@@ -20,7 +20,8 @@ interface TestControls {
   show(shown: boolean): void;
   /** When something broke, and when a joint began to give way. */
   setMarks(breaks: number[], failures: number[]): void;
-  update(state: { time: number; end: number; direction: Direction | null }): void;
+  /** `length` is how much time the timeline spans. */
+  update(state: { time: number; length: number; direction: Direction | null }): void;
 }
 
 export interface Scales {
@@ -60,10 +61,11 @@ const LARGEST_SHARE = 4;
 /** Longest step in seconds, so that a pause by the browser does not skip part of the test. */
 const LONGEST_STEP = 0.1;
 
-/** Plays a recorded test in the 3D view. Asks for frames only while running, to save battery. */
+/** Plays a recorded test in the 3D view. Asks for frames only while something moves, to save battery. */
 export class TestPlayer {
   private readonly options: TestPlayerOptions;
   private readonly playback = new Playback();
+  private readonly timeline = new Timeline();
   private recording: Recording | null = null;
   private shownMesh: AnalysisMesh | null = null;
   private shownLayers: Layers | null = null;
@@ -110,6 +112,7 @@ export class TestPlayer {
     this.strained = [];
     this.fullStrain = 0;
     this.playback.seek(0);
+    this.timeline.reset(first.frames.at(-1)?.time ?? 0);
     // The first part shows all of the weight, which can take a moment to come on. Arrows then keep
     // their scale, so that a harder push looks harder.
     const { view, vehicleWeight } = this.options;
@@ -124,13 +127,17 @@ export class TestPlayer {
   add(part: TestRecording, complete: boolean): void {
     const { recording } = this;
     if (!recording) return;
+    // Nothing that arrives changes what came before it.
+    const isAtEnd = this.shownMesh === null || this.time >= recording.end;
     recording.add(part);
     this.playback.setEnd(recording.end, complete);
+    this.timeline.growTo(recording.end);
     this.firstBreak = recording.breaks[0] ?? Infinity;
     this.chooseEnlarged(part, recording);
     this.chooseStrained(part);
     this.options.controls.setMarks(recording.breaks, [...recording.failures.values()]);
-    this.draw();
+    if (isAtEnd) this.draw();
+    else this.showControls();
   }
 
   /** Forgets the test and clears the view. */
@@ -164,6 +171,12 @@ export class TestPlayer {
     this.draw();
   }
 
+  /** Whether the player has hold of the timeline, which then keeps its length. */
+  holdTimeline(held: boolean): void {
+    this.timeline.held = held;
+    if (this.active) this.showControls();
+  }
+
   setSpeed(speed: number): void {
     this.playback.speed = speed;
   }
@@ -177,15 +190,21 @@ export class TestPlayer {
     this.request = null;
     const passed = this.lastTick === null ? 0 : (now - this.lastTick) / 1000;
     this.lastTick = now;
-    this.playback.advance(Math.min(passed, LONGEST_STEP));
-    this.draw();
+    const seconds = Math.min(passed, LONGEST_STEP);
+    const before = this.time;
+    this.playback.advance(seconds);
+    this.timeline.advance(seconds, this.time);
+    if (this.time !== before) this.draw();
+    else this.showControls();
   };
 
   private draw(): void {
-    const { view, controls } = this.options;
-    const { time, end, direction } = this.playback;
+    const { view } = this.options;
+    const { time } = this;
     const moment = this.recording?.at(time);
     if (!moment) return;
+    // It can have gone past the end of the timeline, which is still growing.
+    this.timeline.advance(0, time);
     if (moment.mesh !== this.shownMesh) {
       this.shownMesh = moment.mesh;
       view.setAnalysisMesh(moment.mesh);
@@ -195,9 +214,18 @@ export class TestPlayer {
     this.updateScales(time);
     view.setAnalysisResult(moment.result);
     view.setVehicle(moment.vehicle);
-    controls.update({ time, end, direction });
+    this.showControls();
     this.options.onTime(time);
-    if (direction && this.request === null) this.request = requestAnimationFrame(this.tick);
+  }
+
+  /** Also asks for the next frame, if there will be something new to show. */
+  private showControls(): void {
+    const { time, direction } = this.playback;
+    this.options.controls.update({ time, length: this.timeline.length, direction });
+    if (this.request !== null) return;
+    if (direction || this.timeline.isGrowing) this.request = requestAnimationFrame(this.tick);
+    // The time until something moves again must not count.
+    else this.lastTick = null;
   }
 
   /** The same at each moment whichever way the test runs. */
