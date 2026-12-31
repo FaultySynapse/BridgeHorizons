@@ -2,6 +2,8 @@
 export interface ScreenPoint {
   x: number;
   y: number;
+  /** Whether a finger is there, which cannot be as precise as a mouse. */
+  touch?: boolean;
 }
 
 export interface GestureHandlers {

@@ -4,6 +4,14 @@ import { expect, type Page, type PageScreenshotOptions } from '@playwright/test'
 export const press = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
 
+/** The list that opens where a press could mean several things. */
+export const choices = (page: Page) => page.getByRole('group', { name: 'What to pick here' });
+
+/** Picks the first with such a name from that list. */
+export async function choose(page: Page, name: RegExp): Promise<void> {
+  await choices(page).getByRole('button', { name }).first().click();
+}
+
 /** Waits until the view shows everything that happened so far, which takes it until the next frame. */
 export const drawn = (page: Page) =>
   page.evaluate(

@@ -17,8 +17,9 @@ const MAX_WHEEL_EXPONENT = 0.5;
 export function listenToPointer(element: HTMLElement, handlers: PointerInputHandlers): void {
   const gestures = new Gestures(handlers);
   const locate = (event: MouseEvent): ScreenPoint => {
+    const touch = event instanceof PointerEvent && event.pointerType === 'touch';
     const { left, top } = element.getBoundingClientRect();
-    return { x: event.clientX - left, y: event.clientY - top };
+    return { x: event.clientX - left, y: event.clientY - top, touch };
   };
 
   element.addEventListener('pointerdown', (event) => {

@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest';
 import { addMember, circleAt } from '../editor';
-import type { Member } from '../engine';
-import { at, DESIGN, pixel, setup } from './fixture';
+import type { JointShape, Member } from '../engine';
+import { at, choose, DESIGN, jointAt, nameOf, offered, pixel, setup } from './fixture';
 
 type World = ReturnType<typeof setup>;
 
 /** With two level members of 10 m, at heights of 0 and 5 m. */
-function begin(design = DESIGN): World {
-  const world = setup(design);
+function begin(design = DESIGN, joints: JointShape[] = []): World {
+  const world = setup(design, joints);
   world.tools.toggle('pattern');
   return world;
 }
@@ -24,7 +24,8 @@ function drag({ tools }: World, from: [number, number], to: [number, number]): v
 }
 
 const members = ({ editor }: World): Member[] => editor.design.structure.members;
-const pointed = ({ tools }: World) => tools.parts?.pointed.map(({ member }) => member);
+const pointed = ({ tools }: World) => tools.pointed.among.map(nameOf);
+const picked = ({ tools }: World) => tools.pointed.picked;
 
 test('a drag shows a truss and then adds it, as one step to undo', () => {
   const world = begin();
@@ -51,7 +52,7 @@ test('two presses fill the space between two members', () => {
   world.tools.pickPattern('posts');
   press(world, 3, 0);
   expect(world.tools.filling).toBe('second');
-  expect(pointed(world)).toEqual([0]);
+  expect(picked(world)).toEqual({ kind: 'member', member: 0 });
   expect(members(world)).toHaveLength(2);
   press(world, 6, 5);
   expect(world.tools.filling).toBe('first');
@@ -96,11 +97,86 @@ test('lights up what a press would pick, but no ready-made shape', () => {
   const world = begin(addMember(DESIGN, circleAt('steel', at(5, 10), 0.5)));
   const { tools } = world;
   tools.hover(pixel(3, 5));
-  expect(pointed(world)).toEqual([1]);
+  expect(pointed(world)).toEqual(['member 1']);
   tools.hover(pixel(5, 10));
   expect(pointed(world)).toEqual([]);
   press(world, 5, 10);
   expect(tools.filling).toBe('first');
+});
+
+/** With a third member on the lower one, and a circle and a joint on both. */
+function beginCrowded(): World {
+  const [low] = DESIGN.structure.members as [Member];
+  const on = low.stations.map((s) => ({ ...s, position: at(s.position.x, 0.5) }));
+  const design = addMember(DESIGN, { ...low, stations: on });
+  return begin(addMember(design, circleAt('steel', at(5, 0.25), 0.5)), [jointAt(5, 0.25, 0)]);
+}
+
+test('offers the members that overlap, for the first and for the second', () => {
+  const world = beginCrowded();
+  const { tools } = world;
+  tools.pickPattern('posts');
+  tools.hover(pixel(5, 0.25));
+  expect(pointed(world)).toEqual(['member 2', 'member 0']);
+  press(world, 5, 0.25);
+  expect(offered(tools)).toEqual(['member 2', 'member 0']);
+  expect(tools.filling).toBe('first');
+  choose(tools, 'member 2');
+  expect(tools.choosing).toBeNull();
+  expect(picked(world)).toEqual({ kind: 'member', member: 2 });
+  press(world, 3, 5);
+  expect(members(world)[4]?.stations.map((s) => s.position)).toEqual([at(0, 0.5), at(0, 5)]);
+
+  world.draw();
+  press(world, 3, 5);
+  // The first one stays lit while the player chooses the second.
+  press(world, 1, 0.25);
+  const index = offered(tools)?.indexOf('member 0') ?? -1;
+  tools.lightChoice(index);
+  expect(tools.pointed).toMatchObject({ target: { member: 0 }, picked: { member: 1 } });
+  tools.choose(index);
+  expect(tools.filling).toBe('first');
+  expect(world.editor.design.pattern?.rails.map(([end]) => end?.position)).toEqual([
+    at(0, 5),
+    at(0, 0),
+  ]);
+});
+
+test('a press beside a member picks it, also where a shape is nearer', () => {
+  for (const y of [6.35, 6.05]) {
+    const world = begin(addMember(DESIGN, circleAt('steel', at(5, y), 0.5)));
+    press(world, 5, 5.7);
+    expect(picked(world)).toEqual({ kind: 'member', member: 1 });
+  }
+});
+
+test('zooming during a drag keeps what is drawn', () => {
+  const world = begin();
+  const { tools } = world;
+  tools.grab(pixel(0, 10));
+  tools.move(pixel(12, 13), true);
+  const { span } = tools;
+  tools.zoom(pixel(12, 13), 1.2);
+  expect(span).not.toBeNull();
+  expect(tools.span).toEqual(span);
+});
+
+test('Escape closes the list before it lets go of the first member, and undo closes both', () => {
+  const world = beginCrowded();
+  const { tools } = world;
+  const openSecond = () => {
+    press(world, 3, 5);
+    press(world, 5, 0.25);
+    expect(offered(tools)).toHaveLength(2);
+  };
+  openSecond();
+  tools.back();
+  expect([tools.choosing, tools.filling]).toEqual([null, 'second']);
+  tools.back();
+  expect([tools.active, tools.filling]).toEqual(['pattern', 'first']);
+  openSecond();
+  tools.undo();
+  expect([tools.choosing, tools.filling]).toEqual([null, 'first']);
 });
 
 test('a press waits until what was just made is drawn', () => {

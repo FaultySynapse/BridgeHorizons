@@ -62,6 +62,13 @@ export class ToolBar {
     root.append(bar);
   }
 
+  /** Moves the keys to the active tool, or else to the first. */
+  focus(): void {
+    const isActive = ([, tool]: [ToolId, HTMLButtonElement]) =>
+      tool.getAttribute('aria-pressed') === 'true';
+    (this.tools.find(isActive) ?? this.tools[0])?.[1].focus();
+  }
+
   update({ editing, tool, canUndo, canRedo }: ToolBarState): void {
     for (const [id, element] of this.tools) {
       element.hidden = !editing;

@@ -55,6 +55,8 @@ export interface ToolbarState extends ToolBarState {
   hasJoints: boolean;
   pattern: PatternState;
   trim: TrimState;
+  /** How many things a press could mean where the pointer is, and whether they are in a list now. */
+  choices: { count: number; listed: boolean };
   /** Why the latest shape is not possible, or null. */
   problem: string | null;
   /** Why own weight cannot be shown, or null. */
@@ -103,6 +105,13 @@ export class Toolbar {
     this.member.focus();
   }
 
+  /** Moves the keys to the controls for what is selected, or else to the tools. */
+  focusSelected(): void {
+    if (this.joint.shown) this.joint.focus();
+    else if (this.member.shown) this.member.focus();
+    else this.bar.focus();
+  }
+
   update(state: ToolbarState): void {
     const { editing, tool, newStyle, newShape, joint, selected, loads } = state;
     const building = tool === 'build';
@@ -145,11 +154,20 @@ export function hintFor(state: ToolbarState): string {
     return state.started ? 'Press where it ends' : 'Drag from where the member starts to its end';
   }
   if (tool === 'shape') return shapeHint(state.newShape);
-  if (tool === 'pattern') return patternHint(state.pattern);
+  if (tool === 'pattern') {
+    const { choices, pattern } = state;
+    const isUnclear = choices.count > 1 && (choices.listed || pattern.filling !== 'no room');
+    return isUnclear ? choiceHint(choices) : patternHint(pattern);
+  }
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
+  if (tool !== 'trim' && state.choices.count > 1) return choiceHint(state.choices);
   if (tool === 'joint') return joint ? jointHint(joint) : jointToolHint(state.hasJoints);
   if (tool === 'trim') return trimHint(state.trim);
   if (tool === 'load') return loadHint(loads);
   if (joint) return jointHint(joint);
   return selected ? memberHint(selected) : note;
+}
+
+function choiceHint({ count, listed }: ToolbarState['choices']): string {
+  return listed ? 'Several things are here. Pick one' : `${count} things are here. Press to choose`;
 }

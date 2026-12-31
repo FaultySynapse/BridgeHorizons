@@ -26,7 +26,7 @@ import {
   snapToGrid,
   thicken,
 } from '../editor';
-import { isInside, pointWithin } from '../editor/hit';
+import { isInside, pointsWithin, pointWithin } from '../editor/hit';
 import type { Subject } from '../editor/live-shapes';
 import type { Member, Point, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
@@ -264,6 +264,14 @@ export class Shaping {
   pointAt(at: ScreenPoint, place: Point, reach: number): number | null {
     const points = this.member?.stations.map(({ position }) => position) ?? [];
     return pointWithin(points, place, this.targets.reachAt(at, reach));
+  }
+
+  /** The points of the member that a press could mean: the nearest, and those hardly further away. */
+  pointsAt(at: ScreenPoint): number[] {
+    const place = this.options.camera.pointAt(at);
+    if (!place) return [];
+    const points = this.member?.stations.map(({ position }) => position) ?? [];
+    return pointsWithin(points, place, this.targets.reachAt(at, REACH), this.targets.slackAt(at));
   }
 
   private get member(): Member | null {
