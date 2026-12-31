@@ -2,6 +2,7 @@ import type { DevState } from '../dev-mode';
 import type { Achievement, Route, Site, Vehicle } from '../engine';
 import type { Access } from '../progress';
 import type { VehicleLook } from '../vehicle-look';
+import { ConfirmDialog } from './confirm-dialog';
 import { describeAchievement, nameAchievement } from './goal-text';
 import { type IconName, icon } from './icons';
 import { medal, setEarned } from './medal';
@@ -50,15 +51,22 @@ export class ScenarioMap {
 
   private readonly devButton = document.createElement('button');
   private readonly unlockButton = document.createElement('button');
+  private readonly clearButton = document.createElement('button');
   private dev: DevState = 'off';
 
   private readonly onBuy: (id: string) => void;
 
   /**
-   * `onBuy` is called when the player pays to open a scenario, and `onDev` when they change dev
-   * mode. Show the outcome with `update`.
+   * `onBuy` is called when the player pays to open a scenario, `onDev` when they change dev mode,
+   * and `onClear` once they are sure that they want to lose all progress. Show the outcome with
+   * `update`.
    */
-  constructor(root: HTMLElement, onBuy: (id: string) => void, onDev: (state: DevState) => void) {
+  constructor(
+    root: HTMLElement,
+    onBuy: (id: string) => void,
+    onDev: (state: DevState) => void,
+    onClear: () => void,
+  ) {
     this.onBuy = onBuy;
     this.dialog.className = 'map';
     this.dialog.setAttribute('aria-label', 'Scenarios');
@@ -88,7 +96,7 @@ export class ScenarioMap {
     });
     // PLACEHOLDER: in reach of every player for now (#212).
     const footer = document.createElement('footer');
-    for (const button of [this.devButton, this.unlockButton]) {
+    for (const button of [this.devButton, this.unlockButton, this.clearButton]) {
       button.type = 'button';
       button.className = 'sign-button';
       footer.append(button);
@@ -97,6 +105,18 @@ export class ScenarioMap {
     this.unlockButton.addEventListener('click', () =>
       onDev(this.dev === 'unlocked' ? 'on' : 'unlocked'),
     );
+    this.clearButton.textContent = 'Clear progress';
+    const sure = new ConfirmDialog(
+      this.dialog,
+      {
+        title: 'Clear all progress?',
+        text: 'Every pass, medal and point is lost, and scenarios lock again. Your bridges stay. This cannot be undone.',
+        yes: 'Clear it all',
+        no: 'Keep it',
+      },
+      onClear,
+    );
+    this.clearButton.addEventListener('click', () => sure.open());
     // Keys must not reach the design behind it.
     this.dialog.addEventListener('keydown', (event) => event.stopPropagation());
     this.dialog.append(header, this.tree, footer);
@@ -122,6 +142,7 @@ export class ScenarioMap {
     this.dev = dev;
     this.devButton.textContent = dev === 'off' ? 'Dev mode' : 'Leave dev mode';
     this.unlockButton.hidden = dev === 'off';
+    this.clearButton.hidden = dev === 'off';
     this.unlockButton.textContent = dev === 'unlocked' ? 'Lock again' : 'Unlock all';
     this.tree.replaceChildren(this.list([first]));
   }

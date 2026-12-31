@@ -17,7 +17,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - **Cost** is a price per volume for each material, and a price for the area that each joint covers. Cost should be predictable and should not penalise strange shapes. A road surface is free.
 - **Progress** is a tree. Passing the main goals opens most scenarios. Some checkpoints and some branches also cost achievement points, which are used up. The player chooses what to open first.
 - **The scenario screen** fills the view, shows the achievements of each scenario as tokens, and has a styled tree. (v wrote "changeling tokens". We read this as challenge tokens. [#163](https://github.com/FaultySynapse/BridgeHorizons/issues/163))
-- **Dev mode**, with a button that unlocks all scenarios, makes it easier to test the others.
+- **Dev mode**, with a button that unlocks all scenarios, makes it easier to test the others. It also has an option to clear progress.
 
 ## Current direction
 
@@ -58,6 +58,7 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 - When a test opens a scenario, or earns enough points for one, a line says so as soon as playback shows the pass.
 - Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further, and the map says so. Designs and dev mode are not kept there either.
 - **Dev mode**, at the bottom of the scenario screen, brings up **Unlock all**, which opens every scenario until the player presses **Lock again** or leaves dev mode. It gives no passes, medals or points and spends none. What the player then passes or earns in a test counts as usual and is kept for now, so that scenario stays open without its price. Anyone can switch it on for now ([#212](https://github.com/FaultySynapse/BridgeHorizons/issues/212)).
+- **Clear progress**, also in dev mode, makes the game start as for a new player: no passes, medals, points or bought scenarios, and what dev mode unlocked is locked again. It asks first, because it cannot be undone. A test on screen ends. We read "progress" as not including the player's bridges, which stay.
 - The game starts in the first scenario, and later in the one played last. Each scenario keeps the player's latest design on the device, and brings it back. Undo then goes back to an empty site. A member that was still being drawn is not kept.
 - Each scenario has four or five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. All can be earned. Whether one design can earn them all depends on prices, which are not tuned.
 
