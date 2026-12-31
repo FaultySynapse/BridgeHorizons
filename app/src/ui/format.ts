@@ -7,6 +7,23 @@ export function formatCost(cost: number): string {
 /** For small numbers, whatever the unit. */
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
+const fineNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+
+/** A volume in cubic metres. Finer than others, because a little can cost a lot. */
+export function formatVolume(cubicMetres: number): string {
+  return `${fineNumber.format(cubicMetres)} m³`;
+}
+
+/** An area in square metres. */
+export function formatArea(squareMetres: number): string {
+  return `${number.format(squareMetres)} m²`;
+}
+
+/** A price for each unit of something. */
+export function formatRate(rate: number, unit: string): string {
+  return `$${number.format(rate)}/${unit}`;
+}
+
 /** A length in metres. */
 export function formatLength(metres: number): string {
   return `${number.format(metres)} m`;

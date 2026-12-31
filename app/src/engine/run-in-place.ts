@@ -1,4 +1,4 @@
-import init, { RecordedTest, structureCost } from './pkg/bh_wasm.js';
+import init, { costBreakdown, RecordedTest } from './pkg/bh_wasm.js';
 import wasm from './pkg/bh_wasm_bg.wasm?inline';
 import type { Structure, TestReport, TestSetting } from './types';
 
@@ -13,5 +13,5 @@ export async function testInPlace(
   await init({ module_or_path: wasm });
   const test = new RecordedTest(structure, site, width, challenge);
   while (!test.isOver()) test.record(10);
-  return { report: test.report(), cost: structureCost(structure, site, width) };
+  return { report: test.report(), cost: costBreakdown(structure, site, width).total };
 }

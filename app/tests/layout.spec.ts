@@ -33,6 +33,7 @@ const PANELS = [
   '.hud',
   '.goals-button',
   '.goals',
+  '.cost-panel',
   '.layers',
   '.verdict',
   '.hint',
@@ -136,6 +137,27 @@ async function expectRoomWithGoals(page: Page, state: string): Promise<void> {
   await press(page, 'Goals');
 }
 
+/** Tries every phone with what the cost is made up of. */
+async function expectRoomWithCosts(page: Page, state: string): Promise<void> {
+  const button = page.getByRole('button', { name: /^Cost / });
+  const panel = page.locator('.cost-panel');
+  await button.click();
+  await expect(panel).toBeVisible();
+  await expectRoom(page, `${state} with costs`, false);
+  for (const [width, height] of PHONES) {
+    await page.setViewportSize({ width, height });
+    const [cut, room] = await panel.evaluate((p) => [
+      p.scrollWidth - p.clientWidth,
+      p.clientHeight,
+    ]);
+    const at = `${state} with costs, ${width}×${height}`;
+    expect.soft(cut, at).toBeLessThanOrEqual(0);
+    expect.soft(room, at).toBeGreaterThan(60);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await button.click();
+}
+
 /** Presses the bridge at a place across the view, given as a fraction. */
 async function pressBridge(page: Page, x: number): Promise<void> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
@@ -154,6 +176,7 @@ test('nothing covers anything else in Build with a member selected, at any phone
 }) => {
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Build');
+  await expectRoomWithCosts(page, 'Build');
 });
 
 test('the menu at a point covers nothing else, and not the point, at any phone size', async ({
@@ -446,6 +469,7 @@ test('nothing covers anything else with stress and a member selected, at any pho
   await expect(page.getByText(/^Movement enlarged \d+×$/)).toBeVisible();
   await press(page, 'Forces');
   await expectRoomWithGoals(page, 'Stress with every layer');
+  await expectRoomWithCosts(page, 'Stress with every layer');
   await press(page, 'Strain');
   await expectRoom(page, 'Strain', false);
   await toggleTool(page, 'Loads');
