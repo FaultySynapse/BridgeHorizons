@@ -2,7 +2,6 @@ import {
   addPattern,
   confirmPattern,
   type Design,
-  isShape,
   type Pattern,
   type PatternKind,
   patternMembers,
@@ -186,7 +185,9 @@ export class PatternTool extends Tool {
 
   override viewMoved(): void {
     this.waitingTaps = [];
-    this.hover(null);
+    // A drag goes on from where it is.
+    if (this.busy) this.place = null;
+    else this.hover(null);
   }
 
   /** The truss that would be drawn if the drag ended here. */
@@ -241,11 +242,7 @@ export class PatternTool extends Tool {
   /** The members at a pixel that something can be built along. Ready-made shapes cannot. */
   private choicesAt(at: ScreenPoint | null): Choice[] {
     if (!at || !this.targets.upToDate) return [];
-    const { members } = this.options.drawn();
-    return this.targets.choicesAt(at).filter((choice) => {
-      const member = choice.kind === 'member' && members[choice.member];
-      return member && !isShape(member);
-    });
+    return this.targets.pathsAt(at);
   }
 
   private endDrag(): void {

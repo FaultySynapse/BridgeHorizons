@@ -1,6 +1,6 @@
-import { choiceFor, isCircle, selectedJoint } from '../editor';
+import { choiceFor, isCircle, isShape, selectedJoint } from '../editor';
 import { membersWithin } from '../editor/hit';
-import type { JointShape, MemberShape, Point } from '../engine';
+import type { JointShape, Member, MemberShape, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { Choice } from './choices';
 import type { ToolOptions } from './tool';
@@ -16,8 +16,10 @@ export const CROWDED_REACH = 11;
 const FINGER_SLACK = 8;
 const MOUSE_SLACK = 2;
 
-/** Takes the place of a shape that is passed over. */
-const NOWHERE: Pick<MemberShape, 'areas'> = { areas: [] };
+type Outline = Pick<MemberShape, 'areas'>;
+
+/** Takes the place of a member that is passed over. */
+const NOWHERE: Outline = { areas: [] };
 
 /** Finds what is drawn at a pixel. */
 export class Targets {
@@ -57,7 +59,8 @@ export class Targets {
   /** Everything that a press could mean, except points: circles, then joints, then members. */
   choicesAt(at: ScreenPoint): Choice[] {
     const circles = this.circlesAt(at);
-    const members = this.membersAt(at, circles.length === 0);
+    const nearby = circles.length === 0 ? this.options.drawn().shapes : [];
+    const members = this.membersAt(at, this.outlinesBut(isCircle), nearby);
     return [
       ...circles.map((member): Choice => ({ kind: 'member', member })),
       ...this.jointsAt(at, CROWDED_REACH).map((joint): Choice => ({ kind: 'joint', joint })),
@@ -65,6 +68,12 @@ export class Targets {
         .filter((member) => !circles.includes(member))
         .map((member): Choice => ({ kind: 'member', member })),
     ];
+  }
+
+  /** The members that a press could mean, as if circles and preset shapes were not there. */
+  pathsAt(at: ScreenPoint): Choice[] {
+    const paths = this.outlinesBut(isShape);
+    return this.membersAt(at, paths, paths).map((member) => ({ kind: 'member', member }));
   }
 
   /** The drawn joints under a pixel, or the nearest within reach if there are none. */
@@ -76,27 +85,30 @@ export class Targets {
 
   /** The indices of the circles under a pixel, or of the nearest within reach if there are none. */
   private circlesAt(at: ScreenPoint): number[] {
-    const { members, shapes } = this.options.drawn();
-    const circles = shapes.map((shape, index) => (isCircle(members[index]) ? shape : NOWHERE));
+    const circles = this.outlinesBut((member) => !isCircle(member));
     return this.nearest(circles, at, CROWDED_REACH);
   }
 
   /**
-   * The indices of the members under a pixel. While the bridge is bent out of place, the one that is
-   * seen there. If there are none, the one with another visible face there, and else, if `nearby`,
-   * those that are nearly under it. Circles count only then, because `circlesAt` finds the others.
+   * The indices of those of `around` under a pixel. While the bridge is bent out of place, the one
+   * that is seen there. If there are none, the one of `nearby` with another visible face there, and
+   * else those of `nearby` that are nearly under it.
    */
-  private membersAt(at: ScreenPoint, nearby: boolean): number[] {
-    const { camera, drawn } = this.options;
-    const { shapes, members } = drawn();
-    const around = shapes.map((shape, index) => (isCircle(members[index]) ? NOWHERE : shape));
+  private membersAt(at: ScreenPoint, around: Outline[], nearby: Outline[]): number[] {
+    const { camera } = this.options;
     const under = this.nearest(around, at, 0);
     const moved = camera.movedMemberAt(at);
-    if (moved !== null && !isCircle(members[moved]) && !under.includes(moved)) return [moved];
+    if (moved !== null && around[moved] !== NOWHERE && !under.includes(moved)) return [moved];
     if (under.length > 0) return under;
     const face = camera.memberAt(at);
-    if (face !== null) return [face];
-    return nearby ? this.nearest(shapes, at, REACH) : [];
+    if (face !== null && nearby[face] !== NOWHERE) return [face];
+    return this.nearest(nearby, at, REACH);
+  }
+
+  /** The outlines of all members by index, without those that are passed over. */
+  private outlinesBut(isPassed: (member: Member | undefined) => boolean): Outline[] {
+    const { members, shapes } = this.options.drawn();
+    return shapes.map((shape, index) => (isPassed(members[index]) ? NOWHERE : shape));
   }
 
   /** The pixel of a place that is close to another pixel. */
@@ -112,7 +124,7 @@ export class Targets {
     return this.reachAt(at, at.touch ? FINGER_SLACK : MOUSE_SLACK);
   }
 
-  private nearest(shapes: Pick<MemberShape, 'areas'>[], at: ScreenPoint, reach: number): number[] {
+  private nearest(shapes: Outline[], at: ScreenPoint, reach: number): number[] {
     const point = this.options.camera.pointAt(at);
     if (!point) return [];
     // The core rounds where edges are, and a press on one is on the member.

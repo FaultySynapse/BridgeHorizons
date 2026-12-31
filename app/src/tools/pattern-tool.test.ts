@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest';
 import { addMember, circleAt } from '../editor';
-import type { Member } from '../engine';
-import { at, choose, DESIGN, nameOf, offered, pixel, setup } from './fixture';
+import type { JointShape, Member } from '../engine';
+import { at, choose, DESIGN, jointAt, nameOf, offered, pixel, setup } from './fixture';
 
 type World = ReturnType<typeof setup>;
 
 /** With two level members of 10 m, at heights of 0 and 5 m. */
-function begin(design = DESIGN): World {
-  const world = setup(design);
+function begin(design = DESIGN, joints: JointShape[] = []): World {
+  const world = setup(design, joints);
   world.tools.toggle('pattern');
   return world;
 }
@@ -104,12 +104,12 @@ test('lights up what a press would pick, but no ready-made shape', () => {
   expect(tools.filling).toBe('first');
 });
 
-/** With a third member on the lower one, and a circle on both. */
+/** With a third member on the lower one, and a circle and a joint on both. */
 function beginCrowded(): World {
   const [low] = DESIGN.structure.members as [Member];
   const on = low.stations.map((s) => ({ ...s, position: at(s.position.x, 0.5) }));
   const design = addMember(DESIGN, { ...low, stations: on });
-  return begin(addMember(design, circleAt('steel', at(5, 0.25), 0.5)));
+  return begin(addMember(design, circleAt('steel', at(5, 0.25), 0.5)), [jointAt(5, 0.25, 0)]);
 }
 
 test('offers the members that overlap, for the first and for the second', () => {
@@ -140,6 +140,25 @@ test('offers the members that overlap, for the first and for the second', () => 
     at(0, 5),
     at(0, 0),
   ]);
+});
+
+test('a press beside a member picks it, also where a shape is nearer', () => {
+  for (const y of [6.35, 6.05]) {
+    const world = begin(addMember(DESIGN, circleAt('steel', at(5, y), 0.5)));
+    press(world, 5, 5.7);
+    expect(picked(world)).toEqual({ kind: 'member', member: 1 });
+  }
+});
+
+test('zooming during a drag keeps what is drawn', () => {
+  const world = begin();
+  const { tools } = world;
+  tools.grab(pixel(0, 10));
+  tools.move(pixel(12, 13), true);
+  const { span } = tools;
+  tools.zoom(pixel(12, 13), 1.2);
+  expect(span).not.toBeNull();
+  expect(tools.span).toEqual(span);
 });
 
 test('Escape closes the list before it lets go of the first member, and undo closes both', () => {
