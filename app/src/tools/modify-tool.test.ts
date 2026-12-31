@@ -168,6 +168,24 @@ test('a bend can be halfway between its neighbours where that is not on the grid
   expect(top()).toEqual(at(2.5, 6));
 });
 
+test('a member that lies beside its line is bent between the right points, from its line', () => {
+  const stations = [0, 4, 10].map((x) => ({ position: at(x, 5), height: 1 }));
+  for (const [placement, y] of [
+    ['left', 5.9],
+    ['right', 4.1],
+  ] as const) {
+    const members = [{ ...LEVEL, stations, placement }];
+    const design = { ...EMPTY_DESIGN, structure: { members, joints: [] } };
+    const { editor, tools } = setup({ ...design, selection: { member: 0, point: null } });
+    tools.grab(pixel(8.6, y));
+    tools.drop(pixel(8.6, y + 2), true);
+    const [bent] = editor.design.structure.members;
+    const places = bent?.stations.map(({ position }) => position);
+    expect(places).toEqual([at(0, 5), at(4, 5), at(9, 7), at(10, 5)]);
+    expect(bent?.placement).toBe(placement);
+  }
+});
+
 test('dragging an end makes the member longer, and tells how long it is', () => {
   const { tools, position } = setup(SELECTED);
   tools.grab(pixel(10, 5));

@@ -3,7 +3,7 @@
 use bh_fea::{MaterialPoint, Motion, Vec2};
 use bh_model::{
     Anchor, CurveType, JointSetting, JointType, Judge, MaterialId, Member, Moment, PartId,
-    PassRule, Point, Site, Station, Structure, Verdict,
+    PassRule, Placement, Point, Site, Station, Structure, Verdict,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, FRAMES_PER_SECOND, Force, LoadCase, OwnWeightOnly, Recording, SimError,
@@ -16,6 +16,7 @@ const WIDTH: f64 = 4.0;
 fn straight(material: MaterialId, points: &[(f64, f64, f64)]) -> Member {
     Member {
         road: false,
+        placement: Placement::default(),
         material,
         curve: CurveType::Straight,
         stations: points

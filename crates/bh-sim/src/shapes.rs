@@ -80,7 +80,7 @@ fn between(a: Vec2, b: Vec2, share: f64) -> Vec2 {
 
 #[cfg(test)]
 mod tests {
-    use bh_model::{CurveType, MaterialId, Member, Station};
+    use bh_model::{CurveType, MaterialId, Member, Placement, Station};
 
     use super::*;
     use crate::round::tests::{assert_sound, total};
@@ -101,6 +101,7 @@ mod tests {
                         curve,
                         stations: vec![end(20.0, 7.0), end(20.0 + x, 7.0 + y)],
                         road: false,
+                        placement: Placement::default(),
                     };
                     let area = if curve == Oval {
                         std::f64::consts::PI / 4.0 * height * x.hypot(y)
@@ -131,6 +132,7 @@ mod tests {
                         curve,
                         stations: vec![end(0.0), end(length)],
                         road: false,
+                        placement: Placement::default(),
                     };
                     assert_eq!(mesh(&member.as_shape().unwrap()), None);
                     let swept = sweep(&member, 0, &[]).unwrap();

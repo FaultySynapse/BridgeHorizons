@@ -80,6 +80,13 @@ pub fn member_axis(member: JsValue) -> Result<JsValue, JsError> {
     Ok(serde_wasm_bindgen::to_value(&axis)?)
 }
 
+/// The same along its line, through every point the player placed.
+#[wasm_bindgen(js_name = memberPath)]
+pub fn member_path(member: JsValue) -> Result<JsValue, JsError> {
+    let path = read::<Member>(member)?.path()?;
+    Ok(serde_wasm_bindgen::to_value(&path)?)
+}
+
 #[wasm_bindgen(js_name = withHeightProfile)]
 pub fn with_height_profile(member: JsValue, profile: JsValue) -> Result<JsValue, JsError> {
     let profile = read::<HeightProfile>(profile)?;

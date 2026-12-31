@@ -637,7 +637,7 @@ fn blame(PartError { part, reason }: PartError) -> SimError {
 
 #[cfg(test)]
 mod tests {
-    use bh_model::{CurveType, JointSetting, MaterialId, Point, Station};
+    use bh_model::{CurveType, JointSetting, MaterialId, Placement, Point, Station};
 
     use super::*;
     use crate::sweep::sweep;
@@ -646,6 +646,7 @@ mod tests {
     fn material_a_member_shares_with_itself_weighs_once() {
         let shape = |curve, height: f64, points: &[(f64, f64)]| Member {
             road: false,
+            placement: Placement::default(),
             material: MaterialId::Timber,
             curve,
             stations: (points.iter())
@@ -696,6 +697,7 @@ mod tests {
     fn cables_keep_their_elements_when_others_are_cut_away() {
         let straight = |material, points: [(f64, f64); 2], height| Member {
             road: false,
+            placement: Placement::default(),
             material,
             curve: CurveType::Straight,
             stations: (points.into_iter())

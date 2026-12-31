@@ -44,6 +44,7 @@ export type {
   Outline,
   PartId,
   PathType,
+  Placement,
   Point,
   Road,
   Route,
