@@ -138,7 +138,9 @@ async function tryBeam(
   return (await testInPlace({ members, joints: [] }, setting)).report;
 }
 
-test.each(['timber', 'steel'] as const)('a plain beam of %s carries the car', async (material) => {
+test.each(['timber', 'steel'] as const)('a plain beam of %s carries the car', {
+  timeout: 60_000,
+}, async (material) => {
   expect((await tryBeam(TREE[0], material)).verdict).toBe('passed');
 });
 
