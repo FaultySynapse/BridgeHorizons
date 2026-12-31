@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { CurveType, MaterialId, Member } from '../engine';
+import type { Achievement, CurveType, GoalPart, MaterialId, Member } from '../engine';
 import { testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
 import { HEAVY_LOAD } from './heavy-load';
@@ -33,10 +33,10 @@ const DESIGNS: Record<string, Member[][]> = {
       member('concrete', 'smooth', [-26, -2, 1.2], [-13, 0, 1.2], [0, -3, 1.2]),
       member('concrete', 'smooth', [0, -3, 1.2], [13, 0, 1.2], [26, -2, 1.2]),
     ],
-    // Arches as light as those of wood would snap the pier when the truck pushes from one side.
     [
-      member('timber', 'straight', [-27, 0, 1.3], [27, 0, 1.3]),
-      member('timber', 'straight', [0, -4, 1], [0, 0, 1]),
+      member('timber', 'straight', [-27, 0, 0.7], [27, 0, 0.7]),
+      member('timber', 'straight', [-0.5, -4, 0.6], [-6, 0, 0.6]),
+      member('timber', 'straight', [0.5, -4, 0.6], [6, 0, 0.6]),
     ],
   ],
   'long-gap': [
@@ -81,9 +81,12 @@ describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {
 });
 
 /** The first thing that anyone would try: a beam from bank to bank, as thick as it comes. */
-async function tryBeam({ scenario }: Stage, material: MaterialId) {
+async function tryBeam(
+  { scenario }: Stage,
+  material: MaterialId,
+  height = heightsOf(material).usual,
+) {
   const { from, to } = scenario.task.route;
-  const height = heightsOf(material).usual;
   // The banks are 4 m wide.
   const [a, b] = [from.x + 2, to.x - 2];
   const members = [
@@ -97,11 +100,11 @@ async function tryBeam({ scenario }: Stage, material: MaterialId) {
     ),
   ];
   const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
-  return (await testInPlace({ members, joints: [] }, setting)).report.verdict;
+  return (await testInPlace({ members, joints: [] }, setting)).report;
 }
 
 test.each(['timber', 'steel'] as const)('a plain beam of %s carries the car', async (material) => {
-  expect(await tryBeam(TREE[0], material)).toBe('passed');
+  expect((await tryBeam(TREE[0], material)).verdict).toBe('passed');
 });
 
 // On soft banks it is the ground that fails.
@@ -109,13 +112,36 @@ const HARDER = TREE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
 
 test.each(HARDER)('a plain beam fails in $scenario.name', { timeout: 60_000 }, async (stage) => {
   for (const material of ['timber', 'concrete'] as const) {
-    expect(await tryBeam(stage, material)).toBe('failed');
+    expect((await tryBeam(stage, material)).goal[0]?.type).toBe('notMet');
   }
 });
 
 test('a plain beam of steel does not carry the heavy truck', { timeout: 60_000 }, async () => {
   const stage = TREE.find(({ scenario }) => scenario === HEAVY_LOAD) ?? TREE[0];
-  expect(await tryBeam(stage, 'steel')).toBe('failed');
+  expect((await tryBeam(stage, 'steel')).goal[0]?.type).toBe('notMet');
+});
+
+test.each([
+  ['heavy-load', 1],
+  ['step-up', 0.7],
+  ['long-gap', 2.2],
+])('a plain beam thick enough for %s is over its budget', async (id, height) => {
+  const stage = TREE.find(({ scenario }) => scenario.id === id) ?? TREE[0];
+  const { verdict, goal } = await tryBeam(stage, 'timber', height);
+  expect(goal[0]?.type).toBe('met');
+  expect(goal[1]).toMatchObject({ type: 'notMet', reason: { type: 'overBudget' } });
+  expect(verdict).toBe('failed');
+});
+
+test.each(TREE)('$scenario.name has a budget above its cost targets', ({ scenario }) => {
+  const costs = ({ type, ...rest }: GoalPart | Achievement) =>
+    type === 'costsAtMost' && 'cost' in rest ? [rest.cost] : [];
+  const [budget = 0, ...others] = scenario.task.goal.flatMap(costs);
+  expect(budget).toBeGreaterThan(0);
+  expect(others).toEqual([]);
+  for (const target of Object.values(scenario.achievements).flatMap(costs)) {
+    expect(target).toBeLessThan(budget);
+  }
 });
 
 test.each(TREE)('$scenario.name shows the kind of vehicle that it has', ({ scenario }) => {

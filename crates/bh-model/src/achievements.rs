@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::joint::bodies;
+use crate::rules::is_within;
 use crate::{JointType, MaterialId, ModelError, Site, Structure, Verdict, joints};
 
 /// One optional achievement. Each scenario lists its own, with its own numbers.
@@ -85,8 +86,7 @@ impl Achievement {
     /// An achievement that the design already rules out is missed before any test.
     pub fn standing(&self, design: &Design, test: Option<&TestSoFar>) -> Standing {
         let within_reach = match self {
-            // Players see whole amounts, and what they see has to agree with this.
-            Self::CostsAtMost { cost: target } => design.cost.round() <= *target,
+            Self::CostsAtMost { cost: target } => is_within(design.cost, *target),
             Self::KeepsClearOfFailure { margin } => {
                 test.is_none_or(|test| test.peak_stress <= 1.0 - margin)
             }

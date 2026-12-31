@@ -36,6 +36,8 @@ const STANDING_MARKS: Record<AchievementStanding, Mark> = {
  * with the verdict of a test.
  */
 export class GoalPanel {
+  /** Says whether the player has met the main goal, with any design. */
+  private readonly goalHeading: HTMLElement;
   private readonly goalParts: HTMLLIElement[];
   private readonly achievements: HTMLLIElement[];
   private readonly verdict = document.createElement('p');
@@ -73,7 +75,10 @@ export class GoalPanel {
     others.append(icon('map'), 'Scenarios');
     others.addEventListener('click', onScenarios);
     title.append(name, others);
-    list.append(title, ...group('Goal', this.goalParts));
+    const [heading, parts] = group('Goal', this.goalParts);
+    heading.append(document.createElement('b'));
+    this.goalHeading = heading;
+    list.append(title, heading, parts);
     if (achievements.length > 0) list.append(...group('Achievements', this.achievements));
 
     const button = document.createElement('button');
@@ -98,7 +103,7 @@ export class GoalPanel {
 
   /** Points out what the player already has, whatever becomes of the present design. */
   showKept({ passed, achievements }: Kept): void {
-    for (const part of this.goalParts) tag(part, passed ? 'Passed' : '');
+    tag(this.goalHeading, passed ? 'Passed' : '');
     achievements.forEach((earned, i) => {
       const element = this.achievements[i];
       const token = element?.querySelector('.medal');
@@ -149,7 +154,7 @@ function mark(item: HTMLLIElement | undefined, to: Mark): void {
   sign.setAttribute('aria-label', MARKS[to].name);
 }
 
-function tag(item: HTMLLIElement | undefined, text: string): void {
+function tag(item: HTMLElement | undefined, text: string): void {
   const element = item?.querySelector('b');
   if (element) element.textContent = text;
 }
@@ -166,7 +171,7 @@ function item(text: string): HTMLLIElement {
   return element;
 }
 
-function group(title: string, items: HTMLElement[]): HTMLElement[] {
+function group(title: string, items: HTMLElement[]): [heading: HTMLElement, list: HTMLElement] {
   const heading = document.createElement('h2');
   heading.textContent = title;
   const list = document.createElement('ul');

@@ -13,12 +13,15 @@ export const MIDDLE_PIER: Scenario = {
   task: {
     vehicle: HEAVY_TRUCK,
     route: { from: { x: -29, y: 0 }, to: { x: 29, y: 0 } },
-    goal: [{ type: 'vehiclesCross', within: 60 }],
+    goal: [
+      { type: 'vehiclesCross', within: 60 },
+      { type: 'costsAtMost', cost: 10_500 },
+    ],
   },
   vehicleLook: 'truck',
   achievements: {
     thrifty: { type: 'costsAtMost', cost: 9000 },
-    sturdy: { type: 'keepsClearOfFailure', margin: 0.1 },
+    // None for a margin: no design that we tried has one within the budget.
     timber: { type: 'madeOnlyOf', materials: ['timber'] },
     boltless: { type: 'withoutJoints', joint: { type: 'bolted' } },
     shoestring: { type: 'costsAtMost', cost: 7000 },
