@@ -1,4 +1,4 @@
-import type { MemberArea, Point } from '../../engine';
+import type { MaterialId, MemberArea, Point } from '../../engine';
 import type { Place } from '../layout';
 import { grown, shared, without } from './areas';
 import type { Piece } from './pieces';
@@ -13,9 +13,11 @@ const CHAMFER = {
   steel: 0.008,
   cable: 0.06,
   soil: 0.03,
+  silt: 0.03,
+  rock: 0.03,
 };
 /** At most this share of the height. A rope is as good as round. */
-const CHAMFER_SHARE = { timber: 1 / 8, concrete: 1 / 8, steel: 1 / 8, cable: 1 / 3, soil: 1 / 8 };
+const chamferShare = (material: MaterialId) => (material === 'cable' ? 1 / 3 : 1 / 8);
 /** Thickness of a flange, and at most this share of the height of its member. */
 const FLANGE = 0.055;
 const FLANGE_SHARE = 0.2;
@@ -29,7 +31,7 @@ export function solid(workpiece: Workpiece): Piece[] {
   const { shape, place, areas, grain, members } = workpiece;
   const { material, axis } = shape;
   const lowest = Math.min(...axis.map(({ height }) => height));
-  const chamfer = Math.min(CHAMFER[material], CHAMFER_SHARE[material] * lowest);
+  const chamfer = Math.min(CHAMFER[material], chamferShare(material) * lowest);
   if (axis.length > 1 || material !== 'steel')
     return carve(workpiece, {
       surface: workpiece.planks ? 'plank' : material,

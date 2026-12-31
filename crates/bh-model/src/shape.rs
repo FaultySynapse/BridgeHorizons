@@ -144,7 +144,9 @@ impl Shape {
 fn upper_side(curve: CurveType) -> Option<Vec<Point>> {
     const OCTAGON: f64 = std::f64::consts::SQRT_2 - 1.0;
     let side: &[(f64, f64)] = match curve {
-        CurveType::Straight | CurveType::Smooth | CurveType::Circle => return None,
+        CurveType::Straight | CurveType::Smooth | CurveType::Circle | CurveType::Layer => {
+            return None;
+        }
         CurveType::Oval => {
             let half = OVAL_CORNERS / 2;
             let corner = |i: usize| {

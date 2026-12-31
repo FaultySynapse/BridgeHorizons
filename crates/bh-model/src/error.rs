@@ -11,6 +11,8 @@ pub enum ModelError {
     UnevenShape,
     NonFinitePosition,
     CoincidentStations,
+    /// The points of a layer of ground go from left to right.
+    LayerTurnsBack,
     InvalidHeight,
     InvalidWidth,
     /// The centreline turns back on itself too abruptly to follow. `station` is the nearest index.
@@ -32,6 +34,7 @@ impl fmt::Display for ModelError {
             Self::UnevenShape => "a shape needs the same height at both points",
             Self::NonFinitePosition => "a member point has an invalid position",
             Self::CoincidentStations => "neighbouring member points must not coincide",
+            Self::LayerTurnsBack => "a layer of ground has to go from left to right",
             Self::InvalidHeight => "member height must be positive and finite",
             Self::InvalidWidth => "structure width must be positive and finite",
         })
