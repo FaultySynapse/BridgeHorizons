@@ -1,4 +1,4 @@
-import type { WebGLRenderer } from 'three';
+import type { PerspectiveCamera, WebGLRenderer } from 'three';
 import {
   type JointType,
   type MaterialId,
@@ -490,7 +490,16 @@ const engine = startEngine();
 
 async function show(
   name: string,
-  { view, ground = true }: { view?: [number, number, number]; ground?: boolean },
+  {
+    view,
+    ground = true,
+    eye,
+  }: {
+    view?: [number, number, number];
+    ground?: boolean;
+    /** Looks from here instead, at the middle of the view. From where the game does not go too. */
+    eye?: [number, number, number];
+  },
 ) {
   const structure = SCENES[name]?.();
   if (!structure) throw new Error(`No scene ${name}`);
@@ -557,6 +566,14 @@ async function show(
     target: { x: tx, y: ty },
     distance,
   });
+  if (eye) {
+    const { camera } = viewport as unknown as { camera: PerspectiveCamera };
+    camera.position.set(...eye);
+    camera.lookAt(tx, ty, STRUCTURE_WIDTH / 2);
+    camera.near = 0.3;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
   (viewport as unknown as { draw(): void }).draw();
   return spent;
 }

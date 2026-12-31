@@ -3,6 +3,7 @@ import type { AnalysisMesh, AnalysisResult, Point } from '../../engine';
 import { type Held, hold, shiftOf } from '../held';
 import { Clinger, type Clinging, type Holding } from './cling';
 import { type Box, type Dress, grouped, type Piece, type Stud, type Surface } from './pieces';
+import { isIn, mix } from './plane';
 import { bothSides, StudView } from './surfaces';
 import { type Triangles, trianglesOf } from './triangles';
 
@@ -284,34 +285,43 @@ class Torn {
   private readonly parts: { mesh: Mesh; nodes: number[] }[] = [];
 
   constructor(mesh: AnalysisMesh, { pieces }: Dress, cracks: readonly Crack[]) {
-    const bodies = new Map<number, Piece>();
-    for (const piece of pieces) {
-      const [member] = piece.members;
-      if (piece.isBody) bodies.set(member, piece);
-    }
+    const bodies = grouped(
+      pieces.filter(({ isBody }) => isBody),
+      ({ members: [member] }) => member,
+    );
     const bySurface = new Map<Surface, { made: Triangles; nodes: number[] }>();
     for (const [member, from, to] of cracks) {
-      const body = bodies.get(member);
-      if (!body) continue;
-      const known = bySurface.get(body.surface);
-      const { made, nodes } = known ?? { made: { position: [], normal: [], uv: [] }, nodes: [] };
-      if (!known) bySurface.set(body.surface, { made, nodes });
-      const { back, front } = body;
-      for (const [node, z] of [
-        [from, back],
-        [to, back],
-        [to, front],
-        [from, back],
-        [to, front],
-        [from, front],
-      ] as const) {
-        const at = { x: mesh.nodes[2 * node] ?? 0, y: mesh.nodes[2 * node + 1] ?? 0 };
-        const [u, v] = body.grain(at);
-        nodes.push(node);
-        made.position.push(at.x, at.y, z);
-        // Shadows need one of some length.
-        made.normal.push(0, 0, 1);
-        made.uv.push(u + z, v);
+      const ends = [from, to].map((node) => ({
+        x: mesh.nodes[2 * node] ?? 0,
+        y: mesh.nodes[2 * node + 1] ?? 0,
+      })) as [Point, Point];
+      const middle = mix(...ends, 0.5);
+      for (const body of bodies.get(member) ?? []) {
+        // Not in a pocket, or where it is cut to fit another.
+        if (!isIn(middle, body.area)) continue;
+        const known = bySurface.get(body.surface);
+        const { made, nodes } = known ?? { made: { position: [], normal: [], uv: [] }, nodes: [] };
+        if (!known) bySurface.set(body.surface, { made, nodes });
+        const { back, front, twinAbout } = body;
+        const sides = [[back, front]];
+        if (twinAbout !== undefined) sides.push([2 * twinAbout - front, 2 * twinAbout - back]);
+        for (const [back = 0, front = 0] of sides)
+          for (const [node, z] of [
+            [from, back],
+            [to, back],
+            [to, front],
+            [from, back],
+            [to, front],
+            [from, front],
+          ] as const) {
+            const at = { x: mesh.nodes[2 * node] ?? 0, y: mesh.nodes[2 * node + 1] ?? 0 };
+            const [u, v] = body.grain(at);
+            nodes.push(node);
+            made.position.push(at.x, at.y, z);
+            // Shadows need one of some length.
+            made.normal.push(0, 0, 1);
+            made.uv.push(u + z, v);
+          }
       }
     }
     for (const [surface, { made, nodes }] of bySurface) {

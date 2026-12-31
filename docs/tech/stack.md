@@ -6,7 +6,7 @@ Chosen in December 2026. Revisit if a reason below stops being true.
 | --- | --- |
 | Simulation and game rules | Rust, compiled to WebAssembly |
 | Merging outlines | [i_overlay](https://github.com/iShape-Rust/iOverlay), pure Rust |
-| 3D view | three.js on WebGL 2 |
+| 3D view | three.js on WebGL 2, with [clipper2-ts](https://www.npmjs.com/package/clipper2-ts) to cut shapes for the looks of joints |
 | Interface | HTML and TypeScript, built with Vite |
 | Lettering of menus | [Overpass](https://github.com/RedHatOfficial/Overpass), 40 kB, under the [Open Font License](../../app/public/overpass-font-license.txt) |
 | Hosting | GitHub Pages: static files, no server. [CI](../../.github/workflows/ci.yml) publishes `main` once its checks pass |

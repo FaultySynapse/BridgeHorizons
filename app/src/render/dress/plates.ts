@@ -1,4 +1,4 @@
-import type { MemberArea, MemberShape, Point } from '../../engine';
+import type { MemberArea, Point } from '../../engine';
 import type { Meeting, Role } from './meetings';
 import {
   add,
@@ -7,7 +7,6 @@ import {
   cross,
   hasRoom,
   hull,
-  isOn,
   left,
   length,
   minus,
@@ -162,17 +161,4 @@ function sizeOf({ outline }: MemberArea): Point {
   const points = pointsOf(outline);
   const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
   return { x: Math.max(...xs) - Math.min(...xs), y: Math.max(...ys) - Math.min(...ys) };
-}
-
-/** A plate across a member where it goes into concrete, seen from its edge. */
-export function collarAt({ axis, on, ends }: Role, concrete: MemberShape): MemberArea | null {
-  if (!ends) return null;
-  for (let d = 0; d < axis.length; d += 0.02) {
-    const { at, way, height } = axis.at(on.s - ends * d);
-    if (isOn(at, concrete)) continue;
-    const [thin, wide] = [0.03, height / 2 + 0.05];
-    const corner = (u: number, v: number) => add(add(at, way, u * thin), left(way), v * wide);
-    return areaOf([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]);
-  }
-  return null;
 }
