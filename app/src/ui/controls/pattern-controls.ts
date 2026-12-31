@@ -1,11 +1,12 @@
 import type { MaterialId } from '../../engine';
+import type { Offer } from '../../skill';
 import type { PatternChoice } from '../../tools';
 import { group, signButton, stepButton } from '../elements';
 import { formatHeights } from '../format';
 import { icon } from '../icons';
 import { PickButton } from '../pick-button';
 import { type PullActions, pullButtonFor } from '../pull-button';
-import { materialPicker, type Style } from './style-pickers';
+import { limitMaterials, materialPicker, type Style } from './style-pickers';
 
 export interface MadePattern {
   count: number;
@@ -99,16 +100,17 @@ export class PatternControls {
   }
 
   /** Null while the tool is not active. */
-  update(state: PatternState | null): void {
+  update(state: PatternState | null, offer: Offer): void {
     const made = state?.made ?? null;
     this.made.hidden = !made;
     this.group.hidden = !state;
     if (!state) return;
     this.kind.show(state.kind);
+    limitMaterials(this.material, offer);
     this.material.show(state.material);
     const isCopies = state.kind === 'copies';
     // Copies are of the same material as what they are of.
-    this.material.hidden = isCopies;
+    if (isCopies) this.material.hidden = true;
     // What was made can become another pattern, but patterns and copies cannot become each other.
     this.kind.hidden = isCopies && made !== null;
     const copies = [...this.kind.select.options].find(({ value }) => value === 'copies');

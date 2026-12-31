@@ -1,4 +1,4 @@
-import { mapOf, newlyOpen, scenarioAt } from './campaign';
+import { mapOf, newlyOpen, nextAfter, offerIn, scenarioAt, withLessons } from './campaign';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
 import {
@@ -77,8 +77,9 @@ import { stressSwatches } from './render/stress-scale';
 import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
 import { SavedDesigns } from './saved-designs';
-import { challengeOf, TREE } from './scenarios';
+import { challengeOf, type Lesson, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
+import { EVERYTHING, type Offer, offeredMaterials } from './skill';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
 import { type Drawn, Toolbox } from './tools';
@@ -119,7 +120,10 @@ const LOAD_REACH = 22;
 /** How much of the view the small pictures in a list show, in CSS pixels. */
 const PICTURED = 160;
 
-const progress = new ProgressStore(() => window.localStorage);
+const progress = new ProgressStore(
+  () => window.localStorage,
+  (all) => withLessons(TREE, all),
+);
 const dev = new DevMode(() => window.localStorage);
 // Moving to another one loads the page again, so nothing of the last one can stay behind.
 const designs = new SavedDesigns(() => window.localStorage);
@@ -131,7 +135,9 @@ const scenario = scenarioAt(
   dev.unlocksAll,
 );
 const challenge = challengeOf(scenario);
-const { site } = scenario;
+const { site, lesson } = scenario;
+/** What the player can use here. It only ever grows until they leave. */
+let offer: Offer = offerIn(scenario, TREE, progress.all, dev.unlocksAll);
 
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
@@ -161,7 +167,14 @@ const hud = new Hud(
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const map = new ScenarioMap(document.body, buyScenario, switchDev, clearProgress);
+const map = new ScenarioMap(
+  document.body,
+  buyScenario,
+  skipLesson,
+  switchDev,
+  () => offerMore(EVERYTHING),
+  clearProgress,
+);
 const goals = new GoalPanel(
   ui,
   header,
@@ -175,7 +188,7 @@ const goals = new GoalPanel(
 showKept();
 
 const engine = startEngine();
-const editor = new Editor(EMPTY_DESIGN, () => {
+const editor = new Editor(startOf(lesson), () => {
   tools.designChanged();
   profiles.designChanged();
   show();
@@ -208,8 +221,8 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   };
   problem = latest.problem;
   // Its shapes are possible. At the start, or once a design from before was refused, there is nothing
-  // of the player's own to save yet, and what is stored must stay.
-  if ((editor.canUndo || editor.canRedo) && settled()) {
+  // of the player's own to save yet, and what is stored must stay. A lesson starts afresh each time.
+  if (!lesson && (editor.canUndo || editor.canRedo) && settled()) {
     designs.save(scenario.id, editor.design.structure);
   }
   roadPicked = latest.road.picked && latest.road.members.length > 0;
@@ -246,7 +259,12 @@ const tools = new Toolbox({
   stepsOf: heightsOf,
   pixelsPerStep: PIXELS_PER_STEP,
   fineness: FINENESS,
-  style: { material: scenario.materials[0], curve: FIRST_CURVE, side: FIRST_SIDE },
+  style: {
+    material: offeredMaterials(offer, scenario.materials)[0] ?? scenario.materials[0],
+    curve: FIRST_CURVE,
+    side: FIRST_SIDE,
+  },
+  canBend: () => offer.has('bend'),
   shape: FIRST_SHAPE,
   pattern: FIRST_PATTERN,
   patterns: { limits: PATTERN_LIMITS, heightOf: patternHeightOf },
@@ -310,6 +328,7 @@ const layers = new LayersPanel(
   { stress: stressSwatches(), forces: FORCE_COLOURS },
   switchLayers,
 );
+layers.offer(offer.has('layers'));
 const player: TestPlayer = new TestPlayer({
   view: viewport,
   controls: new PlaybackPanel(dock, TEST_SPEEDS, {
@@ -471,10 +490,22 @@ for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
-const left = designs.enter(scenario.id);
+const kept = designs.enter(scenario.id);
+const left = lesson ? null : kept;
 // As an edit, so that it is taken back if it is no longer possible. This also shows it.
 if (left) editor.apply((design) => ({ ...design, structure: left }));
 else show();
+
+/** What is there when the player comes in. Undo never goes back further. */
+function startOf(lesson: Lesson | undefined): Design {
+  if (!lesson?.start) return EMPTY_DESIGN;
+  const { start, selected } = lesson;
+  return {
+    ...EMPTY_DESIGN,
+    structure: { members: [...start], joints: [] },
+    selection: selected === undefined ? null : { member: selected, point: null },
+  };
+}
 
 async function showGround(): Promise<void> {
   const members = site.anchors.map(({ body }) => body);
@@ -584,8 +615,8 @@ function showScore(time = player.active ? player.time : 0): void {
     status.state === 'playing'
       ? scoreAt(status.report, time)
       : scoreOfDesign(outcomesSoFar, withinReach);
-  goals.update(score);
   if (score.verdict === 'passed') keep(score.achievements);
+  goals.update(score, nextAfter(scenario, TREE, progress.all, dev.unlocksAll));
 }
 
 /** Saves a pass. Only once playback shows it, so that the list does not give it away. */
@@ -613,10 +644,25 @@ function buyScenario(id: string): void {
   showToolbar();
 }
 
-function switchDev(state: DevState): void {
-  dev.set(state);
+/** The player gets what it teaches all the same. */
+function skipLesson(id: string): void {
+  progress.addPass(id, []);
+  showKept();
+  offerMore(offerIn(scenario, TREE, progress.all, dev.unlocksAll));
+}
+
+/** Never takes anything away, because the player may be using it. */
+function offerMore(more: Offer): void {
+  offer = new Set([...offer, ...more]);
+  layers.offer(offer.has('layers'));
   updateMap();
   showToolbar();
+  showHandles();
+}
+
+function switchDev(state: DevState): void {
+  dev.set(state);
+  offerMore(offerIn(scenario, TREE, progress.all, dev.unlocksAll));
 }
 
 /** The game goes on as for a new player, except that the designs stay. */
@@ -632,7 +678,8 @@ function clearProgress(): void {
 
 function updateMap(): void {
   const first = mapOf(TREE, progress.all, scenario, dev.unlocksAll);
-  map.update(pointsLeft(progress.all), first, progress.lasts, dev.state);
+  const hasAll = offer.size === EVERYTHING.size;
+  map.update(pointsLeft(progress.all), first, progress.lasts, dev.state, hasAll);
 }
 
 function showKept(): void {
@@ -745,8 +792,10 @@ function settled(): boolean {
 /** What to say about the test, or an empty string. */
 function testNote(): string {
   const { status } = designTest;
+  // The verdict leads to the next one already.
+  const next = nextAfter(scenario, TREE, progress.all, dev.unlocksAll)?.name;
   const opened = progressBefore
-    ? newlyOpen(TREE, progressBefore, progress.all, dev.unlocksAll)
+    ? newlyOpen(TREE, progressBefore, progress.all, dev.unlocksAll).filter((name) => name !== next)
     : [];
   switch (status.state) {
     case 'none':
@@ -765,7 +814,9 @@ function testNote(): string {
 }
 
 function roadNote(): string {
-  return roadPicked ? 'No member is marked as road, so the game picked one' : '';
+  return roadPicked && offer.has('road')
+    ? 'No member is marked as road, so the game picked one'
+    : '';
 }
 
 function show(): void {
@@ -820,7 +871,7 @@ function choiceState(): ChoiceListState | null {
 function showPointMenu(): void {
   const { point, dragged, choosing } = tools;
   // One floating menu at a time.
-  const at = !choosing && point && viewport.pixelAt(point.position);
+  const at = !choosing && offer.has('bend') && point && viewport.pixelAt(point.position);
   const { clientWidth, clientHeight } = canvas;
   const inView = at && at.x >= 0 && at.y >= 0 && at.x <= clientWidth && at.y <= clientHeight;
   const now = selectedMember(dragged)?.stations[dragged.selection?.point ?? -1];
@@ -829,7 +880,16 @@ function showPointMenu(): void {
   const held = tools.pulls !== null;
   const canRemove = canRemovePoint(editor.design);
   pointMenu.update(
-    shows ? { at, line: selectedLine(), height: now.height, canRemove, held } : null,
+    shows
+      ? {
+          at,
+          line: selectedLine(),
+          height: now.height,
+          canRemove,
+          canThicken: offer.has('height'),
+          held,
+        }
+      : null,
   );
 }
 
@@ -899,6 +959,7 @@ function showToolbar(): void {
   toolbar.update({
     editing: modes.rules.edit,
     tool: tools.active,
+    offer,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
     newStyle: tools.style,
     newShape: tools.shape,

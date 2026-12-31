@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest';
-import { mapOf, newlyOpen, scenarioAt } from './campaign';
+import { mapOf, newlyOpen, nextAfter, offerIn, scenarioAt, withLessons } from './campaign';
 import type { Progress } from './progress';
 import type { Stage } from './scenarios';
-import { TREE } from './scenarios';
+import { FIRST_CROSSING } from './scenarios/first-crossing';
+import { EVERYTHING, type Skill } from './skill';
 
 const stage = (id: string, after: string | null, price: number): Stage => ({
-  scenario: { ...TREE[0].scenario, id, name: id.toUpperCase() },
+  scenario: { ...FIRST_CROSSING, id, name: id.toUpperCase() },
   after,
   price,
 });
@@ -79,4 +80,63 @@ test('the map follows the tree', () => {
   expect(river).toMatchObject({ current: true, afterName: 'GAP', href: '?scenario=river' });
   expect(river?.next.map(({ id, access }) => [id, access.state])).toEqual([['sea', 'locked']]);
   expect(hill?.access).toEqual({ state: 'forSale', affordable: true });
+});
+
+const lesson = (id: string, after: string | null, offers: Skill[], brings: Skill[] = []): Stage => {
+  const { scenario, ...rest } = stage(id, after, 0);
+  return { ...rest, scenario: { ...scenario, achievements: {}, lesson: { offers } }, brings };
+};
+const taught = [
+  lesson('draw', null, ['build', 'timber']),
+  stage('gap', 'draw', 0),
+  lesson('bend', 'gap', ['bend', 'timber'], ['steel']),
+  stage('river', 'bend', 0),
+  stage('hill', 'bend', 2),
+] as const;
+const offered = (index: 0 | 1 | 2 | 3, progress: Progress, unlocksAll = false) =>
+  [...offerIn(taught[index].scenario, taught, progress, unlocksAll)].sort();
+const passedAll = (...ids: string[]) => ({
+  passed: Object.fromEntries(ids.map((id) => [id, { achievements: [] }])),
+  bought: {},
+});
+
+test('a lesson offers only what it is about, whatever the player has learned', () => {
+  expect(offered(0, none)).toEqual(['build', 'timber']);
+  expect(offered(2, passedAll('draw', 'gap', 'bend'), true)).toEqual(['bend', 'timber']);
+});
+
+test('a challenge offers all that was learned, also later on', () => {
+  expect(offered(1, passedAll('draw'))).toEqual(['build', 'timber']);
+  expect(offered(1, passedAll('draw', 'gap'))).toEqual(['build', 'timber']);
+  const learned = ['bend', 'build', 'steel', 'timber'];
+  expect(offered(1, passedAll('draw', 'gap', 'bend'))).toEqual(learned);
+  expect(offered(3, passedAll('draw', 'gap', 'bend'))).toEqual(learned);
+  expect(offered(1, none, true)).toHaveLength(EVERYTHING.size);
+});
+
+test('those who are past a new lesson have learned it', () => {
+  // The challenges in between are not counted, because they were not met.
+  expect(Object.keys(withLessons(taught, passedAll('river')).passed).sort()).toEqual([
+    'bend',
+    'draw',
+    'river',
+  ]);
+  const bought = { passed: {}, bought: { hill: 2 } };
+  expect(Object.keys(withLessons(taught, bought).passed).sort()).toEqual(['bend', 'draw']);
+  const first = passedAll('gap');
+  expect(Object.keys(withLessons(taught, first).passed).sort()).toEqual(['draw', 'gap']);
+  // Nothing new, so nothing to save. One that is no longer in the game changes nothing.
+  const complete = passedAll('draw', 'gap', 'gone');
+  expect(withLessons(taught, complete)).toBe(complete);
+});
+
+test('leads on to what is open and not passed yet', () => {
+  const next = (index: 0 | 1 | 2, progress: Progress, unlocksAll = false) =>
+    nextAfter(taught[index].scenario, taught, progress, unlocksAll);
+  expect(next(0, none)).toBeNull();
+  expect(next(0, passedAll('draw'))).toEqual({ name: 'GAP', href: '?scenario=gap' });
+  expect(next(0, passedAll('draw', 'gap'))).toBeNull();
+  // What costs points takes a choice of the player.
+  expect(next(2, passedAll('bend', 'river'))).toBeNull();
+  expect(next(2, passedAll('bend', 'river'), true)?.name).toBe('HILL');
 });

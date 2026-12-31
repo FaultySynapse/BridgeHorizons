@@ -44,13 +44,15 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 
 What works now, as a placeholder. The scenarios, their order and their numbers only serve to try out the tree:
 
+Before and after First crossing there are lessons, which the [tutorial](tutorial.md) describes. They offer few tools, have no achievements and can be skipped. A challenge offers what the player has learned, of the materials that it has.
+
 | Scenario | What is special | [Place](vision.md#places) | Budget | Opens after | Points |
 | --- | --- | --- | --- | --- | --- |
-| First crossing | A car of 1.5 tonnes over 20 m | Forest river | $9,000 | | |
-| Heavy load | A truck of 60 tonnes over 30 m | City over a road | $6,500 | First crossing | |
+| First crossing | A car of 1.5 tonnes over 20 m | Forest river | $9,000 | Stiffer plank, a lesson | |
+| Heavy load | A truck of 60 tonnes over 30 m | City over a road | $6,500 | Prop it up, a lesson | |
 | Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway | City river | $10,500 | Heavy load | 4 |
 | Long gap | The heavy truck over 50 m, with nothing to stand on | Shipping channel | $15,000 | Middle pier | |
-| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, and there is no steel | Canyon | $4,000 | First crossing | 2 |
+| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, and there is no steel | Canyon | $4,000 | Prop it up | 2 |
 | Soft banks | The first gap and the car again, between banks of soil | Airport | $5,000 | Step up | |
 
 - The first idea of most players is a beam from bank to bank, as thick as it starts out. In timber or steel it carries the car. With the trucks it breaks, in any material. A thicker one can do it, but in Heavy load, Middle pier, Long gap and Step up it is over the budget in our tries. An arch or props do it for less.
@@ -61,11 +63,11 @@ What works now, as a placeholder. The scenarios, their order and their numbers o
 - Each achievement is a token with a word or two on what it asks. It is an empty place until earned, and a brass medal after. Locked scenarios show theirs too, so the player can see what is coming.
 - The points left to spend are at the top. They are spent with one press on a button that names the price.
 - v likes this screen's layout, theme and style. The other menus use the same road signs, in green, white and black, so that the blue and red of stress stand out ([#162](https://github.com/FaultySynapse/BridgeHorizons/issues/162)).
-- When a test opens a scenario, or earns enough points for one, a line says so as soon as playback shows the pass.
+- After a pass, a button beside the verdict leads to the next scenario, if one is open and not passed yet. When a test opens any other scenario, or earns enough points for one, a line says so as soon as playback shows the pass.
 - Where a browser blocks saving, as in some private windows, passing a scenario does not get the player any further, and the map says so. Designs and dev mode are not kept there either.
-- **Dev mode**, at the bottom of the scenario screen, brings up **Unlock all**, which opens every scenario until the player presses **Lock again** or leaves dev mode. It gives no passes, medals or points and spends none. What the player then passes or earns in a test counts as usual and is kept for now, so that scenario stays open without its price. Anyone can switch it on for now ([#212](https://github.com/FaultySynapse/BridgeHorizons/issues/212)).
+- **Dev mode**, at the bottom of the scenario screen, brings up **Unlock all**, which opens every scenario until the player presses **Lock again** or leaves dev mode. It gives no passes, medals or points and spends none. What the player then passes or earns in a test counts as usual and is kept for now, so that scenario stays open without its price. It also gives [every tool](tutorial.md). Anyone can switch it on for now ([#212](https://github.com/FaultySynapse/BridgeHorizons/issues/212)).
 - **Clear progress**, also in dev mode, makes the game start as for a new player: no passes, medals, points or bought scenarios, and what dev mode unlocked is locked again. It asks first, because it cannot be undone. A test on screen ends, and the player stays where they are until they leave, even if that scenario is locked again. We read "progress" as not including the player's bridges, which stay.
-- The game starts in the first scenario, and later in the one played last. Each scenario keeps the player's latest design on the device, and brings it back. Undo then goes back to an empty site. A member that was still being drawn is not kept.
+- The game starts in the first scenario, and later in the one played last. Each scenario keeps the player's latest design on the device, and brings it back. Undo then goes back to an empty site. Lessons keep none. A member that was still being drawn is not kept.
 - Each scenario has four or five achievements, mostly a cost target, a safety margin, one material or no bolted joints, and a much lower cost target. Middle pier has no safety margin, because no design we tried keeps one within the budget. All can be earned. Whether one design can earn them all depends on prices, which are not tuned.
 
 Joints of every type cost the same for the area that the two share, also where only one of them keeps it. Joints with the ground count too, and members that ignore each other pay nothing for it. So a deeper seat holds more and costs more. Where three members overlap, each pair of them pays for the area it shares. That is our reading of v's wish that joints cost by the total area they cover. Material that merged members share is paid once. That follows from v's wish that merged members are one solid, and bolted members keep both.

@@ -1,3 +1,4 @@
+import type { Offer } from '../../skill';
 import type { ToolId } from '../../tools';
 import { group, iconButton, row, signButton } from '../elements';
 import { type IconName, icon } from '../icons';
@@ -6,6 +7,8 @@ export interface ToolBarState {
   /** Whether the design can be changed. If not, only the controls for the view are offered. */
   editing: boolean;
   tool: ToolId;
+  /** What the player can use here. The rest is not shown. */
+  offer: Offer;
   /** Whether a member or new pattern is in hand, to change or be done with. */
   hasInHand: boolean;
   canUndo: boolean;
@@ -88,18 +91,19 @@ export class ToolBar {
   /** Moves the keys to the way back, or else to the tool that was used last. */
   focus(): void {
     const { back, done, tools, last } = this;
-    const tool = tools.find(([id]) => id === last) ?? tools[0];
-    [done, back, tool?.[1]].find((element) => element && !element.hidden)?.focus();
+    const tool = tools.find(([id]) => id === last);
+    const others = tools.map(([, element]) => element);
+    [done, back, tool?.[1], ...others].find((element) => element && !element.hidden)?.focus();
   }
 
-  update({ editing, tool, hasInHand, canUndo, canRedo }: ToolBarState): void {
+  update({ editing, tool, offer, hasInHand, canUndo, canRedo }: ToolBarState): void {
     const before = this.shown;
     const shown = editing ? buttonOf(tool) : null;
     const showsTools = editing && !shown && !hasInHand;
     this.shown = shown;
     this.last = shown ?? this.last;
     this.row.classList.toggle('view-only', !editing);
-    for (const [, element] of this.tools) element.hidden = !showsTools;
+    for (const [id, element] of this.tools) element.hidden = !showsTools || !offer.has(id);
     this.done.hidden = !editing || !hasInHand;
     this.back.hidden = !shown || hasInHand;
     // What is in hand has more controls, and shows by itself what they are for.

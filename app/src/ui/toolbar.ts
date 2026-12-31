@@ -130,21 +130,23 @@ export class Toolbar {
   }
 
   update(state: ToolbarState): void {
-    const { editing, tool, newStyle, newShape, joints, paints, selected, loads } = state;
+    const { editing, tool, newStyle, newShape, joints, paints, selected, loads, offer } = state;
     const focused = this.bar.hasFocus ? document.activeElement : null;
     this.loads.update(editing && tool === 'load' ? loads.selected : null);
     this.joint.update(editing && tool === 'joint' ? { joints, paints } : null);
-    this.group.update(editing && tool === 'select' ? state.group : null);
-    this.member.update(editing ? selected : null);
+    this.group.update(editing && tool === 'select' ? state.group : null, offer);
+    this.member.update(editing ? selected : null, offer);
     this.style.update(
       editing && (tool === 'build' || selected)
         ? { style: selected ?? newStyle, slope: selected?.slope ?? 'level' }
         : null,
+      offer,
     );
     this.shape.update(
       editing && tool === 'shape' ? { shape: newShape, material: newStyle.material } : null,
+      offer,
     );
-    this.pattern.update(editing && isPattern(tool) ? state.pattern : null);
+    this.pattern.update(editing && isPattern(tool) ? state.pattern : null, offer);
     this.bar.update(state);
     // The control with the keys has gone or does nothing now, such as after Delete.
     if (editing && focused && !canHaveFocus(focused)) this.bar.focus();
@@ -186,7 +188,8 @@ export function hintFor(state: ToolbarState): string {
   if (tool === 'trim') return trimHint(state.trim);
   if (tool === 'select') return selectHint(state.select);
   if (tool === 'load') return loadHint(loads);
-  return selected ? memberHint(selected) : note;
+  if (!selected) return note;
+  return state.offer.has('bend') ? memberHint(selected) : '';
 }
 
 function choiceHint({ count, listed }: ToolbarState['choices']): string {

@@ -1,5 +1,6 @@
 import { accessTo, type Progress } from './progress';
 import type { Scenario, Stage } from './scenarios';
+import { EVERYTHING, type Offer } from './skill';
 import { describePoints, type MapEntry } from './ui/scenario-map';
 
 type Tree = readonly [Stage, ...Stage[]];
@@ -40,6 +41,59 @@ export function newlyOpen(
     );
 }
 
+/**
+ * Progress in which every lesson before what the player has passed or bought counts as passed. So a new
+ * lesson never holds up those who are past it.
+ */
+export function withLessons(tree: Tree, progress: Progress): Progress {
+  const passed = { ...progress.passed };
+  const stageOf = (id: string | null) => tree.find(({ scenario }) => scenario.id === id);
+  for (const id of [...Object.keys(passed), ...Object.keys(progress.bought)]) {
+    let before = stageOf(stageOf(id)?.after ?? null);
+    for (; before; before = stageOf(before.after)) {
+      const { scenario } = before;
+      if (scenario.lesson) passed[scenario.id] ??= { achievements: [] };
+    }
+  }
+  const isSame = Object.keys(passed).length === Object.keys(progress.passed).length;
+  return isSame ? progress : { ...progress, passed };
+}
+
+/**
+ * What the player can use in a scenario: in a lesson only what it is about, and in a challenge all that
+ * they have learned. `unlocksAll` offers everything in challenges.
+ */
+export function offerIn(
+  { lesson }: Scenario,
+  tree: Tree,
+  progress: Progress,
+  unlocksAll = false,
+): Offer {
+  if (lesson) return new Set(lesson.offers);
+  if (unlocksAll) return EVERYTHING;
+  const passed = tree.filter(({ scenario }) => progress.passed[scenario.id]);
+  return new Set(
+    passed.flatMap(({ scenario, brings = [] }) => [...(scenario.lesson?.offers ?? []), ...brings]),
+  );
+}
+
+/** The scenario to go on with after this one: the first that it leads to, is open and is not passed yet. */
+export function nextAfter(
+  { id }: Scenario,
+  tree: Tree,
+  progress: Progress,
+  unlocksAll = false,
+): { name: string; href: string } | null {
+  const next = tree.find(
+    (stage) =>
+      stage.after === id &&
+      accessTo(stage.scenario.id, stage, progress, unlocksAll).state === 'open',
+  );
+  return next ? { name: next.scenario.name, href: hrefOf(next.scenario) } : null;
+}
+
+const hrefOf = ({ id }: Scenario) => `?${new URLSearchParams({ [PARAMETER]: id })}`;
+
 /** The tree as the player sees it, from its first scenario on. */
 export function mapOf(
   tree: Tree,
@@ -67,7 +121,8 @@ export function mapOf(
       vehicleLook,
       backdrop,
       current: scenario === current,
-      href: `?${new URLSearchParams({ [PARAMETER]: id })}`,
+      href: hrefOf(scenario),
+      isLesson: scenario.lesson !== undefined,
       next: tree.filter((other) => other.after === id).map(entry),
     };
   };

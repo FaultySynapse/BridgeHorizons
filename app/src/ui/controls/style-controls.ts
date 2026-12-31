@@ -1,10 +1,12 @@
 import type { Slope } from '../../editor';
 import type { MaterialId } from '../../engine';
+import type { Offer } from '../../skill';
 import { group } from '../elements';
 import type { PickButton } from '../pick-button';
 import {
   curvePicker,
   isPath,
+  limitMaterials,
   materialPicker,
   SidePicker,
   type Style,
@@ -44,15 +46,20 @@ export class StyleControls {
     root.append(this.group);
   }
 
-  update(state: StyleState | null): void {
+  update(state: StyleState | null, offer: Offer): void {
     this.group.hidden = !state;
     if (!state) return;
     const { style, slope } = state;
     const picker = isPath(style.curve) ? this.curve : style.curve === 'circle' ? null : this.shape;
-    for (const each of [this.curve, this.shape]) each.hidden = each !== picker;
+    for (const each of [this.curve, this.shape])
+      each.hidden = each !== picker || !offer.has('bend');
     picker?.show(style.curve);
+    limitMaterials(this.material, offer);
     this.material.show(style.material);
-    this.side.hidden = !isPath(style.curve);
+    this.side.hidden = !isPath(style.curve) || !offer.has('side');
     this.side.showSide(style.side, slope);
+    this.group.hidden = [this.curve, this.shape, this.material, this.side].every(
+      ({ hidden }) => hidden,
+    );
   }
 }

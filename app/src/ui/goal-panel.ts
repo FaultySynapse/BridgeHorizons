@@ -43,6 +43,8 @@ export class GoalPanel {
   private readonly goalParts: HTMLLIElement[];
   private readonly achievements: HTMLLIElement[];
   private readonly verdict = document.createElement('p');
+  /** Leads on after a pass. */
+  private readonly next = document.createElement('a');
   private shown = '';
 
   /**
@@ -89,6 +91,7 @@ export class GoalPanel {
     header.append(open);
     root.append(list);
 
+    this.next.className = 'sign-button';
     this.verdict.className = 'verdict sign';
     this.verdict.setAttribute('role', 'status');
     dock.append(this.verdict);
@@ -105,9 +108,9 @@ export class GoalPanel {
     });
   }
 
-  /** Cheap to call for every frame of a test. */
-  update(state: GoalState): void {
-    const key = JSON.stringify(state);
+  /** Cheap to call for every frame of a test. `next` is where to go on once it is passed. */
+  update(state: GoalState, next: { name: string; href: string } | null = null): void {
+    const key = JSON.stringify([state, next]);
     if (key === this.shown) return;
     this.shown = key;
     state.goal.forEach((outcome, i) => {
@@ -117,6 +120,12 @@ export class GoalPanel {
       mark(this.achievements[i], STANDING_MARKS[standing]);
     });
     this.verdict.textContent = describeVerdict(state);
+    if (state.verdict === 'passed' && next) {
+      this.next.href = next.href;
+      this.next.replaceChildren(icon('arrow'), next.name);
+      this.next.setAttribute('aria-label', `Next: ${next.name}`);
+      this.verdict.append(' ', this.next);
+    }
     this.verdict.setAttribute('data-verdict', state.verdict);
   }
 }

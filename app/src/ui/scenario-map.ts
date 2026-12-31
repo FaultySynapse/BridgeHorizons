@@ -26,6 +26,8 @@ export interface MapEntry {
   vehicle: Vehicle;
   vehicleLook: VehicleLook;
   backdrop: Backdrop;
+  /** Whether it only teaches something, and can be skipped. */
+  isLesson: boolean;
   /** Whether the player is in it now. */
   current: boolean;
   /** Where a press on it goes. */
@@ -53,23 +55,28 @@ export class ScenarioMap {
 
   private readonly devButton = document.createElement('button');
   private readonly unlockButton = document.createElement('button');
+  private readonly offerButton = document.createElement('button');
   private readonly clearButton = document.createElement('button');
   private dev: DevState = 'off';
 
   private readonly onBuy: (id: string) => void;
+  private readonly onSkip: (id: string) => void;
 
   /**
-   * `onBuy` is called when the player pays to open a scenario, `onDev` when they change dev mode,
-   * and `onClear` once they are sure that they want to lose all progress. Show the outcome with
+   * `onBuy` is called when the player pays to open a scenario, `onSkip` when they skip a lesson, `onDev` when they change dev mode,
+   * `onOfferAll` when they want all tools where they are, and `onClear` once they are sure that they want to lose all progress. Show the outcome with
    * `update`.
    */
   constructor(
     root: HTMLElement,
     onBuy: (id: string) => void,
+    onSkip: (id: string) => void,
     onDev: (state: DevState) => void,
+    onOfferAll: () => void,
     onClear: () => void,
   ) {
     this.onBuy = onBuy;
+    this.onSkip = onSkip;
     this.dialog.className = 'map';
     this.dialog.setAttribute('aria-label', 'Scenarios');
     const heading = document.createElement('h2');
@@ -98,7 +105,7 @@ export class ScenarioMap {
     });
     // PLACEHOLDER: in reach of every player for now (#212).
     const footer = document.createElement('footer');
-    for (const button of [this.devButton, this.unlockButton, this.clearButton]) {
+    for (const button of [this.devButton, this.unlockButton, this.offerButton, this.clearButton]) {
       button.type = 'button';
       button.className = 'sign-button';
       footer.append(button);
@@ -107,6 +114,8 @@ export class ScenarioMap {
     this.unlockButton.addEventListener('click', () =>
       onDev(this.dev === 'unlocked' ? 'on' : 'unlocked'),
     );
+    this.offerButton.textContent = 'All tools here';
+    this.offerButton.addEventListener('click', onOfferAll);
     this.clearButton.textContent = 'Clear progress';
     const sure = new ConfirmDialog(
       this.dialog,
@@ -134,9 +143,9 @@ export class ScenarioMap {
 
   /**
    * `points` are those left to spend. `lasts` is whether progress is still there after moving to
-   * another scenario.
+   * another scenario, and `hasAll` whether the player can use everything where they are.
    */
-  update(points: number, first: MapEntry, lasts: boolean, dev: DevState): void {
+  update(points: number, first: MapEntry, lasts: boolean, dev: DevState, hasAll: boolean): void {
     const count = document.createElement('b');
     count.append(icon('star'), String(points));
     this.points.replaceChildren(count, ` achievement ${noun(points)} to spend`);
@@ -145,6 +154,7 @@ export class ScenarioMap {
     this.devButton.textContent = dev === 'off' ? 'Dev mode' : 'Leave dev mode';
     this.unlockButton.hidden = dev === 'off';
     this.clearButton.hidden = dev === 'off';
+    this.offerButton.hidden = dev === 'off' || hasAll;
     this.unlockButton.textContent = dev === 'unlocked' ? 'Lock again' : 'Unlock all';
     this.tree.replaceChildren(this.list([first]));
   }
@@ -210,6 +220,21 @@ export class ScenarioMap {
       });
       box.append(buy);
     }
+    if (entry.isLesson && access.state === 'open') {
+      const skip = document.createElement('button');
+      skip.type = 'button';
+      skip.className = 'sign-button';
+      skip.textContent = 'Skip';
+      skip.setAttribute('aria-label', `Skip ${name}`);
+      skip.addEventListener('click', () => {
+        this.onSkip(id);
+        // The button is gone. Keys go on from what comes after it.
+        const [next] = entry.next;
+        if (next)
+          this.tree.querySelector<HTMLElement>(`a[href="${CSS.escape(next.href)}"]`)?.focus();
+      });
+      box.append(skip);
+    }
     if (achievements.length > 0) {
       const tokens = listElement();
       tokens.className = 'tokens';
@@ -261,6 +286,7 @@ export function describeAccess(entry: MapEntry): string {
   const { access, afterName, price, achievements } = entry;
   switch (access.state) {
     case 'passed': {
+      if (achievements.length === 0) return 'Passed';
       const earned = achievements.filter((achievement) => achievement.earned).length;
       return `Passed, with ${earned} of ${achievements.length} achievements`;
     }

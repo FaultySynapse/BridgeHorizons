@@ -16,6 +16,7 @@ const entry: MapEntry = {
   vehicle: { axles: [], centreHeight: 1, speed: 1 },
   vehicleLook: 'truck',
   backdrop: 'forestRiver',
+  isLesson: false,
   current: false,
   href: '?scenario=hill',
   next: [],

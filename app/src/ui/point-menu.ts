@@ -13,6 +13,8 @@ export interface PointMenuState {
   /** Its height in metres. */
   height: number;
   canRemove: boolean;
+  /** Whether its height can change too. */
+  canThicken: boolean;
   /** Whether one of the buttons is held. It then stays under the pointer. */
   held: boolean;
 }
@@ -121,6 +123,9 @@ export class PointMenu {
   private readonly words = document.createElement('span');
   private readonly value = document.createTextNode('');
   private readonly remove: HTMLButtonElement;
+  private readonly move: HTMLButtonElement;
+  /** All that changes its height. */
+  private readonly heights: HTMLButtonElement[];
   private readonly room: () => Room;
   private readonly passFocus: () => void;
   /** Where the point was when the menu was put next to it, and where the menu went. */
@@ -148,9 +153,9 @@ export class PointMenu {
     this.output.append(this.words, this.value);
     this.height = pullButtonFor('point-thickness', '', actions);
     this.height.append(this.output, icon('up-down'));
-    const move = pullButtonFor('nudge', '', actions);
-    move.setAttribute('aria-label', 'Move point');
-    move.append(icon('move'));
+    this.move = pullButtonFor('nudge', '', actions);
+    this.move.setAttribute('aria-label', 'Move point');
+    this.move.append(icon('move'));
     this.remove = button(
       '',
       () => {
@@ -162,13 +167,12 @@ export class PointMenu {
     );
     this.remove.title = 'Delete point';
     this.remove.append(icon('bin'));
-    this.menu.append(
+    this.heights = [
       button('−', () => actions.changePointHeight(-1), 'Thinner here'),
       this.height,
       button('+', () => actions.changePointHeight(1), 'Thicker here'),
-      move,
-      this.remove,
-    );
+    ];
+    this.menu.append(...this.heights, this.move, this.remove);
     root.prepend(this.menu);
   }
 
@@ -178,7 +182,7 @@ export class PointMenu {
 
   /** Moves the keys to it. Returns whether it is there. */
   focus(): boolean {
-    if (!this.menu.hidden) this.height.focus();
+    if (!this.menu.hidden) (this.height.hidden ? this.move : this.height).focus();
     return !this.menu.hidden;
   }
 
@@ -195,6 +199,7 @@ export class PointMenu {
     // Not every browser takes the name from an output.
     this.height.setAttribute('aria-label', `Point height ${this.value.data}`);
     this.remove.disabled = !state.canRemove;
+    for (const element of this.heights) element.hidden = !state.canThicken;
     const { placed } = this;
     const isStill = placed?.at.x === at.x && placed.at.y === at.y;
     if (state.held && isStill) return;

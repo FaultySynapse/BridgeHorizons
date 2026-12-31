@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { EVERYTHING } from '../skill';
 import {
   describeBond,
   type JointState,
@@ -6,7 +7,7 @@ import {
   jointName,
   typeLabel,
 } from './controls/joint-controls';
-import { offeredMaterials } from './controls/style-pickers';
+import { materialNames } from './controls/style-pickers';
 import { hintFor, type ToolbarState } from './toolbar';
 
 test('says how near a joint is to giving way, and when it does', () => {
@@ -50,12 +51,13 @@ test('says how many members are selected, unless there is a choice or a problem'
 });
 
 test('offers only the materials of the scenario', () => {
-  expect(offeredMaterials(['timber', 'steel'])).toEqual({ steel: 'Steel', timber: 'Timber' });
+  expect(materialNames(['timber', 'steel'])).toEqual({ steel: 'Steel', timber: 'Timber' });
 });
 
 const STATE: ToolbarState = {
   editing: true,
   tool: 'modify',
+  offer: EVERYTHING,
   note: 'A note',
   newStyle: { material: 'steel', curve: 'straight', side: 'middle' },
   newShape: 'circle',

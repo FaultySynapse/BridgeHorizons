@@ -6,6 +6,7 @@ import {
   type Editor,
   EMPTY_DESIGN,
   removeSelected,
+  select,
   startMember,
 } from '../editor';
 import type { JointSetting, Member } from '../engine';
@@ -885,4 +886,19 @@ test('Escape, an undo or another size of the view drops a press that waits to op
     tools.tap(pixel(5, 5));
     expect(offered(tools)).toEqual(['member 2', 'member 1']);
   }
+});
+
+test('a member that cannot be bent yet can still be made longer', () => {
+  const { editor, tools, mode } = setup();
+  editor.apply((design) => select(design, { member: 0, point: null }));
+  expect(tools.handles.additions).toHaveLength(1);
+  mode.canBend = false;
+  expect(tools.handles.additions).toEqual([]);
+  expect(tools.grab(pixel(3))).toBe(false);
+  expect(tools.grab(pixel(10))).toBe(true);
+  tools.move(pixel(12), true);
+  tools.drop(pixel(12), true);
+  expect(editor.design.structure.members[0]?.stations.map(({ position }) => position.x)).toEqual([
+    0, 12,
+  ]);
 });

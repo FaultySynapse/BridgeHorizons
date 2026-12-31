@@ -33,6 +33,7 @@ Work in one row can go side by side. Each row waits for what it needs from the r
 
 ## After that
 
+- [The other lessons](gameplay/tutorial.md) of the tutorial.
 - Material-specific settings such as preload.
 - Cost that players can predict.
 - Real scenarios in place of the placeholders, each with its own goal and achievements, and with different anchors, loads and space limits.

@@ -273,13 +273,17 @@ export async function holdEngine(page: Page) {
   return { hold: () => tell('hold'), release: () => tell('release') };
 }
 
-/** Starts with these achievements, as if from an earlier visit. */
+/** Starts with these achievements, as if from an earlier visit, and past the lessons. */
 export async function startWith(page: Page, progress: Record<string, string[]>): Promise<void> {
-  const saved = Object.entries(progress).map(([id, achievements]) => [id, { achievements }]);
+  const saved = Object.entries({ 'prop-it-up': [], ...progress }).map(([id, achievements]) => [
+    id,
+    { achievements },
+  ]);
   await page.addInitScript(
     (text) => {
       // This also runs when the page moves on, which must not undo what happened since.
-      if (window.localStorage.getItem('bridge-horizons.progress.1')) return;
+      if (window.sessionStorage.getItem('started')) return;
+      window.sessionStorage.setItem('started', 'yes');
       window.localStorage.setItem('bridge-horizons.progress.1', text);
     },
     JSON.stringify({ passed: Object.fromEntries(saved), bought: {} }),
@@ -291,4 +295,18 @@ export async function openWithTruck(page: Page): Promise<void> {
   await startWith(page, { 'first-crossing': [] });
   await page.goto('./?scenario=heavy-load');
   await expect(page.getByText('Cost $0')).toBeVisible();
+}
+
+/** Starts as someone who has only passed these, or has never played. Call it before the page loads. */
+export async function startAnew(page: Page, ...passed: string[]): Promise<void> {
+  const saved = passed.map((id) => [id, { achievements: [] }]);
+  await page.addInitScript(
+    (text) => {
+      if (window.sessionStorage.getItem('started')) return;
+      window.sessionStorage.setItem('started', 'yes');
+      window.localStorage.setItem('bridge-horizons.progress.1', text);
+      window.localStorage.removeItem('bridge-horizons.scenario.1');
+    },
+    JSON.stringify({ passed: Object.fromEntries(saved), bought: {} }),
+  );
 }

@@ -1,7 +1,8 @@
 import type { MaterialId } from '../../engine';
+import type { Offer } from '../../skill';
 import { group, signButton } from '../elements';
 import type { PickButton } from '../pick-button';
-import { MIXED, materialPicker } from './style-pickers';
+import { limitMaterials, MIXED, materialPicker } from './style-pickers';
 
 export interface GroupState {
   /** What each of the selected members is made of. */
@@ -25,14 +26,16 @@ export interface GroupActions {
 export class SelectControls {
   private readonly group = group();
   private readonly material: PickButton;
+  private readonly remove: HTMLButtonElement;
 
   constructor(root: HTMLElement, materials: readonly MaterialId[], actions: GroupActions) {
     this.material = materialPicker(materials, actions.setMaterial, 'Several');
     const [mixed] = this.material.select.options;
     if (mixed) mixed.hidden = mixed.disabled = true;
+    this.remove = signButton('bin', 'Delete', actions.removeGroup, 'Delete selected');
     this.group.append(
       this.material.element,
-      signButton('bin', 'Delete', actions.removeGroup, 'Delete selected'),
+      this.remove,
       signButton('close', 'None', actions.selectNone, 'Select none'),
     );
     root.append(this.group);
@@ -43,13 +46,15 @@ export class SelectControls {
   }
 
   focus(): void {
-    this.material.focus();
+    if (this.material.hidden) this.remove.focus();
+    else this.material.focus();
   }
 
   /** Null while no members are selected together. */
-  update(state: GroupState | null): void {
+  update(state: GroupState | null, offer: Offer): void {
     this.group.hidden = !state;
     if (!state) return;
+    limitMaterials(this.material, offer);
     const [only, ...others] = new Set(state.materials);
     this.material.show(only && others.length === 0 ? only : MIXED);
   }
