@@ -171,7 +171,12 @@ impl Joint {
     /// Game currency for this joint in a structure of this width. It goes by the area that the two
     /// share, also where only one of them keeps it.
     pub fn cost(&self, width: f64) -> f64 {
-        self.joint.cost_per_volume() * self.region.area() * width
+        self.cost_per_area(width) * self.region.area()
+    }
+
+    /// Game currency for each square metre that the two share, in a structure of this width.
+    pub fn cost_per_area(&self, width: f64) -> f64 {
+        self.joint.cost_per_volume() * width
     }
 
     /// Whether only one of the two keeps the space they share.
