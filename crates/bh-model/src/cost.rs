@@ -83,16 +83,20 @@ pub fn cost_breakdown(
     Ok(CostBreakdown { total, lines })
 }
 
-/// One line for all joints, or one for each type if the site changes the price of any, so that the
-/// player sees which it is.
+/// One line for all joints, or one for each type if the site changes the price of any or their rates
+/// differ anyway, so that the player sees which it is.
 fn joint_lines(joints: &[Joint], supply: &Supply, width: f64) -> Vec<CostLine> {
-    let names_types = supply.changes_joint_prices();
-    let mut by_type: BTreeMap<Option<JointKind>, CostLine> = BTreeMap::new();
+    let rate_of = |joint: &Joint| joint.cost_per_area(width, supply);
     // Members that ignore each other pay nothing for it.
-    for joint in joints.iter().filter(|j| j.joint != JointType::Separate) {
+    let paid = || joints.iter().filter(|j| j.joint != JointType::Separate);
+    let names_types = supply.changes_joint_prices()
+        || paid()
+            .zip(paid().skip(1))
+            .any(|(a, b)| rate_of(a) != rate_of(b));
+    let mut by_type: BTreeMap<Option<JointKind>, CostLine> = BTreeMap::new();
+    for joint in paid() {
         let kind = names_types.then(|| joint.joint.kind());
-        let item = CostItem::Joints { joint: kind };
-        let rate = joint.cost_per_area(width, supply);
+        let (item, rate) = (CostItem::Joints { joint: kind }, rate_of(joint));
         let line = (by_type.entry(kind)).or_insert_with(|| CostLine::new(item, 0.0, rate));
         *line = CostLine::new(item, line.amount + joint.region.area(), rate);
     }
