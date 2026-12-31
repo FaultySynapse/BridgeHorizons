@@ -53,7 +53,7 @@ test('starts without a tool, or with the one that a member being drawn needs', (
 
 test('picking the active tool again puts it down', () => {
   const { tools } = setup();
-  for (const id of ['build', 'joint', 'shape', 'pattern', 'trim', 'load'] as const) {
+  for (const id of ['build', 'joint', 'shape', 'pattern', 'trim', 'select', 'load'] as const) {
     tools.toggle(id);
     expect(tools.active).toBe(id);
     tools.toggle(id);
@@ -101,7 +101,7 @@ test('members that are picked to be copied are unfinished, and copies can be don
 });
 
 test('a tool lets go of a selection that it cannot change', () => {
-  for (const id of ['build', 'joint', 'shape', 'pattern', 'trim', 'load'] as const) {
+  for (const id of ['build', 'joint', 'shape', 'pattern', 'trim', 'select', 'load'] as const) {
     const { editor, tools } = setup(SELECTED);
     tools.toggle(id);
     expect(tools.active).toBe(id);

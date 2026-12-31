@@ -4,7 +4,7 @@ import { expect, type Page, type PageScreenshotOptions } from '@playwright/test'
 export const press = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).click();
 
-type ToolName = 'Build' | 'Joint' | 'Shape' | 'Pattern' | 'Trim' | 'Loads';
+type ToolName = 'Build' | 'Joint' | 'Shape' | 'Pattern' | 'Trim' | 'Select' | 'Loads';
 
 /** What says which tool is active. It is hidden while none is. */
 export const activeTool = (page: Page) => page.locator('.active-tool');
@@ -138,7 +138,8 @@ export async function wholeTest(page: Page): Promise<string> {
     await drawn(page);
     await drawn(page);
   } while (end !== (await timeline.getAttribute('max')));
-  return end ?? '';
+  // To as many digits as a slider can hold in Chromium, or it could not be filled in.
+  return String(Number(Number(end).toPrecision(15)));
 }
 
 /** Whether a pixel has the colour of joints that fail. */

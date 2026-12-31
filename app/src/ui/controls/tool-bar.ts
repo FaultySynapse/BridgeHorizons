@@ -36,6 +36,7 @@ const TOOL_NAMES: Record<ButtonId, string> = {
   shape: 'Shape',
   pattern: 'Pattern',
   trim: 'Trim',
+  select: 'Select',
   load: 'Loads',
 };
 
@@ -45,6 +46,7 @@ const TOOL_ICONS: Record<ButtonId, IconName> = {
   shape: 'shape',
   pattern: 'pattern',
   trim: 'trim',
+  select: 'select',
   load: 'load',
 };
 

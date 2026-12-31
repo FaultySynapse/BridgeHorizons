@@ -36,6 +36,19 @@ test('sums up several joints', () => {
   expect(typeLabel('Merged', 5, 5)).toBe('Merged');
 });
 
+test('says how many members are selected, unless there is a choice or a problem', () => {
+  const selecting = { ...STATE, tool: 'select' as const };
+  const hint = (hasMembers: boolean, count: number) =>
+    hintFor({ ...selecting, select: { hasMembers, count } });
+  expect(hint(false, 0)).toMatch(/^There is nothing/);
+  expect(hint(true, 0)).toMatch(/^Drag across members/);
+  expect(hint(true, 1)).toBe('1 member selected');
+  expect(hint(true, 3)).toBe('3 members selected');
+  const selected = { ...selecting, select: { hasMembers: true, count: 1 } };
+  expect(hintFor({ ...selected, choices: { count: 2, listed: true } })).toMatch(/Pick one$/);
+  expect(hintFor({ ...selected, ownWeightProblem: 'too thin' })).toMatch(/too thin$/);
+});
+
 test('offers only the materials of the scenario', () => {
   expect(offeredMaterials(['timber', 'steel'])).toEqual({ steel: 'Steel', timber: 'Timber' });
 });
@@ -55,6 +68,8 @@ const STATE: ToolbarState = {
   hasJoints: true,
   pattern: { kind: 'zigzag', material: 'steel', made: null, filling: 'first', picked: 0 },
   trim: { hasParts: true, overlapping: 0, choosing: false },
+  select: { hasMembers: true, count: 0 },
+  group: null,
   choices: { count: 0, listed: false },
   problem: null,
   ownWeightProblem: null,

@@ -5,7 +5,9 @@ import {
   isPreset,
   isShape,
   type MemberStyle,
+  NOTHING_IN_HAND,
   samePoint,
+  select,
   selectedMember,
 } from './design';
 import { renumberJoints } from './joints';
@@ -88,6 +90,8 @@ export function convertThickness(height: number, from: Thickness, to: Thickness)
 }
 
 /**
+ * Changes what the selected member is made of, its curve or its side.
+ *
  * A path stays a path, a circle a circle, and any other shape can only become another such shape.
  * Members that follow a path get as much thicker or thinner as is usual for the new material, and can
  * change sides, which moves the material and not the points. Circles and preset shapes keep their
@@ -98,23 +102,54 @@ export function restyle(
   style: Partial<MemberStyle>,
   thicknessOf: (material: MaterialId) => Thickness,
 ): Design {
-  const member = selectedMember(design);
-  if (!member) return design;
+  const { selection } = design;
+  return selection ? restyleAll(design, [selection.member], style, thicknessOf) : design;
+}
+
+/** The same for each member of the group. */
+export function restyleGroup(
+  design: Design,
+  style: Partial<MemberStyle>,
+  thicknessOf: (material: MaterialId) => Thickness,
+): Design {
+  return restyleAll(design, design.group, style, thicknessOf);
+}
+
+function restyleAll(
+  design: Design,
+  indices: readonly number[],
+  style: Partial<MemberStyle>,
+  thicknessOf: (material: MaterialId) => Thickness,
+): Design {
+  const { structure } = design;
+  const members = structure.members.map((member, index) =>
+    indices.includes(index) ? restyled(member, style, thicknessOf) : member,
+  );
+  if (members.every((member, index) => member === structure.members[index])) return design;
+  return { ...design, structure: { ...structure, members } };
+}
+
+/** Returns the same member if that changes nothing. */
+function restyled(
+  member: Member,
+  style: Partial<MemberStyle>,
+  thicknessOf: (material: MaterialId) => Thickness,
+): Member {
   const { material = member.material } = style;
   const asked = { ...member, curve: style.curve ?? member.curve };
   const fits = isPreset(asked) === isPreset(member) && isShape(asked) === isShape(member);
   const curve = fits ? asked.curve : member.curve;
   const isMoved = !isShape(member) && style.side !== undefined && style.side !== sideOf(member);
-  if (member.material === material && member.curve === curve && !isMoved) return design;
+  if (member.material === material && member.curve === curve && !isMoved) return member;
   const changes: Partial<Member> = { material, curve };
   if (isMoved) changes.placement = placementOn(style.side, ...endsOf(member.stations));
-  if (isShape(member) || material === member.material) return changeSelected(design, changes);
+  if (isShape(member) || material === member.material) return { ...member, ...changes };
   const [from, to] = [thicknessOf(member.material), thicknessOf(material)];
   const stations = member.stations.map((station) => ({
     ...station,
     height: convertThickness(station.height, from, to),
   }));
-  return changeSelected(design, { ...changes, stations });
+  return { ...member, ...changes, stations };
 }
 
 /** Says whether vehicles drive on the selected member. */
@@ -183,16 +218,32 @@ export function removePoint(design: Design): Design {
 }
 
 export function removeMember(design: Design): Design {
-  const { selection, structure } = design;
-  if (!selection || !selectedMember(design)) return design;
-  const members = structure.members.filter((_, index) => index !== selection.member);
-  const newIndex = (index: number) => {
-    if (index === selection.member) return null;
-    return index > selection.member ? index - 1 : index;
-  };
+  const { selection } = design;
+  return selection ? removeMembers(design, [selection.member]) : design;
+}
+
+/** Removes the members with these indices, and lets go of what is selected. */
+export function removeMembers(design: Design, indices: Iterable<number>): Design {
+  const { structure } = design;
+  const removed = new Set(indices);
+  const left = [...structure.members.keys()].filter((index) => !removed.has(index));
+  if (left.length === structure.members.length) return design;
+  const places = new Map(left.map((before, now) => [before, now]));
+  const newIndex = (index: number) => places.get(index) ?? null;
+  const members = structure.members.filter((_, index) => places.has(index));
   const joints = renumberJoints(structure.joints, newIndex);
   const trims = renumberTrims(structure.trims ?? [], newIndex);
-  return { ...design, structure: { members, joints, trims }, selection: null, isNew: false };
+  return { ...design, ...NOTHING_IN_HAND, structure: { members, joints, trims } };
+}
+
+/** Selects these members to change them together, and nothing else. */
+export function selectGroup(design: Design, indices: Iterable<number>): Design {
+  if (design.draft) return design;
+  const group = [...new Set(indices)].filter((index) => design.structure.members[index]);
+  if (group.length === 0) return select(design, null);
+  const isSame =
+    group.length === design.group.length && group.every((i) => design.group.includes(i));
+  return isSame ? design : { ...design, ...NOTHING_IN_HAND, group };
 }
 
 /** Removes the selected point if it can go, or else the member. */
