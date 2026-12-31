@@ -12,8 +12,7 @@ import {
 } from './manual-text';
 
 export interface ManualSubject {
-  /** What can be built with in this scenario. */
-  /** Read each time that it opens, because more can come. */
+  /** What can be built with here now. Read each time that it opens, because more can come. */
   materials: () => readonly MaterialId[];
   /** Of the structure, in metres. */
   width: number;
