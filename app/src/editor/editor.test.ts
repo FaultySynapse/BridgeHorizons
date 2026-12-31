@@ -7,6 +7,7 @@ import {
   dropMember,
   Editor,
   EMPTY_DESIGN,
+  fineMove,
   type MemberStyle,
   memberBetween,
   restyleNew,
@@ -135,6 +136,11 @@ test('undo and redo at the ends of history change nothing', () => {
 test('snaps to the nearest grid point', () => {
   expect(snapToGrid({ x: 2.6, y: -0.2 }, 1)).toEqual({ x: 3, y: 0 });
   expect(snapToGrid({ x: 2.6, y: -1.3 }, 0.5)).toEqual({ x: 2.5, y: -1.5 });
+
+test('a fine move is a share of the drag, in steps', () => {
+  expect(fineMove({ x: 2.6, y: -1 }, 0.25, 0.25)).toEqual({ x: 0.75, y: -0.25 });
+  expect(fineMove({ x: 0.4, y: -0.4 }, 0.25, 0.25)).toEqual({ x: 0, y: 0 });
+});
 });
 
 test('rolling back forgets the edit and all after it, and cannot be redone', () => {

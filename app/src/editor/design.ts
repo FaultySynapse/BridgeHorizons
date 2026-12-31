@@ -136,6 +136,11 @@ export function snapToGrid({ x, y }: Point, step: number): Point {
   return { x: Math.round(x / step) * step + 0, y: Math.round(y / step) * step + 0 };
 }
 
+/** How far something moves for a drag from a button: only a share of it, in steps from where it was. */
+export function fineMove({ x, y }: Point, share: number, step: number): Point {
+  return snapToGrid({ x: x * share, y: y * share }, step);
+}
+
 export function samePoint(a: Point | null | undefined, b: Point | null | undefined): boolean {
   return a?.x === b?.x && a?.y === b?.y;
 }
