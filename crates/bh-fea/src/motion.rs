@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::iter;
 
 use crate::bond::most_used;
 use crate::contact::{Follower, Push, Touch, TurningPush};
@@ -19,7 +20,7 @@ use crate::solver::{number_equations, tie_weights, weighted};
 use crate::stability::{bodies_by_element, find_loose_node, unsupported_nodes};
 use crate::{
     Axis, Contact, FeaError, Loads, MaterialPoint, Mesh, Model, Shearing, Spot, Stiffness, Strain,
-    Stress, Tie, Vec2, Yielding,
+    Stress, Tie, Vec2, Yielding, length,
 };
 
 /// A step ends when no node is thought to be further than this from its true place, as a share
@@ -28,6 +29,8 @@ const TOLERANCE: f64 = 1e-8;
 /// Solving with a kept factorisation until this many more tries would be needed is cheaper than
 /// making a new one.
 const PATIENCE: f64 = 8.0;
+/// Taking more ties than this out of a factorisation is slower than making a new one.
+const MOST_TAKEN_OUT: usize = 8;
 /// Factorisations to try before cutting the step in two.
 const MAX_FACTORS: usize = 12;
 /// A step may be cut in two this many times over.
@@ -183,7 +186,7 @@ impl Motion {
             equations: Equations::new(
                 &model,
                 &elements,
-                &touching(&model, &followers, &still.displacements),
+                &soon_touching(&model, &followers, &still.displacements),
             ),
             pressing: vec![1; followers.len()],
             is_landing: false,
@@ -322,6 +325,9 @@ impl Motion {
         let most_shear = self.elements[element].most_shear();
         LOCAL_NODES.map(|at| {
             let stress = weighted(&sampled, extrapolation(at));
+            if most.is_infinite() && most_shear.is_infinite() {
+                return stress;
+            }
             // Carried outwards from a part that has given way unevenly, it would be too high.
             let share = (most / stress.von_mises()).min(1.0);
             // Ground has no limit to how hard it is squeezed evenly.
@@ -417,22 +423,46 @@ impl Motion {
         }
     }
 
-    /// Takes out the spots of each bond that have failed.
+    /// Takes out the spots of each bond that have failed. The equations keep their order.
     pub(crate) fn take_out(&mut self, failed: &[Vec<bool>]) {
+        let gone: Vec<Tie> = (self.model.bonds.iter().zip(failed))
+            .flat_map(|(bond, failed)| bond.spots.iter().zip(failed))
+            .filter_map(|(spot, fails)| fails.then_some(spot.tie))
+            .collect();
         for (bond, failed) in self.model.bonds.iter_mut().zip(failed) {
             let mut failed = failed.iter();
             (bond.spots).retain(|_| !failed.next().expect("one for each spot"));
         }
-        self.reconnected();
+        let stays = iter::repeat_n(true, self.model.ties.len())
+            .chain(failed.iter().flatten().map(|fails| !fails));
+        self.equations.keep_ties(stays);
+        self.factor = (self.factor.take()).and_then(|factor| self.without(factor, &gone));
+    }
+
+    /// Takes ties out of a factorisation, if they are so few that this is faster than a new one.
+    fn without(&self, mut factor: Factor, gone: &[Tie]) -> Option<Factor> {
+        if gone.len() > MOST_TAKEN_OUT {
+            return None;
+        }
+        for tie in gone {
+            let weights = tie_weights(&self.model, tie.a, tie.b);
+            for (stiffness, direction) in tie.stiffness.main() {
+                if stiffness > 0.0 {
+                    let along = self.equations.along(&weights, direction);
+                    factor.ldl.add(-stiffness, &along)?;
+                }
+            }
+        }
+        Some(factor)
     }
 
     /// Prepares for the next step after the mesh or what holds it has changed.
     pub(crate) fn reconnected(&mut self) {
-        let pairs = touching(&self.model, &self.followers, &self.now.displacements);
+        let pairs = soon_touching(&self.model, &self.followers, &self.now.displacements);
         self.make_room(&pairs);
     }
 
-    fn make_room(&mut self, pairs: &[(usize, usize)]) {
+    fn make_room(&mut self, pairs: &BTreeSet<(usize, usize)>) {
         self.equations = Equations::new(&self.model, &self.elements, pairs);
         self.factor = None;
     }
@@ -444,7 +474,7 @@ impl Motion {
         if pairs.iter().all(has_room) {
             return false;
         }
-        self.make_room(&pairs);
+        self.make_room(&soon_touching(&self.model, &self.followers, u));
         true
     }
 
@@ -525,7 +555,7 @@ impl Motion {
             if self.make_room_at(&u) {
                 unbalanced = self.unbalanced(step, &u);
             }
-            let ldl = match Ldl::new(&self.matrix(step, &u, false)) {
+            let ldl = match self.factorised(step, &u, false) {
                 Ok(ldl) => ldl,
                 Err(_) if self.pressing != all => {
                     self.pressing.clone_from(&all);
@@ -551,7 +581,8 @@ impl Motion {
                 // Balance is not enough: a buckled column balances too, but pushes itself over.
                 self.pressing = all;
                 self.make_room_at(&u);
-                Ldl::new(&self.matrix(step, &u, false)).map_err(|_| MotionError::NoRest)?;
+                self.factorised(step, &u, false)
+                    .map_err(|_| MotionError::NoRest)?;
                 if self.is_folded(&u)
                     || most_used(&self.model, &u)
                         .into_iter()
@@ -739,7 +770,7 @@ impl Motion {
             let sound = self.sound[element.section];
             element.nodes.iter().any(|&n| {
                 let [new, old] = [velocities[n], self.now.velocities[n]];
-                (new[0] - old[0]).hypot(new[1] - old[1]) > STRAIN * sound
+                length([new[0] - old[0], new[1] - old[1]]) > STRAIN * sound
             })
         })
     }
@@ -821,8 +852,8 @@ impl Motion {
                         let pressing = is_guess.then_some(&self.pressing[..]);
                         unbalanced = self.unbalanced_if(step, &u, pressing);
                     }
-                    let ldl = Ldl::new(&self.matrix(step, &u, false))
-                        .or_else(|_| Ldl::new(&self.matrix(step, &u, true)))
+                    let ldl = (self.factorised(step, &u, false))
+                        .or_else(|_| self.factorised(step, &u, true))
                         .ok()?;
                     self.work.factorisations += 1;
                     Factor {
@@ -975,9 +1006,13 @@ impl Motion {
                 [0, 1].map(|c| square * moved[a][c] + past[c])
             });
             for ((node, held), mass) in e.nodes.iter().zip(held).zip(&element.mass) {
+                let mut inertia = [0.0; 2];
+                for (m, [x, y]) in mass.iter().zip(&acceleration) {
+                    inertia[0] += m * x;
+                    inertia[1] += m * y;
+                }
                 for c in 0..2 {
-                    let inertia: f64 = mass.iter().zip(&acceleration).map(|(m, a)| m * a[c]).sum();
-                    force[*node][c] -= held[c] + inertia;
+                    force[*node][c] -= held[c] + inertia[c];
                 }
             }
         }
@@ -1076,15 +1111,16 @@ impl Motion {
         self.touches_if(follower, u, Some(&self.pressing))
             .map(|touch| Stiffening {
                 stiffness,
-                along: (tie_weights(&self.model, touch.point, touch.on).iter())
-                    .flat_map(|&(node, weight)| {
-                        let equations = self.equations.of_node[node];
-                        [0, 1].map(|c| equations[c].map(|e| (e, weight * touch.normal[c])))
-                    })
-                    .flatten()
-                    .collect(),
+                along: self.equations.along(
+                    &tie_weights(&self.model, touch.point, touch.on),
+                    touch.normal,
+                ),
             })
             .collect()
+    }
+
+    fn factorised(&self, step: &Step, u: &[Vec2], only_stiffening: bool) -> Result<Ldl, usize> {
+        Ldl::new(&self.matrix(step, u, only_stiffening))
     }
 
     /// How the unbalanced force falls with each displacement.
@@ -1194,13 +1230,31 @@ fn presses(touch: &Touch) -> bool {
     touch.gap <= NONE
 }
 
-/// The pairs of elements that may push each other, in order and each once.
-fn touching(model: &Model, followers: &[Follower], displacements: &[Vec2]) -> Vec<(usize, usize)> {
-    let pairs: BTreeSet<(usize, usize)> = (followers.iter())
+/// The pairs of elements that push each other, or would if they came closer.
+fn touching(
+    model: &Model,
+    followers: &[Follower],
+    displacements: &[Vec2],
+) -> BTreeSet<(usize, usize)> {
+    (followers.iter())
         .flat_map(|follower| follower.touches(model, displacements))
         .map(|touch| (touch.point.element, touch.on.element))
-        .collect();
-    pairs.into_iter().collect()
+        .collect()
+}
+
+/// Those, and the ones that points are about to slide on to. Every new pair needs new equations, which
+/// take longer than many steps.
+fn soon_touching(
+    model: &Model,
+    followers: &[Follower],
+    displacements: &[Vec2],
+) -> BTreeSet<(usize, usize)> {
+    let mut pairs = touching(model, followers, displacements);
+    pairs.extend((followers.iter()).flat_map(|follower| {
+        let point = model.contacts[follower.contact].points[follower.point].element;
+        (follower.next_elements(model, displacements)).map(move |on| (point, on))
+    }));
+    pairs
 }
 
 /// The movements each entry of the stiffness between two elements is between: those of the first
@@ -1223,6 +1277,8 @@ struct Equations {
     count: usize,
     /// The whole matrix, with only the ties filled in.
     ties: UpperColumns,
+    /// What each tie adds to it, and where.
+    of_ties: Vec<Vec<(usize, f64)>>,
     /// Where each entry of each element's stiffness goes.
     places: Vec<[u32; ENTRIES]>,
     /// Where each entry of the stiffness between two elements that may push each other goes.
@@ -1234,7 +1290,7 @@ struct Equations {
 
 impl Equations {
     /// `touching` are the pairs of elements that contacts may push apart.
-    fn new(model: &Model, elements: &[LargeElement], touching: &[(usize, usize)]) -> Self {
+    fn new(model: &Model, elements: &[LargeElement], touching: &BTreeSet<(usize, usize)>) -> Self {
         let links = touching.iter().map(|&(a, b)| {
             let [a, b] = [a, b].map(|element| MaterialPoint {
                 element,
@@ -1256,6 +1312,7 @@ impl Equations {
         let from_elements = entries.len();
         let mut tie_values = Vec::new();
         for tie in model.all_ties() {
+            let mut values = Vec::new();
             let weights = tie_weights(model, tie.a, tie.b);
             for (a, wa) in weights {
                 for (b, wb) in weights {
@@ -1266,12 +1323,13 @@ impl Equations {
                                 && *k != 0.0
                             {
                                 entries.push((row, column));
-                                tie_values.push(wa * wb * k);
+                                values.push(wa * wb * k);
                             }
                         }
                     }
                 }
             }
+            tie_values.push(values);
         }
         let from_ties = entries.len();
         let equations = &of_node;
@@ -1286,10 +1344,15 @@ impl Equations {
             })
         };
         entries.extend(touching.iter().flat_map(between).flatten());
-        let (mut ties, places) = UpperColumns::zeros(count, entries.iter().copied());
-        for (place, value) in places[from_elements..from_ties].iter().zip(tie_values) {
-            ties.values[*place] += value;
-        }
+        let (ties, places) = UpperColumns::zeros(count, entries.iter().copied());
+        let mut next = places[from_elements..from_ties].iter();
+        let of_ties = (tie_values.into_iter())
+            .map(|values| {
+                (values.into_iter())
+                    .map(|value| (*next.next().expect("one for each value"), value))
+                    .collect()
+            })
+            .collect();
         let mut next = places[from_ties..].iter();
         let contacts = (touching.iter())
             .map(|pair| {
@@ -1318,14 +1381,41 @@ impl Equations {
                 element_size[n] = element_size[n].min(element.size);
             }
         }
-        Self {
+        let mut equations = Self {
             of_node,
             count,
             ties,
+            of_ties,
             places,
             contacts,
             element_size,
+        };
+        equations.fill_in_ties();
+        equations
+    }
+
+    fn fill_in_ties(&mut self) {
+        self.ties.values.fill(0.0);
+        for &(place, value) in self.of_ties.iter().flatten() {
+            self.ties.values[place] += value;
         }
+    }
+
+    /// Leaves out ties for which `stays` is false. Their places in the matrix remain.
+    fn keep_ties(&mut self, mut stays: impl Iterator<Item = bool>) {
+        self.of_ties
+            .retain(|_| stays.next().expect("one for each tie"));
+        self.fill_in_ties();
+    }
+
+    /// How far each unknown moves the two ends of a tie apart, in one direction.
+    fn along(&self, weights: &[(usize, f64)], direction: Vec2) -> Vec<(usize, f64)> {
+        (weights.iter())
+            .flat_map(|&(node, weight)| {
+                [0, 1].map(|c| self.of_node[node][c].map(|e| (e, weight * direction[c])))
+            })
+            .flatten()
+            .collect()
     }
 }
 
@@ -1355,7 +1445,113 @@ fn has_turned(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Contact, IsotropicElastic, Section, Side};
+    use crate::{Bond, Contact, IsotropicElastic, Section, Side};
+
+    #[test]
+    fn a_factorisation_without_some_ties_solves_as_a_new_one() {
+        // Two bars that lie over each other, with bolts in all they share.
+        let (along, spots) = (6, 3);
+        let bar = || Mesh::mapped(along, 2, 0, |s, t| [6.0 * s, t]);
+        let mut mesh = bar();
+        let (_, second) = mesh.append(&bar());
+        let tie = |element: usize, x: f64, stiffness: Stiffness| Spot {
+            tie: Tie {
+                a: MaterialPoint {
+                    element,
+                    local: [x, 0.3],
+                },
+                b: MaterialPoint {
+                    element: second + element,
+                    local: [x, 0.3],
+                },
+                stiffness,
+            },
+            facing: None,
+        };
+        let bond = Bond {
+            spots: (0..spots * second)
+                .map(|i| {
+                    let x = (i % spots) as f64 - 1.0;
+                    let slanted = Stiffness::along([0.6, 0.8], 3.0);
+                    let stiffness = if i % 2 == 0 {
+                        Stiffness::uniform(2.0)
+                    } else {
+                        slanted
+                    };
+                    tie(i / spots, 0.7 * x, stiffness)
+                })
+                .collect(),
+            limit: 1.0,
+        };
+        let count = bond.spots.len();
+        // Held in one direction only here and there, where equations have fewer neighbours.
+        for (every, axis) in [
+            (1000, Axis::X),
+            (2, Axis::X),
+            (3, Axis::X),
+            (5, Axis::X),
+            (3, Axis::Y),
+        ] {
+            let model = Model {
+                supports: (0..mesh.nodes.len())
+                    .step_by(every)
+                    .map(|n| (n, axis))
+                    .collect(),
+                mesh: mesh.clone(),
+                sections: vec![Section {
+                    material: IsotropicElastic::new(1.0, 0.3).unwrap(),
+                    thickness: 1.0,
+                }],
+                ties: vec![],
+                contacts: vec![],
+                rollers: vec![],
+                bonds: vec![bond.clone()],
+                cables: vec![],
+            };
+            for first in 0..count - MOST_TAKEN_OUT {
+                let mut motion = Motion::new(model.clone(), &[1.0], 0.0).unwrap();
+                let u = vec![[0.0; 2]; motion.model.mesh.nodes.len()];
+                let step = Step {
+                    rate: 1.0,
+                    past_velocity: u.clone(),
+                    past_acceleration: u.clone(),
+                    past_stress_rate: motion.past_stress_rate(0.0, 0.0),
+                    loads: &Loads::new(&motion.model),
+                };
+                let fail = |motion: &mut Motion, most: usize| {
+                    motion.factor = Some(Factor {
+                        ldl: motion.factorised(&step, &u, false).unwrap(),
+                        rate: 1.0,
+                        at: u.clone(),
+                        touches: vec![],
+                    });
+                    let left = motion.model.bonds[0].spots.len();
+                    let range = first..first + most;
+                    motion.take_out(&[(0..left).map(|i| range.contains(&i)).collect()]);
+                };
+                fail(&mut motion, if first % 2 == 0 { 1 } else { MOST_TAKEN_OUT });
+                let kept = motion.factor.take().unwrap().ldl;
+                let new = motion.factorised(&step, &u, false).unwrap();
+                let mut found: Vec<f64> = (0..motion.equations.count)
+                    .map(|i| (1.7 * i as f64).sin())
+                    .collect();
+                let mut expected = found.clone();
+                kept.solve_in_place(&mut found);
+                new.solve_in_place(&mut expected);
+                let largest = expected.iter().fold(0.0f64, |most, x| most.max(x.abs()));
+                for (a, b) in found.iter().zip(&expected) {
+                    assert!(
+                        (a - b).abs() < 1e-9 * largest,
+                        "{every} {axis:?} {first}: {a} {b}"
+                    );
+                }
+                if first + MOST_TAKEN_OUT < motion.model.bonds[0].spots.len() {
+                    fail(&mut motion, MOST_TAKEN_OUT + 1);
+                    assert!(motion.factor.is_none());
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_stiffness_of_a_push_on_a_curved_side_is_how_its_force_changes() {

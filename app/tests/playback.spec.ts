@@ -7,6 +7,7 @@ import {
   holdEngine,
   isPurpleAt,
   press as pressButton,
+  slowTest,
   testing,
   thicken,
   toggleTool,
@@ -135,6 +136,41 @@ test('waits with the test until the shapes are known to be possible', async ({ p
   await page.waitForTimeout(300);
   expect(testing(page)).toBe(false);
   await engine.release();
+  await expect(playback(page)).toBeVisible();
+});
+
+const waiting = (page: Page) => page.getByRole('region', { name: 'Working out the test' });
+
+test('a test that takes long to begin says how far it is, and can be stopped', async ({ page }) => {
+  await slowTest(page);
+  await page.reload();
+  await drawStrongBridge(page);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await pressButton(page, 'Test');
+  await expect(waiting(page)).toContainText(/ [1-9]\d?%/);
+  await expect(waiting(page).getByRole('progressbar', { name: 'Worked out' })).toBeVisible();
+  await expect(playback(page)).toBeHidden();
+  await waiting(page).getByRole('button', { name: /^Stop/ }).click();
+  await expect(waiting(page)).toBeHidden();
+  await expect.poll(() => testing(page)).toBe(false);
+  const design = page.getByRole('button', { name: 'Design', exact: true });
+  await expect(design).toHaveAttribute('aria-pressed', 'true');
+  await expect(design).toBeFocused();
+});
+
+test('says how far a test is when playback has to wait for it, until all of it is there', async ({
+  page,
+}) => {
+  const slow = await slowTest(page);
+  await page.reload();
+  await drawStrongBridge(page);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await slow.letThrough(1);
+  await pressButton(page, 'Test');
+  await expect(playback(page)).toBeVisible();
+  await expect(waiting(page)).toContainText(/ [1-9]\d?%/);
+  await slow.letThrough(10_000);
+  await expect(waiting(page)).toBeHidden({ timeout: 20_000 });
   await expect(playback(page)).toBeVisible();
 });
 

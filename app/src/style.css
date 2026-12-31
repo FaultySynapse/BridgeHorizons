@@ -162,8 +162,8 @@ body {
   text-align: center;
 }
 
-/* It comes and goes while a test plays. Above the controls, it does not move them. */
-.dock:has(.playback:not([hidden])) .hint {
+/* They come and go while a test plays. Above the controls, they do not move them. */
+.dock:has(.playback:not([hidden])) :is(.hint, .waiting) {
   order: -1;
 }
 
@@ -186,6 +186,7 @@ body {
 .manual-button,
 .playback button,
 .playback select,
+.waiting button,
 .switches button {
   /* Large enough to hit with a finger. */
   min-width: 44px;
@@ -258,6 +259,26 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: min(32rem, 100% - 1rem);
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+  pointer-events: auto;
+}
+
+.waiting span {
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting progress {
+  flex: 1;
+  min-width: 3rem;
+  accent-color: var(--ink);
 }
 
 /* The labels change, so their widths must not. */
@@ -1105,14 +1126,14 @@ body {
 
 /* The list has little room beside two rows of controls, so the upper one waits until it closes. */
 @media (max-width: 35rem) and (max-height: 45rem) {
-  #ui:has(> .goals:not([hidden])) > .dock .long {
+  #ui:has(> .goals:not([hidden])) > .dock :is(.long, .waiting) {
     display: none;
   }
 }
 
 /* The cost is shorter, so only the lowest screens have no room for both. */
 @media (max-width: 40.99rem) and (max-height: 30rem) {
-  #ui:has(> .drawer:not([hidden])) > .dock .long {
+  #ui:has(> .drawer:not([hidden])) > .dock :is(.long, .waiting) {
     display: none;
   }
 }

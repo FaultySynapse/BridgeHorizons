@@ -7,6 +7,7 @@ import {
   press,
   results,
   showStress,
+  slowTest,
   toggleTool,
   wholeTest,
 } from './drawing';
@@ -40,6 +41,7 @@ const PANELS = [
   '.verdict',
   '.hint',
   '.playback',
+  '.waiting',
   '.toolbar:not(.point-menu)',
   '.point-menu',
 ];
@@ -552,6 +554,20 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   for (const layer of ['Stress', 'Movement', 'Forces']) await press(page, layer);
   await expectRoomWithGoals(page, 'Test with every layer');
   await expectRoomWithCosts(page, 'Test with every layer');
+});
+
+test('nothing covers anything else while a slow test is worked out, at any phone size', async ({
+  page,
+}) => {
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  const slow = await slowTest(page);
+  await page.reload();
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await slow.letThrough(1);
+  await press(page, 'Test');
+  await expect(page.getByRole('region', { name: 'Playback' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Working out the test' })).toBeVisible();
+  await expectRoomWithGoals(page, 'A slow test');
 });
 
 test('the tools are large enough to press on phones', async ({ page }) => {

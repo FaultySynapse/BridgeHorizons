@@ -110,6 +110,7 @@ import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
 import { describeSupply } from './ui/supply-text';
 import { Toolbar } from './ui/toolbar';
+import { WaitPanel } from './ui/wait-panel';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const found = document.getElementById(id);
@@ -360,6 +361,7 @@ const player: TestPlayer = new TestPlayer({
     showScore(time);
     showFailedJoints();
   },
+  onHeldUp: () => designTest.holdUp(),
 });
 let failedJoints: JointShape[] = [];
 /** Progress before the test on screen added to it, or null if it has not. */
@@ -380,6 +382,10 @@ const ownWeight = new OwnWeight(engine, site, STRUCTURE_WIDTH, challenge.route, 
   showToolbar();
 });
 
+const waitPanel = new WaitPanel(dock, () => {
+  modes.switchTo('build');
+  modeSwitch.focus();
+});
 const designTest = new DesignTest(
   engine,
   { site, width: STRUCTURE_WIDTH, challenge },
@@ -616,6 +622,7 @@ function showAnalysis(): void {
   showOwnWeight();
   showLoads();
   if (testing) designTest.show(editor.design.structure);
+  waitPanel.show(designTest.slowProgress);
   showScore();
   showJoints();
   showFailedJoints();
@@ -841,7 +848,7 @@ function testNote(): string {
     case 'none':
       return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
     case 'starting':
-      return 'Starting the test';
+      return designTest.slowProgress === null ? 'Starting the test' : '';
     case 'playing':
       return [
         ...(failedJoints.length > 0 ? ['A joint marked purple has started to give way'] : []),

@@ -44,3 +44,9 @@ pub use yielding::Yielding;
 
 /// A position, displacement, force or traction in the plane: x right, y up.
 pub type Vec2 = [f64; 2];
+
+/// `hypot` also handles numbers that are far too large to square, which takes many times longer, above
+/// all in WebAssembly. No length or stress here comes near that.
+pub(crate) fn length([x, y]: Vec2) -> f64 {
+    (x * x + y * y).sqrt()
+}

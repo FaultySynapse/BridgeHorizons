@@ -74,6 +74,15 @@ impl Stiffness {
     pub(crate) fn rows(self) -> [Vec2; 2] {
         [[self.xx, self.xy], [self.xy, self.yy]]
     }
+
+    /// The two directions at right angles that together make up all of it, each with how stiff it is
+    /// that way.
+    pub(crate) fn main(self) -> [(f64, Vec2); 2] {
+        let Self { xx, xy, yy } = self;
+        let (sin, cos) = (0.5 * (2.0 * xy).atan2(xx - yy)).sin_cos();
+        let (middle, half) = (f64::midpoint(xx, yy), ((xx - yy) / 2.0).hypot(xy));
+        [(middle + half, [cos, sin]), (middle - half, [-sin, cos])]
+    }
 }
 
 /// A stretch of elements that only pull, such as a cable from one joint to the next. Pushed, they go
@@ -208,6 +217,35 @@ impl Model {
             Ok(())
         } else {
             Err(FeaError::InvalidNumber)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_directions_make_up_a_stiffness() {
+        let slanted = Stiffness {
+            xx: 5.0,
+            xy: -2.0,
+            yy: 1.5,
+        };
+        for k in [
+            slanted,
+            Stiffness::uniform(3.0),
+            Stiffness::along([0.6, 0.8], 7.0),
+        ] {
+            let [(a, first), (b, second)] = k.main();
+            let [one, other] = [Stiffness::along(first, a), Stiffness::along(second, b)];
+            for (sum, expected) in [
+                (one.xx + other.xx, k.xx),
+                (one.xy + other.xy, k.xy),
+                (one.yy + other.yy, k.yy),
+            ] {
+                assert!((sum - expected).abs() < 1e-12, "{sum} not {expected}");
+            }
         }
     }
 }

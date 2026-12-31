@@ -6,7 +6,7 @@
 use std::cmp::Ordering;
 
 use crate::element::{Side, curved_side};
-use crate::{FeaError, MaterialPoint, Mesh, Model, Stiffness, Tie, Vec2};
+use crate::{FeaError, MaterialPoint, Mesh, Model, Stiffness, Tie, Vec2, length};
 
 /// Points of one part that rest against a line on another. They push each other apart, but never
 /// pull or rub. A point past an end of the line is free until it comes back. A crack ends the line too.
@@ -286,7 +286,7 @@ impl Seen {
         let far = nearest(nodes, target, guess);
         let along = far.clamp(-1.0, 1.0);
         let (at, tangent) = on_side(nodes, along);
-        let half = tangent[0].hypot(tangent[1]);
+        let half = length(tangent);
         let normal = [tangent[1] / half, -tangent[0] / half];
         let apart = [target[0] - at[0], target[1] - at[1]];
         let [a, m, b] = nodes;
@@ -308,7 +308,7 @@ impl Seen {
 
     /// Measures from the end of the side itself, for a point that is out beyond a corner.
     fn round_the_corner(&mut self) {
-        let distance = self.apart[0].hypot(self.apart[1]);
+        let distance = length(self.apart);
         if distance > 0.0 {
             self.normal = self.apart.map(|c| c / distance);
         }
@@ -396,6 +396,23 @@ impl Follower {
         })
     }
 
+    /// Of what the line goes along, the elements before and after the place where the point is.
+    pub fn next_elements(
+        &self,
+        model: &Model,
+        displacements: &[Vec2],
+    ) -> impl Iterator<Item = usize> + use<> {
+        let Contact {
+            line, is_closed, ..
+        } = &model.contacts[self.contact];
+        let side = (self.touches(model, displacements).next())
+            .map_or(self.place.side, |touch| touch.place.side);
+        let (count, is_closed) = (line.len(), *is_closed);
+        let after = (side + 1 < count || is_closed).then(|| line[(side + 1) % count].0);
+        let before = (side > 0 || is_closed).then(|| line[(side + count - 1) % count].0);
+        [before, after].into_iter().flatten()
+    }
+
     pub fn stiffness(&self, model: &Model) -> f64 {
         model.contacts[self.contact].stiffness
     }
@@ -447,5 +464,41 @@ mod tests {
             assert!((seen.along - s).abs() < 1e-6, "{} is not {s}", seen.along);
             assert!((seen.gap.abs() - 0.1).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn looks_ahead_to_both_neighbours_but_not_past_an_end() {
+        let mut mesh = Mesh::mapped(3, 1, 0, |s, t| [3.0 * s, t - 1.0]);
+        let (_, above) = mesh.append(&Mesh::mapped(1, 1, 0, |s, t| [s, t]));
+        let next_at = |x: f64, is_closed: bool| {
+            let mut mesh = mesh.clone();
+            for node in mesh.elements[above].nodes {
+                mesh.nodes[node][0] += x;
+            }
+            let model = Model {
+                mesh,
+                contacts: vec![Contact {
+                    points: vec![MaterialPoint {
+                        element: above,
+                        local: [0.0, -1.0],
+                    }],
+                    line: (0..3).rev().map(|element| (element, Side::Top)).collect(),
+                    is_closed,
+                    stiffness: 1.0,
+                }],
+                ..Model::default()
+            };
+            let still = vec![[0.0; 2]; model.mesh.nodes.len()];
+            let [follower] = Follower::all(&model)[..] else {
+                panic!("one point")
+            };
+            let mut next: Vec<usize> = follower.next_elements(&model, &still).collect();
+            next.sort_unstable();
+            next
+        };
+        assert_eq!(next_at(1.0, false), [0, 2]);
+        assert_eq!(next_at(0.0, false), [1]);
+        assert_eq!(next_at(2.0, false), [1]);
+        assert_eq!(next_at(0.0, true), [1, 2]);
     }
 }

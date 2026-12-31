@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { DesignTest } from './design-test';
 import type { Structure, TestMessage, TestReport, TestSetting } from './engine';
 
@@ -6,7 +6,14 @@ const structure = (): Structure => ({
   members: [{ material: 'steel', curve: 'straight', stations: [] }],
   joints: [],
 });
-const setting = {} as TestSetting;
+const setting = {
+  challenge: {
+    vehicle: { axles: [], centreHeight: 1, speed: 10 },
+    route: { from: { x: 0, y: 0 }, to: { x: 80, y: 0 } },
+    goal: [],
+    achievements: [],
+  },
+} as unknown as TestSetting;
 const report: TestReport = { verdict: 'undecided', goal: [], achievements: [] };
 const part = (complete = false, gaveUp = false) => ({
   type: 'part' as const,
@@ -15,6 +22,9 @@ const part = (complete = false, gaveUp = false) => ({
   complete,
   gaveUp,
 });
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 function setUp() {
   const tests: { send: (message: TestMessage) => void; stop: () => void }[] = [];
@@ -81,4 +91,50 @@ test('keeps a test that broke down on the way', () => {
   expect(designTest.status).toEqual({ state: 'playing', gaveUp: true, report });
   // Playback stops waiting for more.
   expect(onPart).toHaveBeenLastCalledWith(expect.objectContaining({ complete: true }), false);
+});
+
+test('tells how far a slow test is from when the player has waited for a second', () => {
+  const { designTest, tests, onStatus } = setUp();
+  designTest.show(structure());
+  tests[0]?.send({ type: 'begun', time: 0.5, vehicle: undefined });
+  expect(designTest.slowProgress).toBeNull();
+  expect(onStatus).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1000);
+  expect(onStatus).toHaveBeenCalledTimes(1);
+  // Eight seconds more to get across, and two after that.
+  expect(designTest.slowProgress).toBeCloseTo(0.5 / 10.5);
+  tests[0]?.send({ type: 'begun', time: 1, vehicle: undefined });
+  expect(onStatus).toHaveBeenCalledTimes(2);
+  expect(designTest.slowProgress).toBeCloseTo(1 / 11);
+  // It stays while the test plays, until all of it is there.
+  tests[0]?.send(part());
+  expect(designTest.slowProgress).toBeCloseTo(1 / 11);
+  tests[0]?.send(part(true));
+  expect(designTest.slowProgress).toBeNull();
+});
+
+test('does not call a test slow that plays without waiting', () => {
+  const { designTest, tests } = setUp();
+  designTest.show(structure());
+  tests[0]?.send(part());
+  vi.advanceTimersByTime(5000);
+  expect(designTest.slowProgress).toBeNull();
+  designTest.holdUp();
+  expect(designTest.slowProgress).not.toBeNull();
+  tests[0]?.send(part(true));
+  designTest.holdUp();
+  expect(designTest.slowProgress).toBeNull();
+});
+
+test('a slow test that is stopped or refused leaves nothing to wait for', () => {
+  const { designTest, tests, onStatus } = setUp();
+  designTest.show(structure());
+  designTest.stop();
+  vi.advanceTimersByTime(5000);
+  expect(onStatus).not.toHaveBeenCalled();
+  designTest.show(structure());
+  vi.advanceTimersByTime(1000);
+  expect(designTest.slowProgress).toBe(0);
+  tests[1]?.send({ type: 'refused', reason: 'too thin', member: 0 });
+  expect(designTest.slowProgress).toBeNull();
 });
