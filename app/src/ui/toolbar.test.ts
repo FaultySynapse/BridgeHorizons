@@ -26,16 +26,17 @@ test('sums up several joints', () => {
   expect(typeLabel('merged', 5, 5)).toBe('Merged');
 });
 
-test('says how many members are selected, whatever else is wrong', () => {
-  const selecting = { ...STATE, tool: 'select' as const, ownWeightProblem: 'too thin' };
+test('says how many members are selected, unless there is a choice or a problem', () => {
+  const selecting = { ...STATE, tool: 'select' as const };
   const hint = (hasMembers: boolean, count: number) =>
     hintFor({ ...selecting, select: { hasMembers, count } });
+  expect(hint(false, 0)).toMatch(/^There is nothing/);
+  expect(hint(true, 0)).toMatch(/^Drag across members/);
   expect(hint(true, 1)).toBe('1 member selected');
   expect(hint(true, 3)).toBe('3 members selected');
-  expect(hint(true, 0)).toMatch(/too thin/);
-  const plain = { ...selecting, ownWeightProblem: null };
-  expect(hintFor(plain)).toMatch(/^Drag across members/);
-  expect(hintFor({ ...plain, select: { hasMembers: false, count: 0 } })).toMatch(/^There is noth/);
+  const selected = { ...selecting, select: { hasMembers: true, count: 1 } };
+  expect(hintFor({ ...selected, choices: { count: 2, listed: true } })).toMatch(/Pick one$/);
+  expect(hintFor({ ...selected, ownWeightProblem: 'too thin' })).toMatch(/too thin$/);
 });
 
 test('offers only the materials of the scenario', () => {

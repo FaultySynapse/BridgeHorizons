@@ -46,6 +46,10 @@ export class SelectControls {
     return !this.row.hidden;
   }
 
+  get hasFocus(): boolean {
+    return this.row.contains(document.activeElement);
+  }
+
   focus(): void {
     this.material.focus();
   }

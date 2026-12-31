@@ -133,6 +133,7 @@ export class Toolbar {
     const building = tool === 'build';
     this.loads.update(editing && tool === 'load' ? loads.selected : null);
     this.joint.update(editing && tool === 'joint' ? { joints, paints } : null);
+    const hadFocus = this.group.hasFocus;
     this.group.update(editing && tool === 'select' ? state.group : null);
     this.member.update(editing ? selected : null);
     this.style.update(
@@ -149,6 +150,8 @@ export class Toolbar {
     );
     this.pattern.update(editing && isPattern(tool) ? state.pattern : null);
     this.bar.update(state);
+    // The button with the keys has gone, such as after Delete.
+    if (hadFocus && !this.group.shown) this.bar.focus();
 
     const hint = hintFor(state);
     this.hint.hidden = hint === '';
@@ -177,7 +180,6 @@ export function hintFor(state: ToolbarState): string {
     const isUnclear = choices.count > 1 && (choices.listed || pattern.filling !== 'no room');
     return isUnclear ? choiceHint(choices) : patternHint(pattern);
   }
-  if (tool === 'select' && state.select.count > 0) return selectHint(state.select);
   if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
   if (tool !== 'trim' && state.choices.count > 1) return choiceHint(state.choices);
   if (tool === 'joint') {

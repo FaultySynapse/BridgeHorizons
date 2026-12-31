@@ -58,10 +58,27 @@ test('one drag selects a row of posts but not the deck, to change or delete them
   await expect(cost(page)).toHaveText(whole);
   await expect(material).toHaveValue('steel');
 
+  // With one of another material, the picker says so.
+  await press(page, 'Select none');
+  await expect(material).toBeHidden();
+  await pressAt(...fromMetres(page, 4, 4));
+  await material.selectOption('timber');
+  await expect(cost(page)).not.toHaveText(whole);
+  const again = await startDrag(page, hasTouch, ...fromMetres(page, -11, 4));
+  await again.to(...fromMetres(page, 11, 3));
+  await again.lift();
+  await expect(hint(page)).toHaveText('5 members selected');
+  await expect(material.locator('option:checked')).toHaveText('Several materials');
+  await material.selectOption('steel');
+  await expect(material).toHaveValue('steel');
+  await expect(cost(page)).toHaveText(whole);
+
   // A press takes one out, and that one stays.
   await pressAt(...fromMetres(page, 4, 4));
   await expect(hint(page)).toHaveText('4 members selected');
-  await press(page, 'Delete selected');
+  await page.getByRole('button', { name: 'Delete selected' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Tools', exact: true })).toBeFocused();
   await expect(material).toBeHidden();
   await expect(cost(page)).not.toHaveText(whole);
   expect(await settledCost(page)).not.toBe(bare);

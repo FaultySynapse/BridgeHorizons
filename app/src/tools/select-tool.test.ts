@@ -199,8 +199,13 @@ test('a drag that waits still counts when a later one is stopped, but not with a
   drag([5, -1], [5, 1]);
   tools.grab(pixel(5, 9));
   tools.cancel();
+  drag([5, 2], [5, 4]);
+  tools.grab(pixel(5, 9));
+  // As Escape does.
+  tools.stopChoosing();
+  tools.back();
   draw();
-  expect(selected()).toEqual([0]);
+  expect(selected()).toEqual([0, 3]);
   touch();
   drag([5, 5], [5, 7]);
   tools.grab(pixel(5, 9));

@@ -104,7 +104,8 @@ export class SelectTool extends Tool {
   }
 
   override dropWaiting(): void {
-    this.ended = [];
+    // Escape only stops the drag under way.
+    if (!this.stroke) this.ended = [];
   }
 
   /** A drag that ended before the one under way still counts, such as when two fingers move the view. */
