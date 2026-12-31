@@ -102,7 +102,7 @@ test('clearing leaves nothing, and no other tab brings it back', () => {
   one.clear();
   expect(one.all).toMatchObject(NO_PROGRESS);
   expect(new ProgressStore(() => device).all).toMatchObject(NO_PROGRESS);
-  // What it passes from here on counts.
+  // Something new that it passes from here on counts.
   two.addPass('river', ['thrifty']);
   const river = { river: { achievements: ['thrifty'] } };
   expect(new ProgressStore(() => device).all).toMatchObject({ passed: river, bought: {} });

@@ -193,6 +193,7 @@ test('clearing progress asks first, then starts again and keeps the bridges', as
   await expect(map(page)).toContainText('0 achievement points to spend');
   await expect(map(page).getByRole('link')).toHaveCount(0);
   await press(page, 'Close');
+  await expect(timeline(page)).toBeHidden();
   await expect(page.getByRole('region', { name: 'Goals' }).getByText('Earned')).toHaveCount(0);
 
   await page.goto('./');
