@@ -38,11 +38,17 @@ test('dragging up from the height makes a member thicker, in one step to undo', 
   hasTouch,
 }) => {
   const before = await settledCost(page);
-  const drag = await pull(page, hasTouch, /^Height/, 0, 50);
+  const button = page.locator('.member').getByRole('button', { name: /^Height/ });
+  const box = await button.boundingBox();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  if (!box) throw new Error('Not on screen');
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const drag = await startDrag(page, hasTouch, x / width, y / height);
   await expect(hint(page)).toHaveText('Drag up for thicker, down for thinner');
+  await drag.to(x / width, (y - 50) / height);
+  await expect(hint(page)).toBeHidden();
   await expect(heights(page)).toHaveText('Height 0.5 m');
   await drag.lift();
-  await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
   await expect(heights(page)).toHaveText('Height 0.5 m');
   await expect(page.getByText(/^Cost /)).not.toHaveText(before);
   await press(page, 'Undo');
@@ -150,7 +156,7 @@ test('a second press on Delete point does not reach the view', async ({ page, ha
   if (!box) throw new Error('Not on screen');
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole('group', { name: 'Point' })).toBeHidden();
-  await expect(hint(page)).toHaveText('Drag it anywhere to bend it');
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
 });
 
 test('a low screen still tells how far a point is moved', async ({ page, hasTouch }) => {
@@ -206,11 +212,11 @@ test('the menu at a point makes way for panels that open or grow', async ({ page
   await left.to(0.1, 0.33);
   await left.lift();
   await expect(menu).toBeVisible();
-  await press(page, 'Goals');
+  await press(page, 'Scenario');
   await expect(page.locator('.goals')).toBeVisible();
   await keepsClearOf('.goals');
   await expect(menu).toBeVisible();
-  await press(page, 'Goals');
+  await press(page, 'Scenario');
   await press(page, 'Undo');
 
   // The other goes up to the layers, which grow once there are results.

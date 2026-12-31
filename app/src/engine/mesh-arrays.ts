@@ -2,7 +2,7 @@ import type { AnalysisMesh, AnalysisResult } from './types';
 
 /** Everything in a mesh that takes up memory. */
 export function meshArrays(mesh: AnalysisMesh) {
-  const { nodes, triangles, road, members, soilNodes, soilTriangles } = mesh;
+  const { nodes, triangles, road, members, soilNodes, soilTriangles, soilAnchors } = mesh;
   const { pilingNodes, pilingTriangles, pilingAnchors } = mesh;
   return [
     nodes,
@@ -11,6 +11,7 @@ export function meshArrays(mesh: AnalysisMesh) {
     members,
     soilNodes,
     soilTriangles,
+    soilAnchors,
     pilingNodes,
     pilingTriangles,
     pilingAnchors,

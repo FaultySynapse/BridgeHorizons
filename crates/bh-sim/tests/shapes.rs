@@ -40,7 +40,15 @@ fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
 }
 
 fn analyse(members: Vec<Member>, anchors: Vec<Anchor>) -> Analysis {
-    Analysis::new(&Structure::from(members), &Site { anchors }, WIDTH).unwrap()
+    Analysis::new(
+        &Structure::from(members),
+        &Site {
+            anchors,
+            ..Site::default()
+        },
+        WIDTH,
+    )
+    .unwrap()
 }
 
 /// Weight for each cubic metre.
@@ -146,6 +154,7 @@ fn a_trimmed_shape_is_what_is_left_of_it() {
     let post = straight(2.0, &[(-1.0, -6.0), (-1.0, 6.0)]);
     let site = Site {
         anchors: vec![block(-4.0, 2.0, -6.0, 2.0)],
+        ..Site::default()
     };
     let mut structure = Structure::from(vec![octagon.clone(), post.clone()]);
     let whole = area(&Analysis::new(&structure, &site, WIDTH).unwrap());
@@ -161,6 +170,7 @@ fn a_beam_can_rest_on_ovals_that_slide_in_it() {
     let oval = |x: f64| member(CurveType::Oval, 0.5, &[(x - 0.25, 0.0), (x + 0.25, 0.0)]);
     let site = Site {
         anchors: vec![block(-13.0, -11.0, 0.0, 3.0), block(11.0, 13.0, 0.0, 3.0)],
+        ..Site::default()
     };
     let mut structure = Structure::from(vec![beam, oval(-12.0), oval(12.0)]);
     structure.joints = (joints(&structure, &site).unwrap().iter())
@@ -193,6 +203,7 @@ fn a_truck_drives_over_the_flat_side_of_a_hexagon() {
     };
     let site = Site {
         anchors: vec![block(-22.0, -9.0, -2.0, 4.0), block(9.0, 22.0, -2.0, 4.0)],
+        ..Site::default()
     };
     let truck = Vehicle {
         axles: [(0.0, 8e3), (4.0, 12e3)]
@@ -226,6 +237,7 @@ fn on_posts(shape: Member, half: f64, width: f64, is_glued: bool) -> (Structure,
     };
     let site = Site {
         anchors: vec![block(-out - 3.0, out + 3.0, -8.0, 2.0)],
+        ..Site::default()
     };
     let mut structure = Structure::from(vec![shape, post(-out), post(out)]);
     if is_glued {

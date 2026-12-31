@@ -23,8 +23,9 @@ async function runTest(page: Page): Promise<void> {
 }
 
 async function openMap(page: Page): Promise<void> {
-  await press(page, 'Goals');
-  await press(page, 'Scenarios');
+  // It opens by itself after a pass, and stays open once it is.
+  if (!(await page.locator('.goals').isVisible())) await press(page, 'Scenario');
+  await press(page, 'All scenarios');
   await expect(map(page)).toBeVisible();
 }
 
@@ -94,7 +95,7 @@ test('dev mode gives every tool, in a lesson only when asked', async ({ page }) 
   await press(page, 'Unlock all');
   await press(page, 'Close');
   expect(await offered(page)).toEqual(['Build']);
-  await openMapAgain(page);
+  await openMap(page);
   await press(page, 'All tools here');
   await expect(map(page).getByRole('button', { name: 'All tools here' })).toBeHidden();
   await press(page, 'Close');
@@ -102,23 +103,17 @@ test('dev mode gives every tool, in a lesson only when asked', async ({ page }) 
   await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
 
   // Nothing is taken away before the player leaves.
-  await openMapAgain(page);
+  await openMap(page);
   await press(page, 'Lock again');
   await press(page, 'Close');
   expect(await offered(page)).toEqual(all);
-  await openMapAgain(page);
+  await openMap(page);
   await press(page, 'Unlock all');
 
   await page.goto('./?scenario=first-crossing');
   await expect(page.getByText('Cost $0')).toBeVisible();
   expect(await offered(page)).toEqual(all);
 });
-
-/** The goals are still open from last time. */
-async function openMapAgain(page: Page): Promise<void> {
-  await press(page, 'Scenarios');
-  await expect(map(page)).toBeVisible();
-}
 
 test('a lesson starts afresh each time, and undo keeps what was there', async ({ page }) => {
   await startAnew(page);

@@ -1,14 +1,17 @@
-import { block, type Scenario } from './scenario';
+import { block, keepClear, type Scenario } from './scenario';
 import { HEAVY_TRUCK } from './vehicles';
 
 /**
- * PLACEHOLDER: a gap of 50 m with nothing to stand on, which takes more than a beam. None of its
- * numbers are tuned (#132).
+ * PLACEHOLDER: a gap of 50 m with nothing to stand on, which takes more than a beam. Cable is
+ * cheap, and there is no glue. None of its numbers are tuned (#132).
  */
 export const LONG_GAP: Scenario = {
   id: 'long-gap',
   name: 'Long gap',
-  site: { anchors: [block(-29, -25), block(25, 29)] },
+  site: {
+    anchors: [block(-29, -25), block(25, 29)],
+    supply: { materials: { cable: 0.5 }, withoutJoints: ['glued'] },
+  },
   backdrop: 'shippingChannel',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {
@@ -17,6 +20,7 @@ export const LONG_GAP: Scenario = {
     goal: [
       { type: 'vehiclesCross', within: 60 },
       { type: 'costsAtMost', cost: 15_000 },
+      keepClear('ships', { left: -14, right: 14, bottom: -12, top: -1 }),
     ],
   },
   vehicleLook: 'truck',

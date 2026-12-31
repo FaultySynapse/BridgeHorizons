@@ -1,19 +1,29 @@
 import { IcosahedronGeometry, Mesh } from 'three';
 import { random } from '../../textures';
-import {
-  type Course,
-  cutBank,
-  floorOf,
-  footings,
-  plain,
-  rimOf,
-  type Step,
-  sideOfGap,
-} from '../ground';
+import { type Buried, bury } from '../buried/buried';
+import { FOSSILS, MINE_CART } from '../buried/finds';
+import { CHEST, COWBOY_DINOSAUR, SAUCER } from '../buried/jokes';
+import { type Course, cutBank, footings, plain, rimOf, type Step, sideOfGap } from '../ground';
 import { hills, mesa } from '../horizon';
+import { birds } from '../motion';
 import { type Planted, plant } from '../plants';
+import { section } from '../section';
 import { Batch } from '../shapes';
 import type { Template } from '../template';
+import { bedAtCut, type River, river } from '../water';
+
+const WATER: River = {
+  surface: 'mud',
+  speed: 1.1,
+  depth: 2.5,
+  bed: 'gravel',
+  stones: 90,
+  stone: 0x9c6a50,
+};
+const BURIED: Buried = {
+  left: [[FOSSILS, COWBOY_DINOSAUR, CHEST]],
+  right: [[MINE_CART, FOSSILS, SAUCER]],
+};
 
 const FAR = 640;
 /** Where they are to the right and behind, and how wide and high, in metres. */
@@ -69,14 +79,26 @@ export const canyon: Template = (place) => {
       rocks.add(rock.translate(rim(z) + side * (3 + 90 * next()), y + 0.2 * size, z), 0xb67d5c);
     }
   }
+  // Waiting for a bridge to fail.
+  const flock = {
+    x: gap.middle + 6,
+    y: Math.max(...banks.map(({ top }) => top)) + 26,
+    z: -95,
+    radius: 24,
+    count: 3,
+    span: 4,
+  };
   return [
+    ...birds(place.motion, surfaces, { ...flock, colour: 0x2f2824, round: 26, beat: 1.5 }),
     ...banks.flatMap((bank) => [
-      ...cutBank(bank, place, { land: 'sand', cut: 'strata' }),
+      ...cutBank(bank, place, { land: 'sand', cut: 'desert' }),
       ...plain(bank, COURSE, place, { land: 'sand', far: FAR }),
-      ...sideOfGap(bank, COURSE, place, { face: 'strata', far: FAR, steps }),
+      ...sideOfGap(bank, COURSE, place, { face: 'desert', far: FAR, steps }),
     ]),
-    ...footings(place, 'strata'),
-    ...floorOf(place, 'mud'),
+    ...footings(place, 'desert', WATER.depth),
+    ...section(place, 'desert', bedAtCut(place, WATER)),
+    ...bury(place, BURIED),
+    ...river(place, COURSE, WATER),
     ...rocks.meshes(surfaces('plain')),
     ...plant('bush', bushes, surfaces, 'shadeOnGrass'),
     ...hills(place, { surface: 'sandHills', from: 640, rise: 34 }),

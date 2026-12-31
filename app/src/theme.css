@@ -124,6 +124,43 @@ button.panel:focus-visible,
   color: #4d3305;
 }
 
+/* What opens on top of the view, so that its colours do not come as a flash. */
+dialog[open],
+.choices:not([hidden]),
+.point-menu:not([hidden]) {
+  animation: open 140ms ease-out;
+}
+
+dialog[open]::backdrop {
+  animation: appear 140ms ease-out;
+}
+
+/* Clipped and not scaled, because code measures these. The edge around a panel is outside its box. */
+@keyframes open {
+  from {
+    opacity: 0;
+    clip-path: inset(15% round 0.625rem);
+  }
+
+  to {
+    clip-path: inset(-0.75rem round 0.625rem);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open],
+  .choices:not([hidden]),
+  .point-menu:not([hidden]) {
+    animation-name: appear;
+  }
+}
+
 /* Only for screen readers. */
 .spoken {
   position: absolute;
@@ -137,7 +174,8 @@ button.panel:focus-visible,
 /* High contrast drops shadows and backgrounds. With the id, this wins over the look of each menu. */
 @media (forced-colors: active) {
   #ui [aria-pressed="true"],
-  #ui [aria-expanded="true"] {
+  #ui [aria-expanded="true"],
+  .manual .tabs [aria-selected="true"] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;

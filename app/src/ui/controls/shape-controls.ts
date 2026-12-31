@@ -37,8 +37,3 @@ export class ShapeControls {
     this.material.show(state.material);
   }
 }
-
-export function shapeHint(shape: ShapeType): string {
-  if (shape === 'circle') return 'Press where parts should turn, well inside each of them';
-  return 'Drag from end to end, or press to place one';
-}

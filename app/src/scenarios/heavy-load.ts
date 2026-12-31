@@ -1,4 +1,4 @@
-import { block, type Scenario } from './scenario';
+import { block, keepClear, type Scenario } from './scenario';
 import { HEAVY_TRUCK } from './vehicles';
 
 /**
@@ -17,6 +17,7 @@ export const HEAVY_LOAD: Scenario = {
     goal: [
       { type: 'vehiclesCross', within: 60 },
       { type: 'costsAtMost', cost: 6500 },
+      keepClear('traffic', { left: -12, right: 12, bottom: -6.5, top: -1.6 }),
     ],
   },
   vehicleLook: 'truck',

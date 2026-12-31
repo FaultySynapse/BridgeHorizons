@@ -9,7 +9,6 @@ import {
   toggleTool,
 } from './drawing';
 
-const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
 const size = (page: Page) => page.locator('output', { hasText: /^Size / });
 const type = (page: Page) => page.getByRole('combobox', { name: 'Joint type' });
@@ -30,7 +29,6 @@ test.beforeEach(async ({ page, hasTouch }) => {
   await expect(cost(page)).not.toHaveText('Cost $0');
   const without = await settledCost(page);
   await toggleTool(page, 'Shape');
-  await expect(hint(page)).toHaveText(/where parts should turn/);
   await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
   await tap(page, hasTouch);
   // Once it has a price it is drawn, or about to be.

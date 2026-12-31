@@ -1,4 +1,4 @@
-import type { BufferAttribute, Mesh } from 'three';
+import type { BufferAttribute, BufferGeometry, Material, Mesh } from 'three';
 import { expect, test } from 'vitest';
 import type { AnalysisMesh, AnalysisResult } from '../engine';
 import { SoilView } from './soil-view';
@@ -82,4 +82,21 @@ test('refuses the soil of another mesh', () => {
   expect(() => view.move(moved(STILL), 1, false)).toThrow();
   const { soil: _, ...without } = moved([]);
   expect(() => view.move(without, 1, false)).toThrow();
+});
+
+test('each part of the ground has its own look, and hard ground is not among it', () => {
+  const view = new SoilView(4);
+  view.setMaterials(['rock', 'soil', 'silt']);
+  const [soilNodes, soilTriangles] = [
+    new Float64Array([0, 0, 1, 0, 0, 1, 5, 0, 6, 0, 5, 1]),
+    new Uint32Array([0, 1, 2, 3, 4, 5]),
+  ];
+  view.setMesh({ ...mesh, soilNodes, soilTriangles, soilAnchors: new Uint32Array([0, 1, 2]) });
+  const { geometry, material } = view.object.children[0] as Mesh<BufferGeometry, Material[]>;
+  const [rock, soil, silt] = geometry.groups;
+  expect(rock?.count).toBe(0);
+  // Front, back, and two triangles for each of three sides.
+  expect(soil).toMatchObject({ count: 24, materialIndex: 1 });
+  expect(silt).toMatchObject({ start: 24, count: 24, materialIndex: 2 });
+  expect(material[1]).not.toBe(material[2]);
 });

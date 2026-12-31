@@ -1,8 +1,24 @@
 import { random } from '../../textures';
-import { type Course, cutBank, floorOf, footings, plain, rimOf, sideOfGap } from '../ground';
+import { type Buried, bury } from '../buried/buried';
+import { ROOTS } from '../buried/finds';
+import { BURROW, CHEST, DINOSAUR, GNOME } from '../buried/jokes';
+import { type Course, cutBank, footings, plain, rimOf, sideOfGap } from '../ground';
 import { hills } from '../horizon';
+import { birds } from '../motion';
 import { type Planted, plant } from '../plants';
+import { section } from '../section';
 import type { Template } from '../template';
+import { bedAtCut, type River, river } from '../water';
+
+const WATER: River = {
+  surface: 'river',
+  speed: 0.9,
+  depth: 2.2,
+  bed: 'gravel',
+  stones: 70,
+  stone: 0x8f8672,
+};
+const BURIED: Buried = { left: [[ROOTS, DINOSAUR], [BURROW]], right: [[GNOME, CHEST], [ROOTS]] };
 
 const FAR = 155;
 /** How far the slope of a bank reaches into the river, as a share of its height. */
@@ -38,11 +54,14 @@ export const forestRiver: Template = (place) => {
       bushes.push({ x: rim(z) + side * (0.6 + 9 * next()), y, z, height: 0.7 + 1.1 * next() });
     }
   }
+  const { middle } = place.gap;
+  const flock = { x: middle + 10, y: floor + 38, z: -150, radius: 60, count: 7, span: 2.2 };
   return [
+    ...birds(place.motion, surfaces, { ...flock, colour: 0x3a3f42, round: 48, beat: 0.6 }),
     ...banks.flatMap((bank) => {
       const slope = SLOPE * (bank.top - floor + 1);
       return [
-        ...cutBank(bank, place, { land: 'grass', cut: 'earth' }),
+        ...cutBank(bank, place, { land: 'grass', cut: 'meadow' }),
         ...plain(bank, COURSE, place, { land: 'grass', far: FAR }),
         ...sideOfGap(bank, COURSE, place, {
           face: 'grass',
@@ -54,8 +73,10 @@ export const forestRiver: Template = (place) => {
         }),
       ];
     }),
-    ...footings(place, 'footing'),
-    ...floorOf(place, 'river'),
+    ...footings(place, 'meadow', WATER.depth),
+    ...section(place, 'meadow', bedAtCut(place, WATER)),
+    ...bury(place, BURIED),
+    ...river(place, COURSE, WATER),
     ...plant('fir', firs, surfaces, 'shadeOnGrass'),
     ...plant('oak', oaks, surfaces, 'shadeOnGrass'),
     ...plant('bush', bushes, surfaces, 'shadeOnGrass'),

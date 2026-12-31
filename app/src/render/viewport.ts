@@ -2,7 +2,6 @@ import {
   ACESFilmicToneMapping,
   Group,
   Mesh,
-  MeshStandardMaterial,
   PerspectiveCamera,
   Plane,
   Raycaster,
@@ -12,9 +11,11 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { Backdrop } from '../backdrop';
+import type { Kept } from '../clearances';
 import type {
   AnalysisMesh,
   AnalysisResult,
+  Clearance,
   JointShape,
   MemberArea,
   MemberPart,
@@ -25,6 +26,7 @@ import type {
 import type { VehicleLook } from '../vehicle-look';
 import { AnalysisView, type Layers } from './analysis-view';
 import { type Bridge, BridgeView } from './bridge-view';
+import { ClearanceView } from './clearance-view';
 import { castShadows, Daylight, evenLight, skyLight } from './daylight';
 import { sizeOf } from './deformation';
 import { Dissolve } from './dissolve';
@@ -41,9 +43,11 @@ import type { Room } from './layout';
 import { type DrawnLoad, LoadView } from './load-view';
 import { Markers } from './markers';
 import { look } from './marks';
-import { lookOf } from './materials';
+import { isSoft, solidMaterial } from './materials';
 import { slabGeometry } from './member-geometry';
+import { Pace } from './pace';
 import { PartView } from './part-view';
+import { pictures } from './pictures';
 import { Railings } from './railings';
 import {
   movedRamps,
@@ -57,6 +61,7 @@ import { PICKED_OPACITY, RoadView } from './road-view';
 import { Scenery } from './scenery/scenery';
 import { SoilView } from './soil-view';
 import type { Spot } from './spot';
+import { hideRepeats } from './unrepeated';
 import { VehicleView } from './vehicle-view';
 import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
 
@@ -138,6 +143,10 @@ export class Viewport {
   private waiting = false;
   private ghost = false;
   private readonly grid: Grid;
+  private readonly pace = new Pace();
+  /** The next frame of what moves, or null while nothing does. */
+  private moving: number | null = null;
+  private readonly clearances = new ClearanceView();
   private readonly points = new Markers(14, 0x1f5fa8);
   private readonly additions = new Markers(9, 0x1f5fa8);
   private readonly joints = new JointView();
@@ -161,6 +170,8 @@ export class Viewport {
   private readonly dissolve: Dissolve;
   /** How the picture on screen is coloured, or null if there is none to start from. */
   private drawnLook: string | null = null;
+  /** Whether the next picture fades in even if its colours stand for the same. */
+  private softened = false;
   /** What is being read out, and how many triangles its mesh had. */
   private spot: Spot | null = null;
   private triangles = 0;
@@ -192,9 +203,15 @@ export class Viewport {
       antialias: true,
       // `dissolve` starts from the last picture.
       preserveDrawingBuffer: true,
+      // So that shadows in the cut through the ground only count once where they overlap.
+      stencil: true,
     });
     this.dissolve = new Dissolve(canvas);
+    // What the player takes hold of must not have an old picture over it.
+    canvas.addEventListener('pointerdown', () => this.dissolve.stop());
+    pictures.onChange(() => this.requestFrame(false));
     this.scene.background = AIR;
+    hideRepeats(surroundings !== null);
     this.scenery = surroundings ? new Scenery(room, surroundings) : null;
     if (surroundings) {
       this.scene.environment = skyLight();
@@ -213,8 +230,10 @@ export class Viewport {
     this.loads = new LoadView(width);
     this.grid = new Grid(gridStep);
     this.grid.setPale(!this.scenery);
+    this.clearances.setPale(!this.scenery);
     // Just behind the front face, so that members cover the grid.
     this.grid.object.position.z = width / 2 - 0.01;
+    this.clearances.object.position.z = width / 2 - 0.02;
     // A little narrower, so that members show where they reach into the ground.
     this.stillSoil.scale.z = 0.998;
     this.soil.object.scale.z = 0.998;
@@ -231,6 +250,7 @@ export class Viewport {
     this.forces.object.position.z = width / 2;
     this.scene.add(
       this.daylight.object,
+      this.clearances.object,
       this.grid.object,
       this.ground,
       this.soil.object,
@@ -269,29 +289,71 @@ export class Viewport {
     this.showRoad();
   }
 
+  /** Whether things move around the bridge. It ends by itself on a device that is too slow for it. */
+  setMoving(moves: boolean): void {
+    if (this.moving !== null) cancelAnimationFrame(this.moving);
+    this.moving = null;
+    this.pace.rest();
+    if (moves && this.scenery) this.moveOn();
+  }
+
+  private moveOn(): void {
+    if (this.pace.tooSlow) {
+      this.moving = null;
+      return;
+    }
+    this.moving = requestAnimationFrame((now) => {
+      // While colours stand for values, nothing else asks for attention.
+      if (this.faded) this.pace.rest();
+      else {
+        const seconds = this.pace.next(now);
+        if (seconds > 0) {
+          this.scenery?.pass(seconds);
+          this.requestFrame(false);
+        }
+      }
+      this.moveOn();
+    });
+  }
+
+  /** Where nothing may be built, and whether something is. */
+  setClearances(kept: readonly Kept[]): void {
+    if (this.clearances.set(kept)) this.requestFrame(false);
+  }
+
+  /** Fades from the picture on screen to the next one, for a change of what the view is for. */
+  soften(): void {
+    this.softened = true;
+    this.requestFrame(false);
+  }
+
   /** Whether to show the grid that points snap to. */
   setGrid(shown: boolean): void {
     this.grid.object.visible = shown;
     this.requestFrame(false);
   }
 
-  /** The parts of the site that members can be built into. */
-  setGround(anchors: MemberShape[]): void {
+  /** The parts of the site that members can be built into, and what gets past the bridge. */
+  setGround(anchors: MemberShape[], passing: readonly Clearance[] = []): void {
     for (const child of this.stillSoil.children) {
       if (!(child instanceof Mesh)) continue;
       child.geometry.dispose();
       child.material.dispose();
     }
     this.stillSoil.clear();
-    for (const anchor of anchors.filter(({ material }) => material === 'soil')) {
-      const surface = new MeshStandardMaterial(lookOf(anchor.material));
+    for (const anchor of anchors.filter(({ material }) => isSoft(material))) {
+      const surface = solidMaterial(anchor.material);
       const block = slabGeometry(anchor, -this.width / 2, this.width / 2);
       this.stillSoil.add(new Mesh(block, surface));
     }
     this.stillSoil.traverse(castShadows);
+    this.soil.setMaterials(anchors.map(({ material }) => material));
     this.bridge.setGround(anchors);
     this.piling.set(this.bridge.groundPieces);
-    this.scenery?.set(anchors.flatMap(({ areas }) => areas));
+    this.scenery?.set(
+      anchors.flatMap(({ areas }) => areas),
+      passing,
+    );
     this.analysis.setForm(this.bridge.form);
     this.placeShadows();
     this.requestFrame();
@@ -557,6 +619,7 @@ export class Viewport {
     this.faded = this.analysis.coloured || (waiting && this.faded);
     this.scenery?.setFaded(this.faded);
     this.grid.setPale(!this.scenery || this.faded);
+    this.clearances.setPale(!this.scenery || this.faded);
     this.requestFrame(false);
   }
 
@@ -650,10 +713,11 @@ export class Viewport {
   private draw(): void {
     this.frameRequested = false;
     this.showReading();
-    const { colouring } = this;
-    if (this.drawnLook !== null && colouring !== this.drawnLook) {
+    const { colouring, softened } = this;
+    this.softened = false;
+    if (this.drawnLook !== null && (softened || colouring !== this.drawnLook)) {
       // During an edit, colours go at once, because an old picture would cover what the player drags.
-      if (this.faded && !this.analysis.coloured) this.dissolve.stop();
+      if (!softened && this.faded && !this.analysis.coloured) this.dissolve.stop();
       else this.dissolve.begin();
     }
     this.drawnLook = colouring;

@@ -79,6 +79,18 @@ export function wall(rows: readonly (readonly Vector3[])[], flipped = false): Bu
 }
 
 type Triple = readonly [number, number, number];
+export type Spot = readonly [x: number, y: number];
+
+/** Swaps two corners of a level triangle that faces down. */
+function turnUp(position: BufferGeometry['attributes'][string], first: number): void {
+  const [a, b, c] = [first, first + 1, first + 2];
+  const [bx, bz] = [position.getX(b), position.getZ(b)];
+  const [cx, cz] = [position.getX(c), position.getZ(c)];
+  const [ax, az] = [position.getX(a), position.getZ(a)];
+  if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) >= 0) return;
+  position.setXYZ(b, cx, position.getY(b), cz);
+  position.setXYZ(c, bx, position.getY(c), bz);
+}
 
 /** Collects shapes of many colours that share a material, to draw them as one. */
 export class Batch {
@@ -110,7 +122,8 @@ export class Batch {
 
   /** All of another, moved to a place. */
   addAll(other: Batch, place = new Matrix4()): this {
-    for (const shape of other.shapes) this.shapes.push(shape.clone().applyMatrix4(place));
+    // A copy, because the other can be this one.
+    for (const shape of [...other.shapes]) this.shapes.push(shape.clone().applyMatrix4(place));
     return this;
   }
 
@@ -133,6 +146,9 @@ export class Batch {
       const z = position.getZ(i) - up * SUN.z;
       position.setXYZ(i, limit(position.getX(i) - up * SUN.x, z), height + 0.05, z);
     }
+    // Every shape gives a triangle that faces up and one that faces down in the same place. Where
+    // these were lit in different ways, they would flicker.
+    for (let i = 0; i < position.count; i += 3) turnUp(position, i);
     const normal = shadow.getAttribute('normal');
     for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 0, 1, 0);
     return [new Mesh(shadow, material)];

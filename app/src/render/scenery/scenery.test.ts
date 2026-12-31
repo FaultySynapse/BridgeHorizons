@@ -1,9 +1,23 @@
-import { Box3, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import {
+  AlwaysDepth,
+  Box3,
+  InstancedMesh,
+  type Material,
+  Matrix4,
+  Mesh,
+  Raycaster,
+  ShaderLib,
+  type ShaderMaterial,
+  Vector3,
+} from 'three';
 import { expect, test } from 'vitest';
 import { type Backdrop, SETTINGS } from '../../backdrop';
 import type { MemberArea } from '../../engine';
 import { Grid } from '../grid';
 import { Scenery } from './scenery';
+import { DRAWN } from './section';
+import { TRAFFIC_ENDS } from './surfaces';
+import { TRAFFIC } from './templates/city-road';
 
 const ROOM = { front: 2.9, inner: 1.9, thickness: 0.42 };
 const block = (left: number, right: number, top = 0): MemberArea => ({
@@ -26,20 +40,28 @@ const GAPS = {
 };
 const LOWEST = { level: -4, 'uneven, wide, with a pier': -7, 'one bank, off to the side': -4 };
 const BACKDROPS = Object.keys(SETTINGS) as Backdrop[];
-const CASES = BACKDROPS.flatMap((backdrop) =>
-  (Object.keys(SITES) as (keyof typeof SITES)[]).map((site) => [backdrop, site] as const),
-);
+const SITE_NAMES = Object.keys(SITES) as (keyof typeof SITES)[];
+const CASES = BACKDROPS.flatMap((backdrop) => SITE_NAMES.map((site) => [backdrop, site] as const));
 
 /** Everything but the sky. */
-function meshes(backdrop: Backdrop, site: keyof typeof SITES): Mesh[] {
+function meshes(backdrop: Backdrop, site: keyof typeof SITES, seconds = 0): Mesh[] {
   const scenery = new Scenery(ROOM, backdrop);
   scenery.set(SITES[site]);
+  scenery.pass(seconds);
   const all: Mesh[] = [];
   scenery.object.traverse((object) => {
     if (object instanceof Mesh && object.frustumCulled) all.push(object);
   });
   return all;
 }
+
+/** On the road below, where it may drive through under the bridge. */
+const isTraffic = ({ name }: Mesh) => name === TRAFFIC;
+
+/** Water that comes out of the ground is seen through, and only ever beside what is built. */
+const isSpill = (mesh: Mesh) => isBuried(mesh) && (mesh.material as Material).transparent;
+const isBuried = ({ renderOrder }: Mesh) =>
+  renderOrder >= DRAWN.buried && renderOrder < DRAWN.ahead;
 
 /** The space around every triangle, wherever each copy of it is. */
 function triangles(mesh: Mesh): Box3[] {
@@ -50,6 +72,8 @@ function triangles(mesh: Mesh): Box3[] {
   for (let copy = 0; copy < copies; copy++) {
     const place = new Matrix4();
     if (mesh instanceof InstancedMesh) mesh.getMatrixAt(copy, place);
+    mesh.updateMatrix();
+    place.premultiply(mesh.matrix);
     for (let i = 0; i < (index ?? position).count; i += 3) {
       const corners = [i, i + 1, i + 2].map((at) =>
         new Vector3().fromBufferAttribute(position, index?.getX(at) ?? at).applyMatrix4(place),
@@ -62,12 +86,26 @@ function triangles(mesh: Mesh): Box3[] {
 
 test.each(CASES)('%s fits around ground that is %s', (backdrop, site) => {
   const floor = LOWEST[site] - SETTINGS[backdrop].below;
-  const all = meshes(backdrop, site).flatMap(triangles);
+  const all = meshes(backdrop, site)
+    .filter((mesh) => !isTraffic(mesh) && !isBuried(mesh))
+    .flatMap(triangles);
   const isSound = ({ min, max }: Box3) => Number.isFinite(min.lengthSq() + max.lengthSq());
   expect(all.every(isSound)).toBe(true);
-  // Something to look down on, in front of the bridge too.
+  // Something to look down on, which in front of the bridge is only as wide as the gap.
   const isFloor = ({ min, max }: Box3) => Math.abs(min.y - floor) < 1e-6 && max.y === min.y;
-  expect(all.some((box) => isFloor(box) && box.max.z > 50)).toBe(true);
+  const ahead = all.filter((box) => isFloor(box) && box.max.z > ROOM.front);
+  const ends = GAPS[site].flat();
+  expect(Math.min(...ahead.map(({ min }) => min.x))).toBeCloseTo(Math.min(...ends), 5);
+  expect(Math.max(...ahead.map(({ max }) => max.x))).toBeCloseTo(Math.max(...ends), 5);
+  // It goes on past the camera.
+  expect(Math.max(...ahead.map(({ max }) => max.z))).toBeGreaterThan(500);
+  // Below that, the cut through the ground goes on to the sides and down, and hides what is behind.
+  const isCut = ({ min, max }: Box3) => max.z === min.z && max.x - min.x > 1000;
+  const cut = all.filter(isCut).reduce((sum, box) => sum.union(box), new Box3());
+  expect(cut.max.y).toBeCloseTo(floor, 5);
+  expect(cut.min.y).toBeLessThan(floor - 500);
+  expect(cut.max.z).toBeLessThan(ROOM.front);
+  expect(cut.max.z).toBeGreaterThan(ROOM.front - 0.05);
 
   const standing = all.filter(({ max }) => max.y > floor + 1);
   expect(standing.filter(({ max }) => max.z > ROOM.front - 1e-3)).toEqual([]);
@@ -76,6 +114,124 @@ test.each(CASES)('%s fits around ground that is %s', (backdrop, site) => {
   for (const [left = 0, right = 0] of GAPS[site]) {
     const inside = ({ min, max }: Box3) => max.x > left + 1e-3 && min.x < right - 1e-3;
     expect(beside.filter(inside)).toEqual([]);
+  }
+});
+
+test.each(CASES)('what is buried in %s keeps off ground that is %s', (backdrop, site) => {
+  const parts = meshes(backdrop, site).filter(isBuried).flatMap(triangles);
+  expect(parts.length).toBeGreaterThan(0);
+  // Both into the cut and out of it, but not far.
+  const depth = parts.reduce((sum, box) => sum.union(box), new Box3());
+  expect(depth.min.z).toBeLessThan(ROOM.front - 0.2);
+  expect(depth.max.z).toBeGreaterThan(ROOM.front + 0.3);
+  expect(depth.max.z).toBeLessThan(ROOM.front + 3);
+  const grounds = SITES[site].map(({ outline }) => {
+    const [left = 0, bottom = 0, right = 0, , , top = 0] = outline;
+    return { left, right, bottom, top };
+  });
+  const banks = { left: grounds[0]?.left ?? 0, right: grounds.at(-1)?.right ?? 0 };
+  for (const { min, max } of parts) {
+    // In the land beside the ground, as what comes forward from the gap would hide it.
+    const bank = max.x < banks.left ? grounds[0] : min.x > banks.right ? grounds.at(-1) : undefined;
+    expect(bank).toBeDefined();
+    expect(max.y).toBeLessThan((bank?.top ?? 0) - 0.5);
+  }
+});
+
+test.each(SITE_NAMES)('nothing hides what is built into ground that is %s', (site) => {
+  for (const backdrop of BACKDROPS) {
+    const all = meshes(backdrop, site);
+    const floor = LOWEST[site] - SETTINGS[backdrop].below;
+    const isBelow = (mesh: Mesh) => {
+      const { min, max } = new Box3().setFromObject(mesh, true);
+      return min.y < floor - 0.3 && max.z > 0.01 - ROOM.front;
+    };
+    // Last comes what moves the rest behind the bridge, and it covers all of them.
+    const cut = all.filter((mesh) => isBelow(mesh) && !isSpill(mesh));
+    const last = cut.filter(({ renderOrder }) => renderOrder === DRAWN.behind);
+    const [behind] = last;
+    const covers = (x: number, y: number) =>
+      last.some((mesh) => {
+        const ray = new Raycaster(new Vector3(x, y, 50), new Vector3(0, 0, -1));
+        mesh.updateMatrixWorld();
+        return ray.intersectObject(mesh).length > 0;
+      });
+    expect(behind?.renderOrder).toBe(DRAWN.behind);
+    expect(behind?.material).toMatchObject({
+      colorWrite: false,
+      depthWrite: true,
+      depthFunc: AlwaysDepth,
+    });
+    // By more than the bridge is deep.
+    const shader = ((behind as Mesh).material as ShaderMaterial).fragmentShader;
+    expect(Number(/away - ([\d.]+)/.exec(shader)?.[1])).toBeGreaterThan(2.5 * ROOM.front);
+    const early = cut.filter((mesh) => !last.includes(mesh));
+    expect(early.length).toBeGreaterThan(0);
+    for (const mesh of early) {
+      expect(mesh.renderOrder).toBeLessThan(DRAWN.behind);
+      expect(mesh.material).toMatchObject({ transparent: false });
+      const { min, max } = new Box3().setFromObject(mesh, true);
+      const isInWater = mesh.renderOrder >= DRAWN.ahead && max.z > 0;
+      if (isInWater) {
+        // One sees the bed from above, so not only through the cut.
+        if (max.z < ROOM.front) expect(mesh.material).toMatchObject({ depthWrite: false });
+        continue;
+      }
+      if (mesh.renderOrder === DRAWN.face || mesh.renderOrder >= DRAWN.ahead) continue;
+      const parts = isBuried(mesh)
+        ? triangles(mesh).filter((_, i) => i % 40 === 0)
+        : [{ min, max }];
+      for (const { min, max } of parts) {
+        const top = Math.min(max.y, floor) - 0.01;
+        if (max.z < 0 || top < min.y) continue;
+        // The foot of a pier ends below the bed.
+        const bottom = isBuried(mesh) ? min.y : Math.min(top, min.y + 1.2);
+        for (const y of [top, bottom]) expect(covers((min.x + max.x) / 2, y)).toBe(true);
+      }
+    }
+  }
+});
+
+test('what the ground stands on reaches the bottom of the gap, and a pier goes on below it', () => {
+  for (const backdrop of BACKDROPS) {
+    const all = meshes(backdrop, 'uneven, wide, with a pier');
+    const floor = LOWEST['uneven, wide, with a pier'] - SETTINGS[backdrop].below;
+    const feet = all.filter(({ renderOrder }) => renderOrder === DRAWN.footing);
+    expect(feet.length).toBeGreaterThan(0);
+    for (const foot of feet) {
+      const { min, max } = new Box3().setFromObject(foot, true);
+      if (min.x > -25 && max.x < 25) expect(min.y).toBeLessThan(floor - 0.5);
+      // Beside the gap it ends where the cut goes on, or the two would flicker in the same place.
+      else expect(floor - min.y).toBeCloseTo(0.02);
+    }
+  }
+});
+
+test.each(BACKDROPS)('what moves in %s never gets to where the bridge goes', (backdrop) => {
+  const [[left = 0, right = 0] = []] = GAPS.level;
+  const floor = LOWEST.level - SETTINGS[backdrop].below;
+  const scenery = new Scenery(ROOM, backdrop);
+  scenery.set(SITES.level);
+  const all = (scenery.object.children[1]?.children ?? []) as Mesh[];
+  const places = () => all.map(({ position }) => position.clone());
+  const start = places();
+  scenery.pass(1);
+  const moving = all.filter(({ position }, i) => !position.equals(start[i] as Vector3));
+  expect(moving.length).toBeGreaterThan(0);
+  for (let i = 0; i < 60; i++) {
+    scenery.pass(3.1);
+    for (const mesh of moving) {
+      const { min, max } = new Box3().setFromObject(mesh);
+      if (isTraffic(mesh)) {
+        // Lorries are the highest.
+        expect(max.y).toBeLessThan(floor + 4.2);
+        expect(min.x).toBeGreaterThan(left);
+        expect(max.x).toBeLessThan(right);
+        // The road is never without it between where it comes into view and goes out of it.
+        expect(max.z).toBeGreaterThan(TRAFFIC_ENDS.near - 40);
+        expect(min.z).toBeLessThan(TRAFFIC_ENDS.far + 40);
+      } else expect(max.z).toBeLessThan(-ROOM.front);
+    }
   }
 });
 
@@ -97,9 +253,63 @@ test('what is built again takes the place of what was there, and frees it', () =
   expect(scenery.object.children[1]?.children).toHaveLength(0);
 });
 
+test('what is built below the bottom of the gap shows, but not the cut there', () => {
+  for (const backdrop of BACKDROPS) {
+    const all = meshes(backdrop, 'level');
+    const room = (mesh: Mesh) => new Box3().setFromObject(mesh, true);
+    const floors = all.filter(({ renderOrder }) => renderOrder === -1);
+    const ahead = floors.filter((mesh) => room(mesh).max.z > ROOM.front + 1);
+    expect(ahead.length).toBeGreaterThan(0);
+    const looks = ahead.map(({ material }) => {
+      const shader = {
+        uniforms: {},
+        vertexShader: ShaderLib.lambert.vertexShader,
+        fragmentShader: ShaderLib.lambert.fragmentShader,
+      };
+      (material as Material).onBeforeCompile(shader as never, null as never);
+      return shader.fragmentShader;
+    });
+    for (const [i, mesh] of ahead.entries()) {
+      const thin = /float thin = ([\d.]+) - 0.2 \* fade/.exec(looks[i] ?? '');
+      expect(Number(thin?.[1])).toBeLessThanOrEqual(0.5);
+      // Nothing makes it thicker again after that.
+      expect(looks[i]?.lastIndexOf('diffuseColor.a =')).toBe(
+        looks[i]?.indexOf('diffuseColor.a = min('),
+      );
+      const from = /([\d.]+), ahead\)\)\);/.exec(looks[i] ?? '');
+      expect(Number(from?.[1])).toBeLessThan(ROOM.front);
+      // Two on top of each other would hide more.
+      const inside = room(mesh).expandByScalar(-0.01);
+      const [{ x: left }, { x: right }] = [inside.min, inside.max];
+      const over = ahead.filter((other) => room(other).min.x < right && room(other).max.x > left);
+      expect(over).toEqual([mesh]);
+    }
+    // What hides the cut and the sky comes before the bridge is drawn, and does so everywhere, or the
+    // colour would change where the bridge ends.
+    const solid = all.filter(({ renderOrder }) => renderOrder === DRAWN.ahead);
+    for (const { material } of solid) expect(material).toMatchObject({ transparent: false });
+    if (floors.some((mesh) => !solid.some((other) => room(other).equals(room(mesh))))) {
+      // The bed, from below the back of the bridge.
+      const bed = solid.map(room).reduce((sum, box) => sum.union(box), new Box3());
+      const water = ahead.map(room).reduce((sum, box) => sum.union(box), new Box3());
+      expect(bed.min.x).toBeLessThanOrEqual(water.min.x);
+      expect(bed.max.x).toBeGreaterThanOrEqual(water.max.x);
+      expect(bed.min.z).toBeLessThanOrEqual(-ROOM.front);
+      expect(bed.max.z).toBeGreaterThan(900);
+    } else {
+      expect(solid.map(room)).toEqual(floors.map(room));
+      for (const { material } of solid) expect(material).toMatchObject({ depthWrite: false });
+    }
+    const [sky] = new Scenery(ROOM, backdrop).object.children;
+    expect(sky?.renderOrder).toBeLessThan(DRAWN.ahead);
+  }
+});
+
 test('the bottom of the gap hides neither the grid nor what is built below it', () => {
   for (const backdrop of BACKDROPS) {
-    const floors = meshes(backdrop, 'level').filter(({ renderOrder }) => renderOrder < 0);
+    const floors = meshes(backdrop, 'level').filter(
+      ({ renderOrder }) => renderOrder >= -1 && renderOrder <= -0.5,
+    );
     expect(floors.length).toBeGreaterThan(0);
     for (const { material, renderOrder } of floors) {
       expect(material).toMatchObject({ transparent: true, depthWrite: false });
@@ -107,5 +317,15 @@ test('the bottom of the gap hides neither the grid nor what is built below it', 
         expect(lines.renderOrder).toBeGreaterThan(renderOrder);
       }
     }
+  }
+});
+
+test('no line on the floor is so long that its depth gets rough, and shows through the ground', () => {
+  for (const backdrop of ['cityRoad', 'airport'] as const) {
+    const painted = meshes(backdrop, 'level').filter(({ renderOrder }) => renderOrder === -0.5);
+    const parts = painted.flatMap(triangles).map(({ min, max }) => max.clone().sub(min));
+    const lines = parts.filter(({ x, z }) => x < 0.5 && z > 5);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(Math.max(...lines.map(({ z }) => z))).toBeLessThan(100);
   }
 });

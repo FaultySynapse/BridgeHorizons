@@ -329,6 +329,14 @@
   fill: #9a6b46;
 }
 
+.map .silt {
+  fill: #7d7765;
+}
+
+.map .rock {
+  fill: #7f7e7b;
+}
+
 .map .road,
 .map .wheel {
   fill: #2b2e32;
@@ -339,6 +347,14 @@
   stroke: #fff;
   stroke-width: 0.35;
   stroke-dasharray: 1 0.7;
+}
+
+.map .clear {
+  fill: #fff;
+  fill-opacity: 0.25;
+  stroke: #fff;
+  stroke-opacity: 0.8;
+  stroke-width: 0.25;
 }
 
 .map .bed {

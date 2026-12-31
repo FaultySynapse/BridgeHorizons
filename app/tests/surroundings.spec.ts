@@ -10,7 +10,11 @@ import {
 
 // The other tests leave out the surroundings, shadows and reflections, because they take long to
 // draw without a graphics card.
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({
+  storageState: { cookies: [], origins: [] },
+  // What moves around the bridge would keep the view from ever being finished.
+  contextOptions: { reducedMotion: 'reduce' },
+});
 const slowly = expect.configure({ timeout: 30_000 });
 
 /** The average colour of a patch at a fraction of the view. */
@@ -55,4 +59,39 @@ test('shows the land, which turns pale while stress is shown', async ({ page }) 
   await slowly(page.getByRole('region', { name: 'Playback' })).toBeVisible();
   await screenshot(page);
   expect(problems).toEqual([]);
+});
+
+test('things move around the bridge, unless the player asked for stillness', async ({ page }) => {
+  test.slow();
+  await page.goto('./');
+  await slowly.poll(() => grass(page)).toBeGreaterThan(30);
+  // The river, which is not seen in full from the first moment.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const clip = { x: 0.4 * width, y: 0.55 * height, width: 0.2 * width, height: 0.05 * height };
+  const water = async () => (await screenshot(page, { clip })).toString('base64');
+  let still = '';
+  // Twice the same in a row.
+  await slowly
+    .poll(async () => {
+      const before = still;
+      still = await water();
+      return still === before;
+    })
+    .toBe(true);
+  await page.waitForTimeout(500);
+  expect(await water()).toBe(still);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await slowly.poll(water).not.toBe(still);
+
+  // Nothing else asks for attention while colours stand for values.
+  await drawStrongBridge(page);
+  await showStress(page);
+  await slowly.poll(() => grass(page)).toBeLessThan(15);
+  await slowly
+    .poll(async () => {
+      const before = still;
+      still = await water();
+      return still === before;
+    })
+    .toBe(true);
 });

@@ -1,6 +1,8 @@
-import type { MeshStandardMaterialParameters, Texture } from 'three';
+import { MeshStandardMaterial, type MeshStandardMaterialParameters, type Texture } from 'three';
 import type { MaterialId } from '../engine';
+import { pictures } from './pictures';
 import { noise, random, SIZE, texture } from './textures';
+import { unrepeated, type Variation } from './unrepeated';
 
 /**
  * PLACEHOLDER (#17): materials made up from noise, tuned by eye. Their pictures are in metres, so
@@ -157,21 +159,94 @@ function soil(): Look {
   return { map, bumpMap, bumpScale: 1.5, roughness: 1, metalness: 0 };
 }
 
-const MAKERS: Record<MaterialId | 'plank', () => Look> = {
+/** PLACEHOLDER: grey mud, wet and even, with a few thin bands. */
+function silt(): Look {
+  const cloud = noise(61, [5, 5], 6);
+  const layers = noise(67, [2, 24], 4);
+  const metres = [6, 6] as const;
+  const map = texture(metres, 'colours', (pixel) => {
+    const tone = 0.8 + 0.16 * (cloud[pixel] ?? 0) + 0.24 * ((layers[pixel] ?? 0) - 0.5);
+    return [122 * tone, 116 * tone, 98 * tone];
+  });
+  return { map, roughness: 0.75, metalness: 0 };
+}
+
+/** PLACEHOLDER: grey rock with cracks, where two slow waves of noise cross. */
+function rock(): Look {
+  const cloud = noise(71, [5, 7], 7);
+  const waves = noise(73, [4, 6], 5);
+  const metres = [8, 8] as const;
+  const crack = (pixel: number) => Math.min(1, Math.abs((waves[pixel] ?? 0) - 0.5) / 0.012);
+  const map = texture(metres, 'colours', (pixel) => {
+    const tone = (0.62 + 0.62 * (cloud[pixel] ?? 0)) * (0.7 + 0.3 * crack(pixel));
+    return [128 * tone, 127 * tone, 124 * tone];
+  });
+  const bumpMap = texture(metres, 'values', (pixel) =>
+    grey(200 * (cloud[pixel] ?? 0) + 55 * crack(pixel)),
+  );
+  return { map, bumpMap, bumpScale: 2, roughness: 0.95, metalness: 0 };
+}
+
+const SOFT: ReadonlySet<MaterialId> = new Set<MaterialId>(['soil', 'silt']);
+
+/** Whether it is ground that slides, so that it moves in a test. */
+export const isSoft = (material: MaterialId) => SOFT.has(material);
+
+/** What can cover a solid. */
+export type Substance = MaterialId | 'plank';
+
+const MAKERS: Record<Substance, () => Look> = {
   concrete,
   timber,
   plank,
   steel,
   cable,
   soil,
+  silt,
+  rock,
 };
-const made = new Map<MaterialId | 'plank', Look>();
+const made = new Map<Substance, Look>();
 
-/** What a material looks like, for one of the renderer's own materials. Made when first needed. */
-export function lookOf(material: MaterialId | 'plank'): Look {
+/** Wood only varies along its grain, and the strands of a cable have to line up. */
+const VARIATIONS: Partial<Record<Substance, Variation>> = {
+  concrete: { shade: 0.1 },
+  timber: { shift: [1, 0], shade: 0.08 },
+  plank: { shift: [1, 0], shade: 0.08 },
+  steel: { shift: [1, 1], shade: 0.08 },
+  soil: { shift: [1, 1], shade: 0.14 },
+  silt: { shift: [1, 1], shade: 0.1 },
+  rock: { shift: [1, 1], shade: 0.14 },
+};
+
+/** The folders in `textures/` with pictures that replace the made-up ones. */
+const PICTURES: Partial<Record<Substance, string>> = {
+  concrete: 'concrete',
+  timber: 'timber',
+  plank: 'plank',
+  steel: 'steel',
+  soil: 'clay',
+  silt: 'silt',
+  rock: 'rock',
+};
+
+/** Pictures of a material, for one of the renderer's own materials. Made when first needed. */
+export function lookOf(material: Substance): Look {
   const look = made.get(material) ?? MAKERS[material]();
   made.set(material, look);
   return look;
+}
+
+/** A new material for the renderer, which looks like this one wherever `more` does not differ. */
+export function solidMaterial(
+  material: Substance,
+  more: MeshStandardMaterialParameters = {},
+): MeshStandardMaterial {
+  const solid = new MeshStandardMaterial({ ...lookOf(material), ...more });
+  const picture = PICTURES[material];
+  const made = VARIATIONS[material];
+  const variation = (picture && pictures.variationOf(picture, made?.shade)) ?? made;
+  if (picture) void pictures.put(solid, picture);
+  return variation ? unrepeated(solid, variation) : solid;
 }
 
 const laid = new Map<number, Texture>();

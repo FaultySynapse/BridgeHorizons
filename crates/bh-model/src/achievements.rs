@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::joint::bodies;
 use crate::rules::is_within;
-use crate::{JointType, MaterialId, ModelError, Site, Structure, Verdict, joints};
+use crate::{JointType, MaterialId, ModelError, Outline, Site, Structure, Verdict, joints};
 
 /// One optional achievement. Each scenario lists its own, with its own numbers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -23,7 +23,7 @@ pub enum Achievement {
     WithoutJoints { joint: JointType },
 }
 
-/// What achievements look at in a structure.
+/// What the rules of a scenario look at in a structure.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Design {
     /// In game currency.
@@ -32,21 +32,26 @@ pub struct Design {
     pub materials: Vec<MaterialId>,
     /// Every joint, also with the ground.
     pub joints: Vec<JointType>,
+    /// The pieces that trimming leaves of all members.
+    pub outlines: Vec<Outline>,
 }
 
 impl Design {
     /// `cost` is that of the structure, from [`structure_cost`](crate::structure_cost).
     pub fn new(structure: &Structure, site: &Site, cost: f64) -> Result<Self, ModelError> {
         let joints = joints(structure, site)?;
+        let mut members = bodies(structure, site)?;
+        members.truncate(structure.members.len());
         Ok(Self {
             cost,
-            materials: (bodies(structure, site)?
-                .iter()
-                .take(structure.members.len()))
-            .filter(|body| !body.is_empty())
-            .map(|body| body.material)
-            .collect(),
+            materials: (members.iter())
+                .filter(|body| !body.is_empty())
+                .map(|body| body.material)
+                .collect(),
             joints: joints.iter().map(|joint| joint.joint).collect(),
+            outlines: (members.into_iter())
+                .flat_map(|body| body.outlines)
+                .collect(),
         })
     }
 }
@@ -197,6 +202,7 @@ mod tests {
                 body: level(MaterialId::Concrete, -5.0, 1.0),
                 goes_on: None,
             }],
+            ..Site::default()
         };
         let standing = |second: MaterialId, choices: &[(PartId, JointType)]| {
             let setting = |&(other, joint): &(PartId, JointType)| JointSetting {
@@ -291,5 +297,34 @@ mod tests {
         ] {
             assert!(!bad.is_usable(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn what_is_trimmed_away_is_not_in_the_outlines() {
+        let beam = |from: (f64, f64), to: (f64, f64)| Member {
+            material: MaterialId::Timber,
+            curve: CurveType::Straight,
+            stations: [from, to]
+                .map(|(x, y)| Station {
+                    position: Point { x, y },
+                    height: 0.5,
+                })
+                .to_vec(),
+            road: false,
+            placement: Placement::Centred,
+        };
+        let mut structure = Structure {
+            members: vec![beam((-5.0, 0.0), (5.0, 0.0)), beam((0.0, -4.0), (0.0, 2.0))],
+            ..Structure::default()
+        };
+        let lowest = |structure: &Structure| {
+            let design = Design::new(structure, &Site::default(), 0.0).unwrap();
+            let bottoms = design.outlines.iter().map(|outline| outline.bounds().0.y);
+            bottoms.fold(f64::INFINITY, f64::min)
+        };
+        assert!((lowest(&structure) + 4.0).abs() < 1e-6);
+        let below = Point { x: 0.0, y: -3.0 };
+        structure.trims = crate::toggle_trim(&structure, &Site::default(), 1, below).unwrap();
+        assert!((lowest(&structure) + 0.25).abs() < 1e-6);
     }
 }

@@ -37,7 +37,7 @@ What works now, as a placeholder:
 - While stress or strain is shown, all members come to the front, so that the one [closer to its limit](testing.md) is seen where they overlap. The far side is a little darker.
 - Timber is glued from boards that follow its bends, concrete shows the marks of its boards, and steel is painted. The sun throws shadows. The road is asphalt with a white line on both sides.
 - Stress and strain are shown without light or shadow, so that colours match the legend.
-- The bridge stands in one of six [places](#places). Each scenario names one, and any of them fits around any ground. Nothing can be built on it or run into it, and nothing in it moves. What is under water, or below a road or an apron at the bottom of the gap, still shows a little.
+- The bridge stands in one of six [places](#places). Each scenario names one, and any of them fits around any ground. Nothing can be built on it or run into it. The player looks at a cut through the ground, which goes on down to the bottom of the view. The water, road or apron at the bottom of the gap carries on forward past the player, only as wide as the gap, so no car or boat is cut through. Traffic fades before it gets so close to the player that it fills the view, and in front of the bridge while stress is shown. What is built below it shows through.
 - While stress or strain is shown, the surroundings turn pale, so that they do not compete with it.
 - The grid shows only where the player can build, so not in Test.
 - The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. Some scenarios have a car instead.
@@ -55,7 +55,17 @@ What we made of v's list, for v to react to:
 | Canyon | A river 34 m below the ground that can be built on | Cliffs with ledges, desert, rocks with flat tops |
 | Airport | A road to the apron | Airliners at a glass terminal, a control tower, and the city behind |
 
-How deep the gap looks has no effect on the rules yet: ships, traffic and aircraft do not limit where the player builds.
+v: "ships and planes should be used to explain build limits." So a scenario can have areas that the bridge must [keep clear](scenarios.md), and the place shows why: a ship or a boat in the water, an airliner coming in to land, or the traffic on the road. How deep the gap looks has no other effect on the rules.
+
+v asked for the backgrounds to move. Traffic drives by below, water drifts, trees sway, birds circle, cranes carry containers, boats rock and planes take off. A ship, boat or plane that explains what to keep clear only rocks where it is, because the area does not move. All of it stands still while colours show stress or strain, where the device asks for less motion, and on a device that is too slow for it. PLACEHOLDER: the player cannot switch it off in the game yet ([#17](https://github.com/FaultySynapse/BridgeHorizons/issues/17)).
+
+v chose from pictures that only the river or road comes forward, and not the ground beside it. That keeps the layers and what is buried in sight.
+
+The cut shows layers of soil and rock, which v asked for. Each place has its own. PLACEHOLDER: they are only for looks, and say nothing of how strong the ground is.
+
+v: the cut "is a good opportunity for some visual gags with buried objects", which "would look better as models and not stickers", in "a mix of expected items and jokes. For example, water main spilling water out of the cross section. Electrical wires basements." So each place has some of both: a water main, cables, a basement, roots and fossils, and a dinosaur, a rabbit in bed or a mole on the metro. They are only for looks, away from the ground that is built on and beside the gap.
+
+v prefers "a transparent surface and modeled river bend" for water, and confirmed that this means the bed. It should suit levels where one builds into the ground, "like building a support". The bed has stones, light that plays on it, and gets darker with depth. The river of the canyon is muddy, and harbour water shows less than a river. PLACEHOLDER: nothing can be built on the bed yet.
 
 ## Joints and members
 
@@ -108,7 +118,8 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 
 ## Open
 
-- [Do these places look right, and should what is in them limit the bridge?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
+- [What else should be buried in the ground?](https://github.com/FaultySynapse/BridgeHorizons/issues/257)
+- [Where should ships, boats, traffic and planes limit the bridge, and how strictly?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
 - [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)
 

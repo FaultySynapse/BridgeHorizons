@@ -38,5 +38,7 @@ export const EVERYTHING: Offer = new Set(SKILLS);
 
 /** Those of these materials that are on offer, in the same order. */
 export function offeredMaterials(offer: Offer, materials: readonly MaterialId[]): MaterialId[] {
-  return materials.filter((material) => material !== 'soil' && offer.has(material));
+  // What only the ground is of is not a skill.
+  const skills: ReadonlySet<string> = offer;
+  return materials.filter((material) => skills.has(material));
 }

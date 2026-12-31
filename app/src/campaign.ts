@@ -1,5 +1,5 @@
 import { accessTo, type Progress } from './progress';
-import type { Scenario, Stage } from './scenarios';
+import { clearancesOf, type Scenario, type Stage } from './scenarios';
 import { EVERYTHING, type Offer } from './skill';
 import { describePoints, type MapEntry } from './ui/scenario-map';
 
@@ -130,6 +130,7 @@ export function mapOf(
       vehicle: task.vehicle,
       vehicleLook,
       backdrop,
+      clear: clearancesOf(task.goal).map(({ area }) => area),
       current: scenario === current,
       href: hrefOf(scenario),
       isLesson: scenario.lesson !== undefined,

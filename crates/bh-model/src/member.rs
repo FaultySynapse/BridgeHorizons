@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::curve::Piece;
+use crate::layer::Layer;
 use crate::outline::{Centreline, HEIGHT_STEPS, Outline, Strip, outline, strips};
 use crate::{
     CurveType, HeightProfile, JointSetting, MaterialId, ModelError, Placement, Point, Shape, Trim,
@@ -93,6 +94,14 @@ impl Member {
             if self.stations.len() != 1 {
                 return Err(ModelError::NotOneCentre);
             }
+        } else if self.curve == CurveType::Layer {
+            if self.stations.len() < 2 {
+                return Err(ModelError::TooFewStations);
+            }
+            let xs = || self.stations.iter().map(|s| s.position.x);
+            if xs().zip(xs().skip(1)).any(|(x, next)| next <= x) {
+                return Err(ModelError::LayerTurnsBack);
+            }
         } else if !self.is_path() {
             if self.stations.len() != 2 {
                 return Err(ModelError::NotTwoEnds);
@@ -125,6 +134,9 @@ impl Member {
         if let Some(shape) = self.as_shape() {
             return shape.outline();
         }
+        if let Some(layer) = Layer::new(self) {
+            return layer.outline();
+        }
         let heights = self.heights();
         let steps = Centreline::steps_for(&heights);
         outline(
@@ -141,6 +153,9 @@ impl Member {
     /// A circle has none, and neither has a preset shape unless it is long.
     pub fn strips(&self) -> Result<Vec<Strip>, ModelError> {
         self.outline()?;
+        if let Some(layer) = Layer::new(self) {
+            return Ok(vec![layer.strip()]);
+        }
         if !self.is_path() {
             let strip = self.as_shape().and_then(|shape| shape.strip());
             return Ok(strip.into_iter().collect());
@@ -232,6 +247,13 @@ impl Member {
         }
         if let Some(shape) = self.as_shape() {
             return Ok(shape.centreline());
+        }
+        if self.curve == CurveType::Layer {
+            return Ok(self
+                .stations
+                .iter()
+                .map(|s| (s.position, s.height))
+                .collect());
         }
         let heights = self.heights();
         // Heights are needed between stations, even where they change evenly.

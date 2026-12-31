@@ -1,12 +1,11 @@
 import {
-  achievementsWithinReach,
   costBreakdown,
-  goalBeforeTest,
   memberAxis,
   memberMiddles,
   memberOutlines,
   memberParts,
   memberPath,
+  scoreBeforeTest,
   structureJoints,
   structureRamps,
   structureRoad,
@@ -47,8 +46,7 @@ serve(
       ),
       cost,
       costLines: lines,
-      goal: goalBeforeTest(goal, cost),
-      achievements: achievementsWithinReach(achievements, structure, site, cost),
+      ...scoreBeforeTest(goal, achievements, structure, site, cost),
       road: route
         ? {
             members: [...structureRoad(structure, site, route)],

@@ -1,6 +1,6 @@
 import type { Backdrop } from '../backdrop';
 import type { DevState } from '../dev-mode';
-import type { Achievement, Route, Site, Vehicle } from '../engine';
+import type { Achievement, Rectangle, Route, Site, Vehicle } from '../engine';
 import type { Access } from '../progress';
 import type { VehicleLook } from '../vehicle-look';
 import { ConfirmDialog } from './confirm-dialog';
@@ -28,6 +28,8 @@ export interface MapEntry {
   backdrop: Backdrop;
   /** Whether it only teaches something, and can be skipped. */
   isLesson: boolean;
+  /** Where nothing may be built. */
+  clear: Rectangle[];
   /** Whether the player is in it now. */
   current: boolean;
   /** Where a press on it goes. */
@@ -188,8 +190,8 @@ export class ScenarioMap {
 
     const picture = document.createElement('div');
     picture.className = 'picture';
-    const { site, route, vehicle, vehicleLook, backdrop } = entry;
-    picture.innerHTML = sketchSite(site, route, vehicle, vehicleLook, backdrop);
+    const { site, route, vehicle, vehicleLook, backdrop, clear } = entry;
+    picture.innerHTML = sketchSite(site, route, vehicle, vehicleLook, backdrop, clear);
     if (current) {
       const here = document.createElement('span');
       here.className = 'here';

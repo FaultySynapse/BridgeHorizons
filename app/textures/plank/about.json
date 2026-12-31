@@ -1,0 +1,9 @@
+{
+  "use": "Wooden members",
+  "order": 2,
+  "metres": 1.2,
+  "maps": ["colour", "height", "roughness"],
+  "moves": [1, 1],
+  "status": "needs generation run",
+  "rounds": []
+}

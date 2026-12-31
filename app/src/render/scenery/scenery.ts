@@ -8,10 +8,13 @@ import {
   type Vector3 as Vector,
 } from 'three';
 import { type Backdrop, SETTINGS } from '../../backdrop';
-import type { MemberArea } from '../../engine';
+import type { Clearance, MemberArea } from '../../engine';
 import { hazeUniforms, setFade } from '../haze';
 import type { Room } from '../layout';
 import { landAround } from './land';
+import { Motion } from './motion';
+import { thatPass } from './passing';
+import { DRAWN } from './section';
 import { makeSurfaces, type Surfaces } from './surfaces';
 import { TEMPLATES } from './templates';
 
@@ -26,27 +29,39 @@ export class Scenery {
   private readonly room: Room;
   private readonly backdrop: Backdrop;
   private readonly surfaces: Surfaces;
+  private readonly motion = new Motion();
+  private seconds = 0;
 
   constructor(room: Room, backdrop: Backdrop) {
     this.room = room;
     this.backdrop = backdrop;
     this.surfaces = makeSurfaces(room);
+    // First, or it would cover the bottom of the gap, which leaves no depth.
+    this.sky.renderOrder = DRAWN.sky;
     this.sky.frustumCulled = false;
-    // Last, so that only what is not covered gets drawn.
-    this.sky.renderOrder = 1;
     this.object.add(this.sky, this.surroundings);
   }
 
-  /** Builds the place around the ground that the player builds on. */
-  set(ground: readonly MemberArea[]): void {
+  /** Builds the place around the ground that the player builds on, with what gets past the bridge. */
+  set(ground: readonly MemberArea[], passing: readonly Clearance[] = []): void {
     this.surroundings.traverse((object) => {
       if (object instanceof InstancedMesh) object.dispose();
       if (object instanceof Mesh) object.geometry.dispose();
     });
     this.surroundings.clear();
-    const { room, surfaces, backdrop } = this;
+    this.motion.clear();
+    const { room, surfaces, motion, backdrop } = this;
     const land = landAround(ground, SETTINGS[backdrop].below);
-    if (land) this.surroundings.add(...TEMPLATES[backdrop]({ ...land, room, surfaces }));
+    if (!land) return;
+    const place = { ...land, room, surfaces, motion };
+    this.surroundings.add(...TEMPLATES[backdrop](place), ...thatPass(place, passing));
+    motion.at(this.seconds);
+  }
+
+  /** Moves on what moves, by this many seconds. */
+  pass(seconds: number): void {
+    this.seconds += seconds;
+    this.motion.at(this.seconds);
   }
 
   /** Makes it pale, so that it does not compete with colours that stand for values. */

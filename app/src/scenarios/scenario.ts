@@ -1,5 +1,16 @@
 import type { Backdrop } from '../backdrop';
-import type { Achievement, Anchor, Challenge, MaterialId, Member, Site } from '../engine';
+import type {
+  Achievement,
+  Anchor,
+  Challenge,
+  Clearance,
+  GoalPart,
+  MaterialId,
+  Member,
+  Passing,
+  Rectangle,
+  Site,
+} from '../engine';
 import type { Skill } from '../skill';
 import type { VehicleLook } from '../vehicle-look';
 
@@ -19,6 +30,7 @@ export interface Scenario {
   readonly id: string;
   /** What the player calls it. */
   readonly name: string;
+  /** The ground, and which prices and joints are not as usual. */
   readonly site: Site;
   /** What the place around it looks like. */
   readonly backdrop: Backdrop;
@@ -40,6 +52,20 @@ export interface Scenario {
 /** The scenario as the core wants it, with achievements in the same order. */
 export function challengeOf({ task, achievements }: Scenario): Challenge {
   return { ...task, achievements: Object.values(achievements) };
+}
+
+/**
+ * A part of the goal: nothing may be built where these get past. The scenery shows them there, so an
+ * area for ships or boats has to reach down to the water of the backdrop.
+ *
+ * PLACEHOLDER (#248): where all of these areas are.
+ */
+export function keepClear(of: Passing, area: Rectangle): Clearance {
+  return { type: 'keepsClear', of, area };
+}
+
+export function clearancesOf(goal: readonly GoalPart[]): Clearance[] {
+  return goal.filter((part) => part.type === 'keepsClear');
 }
 
 /**

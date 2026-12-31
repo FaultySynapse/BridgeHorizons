@@ -5,8 +5,8 @@
 use std::ops::Range;
 
 use bh_model::{
-    Achievement, Challenge, Design, HeightProfile, JointType, Member, Outline, PartId, PassRule,
-    Point, Route, Site, Structure, TestLoad, Trim,
+    Achievement, Challenge, Design, Handbook, HeightProfile, JointType, Member, Outcome, Outline,
+    PartId, PassRule, Point, Route, Site, Standing, Structure, TestLoad, Trim,
 };
 use bh_sim::{
     Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, PilingState,
@@ -138,6 +138,14 @@ pub fn cost_breakdown(structure: JsValue, site: JsValue, width: f64) -> Result<J
     Ok(serde_wasm_bindgen::to_value(&bill)?)
 }
 
+/// The numbers behind materials and joints on a site, as `Handbook` in `app/src/engine/types.ts`.
+#[wasm_bindgen]
+pub fn handbook(site: JsValue) -> Result<JsValue, JsError> {
+    // The app writes null for a material that does not slide.
+    let as_null = serde_wasm_bindgen::Serializer::json_compatible();
+    Ok(Handbook::new(&read::<Site>(site)?.supply).serialize(&as_null)?)
+}
+
 /// The indices of the members that vehicles on a route would drive on. If none is marked as road, the
 /// game picks.
 #[wasm_bindgen(js_name = structureRoad)]
@@ -168,29 +176,32 @@ pub fn structure_ramps(
         .collect())
 }
 
-/// What the cost alone decides about each part of the main goal, as `Outcome` in
-/// `app/src/engine/types.ts`.
-#[wasm_bindgen(js_name = goalBeforeTest)]
-pub fn goal_before_test(goal: JsValue, cost: f64) -> Result<JsValue, JsError> {
-    let outcomes: Vec<_> = (read::<Vec<PassRule>>(goal)?.iter())
-        .map(|rule| rule.before_test(cost))
-        .collect();
-    Ok(serde_wasm_bindgen::to_value(&outcomes)?)
+/// What the design alone decides before any test, as in `Evaluation` in `app/src/engine/types.ts`.
+#[derive(Serialize)]
+struct ScoreBeforeTest {
+    goal: Vec<Outcome>,
+    achievements: Vec<Standing>,
 }
 
-/// How each achievement stands before any test, as `Standing` in `app/src/engine/types.ts`.
-#[wasm_bindgen(js_name = achievementsWithinReach)]
-pub fn achievements_within_reach(
+/// About each part of the main goal and each achievement.
+#[wasm_bindgen(js_name = scoreBeforeTest)]
+pub fn score_before_test(
+    goal: JsValue,
     achievements: JsValue,
     structure: JsValue,
     site: JsValue,
     cost: f64,
 ) -> Result<JsValue, JsError> {
+    let goal: Vec<PassRule> = read(goal)?;
+    let achievements: Vec<Achievement> = read(achievements)?;
     let design = Design::new(&read::<Structure>(structure)?, &read::<Site>(site)?, cost)?;
-    let standings: Vec<_> = (read::<Vec<Achievement>>(achievements)?.iter())
-        .map(|achievement| achievement.standing(&design, None))
-        .collect();
-    Ok(serde_wasm_bindgen::to_value(&standings)?)
+    let score = ScoreBeforeTest {
+        goal: goal.iter().map(|rule| rule.before_test(&design)).collect(),
+        achievements: (achievements.iter())
+            .map(|achievement| achievement.standing(&design, None))
+            .collect(),
+    };
+    Ok(serde_wasm_bindgen::to_value(&score)?)
 }
 
 /// Why a structure cannot be analysed, thrown in place of an `Error`.
@@ -283,6 +294,11 @@ impl LoadableStructure {
     #[wasm_bindgen(getter, js_name = soilTriangles)]
     pub fn soil_triangles(&self) -> Uint32Array {
         indices(self.mesh.soil.triangles.as_flattened())
+    }
+
+    #[wasm_bindgen(getter, js_name = soilAnchors)]
+    pub fn soil_anchors(&self) -> Uint32Array {
+        ends(&self.mesh.soil.anchors)
     }
 
     #[wasm_bindgen(getter, js_name = pilingNodes)]
@@ -409,6 +425,7 @@ impl RecordedTest {
                     "soilTriangles",
                     indices(mesh.soil.triangles.as_flattened()).into(),
                 ),
+                ("soilAnchors", ends(&mesh.soil.anchors).into()),
                 (
                     "pilingNodes",
                     Float64Array::from(mesh.pilings.nodes.as_flattened()).into(),

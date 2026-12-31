@@ -1,4 +1,5 @@
 import { mapOf, newlyOpen, nextAfter, offerIn, scenarioAt, withLessons } from './campaign';
+import { hinders, keptClear } from './clearances';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
 import {
@@ -10,6 +11,7 @@ import {
   Editor,
   EMPTY_DESIGN,
   isShape,
+  keepToMaterials,
   type Pattern,
   removeMember,
   removePoint,
@@ -77,9 +79,10 @@ import { stressSwatches } from './render/stress-scale';
 import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
 import { SavedDesigns } from './saved-designs';
-import { challengeOf, type Lesson, TREE } from './scenarios';
+import { challengeOf, clearancesOf, type Lesson, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { EVERYTHING, type Offer, offeredMaterials } from './skill';
+import { prefersStillness } from './stillness';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
 import { type Drawn, Toolbox } from './tools';
@@ -92,9 +95,11 @@ import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
 import { Drawers } from './ui/drawers';
 import type { ScreenPoint } from './ui/gestures';
-import { GoalPanel } from './ui/goal-panel';
+import { GoalPanel, type Kept } from './ui/goal-panel';
+import { describeHindrance } from './ui/goal-text';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
+import { Manual } from './ui/manual';
 import { ModeSwitch } from './ui/mode-switch';
 import { describeReading, describeSpan, PlaceLabel } from './ui/place-label';
 import { PlaybackPanel } from './ui/playback-panel';
@@ -103,6 +108,7 @@ import { listenToPointer } from './ui/pointer-input';
 import type { PullActions } from './ui/pull-button';
 import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
+import { describeSupply } from './ui/supply-text';
 import { Toolbar } from './ui/toolbar';
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -157,7 +163,7 @@ ui.append(header);
 const modes = new Modes(modeChanged);
 // Before the cost, whose width changes, so that the switch never moves.
 const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
-const drawers = new Drawers();
+const drawers = new Drawers(ui, header);
 const hud = new Hud(
   ui,
   header,
@@ -183,11 +189,17 @@ const goals = new GoalPanel(
   scenario.name,
   challenge.goal,
   challenge.achievements,
+  describeSupply(scenario.materials, site.supply),
   showMap,
 );
 showKept();
 
 const engine = startEngine();
+new Manual(document.body, header, {
+  materials: scenario.materials,
+  width: STRUCTURE_WIDTH,
+  load: () => engine.handbook(site),
+});
 const editor = new Editor(startOf(lesson), () => {
   tools.designChanged();
   profiles.designChanged();
@@ -204,8 +216,6 @@ let drawn: Drawn = {
 let problem: string | null = null;
 /** What can change about the new pattern. For the design that it was last worked out for, because it takes long enough to slow a drag. */
 let madePattern: { design: Design; state: PatternState['made'] } | null = null;
-/** Whether the game picked the road, because the player marked none. */
-let roadPicked = false;
 /** What the cost of the design decides already about each part of the goal. */
 let outcomesSoFar: Outcome[] = challenge.goal.map(() => ({ type: 'undecided' }));
 /** What the design could still earn. */
@@ -225,7 +235,6 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   if (!lesson && (editor.canUndo || editor.canRedo) && settled()) {
     designs.save(scenario.id, editor.design.structure);
   }
-  roadPicked = latest.road.picked && latest.road.members.length > 0;
   viewport.setBridge({
     members: latest.members,
     draft: latest.active,
@@ -235,6 +244,7 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   showHandles();
   showAnalysis();
   outcomesSoFar = latest.goal;
+  showClearances();
   withinReach = latest.achievements;
   hud.setCost(
     latest.cost,
@@ -321,8 +331,12 @@ const movement = new Glide(MOVEMENT_SECONDS, () => {
     showToolbar();
   }
 });
-/** Asks each time, because a list that is kept can be behind when the player changes this. */
-const prefersStillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
+/** PLACEHOLDER (#17): the player cannot switch this in the game yet, only for the whole device. */
+const showMoving = () => viewport.setMoving(!document.hidden && !prefersStillness());
+stillness.addEventListener('change', showMoving);
+document.addEventListener('visibilitychange', showMoving);
+showMoving();
 const layers = new LayersPanel(
   ui,
   { stress: stressSwatches(), forces: FORCE_COLOURS },
@@ -370,6 +384,7 @@ const designTest = new DesignTest(
   { site, width: STRUCTURE_WIDTH, challenge },
   ({ part, complete }, first) => {
     if (first) {
+      viewport.soften();
       // The test draws on the same view from now on.
       shownAnalysis = null;
       player.setLayers(shownLayers);
@@ -492,11 +507,16 @@ for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
+showClearances();
 const kept = designs.enter(scenario.id);
 const left = lesson ? null : kept;
 // As an edit, so that it is taken back if it is no longer possible. This also shows it.
-if (left) editor.apply((design) => ({ ...design, structure: left }));
-else show();
+// The level may have lost a material since.
+if (left) {
+  editor.apply((design) =>
+    keepToMaterials({ ...design, structure: left }, scenario.materials, heightsOf),
+  );
+} else show();
 
 /** What is there when the player comes in. Undo never goes back further. */
 function startOf(lesson: Lesson | undefined): Design {
@@ -513,13 +533,15 @@ async function showGround(): Promise<void> {
   const members = site.anchors.map(({ body }) => body);
   const nowhere = { anchors: [] };
   const ground = await engine.evaluate({ members, joints: [] }, nowhere, STRUCTURE_WIDTH);
-  if (ground) viewport.setGround(ground.members);
+  if (ground) viewport.setGround(ground.members, clearancesOf(challenge.goal));
 }
 
 /** The one place to start or stop what belongs to a mode, or to the results shown while building. */
 function modeChanged(): void {
   modeSwitch.show(modes.current);
+  viewport.soften();
   viewport.setGrid(modes.rules.edit);
+  showClearances();
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
   tools.cancel();
@@ -627,8 +649,9 @@ function keep(standings: AchievementStanding[]): void {
   const before = progress.all;
   if (!progress.addPass(scenario.id, earned)) return;
   progressBefore = before;
-  showKept();
+  // First, because what it says takes room from the list, which scrolls to what is new.
   showToolbar();
+  goals.celebrate(keptHere(), scenariosOpened().length > 0);
 }
 
 function showMap(): void {
@@ -688,13 +711,22 @@ function updateMap(): void {
 }
 
 function showKept(): void {
+  goals.showKept(keptHere());
+}
+
+function keptHere(): Kept {
   const result = progress.of(scenario.id);
-  goals.showKept({
+  return {
     passed: result !== null,
     achievements: Object.keys(scenario.achievements).map(
       (key) => result?.achievements.includes(key) ?? false,
     ),
-  });
+  };
+}
+
+/** The names of those that the test on screen opened. */
+function scenariosOpened(): string[] {
+  return progressBefore ? newlyOpen(TREE, progressBefore, progress.all, dev.unlocksAll) : [];
 }
 
 /** What is on its way to the view: how the design stands, or the first moment of a test. */
@@ -799,9 +831,7 @@ function testNote(): string {
   const { status } = designTest;
   // The verdict leads to the next one already.
   const next = nextAfter(scenario, TREE, progress.all, dev.unlocksAll)?.name;
-  const opened = progressBefore
-    ? newlyOpen(TREE, progressBefore, progress.all, dev.unlocksAll).filter((name) => name !== next)
-    : [];
+  const opened = scenariosOpened().filter((name) => name !== next);
   switch (status.state) {
     case 'none':
       return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
@@ -810,7 +840,9 @@ function testNote(): string {
     case 'playing':
       return [
         ...(failedJoints.length > 0 ? ['A joint marked purple has started to give way'] : []),
-        ...(opened.length > 0 ? [`New under Goals, Scenarios: ${opened.join(', ')}`] : []),
+        ...(opened.length > 0
+          ? [`New scenario${opened.length > 1 ? 's' : ''}: ${opened.join(', ')}`]
+          : []),
         ...(status.gaveUp ? ['The simulation could not follow this any further'] : []),
       ].join('. ');
     case 'refused':
@@ -818,10 +850,8 @@ function testNote(): string {
   }
 }
 
-function roadNote(): string {
-  return roadPicked && offer.has('road')
-    ? 'No member is marked as road, so the game picked one'
-    : '';
+function showClearances(): void {
+  viewport.setClearances(keptClear(challenge.goal, outcomesSoFar, modes.rules.edit));
 }
 
 function show(): void {
@@ -955,7 +985,7 @@ function jointStates(): JointState[] {
 function designNote(): string {
   if (modes.rules.results === 'own-weight' && anyHanging()) return HANGING;
   if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
-  return roadNote();
+  return '';
 }
 
 function showToolbar(): void {
@@ -966,11 +996,13 @@ function showToolbar(): void {
     tool: tools.active,
     offer,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
+    warning: hinders(outcomesSoFar).map(describeHindrance).join('. '),
     newStyle: tools.style,
     newShape: tools.shape,
     started: design.draft !== null,
     selected: selectedState(),
     pulls: tools.pulls,
+    hasDragged: tools.hasDragged,
     moved:
       tools.pulls === 'nudge' && tools.span ? describeSpan(tools.span.from, tools.span.to) : null,
     joints: jointStates(),
@@ -983,14 +1015,8 @@ function showToolbar(): void {
       filling: tools.filling,
       picked: tools.picked,
     },
-    trim: {
-      hasParts: drawn.parts?.length !== 0,
-      overlapping: tools.parts?.pointed.length ?? 0,
-      choosing: tools.choosing !== null,
-    },
     select: { hasMembers: design.structure.members.length > 0, count: tools.selectedCount },
     group: groupState(design),
-    choices: { count: tools.pointed.among.length, listed: tools.choosing !== null },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),

@@ -2,11 +2,20 @@ import { BoxGeometry, CylinderGeometry, Euler, Matrix4, Quaternion, Vector3 } fr
 import { random } from '../../textures';
 import { airliner } from '../aircraft';
 import { City, skyline } from '../buildings';
-import { cutBank, embankment, floorOf, footings, painted } from '../ground';
+import { type Buried, bury } from '../buried/buried';
+import { CABLES, WATER_MAIN } from '../buried/finds';
+import { BIPLANE, GNOME, LUGGAGE, MOLE } from '../buried/jokes';
+import { cutBank, embankment, floorOf, footings, painted, painting } from '../ground';
+import { loop } from '../motion';
+import { FACE, section } from '../section';
 import { Batch } from '../shapes';
 import type { Template } from '../template';
 import { car, lamp, lorry } from '../traffic';
 
+const BURIED: Buried = { left: [[CABLES, BIPLANE, LUGGAGE]], right: [[GNOME, MOLE], [WATER_MAIN]] };
+
+/** How wide the road under the bridge is, in metres. */
+const LANE = 9.4;
 const YELLOW = 0xd9b23c;
 const LIVERIES = [0x2f5f86, 0xb8492f, 0x3d7a5a, 0x40366b];
 /** How far behind the bridge the terminal is, in metres. */
@@ -28,11 +37,12 @@ export const airport: Template = (place) => {
   const city = new City();
   const { middle } = place.gap;
 
-  marks.box([9.4, 0.02, 252], [middle, floor, 80], 0x55585b);
+  const front = FACE * place.room.front;
+  marks.box([LANE, 0.02, 46 + front], [middle, floor, (front - 46) / 2], 0x55585b);
   marks.box([900, 0.02, 8], [middle, floor, -45], 0x55585b);
   // The road under the bridge, and the lines that aircraft follow.
-  for (const x of [-3.6, 3.6]) marks.box([0.16, 0.04, 252], [middle + x, floor, 80], 0xe6e5df);
-  for (let z = 90; z > -46; z -= 9) marks.box([0.14, 0.04, 3], [middle, floor, z], 0xe6e5df);
+  for (const x of [-3.6, 3.6]) painting(marks, middle + x, floor, 46, 0xe6e5df);
+  for (let z = 243; z > -46; z -= 9) marks.box([0.14, 0.04, 3], [middle, floor, z], 0xe6e5df);
   for (const z of [-56, -57]) marks.box([900, 0.05, 0.3], [middle, floor, z], YELLOW);
 
   LIVERIES.forEach((livery, i) => {
@@ -49,7 +59,37 @@ export const airport: Template = (place) => {
   airliner(field, put(middle + 28, floor, -56.5, Math.PI / 2), 0x2f5f86);
   // And one that has just left it.
   const sky = new Batch();
-  airliner(sky, put(middle + 72, floor + 44, -330, -1.9, 0.2), 0xb8492f, false);
+  const [turn, climb] = [-1.9, 0.2];
+  airliner(sky, put(0, 0, 0, turn, climb), 0xb8492f, false);
+  const { motion } = place;
+  const leaving = motion.add(sky.meshes(surfaces('plain')), (object, seconds) => {
+    // From behind the terminal to out of sight, and some time later the next.
+    const gone = 60 * (45 * loop(seconds + 6, 45)) - 190;
+    // By then it is far off to the side. Later it would come past the bridge.
+    object.visible = gone < 800;
+    if (!object.visible) return;
+    const [level, up] = [gone * Math.cos(climb), gone * Math.sin(climb)];
+    object.position.set(
+      middle + 72 - level * Math.sin(turn),
+      floor + 44 + up,
+      -330 - level * Math.cos(turn),
+    );
+  });
+  // On the road across the apron.
+  const carts = new Batch();
+  for (const [i, x] of [-190, -60, -46, 85, 210].entries()) {
+    const at = { x, y: floor, z: -43 - 4 * (i % 2), turn: -Math.PI / 2 };
+    // Low enough to pass under the wing of the airliner beside it.
+    car(carts, at, next);
+  }
+  const again = 420;
+  carts.addAll(carts, new Matrix4().makeTranslation(-again, 0, 0));
+  const crossing = motion.add(
+    [...carts.meshes(surfaces('plain')), ...carts.shadows(floor + 0.03, surfaces('shadeOnStone'))],
+    (object, seconds) => {
+      object.position.x = middle + again * loop(7 * seconds, again);
+    },
+  );
 
   // The terminal: glass under a wide roof.
   const [hall, tall] = [252, 3];
@@ -81,15 +121,18 @@ export const airport: Template = (place) => {
   }
   return [
     ...banks.flatMap((bank) => [
-      ...cutBank(bank, place, { land: 'grass', cut: 'earth' }),
+      ...cutBank(bank, place, { land: 'grass', cut: 'meadow' }),
       ...embankment(bank, place, 5),
     ]),
-    ...footings(place, 'earth'),
-    ...floorOf(place, 'apron'),
+    ...footings(place, 'meadow'),
+    ...section(place, 'meadow'),
+    ...bury(place, BURIED),
+    ...floorOf(place, 'apron', { surface: 'lane', width: LANE }),
     ...painted(marks, place),
     ...field.meshes(surfaces('plain')),
     ...field.shadows(floor + 0.03, surfaces('shadeOnStone')),
-    ...sky.meshes(surfaces('plain')),
+    ...leaving,
+    ...crossing,
     ...city.meshes(surfaces),
   ];
 };
