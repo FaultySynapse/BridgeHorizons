@@ -139,7 +139,8 @@ pub(crate) fn from_ground(
             }
         });
     for Push { at: [a, b], force } in pushes.iter().copied().chain(glued) {
-        let share = force[0].hypot(force[1]);
+        // One that has just begun to hold still has its place.
+        let share = force[0].hypot(force[1]).max(1e-6);
         add([a, b], share, true, force);
         add([b, a], share, true, force.map(|f| -f));
     }

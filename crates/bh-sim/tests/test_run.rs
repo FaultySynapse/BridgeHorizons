@@ -121,6 +121,8 @@ fn assert_well_formed(recording: &Recording) {
         assert_eq!(frame.result.stress.len(), mesh.nodes.len());
         assert_eq!(frame.result.displacements.len(), mesh.nodes.len());
         assert_eq!(frame.result.pilings.len(), mesh.pilings.nodes.len());
+        let mut places = frame.result.ground.iter().flat_map(|g| g.at);
+        assert!(places.all(f64::is_finite));
         if let Some(last) = last {
             let same = last.mesh == frame.mesh;
             assert!(!same || last.result.weights.len() == frame.result.weights.len());

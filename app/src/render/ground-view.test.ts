@@ -92,3 +92,14 @@ test('hard ground stands still until it cracks, and then its pieces move', () =>
   view.setMesh(null);
   expect(farthest(view)).toBeCloseTo(2);
 });
+
+test('what a crack will show is ready before anything breaks', () => {
+  const view = new GroundView();
+  view.set([PIECE]);
+  view.setMesh(ground(false));
+  const readied: Mesh[] = [];
+  view.object.traverseVisible((object) => {
+    if (object instanceof Mesh && !object.frustumCulled) readied.push(object);
+  });
+  expect(readied).toHaveLength(1);
+});

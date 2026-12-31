@@ -21,8 +21,8 @@ const ACROSS_PILING: f64 = 4.0;
 /// would take far longer, and what stands on the soil shears it most near the top. That is its left
 /// edge, so soil has to be drawn from left to right.
 const LAYER_GROWTH: f64 = 1.5;
-/// Enough for a piling 10 m deep.
-const MAX_ACROSS: usize = 20;
+/// Enough for a piling 20 times as deep as it is wide.
+const MAX_ACROSS: usize = 80;
 /// Elements along a member are made longer rather than exceed this by much.
 const MAX_ALONG: usize = 400;
 /// The same for the long elements of a cable, which is often far more slender. Enough for it to hang

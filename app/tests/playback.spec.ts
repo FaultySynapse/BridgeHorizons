@@ -89,7 +89,8 @@ test('marks a joint once it gives way, where it goes', async ({ page, hasTouch }
   await page.getByRole('combobox', { name: 'Joint type' }).selectOption('glued');
   await runTest(page);
   await expect(playback(page).locator('.marks .joint')).toHaveCount(1);
-  await expect(playback(page).locator('.marks i')).toHaveCount(1);
+  // The edge of the bank cracks under it as well.
+  await expect(playback(page).locator('.marks i:not(.joint)')).not.toHaveCount(0);
   // Its weight takes a moment to come on.
   const controls = await playback(page).boundingBox();
   for (const [moment, said, marked] of [
