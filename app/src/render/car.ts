@@ -66,10 +66,15 @@ function carBody(axles: readonly number[]): Group {
     parts.add(TAIL, box([rear - 0.02, rear + 0.1], [0.66, 0.8], 0.3, side * 0.68));
     // Doors, their handles, and mirrors.
     const face = side * (WIDTH / 2);
-    for (const x of [middle - 0.72, middle + 0.02, middle + 0.92]) {
-      parts.add(DARK, box([x, x + 0.015], [BOTTOM + 0.12, SILL - 0.02], 0.01, face));
+    for (const [x, low] of [
+      // The rear one ends above the wheel.
+      [middle - 0.72, WHEEL_RADIUS + ARCH + 0.03],
+      [middle + 0.02, BOTTOM + 0.12],
+      [middle + 0.92, BOTTOM + 0.12],
+    ] as const) {
+      parts.add(DARK, box([x, x + 0.015], [low, SILL - 0.02], 0.01, face));
     }
-    for (const x of [middle - 0.12, middle + 0.12]) {
+    for (const x of [middle - 0.58, middle + 0.14]) {
       parts.add(STEEL, box([x - 0.07, x + 0.07], [0.78, 0.81], 0.04, face));
     }
     parts.add(PAINT, box([bonnet - 0.35, bonnet - 0.2], [SILL, SILL + 0.13], 0.16, face));

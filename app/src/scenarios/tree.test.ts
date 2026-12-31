@@ -4,6 +4,7 @@ import { testInPlace } from '../engine/run-in-place';
 import { STRUCTURE_WIDTH } from '../placeholders';
 import { challengeOf } from './scenario';
 import { TREE } from './tree';
+import { CAR } from './vehicles';
 
 /** A member as a player could draw it: points on the grid, with their heights. */
 function member(
@@ -70,6 +71,10 @@ describe.each(TREE.map(({ scenario }) => scenario))('$name', (scenario) => {
     expect(new Set(earned.flat())).toEqual(new Set(keys));
     for (const some of earned) expect(some.length).toBeLessThan(keys.length);
   });
+});
+
+test.each(TREE)('$scenario.name shows the kind of vehicle that it has', ({ scenario }) => {
+  expect(scenario.vehicleLook).toBe(scenario.task.vehicle === CAR ? 'car' : 'truck');
 });
 
 test('each scenario comes after one that is listed before it, and has an id of its own', () => {

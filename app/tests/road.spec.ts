@@ -31,7 +31,7 @@ test('says that the game picked the road until the player marks one', async ({ p
   await expect(road(page)).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('a truck does not drive on what is not marked', async ({ page }) => {
+test('a vehicle does not drive on what is not marked', async ({ page }) => {
   // A beam high above the bridge, which is the only road.
   await deselect(page);
   await draw(page, 0.3, 0.7, 0.35);
