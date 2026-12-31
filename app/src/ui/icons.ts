@@ -3,6 +3,7 @@ const ICONS = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   arrow: '<path d="M5 12h13m-5.5-6 6 6-6 6"/>',
   lock: '<path d="M8 11V8a4 4 0 0 1 8 0v3"/><rect x="5.5" y="11" width="13" height="8.5" rx="1.5" fill="currentColor"/>',
+  back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   pin: '<path d="M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11z" fill="currentColor"/><circle cx="12" cy="10" r="1.5" stroke="#fff"/>',
   play: '<path d="M8 5.5v13l10-6.500z" fill="currentColor"/>',

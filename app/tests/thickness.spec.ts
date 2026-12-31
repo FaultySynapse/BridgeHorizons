@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { coloursDown, dragMouse, draw, press, settledCost, watchForProblems } from './drawing';
+import {
+  coloursDown,
+  dragMouse,
+  draw,
+  press,
+  settledCost,
+  toggleTool,
+  watchForProblems,
+} from './drawing';
 
 const thickness = (page: Page) => page.getByRole('combobox', { name: 'Thickness' });
 const names = (page: Page) => thickness(page).locator('option').allTextContents();
@@ -50,7 +58,7 @@ test('the side is picked before drawing, and is left or right on a steep member'
   page,
 }) => {
   await page.goto('./');
-  await press(page, 'Build');
+  await toggleTool(page, 'Build');
   await thickness(page).selectOption('Above');
   // Drawn from right to left.
   await dragMouse(page, [0.7, 0.3], [0.3, 0.3]);
@@ -64,7 +72,7 @@ test('the side is picked before drawing, and is left or right on a steep member'
   await expect.poll(() => names(page)).toEqual(['Right', 'Middle', 'Left']);
   await expect(thickness(page)).toHaveValue('above');
   // A circle has no sides.
-  await press(page, 'Shape');
+  await toggleTool(page, 'Shape');
   await expect(thickness(page)).toBeHidden();
   await page.mouse.click(0.5 * (page.viewportSize()?.width ?? 0), 100);
   await expect(page.getByText(/^Size /).or(page.getByText(/^Width /))).toBeVisible();

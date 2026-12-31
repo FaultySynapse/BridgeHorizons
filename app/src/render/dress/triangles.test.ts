@@ -111,3 +111,9 @@ test('a twin is the mirror image on the other face, and also faces outwards', ()
   expect([Math.min(...depths), Math.max(...depths)]).toEqual([-0.25, 1.25]);
   for (const { way, normal } of faces) expect(way.dot(normal)).toBeCloseTo(1);
 });
+
+test('a hole that is less than a triangle once rounded is left out', () => {
+  const speck = new Float64Array([1, 0.5, 1.00001, 0.5, 1.00001, 0.50001]);
+  const faces = facesOf(trianglesOf({ ...piece, area: { outline, holes: [speck] } }));
+  expect(faces.reduce((sum, { volume }) => sum + volume, 0)).toBeCloseTo(4 * 0.5);
+});

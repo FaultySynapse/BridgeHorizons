@@ -50,6 +50,8 @@ const STATE: ToolbarState = {
   loads: { canAdd: true, hanging: false, selected: null },
   canUndo: false,
   canRedo: false,
+  canCancel: false,
+  canFinish: false,
 };
 
 test('says what the active tool is waiting for', () => {

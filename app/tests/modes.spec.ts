@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawBridge, drawStrongBridge, holdEngine, showStress } from './drawing';
+import {
+  activeTool,
+  drawBridge,
+  drawStrongBridge,
+  holdEngine,
+  showStress,
+  toggleTool,
+} from './drawing';
 
 const mode = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Mode' }).getByRole('button', { name });
@@ -27,9 +34,9 @@ test('results of a design show with the load tool, and stay until they are close
   await expect(cost(page)).toHaveText('Cost $0');
   await drawBridge(page);
   await expect(layers(page)).toBeHidden();
-  await button(page, 'Loads').click();
+  await toggleTool(page, 'Loads');
   await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
-  await button(page, 'Joint').click();
+  await toggleTool(page, 'Joint');
   await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   await mode(page, 'Test').click();
   await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
@@ -40,11 +47,11 @@ test('results of a design show with the load tool, and stay until they are close
   await button(page, 'Close layers').click();
   await expect(layers(page)).toBeHidden();
   // Only that tool goes with them.
-  await expect(button(page, 'Joint')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Loads').click();
+  await expect(activeTool(page)).toHaveText('Joint');
+  await toggleTool(page, 'Loads');
   await expect(layers(page).getByRole('button', { name: 'Stress' })).toBeVisible();
   await button(page, 'Close layers').click();
-  await expect(button(page, 'Loads')).toHaveAttribute('aria-pressed', 'false');
+  await expect(activeTool(page)).toBeHidden();
   await expect(layers(page)).toBeHidden();
 });
 
