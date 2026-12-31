@@ -52,10 +52,30 @@ test('each corner moves on its own, and the members follow', () => {
   expect(ends).toContainEqual([at(0, 2), at(0, 5)]);
 });
 
-test('two corners can meet, for a truss that ends in a tip', () => {
-  const tip = movePatternPoint(truss('posts'), 3, at(12, 2));
-  expect(places(tip)[3]).toEqual(at(12, 2));
-  for (const [from, to] of positions(tip)) expect(from).not.toEqual(to);
+const KINDS: PatternKind[] = ['posts', 'zigzag', 'braced', 'crossed'];
+
+test('two corners can meet, and both sides run to that tip', () => {
+  for (const kind of KINDS) {
+    const tip = movePatternPoint(truss(kind), 3, at(12, 2));
+    const [, lower, upper] = positions(tip);
+    expect(lower?.at(-1), kind).toEqual(at(12, 2));
+    expect(upper?.at(-1), kind).toEqual(at(12, 2));
+    for (const [from, to] of positions(tip)) expect(from).not.toEqual(to);
+  }
+});
+
+test('a side that is only a point makes a fan, without any member twice', () => {
+  for (const kind of KINDS) {
+    const fan = movePatternPoint(movePatternPoint(truss(kind), 2, at(6, 5)), 3, at(6, 5));
+    const names = positions(fan).map((ends) =>
+      ends
+        .map(({ x, y }) => `${x} ${y}`)
+        .sort()
+        .join(),
+    );
+    expect(names.length, kind).toBeGreaterThan(3);
+    expect(new Set(names).size, kind).toBe(names.length);
+  }
 });
 
 test('stays as it is where nothing would be left of it, or nothing changes', () => {

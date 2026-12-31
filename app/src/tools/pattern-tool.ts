@@ -139,7 +139,7 @@ export class PatternTool extends Tool {
 
   override drop(at: ScreenPoint, moved: boolean): void {
     if (this.shaping.holds) {
-      if (!this.shaping.drop(at, moved)) this.tap(at);
+      this.shaping.drop(at, moved);
       return;
     }
     if (!this.start) return;

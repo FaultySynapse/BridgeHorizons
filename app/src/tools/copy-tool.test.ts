@@ -238,3 +238,23 @@ test('the dot in the first copy changes the distance of all, and the button does
   editor.undo();
   expect(starts(world).slice(2)).toEqual([at(0, 8), at(0, 11)]);
 });
+
+test('the dot keeps copies on the grid when the middle of what they are of is not', () => {
+  const [low] = DESIGN.structure.members as [Member];
+  const stations = low.stations.map((s, i) => ({ ...s, position: at(2, 3 * i) }));
+  const post = { ...low, stations };
+  const world = begin({ ...DESIGN, structure: { members: [post], joints: [] } });
+  drag(world, [2, 0], [6, 0]);
+  expect(world.tools.handles.points).toEqual([at(6, 1.5)]);
+  drag(world, [6, 1.5], [7.1, 1.6]);
+  expect(starts(world)).toEqual([at(2, 0), at(7, 0)]);
+});
+
+test('a press on the dot that does not move leaves the copies as they are', () => {
+  const world = begin();
+  drag(world, [3, 5], [3, 8]);
+  world.draw();
+  press(world, 5, 8);
+  expect(world.tools.picked).toBe(0);
+  expect(world.editor.design.copies).not.toBeNull();
+});

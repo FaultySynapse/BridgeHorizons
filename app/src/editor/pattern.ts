@@ -134,17 +134,25 @@ export function patternMembers(pattern: Pattern): Member[] {
     curve: 'straight',
     stations: [...thick(stations)],
   });
-  const sides = ownRails ? rails.flatMap((rail) => usedPart(rail, lines)) : [];
+  const joined = [...lines.flat(), ...tipsOf(rails)];
+  const sides = ownRails ? rails.flatMap((rail) => usedPart(rail, joined)) : [];
   return [...sides, ...lines].map(straight);
+}
+
+/** Where both rails end in the same place, and so are joined to each other. */
+function tipsOf([a, b]: Rails): Station[] {
+  const ends = [b[0], b.at(-1)];
+  return [a[0], a.at(-1)].flatMap((end) =>
+    end && ends.some((other) => distance(end.position, other?.position) < SAME_PLACE) ? [end] : [],
+  );
 }
 
 /**
  * A rail from the first to the last place where something is joined to it, so that no end hangs
  * loose. None if that is one place, as at the top of a triangle.
  */
-function usedPart(rail: Rail, lines: [Station, Station][]): Rail[] {
-  const used = lines
-    .flat()
+function usedPart(rail: Rail, joined: Station[]): Rail[] {
+  const used = joined
     .map(({ position }) => ({ position, ...nearestAlong(rail, position) }))
     .filter((place) => place.distance < SAME_PLACE)
     .sort((a, b) => a.along - b.along);
@@ -158,8 +166,14 @@ function usedPart(rail: Rail, lines: [Station, Station][]): Rail[] {
 function linesOf(pattern: Pattern): [Station, Station][] {
   const { kind, count } = pattern;
   const lines = placesOn(pattern, count).flatMap((places) => linesBetween(kind, count, places));
-  // Both sides of a mast that does not touch the deck begin with the same one.
-  const names = lines.map((line) => JSON.stringify(line.map(({ position }) => position)));
+  // Both sides of a mast that does not touch the deck begin with the same one. Where a side of a truss
+  // is only a point, lines that go to and fro are the same.
+  const names = lines.map((line) =>
+    line
+      .map(({ position: { x, y } }) => `${x} ${y}`)
+      .sort()
+      .join(),
+  );
   return lines.filter((_, i) => names.indexOf(names[i] ?? '') === i);
 }
 

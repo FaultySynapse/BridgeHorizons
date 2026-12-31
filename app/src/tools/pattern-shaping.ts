@@ -91,15 +91,18 @@ export class PatternShaping implements Pullable {
     if (!now) return;
     // By as much as the pointer did, so that it does not jump to an off-centre press.
     const place = { x: start.x + now.x - from.x, y: start.y + now.y - from.y };
-    const to = moved ? snapToGrid(place, gridStep) : start;
+    // The step from the originals to the first copy is on the grid. Their middle need not be.
+    const origin = editor.design.copies && patternPoints(editor.design)[index]?.from;
+    const { x, y } = origin ?? { x: 0, y: 0 };
+    const snapped = snapToGrid({ x: place.x - x, y: place.y - y }, gridStep);
+    const to = moved ? { x: x + snapped.x, y: y + snapped.y } : start;
     this.show(samePoint(to, start) ? null : movePatternPoint(editor.design, index, to));
   }
 
-  /** Lets go. Returns false if the point was only pressed, because that means something else. */
-  drop(at: ScreenPoint, moved: boolean): boolean {
+  /** Lets go. A press that did not move changes nothing. */
+  drop(at: ScreenPoint, moved: boolean): void {
     this.move(at, moved);
     this.release();
-    return moved;
   }
 
   hold(pull: Pull): boolean {
