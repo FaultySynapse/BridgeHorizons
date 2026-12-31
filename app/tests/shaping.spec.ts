@@ -127,3 +127,46 @@ test('the menu at a point changes only that one', async ({ page, hasTouch }) => 
     : page.mouse.click(elsewhere.x, elsewhere.y));
   await expect(menu).toBeHidden();
 });
+
+test('a second press on Delete point does not reach the view', async ({ page, hasTouch }) => {
+  await press(page, 'Build');
+  const draw = await startDrag(page, hasTouch, 0.3, 0.3);
+  await draw.to(0.7, 0.3);
+  await draw.lift();
+  const bend = await startDrag(page, hasTouch, 0.5, 0.3);
+  await bend.to(0.5, 0.4);
+  await bend.lift();
+  const box = await page.getByRole('button', { name: 'Delete point' }).boundingBox();
+  if (!box) throw new Error('Not on screen');
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole('group', { name: 'Point' })).toBeHidden();
+  await expect(hint(page)).toHaveText('Bend it, or draw the next one');
+});
+
+test('a low screen still tells how far a point is moved', async ({ page, hasTouch }) => {
+  const bend = await startDrag(page, hasTouch, 0.5, 0.5);
+  await bend.to(0.5, 0.45);
+  await bend.lift();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.getByRole('group', { name: 'Point' })).toBeVisible();
+  await expect(hint(page)).toBeHidden();
+  const move = await pull(page, hasTouch, /^Move point$/, 0, 60);
+  await expect(hint(page)).toHaveText(/ up$/);
+  await expect(hint(page)).toBeVisible();
+  await move.lift();
+});
+
+test('the keys keep their place when the menu at a point goes', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, 'Needs a keyboard.');
+  const bend = await startDrag(page, hasTouch, 0.5, 0.5);
+  await bend.to(0.5, 0.35);
+  await bend.lift();
+  const menu = page.getByRole('group', { name: 'Point' });
+  await menu.getByRole('button', { name: 'Move point' }).focus();
+  // Out of view, where it would otherwise close.
+  for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowUp');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('button', { name: 'Delete point' }).press('Enter');
+  await expect(menu).toBeHidden();
+  await expect(page.locator('.member').getByRole('button', { name: /^Height/ })).toBeFocused();
+});

@@ -36,6 +36,7 @@ const clashes = (page: Page) =>
   page.evaluate((selectors) => {
     const boxes = selectors.flatMap((name) =>
       [...document.querySelectorAll(name)]
+        .filter((element) => getComputedStyle(element).visibility === 'visible')
         .map((element) => {
           const { left, right, ...box } = element.getBoundingClientRect().toJSON() as DOMRect;
           const dock = element.closest('.dock')?.getBoundingClientRect();
@@ -64,6 +65,7 @@ const clashes = (page: Page) =>
 const unreachable = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('#ui button, #ui select, #ui input')]
+      .filter((control) => getComputedStyle(control).visibility === 'visible')
       .filter((control) => control.getClientRects().length > 0)
       .filter((control) => {
         control.scrollIntoView({ block: 'nearest' });
@@ -146,12 +148,16 @@ test('the menu at a point covers nothing else, and not the point, at any phone s
 }) => {
   const menu = page.getByRole('group', { name: 'Point' });
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await showStress(page);
+  await pressBridge(page, 0.3);
   // This gives it a point in the middle.
   await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');
   await expect(page.getByText('Height 0.5 to 1 m')).toBeVisible();
   await page.mouse.click(0.5 * width, 0.5 * height);
   await expect(menu).toBeVisible();
-  await expectRoom(page, 'A selected point', false);
+  await expectRoom(page, 'A selected point with stress', false);
+  await press(page, 'Close layers');
+  await expectRoomWithGoals(page, 'A selected point');
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
     await drawn(page);

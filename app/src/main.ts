@@ -358,12 +358,15 @@ const pointMenu = new PointMenu(
       }),
     removePoint: commands.removePoint,
   },
-  () => ({
-    left: 0,
-    right: canvas.clientWidth,
-    top: header.getBoundingClientRect().bottom,
-    bottom: dock.getBoundingClientRect().top,
-  }),
+  () => {
+    // Within the safe area, so that no notch lies over it.
+    const { left, right } = ui.getBoundingClientRect();
+    const panels = [header, ...ui.querySelectorAll('.layers')].map((e) =>
+      e.getBoundingClientRect(),
+    );
+    return { left, right, bottom: dock.getBoundingClientRect().top, panels };
+  },
+  () => toolbar.focusMember(),
 );
 const toolbar = new Toolbar(dock, scenario.materials, {
   ...commands,
@@ -658,9 +661,11 @@ function showPointMenu(): void {
   const { clientWidth, clientHeight } = canvas;
   const inView = at && at.x >= 0 && at.y >= 0 && at.x <= clientWidth && at.y <= clientHeight;
   const now = selectedMember(dragged)?.stations[dragged.selection?.point ?? -1];
-  pointMenu.update(
-    inView && now ? { at, height: now.height, canRemove: canRemovePoint(editor.design) } : null,
-  );
+  // One that is used with the keys stays, at the edge.
+  const shows = at && now && (inView || pointMenu.hasFocus);
+  const held = tools.pulls !== null;
+  const canRemove = canRemovePoint(editor.design);
+  pointMenu.update(shows ? { at, height: now.height, canRemove, held } : null);
 }
 
 function showParts(): void {

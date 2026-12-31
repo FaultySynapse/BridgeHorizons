@@ -88,6 +88,11 @@ export class Toolbar {
     this.bar = new ToolBar(root, actions);
   }
 
+  /** Moves the focus to the first thing to change about the selected member as a whole. */
+  focusMember(): void {
+    this.member.focus();
+  }
+
   update(state: ToolbarState): void {
     const { editing, tool, newStyle, newShape, joint, selected, loads } = state;
     const building = tool === 'build';
@@ -112,6 +117,7 @@ export class Toolbar {
     const hint = hintFor(state);
     this.hint.hidden = hint === '';
     this.hint.textContent = hint;
+    this.hint.dataset.urgent = String(state.problem !== null || state.pulls !== null);
   }
 }
 

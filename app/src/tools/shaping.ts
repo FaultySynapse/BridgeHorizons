@@ -218,6 +218,8 @@ export class Shaping {
     const { pull, result } = this.held;
     const by = { x: b.x - a.x, y: b.y - a.y };
     const next = this.pulled(editor.design, pull, by, from.y - to.y);
+    // On a neighbour, a point waits where it was last.
+    if (!next) return;
     const [before, after] = [selectedMember(result), selectedMember(next)];
     if (!before || !after || sameStations(before, after)) return;
     this.held = { pull, result: next };
@@ -241,7 +243,14 @@ export class Shaping {
     // A member with material on both sides of its line goes in steps twice as large.
     const isCentred = (member?.placement ?? 'centred') === 'centred' && !isShape(member);
     const pixels = up * pixelsPerStep * (isCentred ? 2 : 1);
-    editor.apply((design) => this.pulled(design, pull, by, pixels));
+    const twice = { x: 2 * by.x, y: 2 * by.y };
+    // Over a neighbour that is in the way.
+    editor.apply(
+      (design) =>
+        this.pulled(design, pull, by, pixels) ??
+        this.pulled(design, pull, twice, 2 * pixels) ??
+        design,
+    );
   }
 
   /** Forgets the press. A drag belongs to the design it began in, so also call this when it changes. */
@@ -272,8 +281,11 @@ export class Shaping {
     this.options.onMarks();
   }
 
-  /** The design with the selected member changed by a button. */
-  private pulled(design: Design, pull: Pull, by: Point, pixels: number): Design {
+  /**
+   * The design with the selected member changed by a button, or null if a point would lie on its
+   * neighbour.
+   */
+  private pulled(design: Design, pull: Pull, by: Point, pixels: number): Design | null {
     const { fineness, gridStep, pixelsPerStep, shapes, stepsOf } = this.options;
     const member = selectedMember(design);
     if (!member) return design;
@@ -281,7 +293,9 @@ export class Shaping {
     if (pull === 'nudge') {
       const place = member.stations[point ?? -1]?.position;
       const { x, y } = snapToGrid({ x: by.x * fineness, y: by.y * fineness }, shapes.gridStep);
-      return place ? movePoint(design, { x: place.x + x, y: place.y + y }) : design;
+      if (!place || (x === 0 && y === 0)) return design;
+      const moved = movePoint(design, { x: place.x + x, y: place.y + y });
+      return moved === design ? null : moved;
     }
     if (pull === 'move') {
       // In steps from where it was, so that it can stay off the grid.

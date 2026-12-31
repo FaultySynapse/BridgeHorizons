@@ -24,9 +24,25 @@
   min-width: 3.5em;
 }
 
-/* Where there is little height, all but the tools and this wait until the menu closes. */
+.press-shield {
+  position: fixed;
+  pointer-events: auto;
+}
+
+/* The list has the same place on a phone. */
+#ui:has(> .goals:not([hidden])) > .point-menu {
+  visibility: hidden;
+}
+
+/*
+ * Where there is little height, all but the tools wait until the menu closes. What matters now is still
+ * said.
+ */
 @media (max-height: 30rem) {
-  #ui:has(> .point-menu:not([hidden])) > .dock > :not(:last-child) {
-    display: none;
+  #ui:has(> .point-menu:not([hidden])) > .dock {
+    > .toolbar:not(:last-child),
+    > .hint:not([data-urgent="true"]) {
+      display: none;
+    }
   }
 }

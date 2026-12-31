@@ -66,12 +66,12 @@ How we read v's five joints, to be tried out:
 
 How we read shaping by dragging, to be tried out:
 
-- Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps. A way to use Arch and Move by touch without dragging is still missing.
+- Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps. How a player who cannot drag or use keys gets at Arch and Move, of a member or a point, is [open](https://github.com/FaultySynapse/BridgeHorizons/issues/155).
 - **Height** changes every point by the same. At the thickest point the edges go in steps of a quarter metre from the line, finer for cables, so that members line up. Whether every point should land on the grid is open, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
 - **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
 - **Move** shifts the member on the same grid as points.
 - It stops at the least thickness, and keeps its shape there.
-- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. It keeps clear of the point and goes away while the point is dragged itself. On low screens the other controls make room for it.
+- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. That speed and grid are our guess ([#25](https://github.com/FaultySynapse/BridgeHorizons/issues/25)). It keeps clear of the point and goes away while the point is dragged itself. On low screens the other controls make room for it.
 
 How we read thickness above, on or below the line, to be tried out:
 
@@ -117,7 +117,7 @@ What works now, as a placeholder:
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
 - If no member is road, the game picks a flat way across with few members. Where two ways are almost as flat, it may take either. Its strip is paler, a line of text says so, and it weighs as much. Marking any member ends this.
 - A step of up to about a metre anywhere along the road gets a ramp, also where the road meets the ground. It rises one metre in four and bends gently at both ends. What counts as small, and how steep it is, are our guesses. The ramp lies on the lower side of the step and moves with it.
-- A new member is 1 m high, and at least 0.25 m, except for a cable. Minus and plus change the height at the selected point, or of the whole member when no point is selected.
+- A new member is 1 m high, and at least 0.25 m, except for a cable. Minus and plus below change the height of the whole member, and those in the menu at a point only there.
 - Undo steps back one drag at a time, even into a member that is done or was taken back.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. The member then goes back to how it was before the drag.
 - Two fingers, the mouse wheel or the right button move the view. Without the build tool, one finger or the left button does too, except on the selected member. Fit brings everything back into view.

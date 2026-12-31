@@ -72,6 +72,10 @@ export class MemberControls {
     root.append(this.row);
   }
 
+  focus(): void {
+    this.height.focus();
+  }
+
   update(state: SelectedState | null): void {
     const wasHidden = this.row.hidden;
     this.row.hidden = !state;

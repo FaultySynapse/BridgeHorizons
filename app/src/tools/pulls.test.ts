@@ -159,6 +159,21 @@ describe('at a point', () => {
     expect(tools.point?.position).toEqual({ x: place.x + 0.25, y: place.y });
   });
 
+  test('it waits next to a neighbour, and steps over one with the keys', () => {
+    const { editor, tools } = setup(POINT);
+    const [first, second] = editor.design.structure.members[1]?.stations ?? [];
+    if (!first || !second) throw new Error('No points');
+    const [from, to] = [first.position, second.position];
+    const shortBy = (less: number) => pixel(4 * (to.x - from.x) - less, 4 * (to.y - from.y));
+    tools.hold('nudge');
+    tools.pull('nudge', pixel(0, 0), shortBy(1));
+    tools.pull('nudge', pixel(0, 0), shortBy(0));
+    tools.release('nudge');
+    expect(tools.point?.position).toEqual({ x: to.x - 0.25, y: to.y });
+    tools.step('nudge', 1, 0);
+    expect(tools.point?.position).toEqual({ x: to.x + 0.25, y: to.y });
+  });
+
   test('there is none while it is dragged, for a shape, or with the whole member selected', () => {
     const { tools } = setup(POINT);
     const { x, y } = tools.point?.position ?? at(0);
