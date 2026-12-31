@@ -2,7 +2,7 @@ import type { MemberArea, MemberShape } from '../../engine';
 import { deckBetween } from '../deck';
 import { grainOf } from '../grain';
 import type { Place } from '../layout';
-import { grown, joined, shared, sizeOf, without } from './areas';
+import { boxFrom, boxOf, grown, joined, shared, sizeOf, without } from './areas';
 import { solid, steelwork, webOf } from './build-up';
 import { PLATE, platesOn, pocketsIn, strapsOn } from './fixtures';
 import type { Meeting } from './meetings';
@@ -16,6 +16,8 @@ import { depthOf, middleOf, type Workpiece } from './workpiece';
 const LINE = { cut: 0.009, deep: 0.01, glue: 0.02, slide: 0.03 };
 /** The ring of plate around a pin, as a share of its radius. */
 const EYE = 1.6;
+/** What is this close to a joint may be cut there. */
+const NEAR = 0.05;
 /** The plate where something comes out of concrete. */
 const COLLAR = { high: 0.03, reach: 0.07 };
 const WELD = { wide: 0.045, high: 0.014 };
@@ -224,18 +226,9 @@ function eyeAround(a: Workpiece, b: Workpiece, guest: Meeting['guest']): Piece[]
 }
 
 /** The parts of areas that are close to a joint, so that nothing is cut elsewhere. */
-function nearby(areas: readonly MemberArea[], { outline }: MemberArea): MemberArea[] {
-  const points = pointsOf(outline);
-  const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
-  const [left, right] = [Math.min(...xs) - 0.05, Math.max(...xs) + 0.05];
-  const [low, high] = [Math.min(...ys) - 0.05, Math.max(...ys) + 0.05];
-  const box = [
-    { x: left, y: low },
-    { x: right, y: low },
-    { x: right, y: high },
-    { x: left, y: high },
-  ];
-  return shared(areas, [areaOf(box)]);
+function nearby(areas: readonly MemberArea[], region: MemberArea): MemberArea[] {
+  const [left, low, right, high] = boxOf(region);
+  return shared(areas, [boxFrom(left - NEAR, low - NEAR, right + NEAR, high + NEAR)]);
 }
 
 const isMetal = ({ material }: MemberShape) => material === 'steel' || material === 'cable';

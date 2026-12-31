@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three';
 import type { MemberArea, Point } from '../../engine';
+import { boxOf, tilesOf } from './areas';
 import type { Piece } from './pieces';
 import {
   add,
@@ -11,6 +12,7 @@ import {
   minus,
   mix,
   pointsOf,
+  ringOf,
   signedArea,
   tidy,
   unit,
@@ -23,37 +25,42 @@ export interface Triangles {
   readonly uv: number[];
 }
 
-/** The longest edge that still follows a bent grain well, in metres. */
-const FINE = 0.6;
+/** Tiles of this size still follow a bent grain or member well, in metres. */
+const FINE = 0.7;
 /** How far inside a side to look which way the grain runs there, in metres. */
 const INSIDE = 0.01;
 
 const NONE = [0, 0] as const;
 
-/** The surface of a piece. */
-export function trianglesOf(piece: Piece): Triangles {
-  const made = nearSideOf(piece);
+/** The surface of a piece. If it `bends`, no triangle is long. */
+export function trianglesOf(piece: Piece, bends = piece.bends === true): Triangles {
+  const made = nearSideOf(piece, bends);
   return piece.twinAbout === undefined ? made : withTwin(made, piece.twinAbout);
 }
 
 /** With a mirror image of it, which faces the other way. */
-function withTwin({ position, normal, uv }: Triangles, about: number): Triangles {
-  const twin: Triangles = { position: [...position], normal: [...normal], uv: [...uv] };
-  for (let first = 0; first < position.length / 3; first += 3) {
+function withTwin(made: Triangles, about: number): Triangles {
+  const { position, normal, uv } = made;
+  const count = position.length / 3;
+  for (let first = 0; first < count; first += 3) {
     // The other way around, to be seen from the other side.
     for (const corner of [first, first + 2, first + 1]) {
-      const [x = 0, y = 0, z = 0] = position.slice(3 * corner, 3 * corner + 3);
-      const [nx = 0, ny = 0, nz = 0] = normal.slice(3 * corner, 3 * corner + 3);
-      twin.position.push(x, y, 2 * about - z);
-      twin.normal.push(nx, ny, -nz);
-      twin.uv.push(uv[2 * corner] ?? 0, uv[2 * corner + 1] ?? 0);
+      const [x, y, z] = [3 * corner, 3 * corner + 1, 3 * corner + 2];
+      position.push(
+        position[x] as number,
+        position[y] as number,
+        2 * about - (position[z] as number),
+      );
+      normal.push(normal[x] as number, normal[y] as number, -(normal[z] as number));
+      uv.push(uv[2 * corner] as number, uv[2 * corner + 1] as number);
     }
   }
-  return twin;
+  return made;
 }
 
-function nearSideOf(piece: Piece): Triangles {
-  const { area, back, front, grain, bends, faceOnly } = piece;
+/** The same without its twin. */
+export function nearSideOf(piece: Piece, bends: boolean): Triangles {
+  const { area, back, front, grain, faceOnly } = piece;
   const chamfer = Math.min(piece.chamfer ?? 0, front - back);
   const made: Triangles = { position: [], normal: [], uv: [] };
   const edges = ringsOf(area).map((ring) => slope(ring, chamfer, piece.smooth ?? []));
@@ -61,16 +68,18 @@ function nearSideOf(piece: Piece): Triangles {
   const inner = edges.map(({ high }) => high);
 
   const face = (outlines: readonly Point[][], z: number, up: 1 | -1) => {
-    const { points, corners } = cover(outlines, bends === true);
-    const uvs = points.map(grain);
-    for (let i = 0; i < corners.length; i += 3) {
-      for (const k of up === 1 ? [i, i + 1, i + 2] : [i, i + 2, i + 1]) {
-        const corner = corners[k] ?? 0;
-        const { x, y } = points[corner] as Point;
-        const [u, v] = uvs[corner] as readonly [number, number];
-        made.position.push(x, y, z);
-        made.normal.push(0, 0, up);
-        made.uv.push(u, v);
+    for (const rings of bends ? tiled(outlines) : [outlines]) {
+      const { points, corners } = cover(rings);
+      const uvs = points.map(grain);
+      for (let i = 0; i < corners.length; i += 3) {
+        for (const k of up === 1 ? [i, i + 1, i + 2] : [i, i + 2, i + 1]) {
+          const corner = corners[k] ?? 0;
+          const { x, y } = points[corner] as Point;
+          const [u, v] = uvs[corner] as readonly [number, number];
+          made.position.push(x, y, z);
+          made.normal.push(0, 0, up);
+          made.uv.push(u, v);
+        }
       }
     }
   };
@@ -172,12 +181,24 @@ interface Edge {
 
 /** With more corners, where the edges run into any of the areas. */
 function splitAt(ring: readonly Point[], areas: readonly MemberArea[]): Edge[] {
-  const others = areas.flatMap(({ outline, holes }) => [outline, ...holes].map(pointsOf));
+  const others = areas.map((area) => ({
+    area,
+    box: boxOf(area),
+    rings: [area.outline, ...area.holes].map(pointsOf),
+  }));
   return ring.flatMap((a, i) => {
     const b = ring[(i + 1) % ring.length] ?? a;
     const along = minus(b, a);
+    const near = others.filter(
+      ({ box: [left, low, right, high] }) =>
+        Math.min(a.x, b.x) <= right &&
+        Math.max(a.x, b.x) >= left &&
+        Math.min(a.y, b.y) <= high &&
+        Math.max(a.y, b.y) >= low,
+    );
+    if (near.length === 0) return [{ at: a, size: 1 }];
     const cuts = [0, 1];
-    for (const other of others) {
+    for (const other of near.flatMap(({ rings }) => rings)) {
       other.forEach((d, k) => {
         const c = other.at(k - 1) ?? d;
         const way = minus(d, c);
@@ -191,7 +212,7 @@ function splitAt(ring: readonly Point[], areas: readonly MemberArea[]): Edge[] {
     cuts.sort((s, t) => s - t);
     return cuts.slice(1).map((to, k): Edge => {
       const from = cuts[k] ?? 0;
-      const isFlat = areas.some((area) => isIn(mix(a, b, (from + to) / 2), area));
+      const isFlat = near.some(({ area }) => isIn(mix(a, b, (from + to) / 2), area));
       return { at: mix(a, b, from), size: isFlat ? 0 : 1 };
     });
   });
@@ -222,55 +243,20 @@ interface Cover {
   readonly corners: number[];
 }
 
-/** Fills an outline with holes. If it `bends`, no triangle is long. */
-function cover(rings: readonly Point[][], bends: boolean): Cover {
+/** Fills an outline with holes. */
+function cover(rings: readonly Point[][]): Cover {
   const [outline = [], ...holes] = rings.map((ring) => ring.map(({ x, y }) => new Vector2(x, y)));
   if (outline.length < 3) return { points: [], corners: [] };
-  const points: Point[] = [outline, ...holes].flat();
-  const flat = ShapeUtils.triangulateShape(outline, holes);
-  return bends ? split(points, flat) : { points, corners: flat.flat() };
+  return {
+    points: [outline, ...holes].flat(),
+    corners: ShapeUtils.triangulateShape(outline, holes).flat(),
+  };
 }
 
-/** Halves long edges until none is left. Neighbours share the place where an edge is halved. */
-function split(points: Point[], triangles: readonly number[][]): Cover {
-  const middles = new Map<number, number>();
-  const corners: number[] = [];
-  /** The index of the middle of an edge, or -1 if it is short enough. */
-  const middleOf = (i: number, j: number) => {
-    const [a, b] = [points[i] as Point, points[j] as Point];
-    if (length(minus(a, b)) <= FINE) return -1;
-    const key = Math.min(i, j) * MOST + Math.max(i, j);
-    const known = middles.get(key);
-    if (known !== undefined) return known;
-    middles.set(key, points.length);
-    return points.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) - 1;
-  };
-  const add = (a: number, b: number, c: number): void => {
-    const [p, q, r] = [middleOf(a, b), middleOf(b, c), middleOf(c, a)];
-    if (p < 0 && q < 0 && r < 0) {
-      corners.push(a, b, c);
-      return;
-    }
-    if (p < 0 || (r >= 0 && q < 0)) {
-      // Turned so that those to halve come first.
-      add(b, c, a);
-    } else if (q < 0) {
-      add(p, b, c);
-      add(a, p, c);
-    } else if (r < 0) {
-      add(p, b, q);
-      add(a, p, q);
-      add(a, q, c);
-    } else {
-      add(p, b, q);
-      add(a, p, r);
-      add(r, q, c);
-      add(p, q, r);
-    }
-  };
-  for (const [a = 0, b = 0, c = 0] of triangles) add(a, b, c);
-  return { points, corners };
+/** An outline with holes in small parts, each with an outline and holes of its own. */
+function tiled(rings: readonly Point[][]): Point[][][] {
+  const [outline = [], ...holes] = rings;
+  if (outline.length < 3) return [];
+  const area = { outline: ringOf(outline), holes: holes.map(ringOf) };
+  return tilesOf(area, FINE).map(ringsOf);
 }
-
-/** More than the places in any piece. */
-const MOST = 2 ** 24;

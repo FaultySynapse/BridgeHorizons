@@ -57,8 +57,44 @@ test('small triangles follow a grain that bends', () => {
   const { position } = trianglesOf({ ...piece, bends: true });
   const faces = facesOf({ position, normal: position, uv: [] });
   for (const { a, b, c } of faces.filter(({ way }) => way.z > 0.5)) {
-    expect(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a))).toBeLessThanOrEqual(0.6);
+    expect(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a))).toBeLessThan(1);
   }
+  const size = (all: typeof faces) =>
+    all.reduce(
+      (sum, { a, b, c }) => sum + b.clone().sub(a).cross(c.clone().sub(a)).length() / 2,
+      0,
+    );
+  expect(size(faces.filter(({ way }) => way.z > 0.5))).toBeCloseTo(4 - 0.5);
+});
+
+test('an edge that runs on into something else has no chamfer there', () => {
+  const area = { outline, holes: [] };
+  const smooth = [{ outline: new Float64Array([1, 0.9, 3, 0.9, 3, 1.1, 1, 1.1]), holes: [] }];
+  const faces = facesOf(trianglesOf({ ...piece, area, chamfer: 0.1, smooth }));
+  const inFront = faces.filter(({ normal }) => normal.z === 1).flatMap(({ a, b, c }) => [a, b, c]);
+  const onEdge = inFront.filter(({ y }) => y > 0.999).map(({ x }) => x);
+  expect(Math.min(...onEdge)).toBeCloseTo(1);
+  expect(Math.max(...onEdge)).toBeCloseTo(3);
+  expect(Math.min(...inFront.map(({ y }) => y))).toBeCloseTo(0.1);
+  // Closed: a gap would make a volume depend on where it is measured from.
+  const volume = (by: number) =>
+    faces.reduce((sum, { a, b, c }) => {
+      const [p, q, r] = [a, b, c].map((at) => at.clone().addScalar(by)) as [
+        Vector3,
+        Vector3,
+        Vector3,
+      ];
+      return sum + p.dot(q.cross(r)) / 6;
+    }, 0);
+  expect(volume(10)).toBeCloseTo(volume(0));
+});
+
+test('only what can be seen of a face is there', () => {
+  const part = { outline: new Float64Array([0, 0, 1, 0, 1, 1, 0, 1]), holes: [] };
+  const faces = facesOf(trianglesOf({ ...piece, shows: { front: [part], back: [] } }));
+  const xs = faces.filter(({ normal }) => normal.z === 1).flatMap(({ a, b, c }) => [a.x, b.x, c.x]);
+  expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, 1]);
+  expect(faces.some(({ normal }) => normal.z === -1)).toBe(false);
 });
 
 test('a face alone has only its front', () => {

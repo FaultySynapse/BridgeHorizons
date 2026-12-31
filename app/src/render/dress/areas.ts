@@ -10,6 +10,7 @@ import {
   PolyTree64,
 } from 'clipper2-ts';
 import type { MemberArea } from '../../engine';
+import type { Box } from './pieces';
 import { pointsOf, signedArea } from './plane';
 
 /** Whole numbers per metre, which make the library exact. */
@@ -38,6 +39,43 @@ export function grown(areas: Areas, by: number): MemberArea[] {
   if (areas.length === 0) return [];
   const paths = inflatePaths(pathsOf(areas), by * SCALE, JoinType.Miter, EndType.Polygon, 2);
   return treeOf(ClipType.Union, paths, []);
+}
+
+/** An area in parts that are not longer than this in either direction, in metres. */
+export function tilesOf(area: MemberArea, size: number): MemberArea[] {
+  const [left, low, right, high] = boxOf(area);
+  const [columns, rows] = [right - left, high - low].map((long) =>
+    Math.max(1, Math.ceil(long / size - 1e-6)),
+  ) as [number, number];
+  if (columns * rows === 1) return [area];
+  // In four goes, because tiles that touch would come out as one.
+  const goes: MemberArea[][] = [[], [], [], []];
+  const x = (i: number) => left + ((right - left) * i) / columns;
+  const y = (j: number) => low + ((high - low) * j) / rows;
+  for (let i = 0; i < columns; i++) {
+    for (let j = 0; j < rows; j++) {
+      goes[(i % 2) + 2 * (j % 2)]?.push(boxFrom(x(i), y(j), x(i + 1), y(j + 1)));
+    }
+  }
+  return goes.flatMap((tiles) => shared([area], tiles));
+}
+
+export const boxFrom = (left: number, low: number, right: number, high: number): MemberArea => ({
+  outline: new Float64Array([left, low, right, low, right, high, left, high]),
+  holes: [],
+});
+
+/** What surrounds it. */
+export function boxOf({ outline }: MemberArea): Box {
+  let [left, low, right, high] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < outline.length; i += 2) {
+    const [x, y] = [outline[i] as number, outline[i + 1] as number];
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    low = Math.min(low, y);
+    high = Math.max(high, y);
+  }
+  return [left, low, right, high];
 }
 
 /** In square metres. */
