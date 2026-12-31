@@ -239,20 +239,23 @@ test('the surroundings stay as they are from a test to the design, and nothing c
   await drawBridge(page, 'steel');
   await press(page, 'Test');
   await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible();
+  // The modes themselves fade as well.
+  await page.waitForTimeout(500);
+  const before = await fades();
   // For the first time, so that Design has yet to work out its own results.
   await layer(page, 'Stress').click();
-  await expect.poll(fades).toBe(1);
+  await expect.poll(fades).toBe(before + 1);
   await press(page, 'Design');
   await expect(results(page)).toBeVisible();
   await page.waitForTimeout(500);
-  // Only the colours of the bridge come back.
-  expect(await fades()).toBe(2);
+  // One for the mode, and one as the colours of the bridge come back.
+  expect(await fades()).toBe(before + 3);
   await page.mouse.click(...beam(page));
   const drag = await startDrag(page, hasTouch, 0.915, 0.5);
   await drag.to(0.7, 0.5);
   await expect(results(page)).toBeHidden();
   await screenshot(page);
-  expect(await fades()).toBe(2);
+  expect(await fades()).toBe(before + 3);
   await drag.lift();
 });
 
