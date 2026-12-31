@@ -50,20 +50,22 @@ What v has said of trial pictures so far:
 - Bolts have heads, and are for joints with metal, not between wood alone. Modern wood has small metal fixtures.
 - Steel enters wood between two halves of it, or through a section with metal plates and an opening.
 - Wooden members are thick.
+- A joint changes the members themselves: it is not a model put on top of them. Steel sits in a real pocket in wood, and where the metals meet can be seen. It has to look right from above and from an angle too.
 
 What we made of it, for v to react to:
 
 - **Wood** is a beam of glued boards. **Steel** is a girder with flanges and ribs. **Concrete** is solid and the thickest, and steel is the thinnest. A **cable** is a rope of wound strands. A road on cables has wooden planks.
 - The member that ends at a joint goes into the one that runs on. If neither or both end there, a member does as it does at its other joints, so that a bridge looks regular. After that, the more slender one goes in.
+- All joints are cut into the members, as deep as they would be in a workshop, and alike on both faces.
 - Where several meet, each ends at the next, and joints that are close share a plate.
 
 | | Merged | Bolted |
 | --- | --- | --- |
-| Wood and wood | Glued with fingers | Iron straps along each member |
+| Wood and wood | Fingers of one are glued into the other | Iron straps along each member, let into the wood |
 | Steel and steel | Cut and welded, with rounded corners | A plate over both, with bolts |
-| Steel in wood | | An opening with an iron plate around it |
+| Steel in wood | | Steel that ends there sits in an open pocket lined with iron. Steel that goes through has wood on both sides. An iron plate is let into the wood around it |
 | Wood that ends at steel or a cable | | A steel plate over both, with bolts |
-| Concrete | One piece | The other goes into it, with a steel collar |
+| Concrete | One piece | The other goes into it, with a steel plate along the face of the concrete |
 | Cable, with steel or another cable | A plate over both, with bolts | The same |
 | Cable in wood | | It goes into the wood |
 

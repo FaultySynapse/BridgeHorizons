@@ -119,6 +119,24 @@ test('a break is only as deep as the member, also where a deck lies beside it', 
   expect([Math.min(...depths), Math.max(...depths)]).toEqual([1, 2]);
 });
 
+test('a break shows on both sides of a pocket, and not in it', () => {
+  const twin = { ...piece, back: 1.7, front: 2, twinAbout: 1.5 };
+  const depthsOf = (torn: Piece) => {
+    const view = new MovingDress();
+    view.set(beam(true), dressOf({ pieces: [torn] }));
+    const inside = view.object.children.filter(({ name }) => name === 'torn');
+    const all = inside.flatMap((mesh) => {
+      const at = (mesh as Mesh).geometry.getAttribute('position');
+      return Array.from({ length: at.count }, (_, i) => at.getZ(i).toFixed(2));
+    });
+    return [...new Set(all)].sort();
+  };
+  expect(depthsOf(twin)).toEqual(['1.00', '1.30', '1.70', '2.00']);
+  // The break is at 2 m, where nothing is left of this one.
+  const outline = new Float64Array([0, 0, 1.5, 0, 1.5, 1, 0, 1]);
+  expect(depthsOf({ ...twin, area: { outline, holes: [] } })).toEqual([]);
+});
+
 test('goes back to whole when the player goes back in time', () => {
   const view = new MovingDress();
   const dress = dressOf();
