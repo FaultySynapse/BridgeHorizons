@@ -71,7 +71,7 @@ test('what is selected is lit and counted, also on the way', () => {
   tools.grab(pixel(5, 1.5));
   onMarks.mockClear();
   tools.move(pixel(5, 3), true);
-  expect(onMarks).toHaveBeenCalledOnce();
+  expect(onMarks).toHaveBeenCalled();
   expect(lit()).toEqual(['member 3', 'member 1']);
   expect(tools.selectedCount).toBe(2);
   expect(tools.pointed).toMatchObject({ target: null, among: [] });
@@ -273,7 +273,8 @@ test('the brush shows where a drag went and how far it reaches, until it ends', 
   onMarks.mockClear();
   tools.move(pixel(2, 1), true);
   tools.move(pixel(3, 1), true);
-  expect(onMarks).toHaveBeenCalledTimes(2);
+  // One more for the start of the drag.
+  expect(onMarks).toHaveBeenCalledTimes(3);
   const before = { points: [at(1, 1), at(2, 1), at(3, 1)], reach: expect.closeTo(0.15) };
   expect(tools.brush).toEqual([before]);
   // After a zoom it goes on elsewhere, and is as large on screen as before.

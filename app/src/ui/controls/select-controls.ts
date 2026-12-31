@@ -54,11 +54,3 @@ export class SelectControls {
     this.material.show(only && others.length === 0 ? only : MIXED);
   }
 }
-
-/** What the select tool says. */
-export function selectHint({ hasMembers, count }: SelectState): string {
-  if (count > 0) return `${count} ${count === 1 ? 'member' : 'members'} selected`;
-  return hasMembers
-    ? 'Paint over members to select them, or press one'
-    : 'There is nothing to select yet';
-}

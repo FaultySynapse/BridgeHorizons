@@ -3,7 +3,6 @@ import { choices, choose, draw, drawStrongBridge, settledCost, startDrag } from 
 
 // The list that opens where a press could mean several things.
 
-const hint = (page: Page) => page.locator('.hint');
 const cost = (page: Page) => page.getByText(/^Cost /);
 const material = (page: Page) => page.getByRole('combobox', { name: 'Material' });
 const remove = (page: Page) => page.getByRole('button', { name: 'Delete member' });
@@ -32,7 +31,6 @@ test('a press where members overlap offers them, and selects the one that is pic
 }) => {
   await pressBoth(page, hasTouch);
   await expect(choices(page).getByRole('button')).toHaveText([/^Timber member/, /^Steel member/]);
-  await expect(hint(page)).toHaveText(/Pick one$/);
   await expect(remove(page)).toBeHidden();
   await choose(page, /^Steel member/);
   await expect(choices(page)).toBeHidden();
