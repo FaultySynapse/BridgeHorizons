@@ -110,7 +110,7 @@ mod tests {
         // Three lie on each other from 0 to 10 m, 2 to 12 m and 4 to 14 m.
         let members: Vec<Member> = [0.0, 2.0, 4.0]
             .map(|shift| {
-                let mut member = beam(MaterialId::Timber);
+                let mut member = beam(MaterialId::Steel);
                 for station in &mut member.stations {
                     station.position.x += shift;
                 }
@@ -121,7 +121,7 @@ mod tests {
         let cost = |structure: &Structure| {
             let joints = joints(structure, &Site::default()).unwrap();
             let prices: f64 = joints.iter().map(|j| j.joint.cost()).sum();
-            let price = MaterialId::Timber.properties().cost_per_volume * 0.5 * 4.0;
+            let price = MaterialId::Steel.properties().cost_per_volume * 0.5 * 4.0;
             (structure_cost(structure, &Site::default(), 4.0).unwrap() - prices) / price
         };
         assert!((cost(&structure) - 14.0).abs() < 1e-6);
