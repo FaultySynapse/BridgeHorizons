@@ -47,6 +47,7 @@ import { isSoft, solidMaterial } from './materials';
 import { slabGeometry } from './member-geometry';
 import { Pace } from './pace';
 import { PartView } from './part-view';
+import { pictures } from './pictures';
 import { Railings } from './railings';
 import {
   movedRamps,
@@ -60,6 +61,7 @@ import { PICKED_OPACITY, RoadView } from './road-view';
 import { Scenery } from './scenery/scenery';
 import { SoilView } from './soil-view';
 import type { Spot } from './spot';
+import { hideRepeats } from './unrepeated';
 import { VehicleView } from './vehicle-view';
 import { type Bounds, fitBounds, panView, type View, zoomView } from './view';
 
@@ -207,7 +209,9 @@ export class Viewport {
     this.dissolve = new Dissolve(canvas);
     // What the player takes hold of must not have an old picture over it.
     canvas.addEventListener('pointerdown', () => this.dissolve.stop());
+    pictures.onChange(() => this.requestFrame(false));
     this.scene.background = AIR;
+    hideRepeats(surroundings !== null);
     this.scenery = surroundings ? new Scenery(room, surroundings) : null;
     if (surroundings) {
       this.scene.environment = skyLight();

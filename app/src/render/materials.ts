@@ -1,5 +1,6 @@
 import { MeshStandardMaterial, type MeshStandardMaterialParameters, type Texture } from 'three';
 import type { MaterialId } from '../engine';
+import { pictures } from './pictures';
 import { noise, random, SIZE, texture } from './textures';
 import { unrepeated, type Variation } from './unrepeated';
 
@@ -217,6 +218,17 @@ const VARIATIONS: Partial<Record<Substance, Variation>> = {
   rock: { shift: [1, 1], shade: 0.14 },
 };
 
+/** The folders in `textures/` with pictures that replace the made-up ones. */
+const PICTURES: Partial<Record<Substance, string>> = {
+  concrete: 'concrete',
+  timber: 'timber',
+  plank: 'plank',
+  steel: 'steel',
+  soil: 'clay',
+  silt: 'silt',
+  rock: 'rock',
+};
+
 /** Pictures of a material, for one of the renderer's own materials. Made when first needed. */
 export function lookOf(material: Substance): Look {
   const look = made.get(material) ?? MAKERS[material]();
@@ -230,7 +242,10 @@ export function solidMaterial(
   more: MeshStandardMaterialParameters = {},
 ): MeshStandardMaterial {
   const solid = new MeshStandardMaterial({ ...lookOf(material), ...more });
-  const variation = VARIATIONS[material];
+  const picture = PICTURES[material];
+  const made = VARIATIONS[material];
+  const variation = (picture && pictures.variationOf(picture, made?.shade)) ?? made;
+  if (picture) void pictures.put(solid, picture);
   return variation ? unrepeated(solid, variation) : solid;
 }
 

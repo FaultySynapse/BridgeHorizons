@@ -14,6 +14,7 @@
 | [Movement and collapse](tech/collapse.md) | How does a structure move, stretch and fall over time, and why this way? |
 | [Vehicles](tech/vehicle.md) | How does a vehicle drive over a structure, and what does it do when that breaks? |
 | [Finding the cheapest bridges](tech/optimizer.md) | What is the least that a scenario can be built for, and how do we find out? |
+| [Textures](../app/textures/README.md) | Which textures are there, and which prompts are waiting for a run? |
 | [Tech stack](tech/stack.md) | What are we built on, and why? |
 
 Gameplay docs open with a one-line summary of ours, then use three headings. **Stated** is what v has asked for. **Current direction** is v's early idea, or ours, and is expected to change. **Open** links to questions for v.

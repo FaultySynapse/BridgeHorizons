@@ -16,6 +16,7 @@ import {
 import { clock, hazy } from '../haze';
 import type { Room } from '../layout';
 import { asphalt, lookOf } from '../materials';
+import { pictures } from '../pictures';
 import { noise, SIZE, texture } from '../textures';
 import { unrepeated, type Variation } from '../unrepeated';
 import { geology } from './geology';
@@ -42,9 +43,23 @@ const grain = (values: Float32Array, [r, g, b]: Rgb, least: number, more: number
 
 const lit = (look: MeshLambertMaterialParameters) => hazy(new MeshLambertMaterial(look));
 
-/** For large surfaces, where the player would see the picture repeat. */
-const wide = (look: MeshLambertMaterialParameters, variation: Variation = LOOSE) =>
-  unrepeated(lit(look), variation);
+/**
+ * For large surfaces, where the player would see the picture repeat. `picture` is the folder in
+ * `textures/` that replaces what is made up, as soon as it has any.
+ */
+function wide(
+  look: MeshLambertMaterialParameters,
+  variation: Variation = LOOSE,
+  picture?: string,
+): Material {
+  const material = lit(look);
+  const own = picture ? pictures.variationOf(picture, variation.shade) : null;
+  if (picture) {
+    material.userData = { picture };
+    void pictures.put(material, picture);
+  }
+  return unrepeated(material, own ?? variation);
+}
 /** Nothing in the picture has to line up. */
 const LOOSE: Variation = { shift: [1, 1], shade: 0.16 };
 /** It has lines in both directions. */
@@ -58,7 +73,9 @@ const cloud = () => noise(43, [6, 14], 6);
 function foliage(): Material {
   const map = grain(noise(47, [40, 40], 3), [205, 215, 190], 0.45, 1.1);
   map.repeat.set(0.6, 0.6);
-  return swaying(lit({ map, vertexColors: true }));
+  const material = lit({ map, vertexColors: true });
+  void pictures.put(material, 'foliage');
+  return swaying(material);
 }
 
 /** Bends plants in the wind, more towards the top, and each at its own time. */
@@ -123,12 +140,15 @@ function thinInFront(material: Material, front: number, over: number): Material 
 
 /** The same, with nothing to be seen through it. It hides the cut through the ground. */
 function solid(material: Material): Material {
-  const copy = material.clone();
+  const copy = material.clone() as MeshLambertMaterial;
+  const { picture } = material.userData as { picture?: string };
   copy.onBeforeCompile = material.onBeforeCompile;
   copy.customProgramCacheKey = material.customProgramCacheKey;
   copy.transparent = false;
   copy.depthWrite = false;
   copy.opacity = 1;
+  // The one it was copied from may still wait for its picture.
+  if (picture) void pictures.put(copy, picture);
   return copy;
 }
 
@@ -210,21 +230,21 @@ function ripples(): Texture {
 }
 
 /** The bottom of the gap. What is built below it still shows, and so does the grid. */
-const floor = (map: Texture, opacity: number, variation?: Variation) =>
-  wide({ map, opacity, transparent: true, depthWrite: false }, variation);
+const floor = (map: Texture, opacity: number, variation?: Variation, picture?: string) =>
+  wide({ map, opacity, transparent: true, depthWrite: false }, variation, picture);
 
 /**
  * How `clear` it is, from 0 to 1. The crests catch the sky. Real reflections would take phones too
  * long over so much of the view.
  */
-function water([r, g, b]: Rgb, clear: number): Material {
+function water([r, g, b]: Rgb, clear: number, picture?: string): Material {
   const waves = noise(53, [10, 10], 4);
   const map = texture([9, 5], 'colours', (pixel) => {
     const crest = (waves[pixel] ?? 0) ** 2;
     return [r + 50 * crest, g + 52 * crest, b + 56 * crest];
   });
   map.anisotropy = 2;
-  const material = floor(map, 1);
+  const material = floor(map, 1, LOOSE, picture);
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -262,7 +282,7 @@ function masonry(): Material {
     const tone = (0.75 + 0.5 * (stains[pixel] ?? 0)) * (isJoint ? 0.72 : 1);
     return [150 * tone, 142 * tone, 128 * tone];
   });
-  return wide({ map }, LINED);
+  return wide({ map }, LINED, 'masonry');
 }
 
 /** Layers of rock, each with its own colour, that waver a little. */
@@ -377,13 +397,14 @@ function behind(metres: number): Material {
 
 /** How everything around the bridge can look. PLACEHOLDER (#17): made up from noise, by eye. */
 const MAKE = {
-  grass: () => wide({ map: grain(blades(), [104, 112, 66], 0.75, 0.45) }),
-  sand: () => wide({ map: grain(cloud(), [188, 142, 104], 0.75, 0.5) }),
-  earth: () => wide({ map: grain(cloud(), [116, 101, 82], 0.65, 0.6) }),
-  paving: () => wide({ map: grain(blades(), [132, 130, 124], 0.85, 0.3) }),
+  grass: () => wide({ map: grain(blades(), [104, 112, 66], 0.75, 0.45) }, LOOSE, 'grass'),
+  sand: () => wide({ map: grain(cloud(), [188, 142, 104], 0.75, 0.5) }, LOOSE, 'sand'),
+  earth: () => wide({ map: grain(cloud(), [116, 101, 82], 0.65, 0.6) }, LOOSE, 'clay'),
+  paving: () => wide({ map: grain(blades(), [132, 130, 124], 0.85, 0.3) }, LOOSE, 'paving'),
   slabs: () => wide({ map: slabs([140, 140, 136], 6, 0.8) }, LINED),
   apron: () => floor(slabs([140, 140, 136], 6, 0.8), 0.92, LINED),
-  tarmac: () => floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92),
+  tarmac: () =>
+    floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92, LOOSE, 'asphalt'),
   /** The bed of a river, with colours that get darker with depth. */
   gravel: () => underWater(grain(cloud(), [150, 136, 110], 0.6, 0.75, 6)),
   silt: () => underWater(grain(cloud(), [128, 122, 100], 0.7, 0.5, 9)),
@@ -394,10 +415,11 @@ const MAKE = {
   desert: () => geology('desert'),
   masonry,
   strata,
-  river: () => water([48, 72, 82], 0.6),
-  sea: () => water([36, 66, 84], 0.45),
+  river: () => water([48, 72, 82], 0.6, 'water'),
+  sea: () => water([36, 66, 84], 0.45, 'water'),
   mud: () => water([92, 88, 66], 0.35),
-  footing: () => wide({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }, LINED),
+  footing: () =>
+    wide({ map: lookOf('concrete').map ?? null, color: FOOTING_TINT }, LINED, 'concrete'),
   foliage,
   hills: () => hills([84, 104, 62], 41),
   sandHills: () => hills([186, 138, 106], 43),
