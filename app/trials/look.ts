@@ -461,7 +461,7 @@ const triangle = (): Member[] => [
   ]),
 ];
 /** Wood is never bolted to wood. */
-const typesFor = (a: string, b: string, types: JointType['type'][]) =>
+const typesFor = <T extends JointType['type']>(a: string, b: string, types: readonly T[]) =>
   types.filter((type) => type !== 'bolted' || a !== 'timber' || b !== 'timber');
 
 const SCENES: Record<string, () => Structure> = {
@@ -533,7 +533,7 @@ const SCENES: Record<string, () => Structure> = {
   pins: () => ({ members: pins(), joints: [] }),
   ...Object.fromEntries(
     (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
-      typesFor(material, material, ['merged', 'bolted']).map((type) => [
+      typesFor(material, material, ['merged', 'bolted'] as const).map((type) => [
         `shapes-${material}-${type}`,
         () => all(shapes(material), { type }),
       ]),
@@ -541,7 +541,7 @@ const SCENES: Record<string, () => Structure> = {
   ),
   ...Object.fromEntries(
     (['timber', 'steel', 'concrete', 'cable'] as const).flatMap((material) =>
-      typesFor(material, material, ['merged', 'bolted']).map((type) => [
+      typesFor(material, material, ['merged', 'bolted'] as const).map((type) => [
         `trimmed-${material}-${type}`,
         () => all(crossed(material), { type }),
       ]),
