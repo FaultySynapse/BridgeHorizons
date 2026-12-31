@@ -111,6 +111,30 @@ test('the view fades from one mode to the other, and into the test', async ({ pa
   await expectFade();
   await mode(page, 'Design').click();
   await expectFade();
+  // A press on the view ends it, so that nothing covers what the player drags.
+  await mode(page, 'Test').click();
+  await expect(cover).toBeVisible();
+  await click(page, 0.5, 0.3);
+  await expect(cover).toBeHidden();
+});
+
+test('the controls of a mode fade in with it', async ({ page }) => {
+  await page.goto('./');
+  await expect(cost(page)).toHaveText('Cost $0');
+  await drawStrongBridge(page);
+  await expect(cost(page)).toHaveText(/^Cost \$[1-9]/);
+  await page.evaluate(() => {
+    document.addEventListener('animationstart', ({ target }) => {
+      const { className } = target as HTMLElement;
+      document.body.dataset.appeared = `${document.body.dataset.appeared ?? ''} ${className}`;
+    });
+  });
+  const body = page.locator('body');
+  await mode(page, 'Test').click();
+  await expect(body).toHaveAttribute('data-appeared', /playback/);
+  await expect(body).not.toHaveAttribute('data-appeared', /tools/);
+  await mode(page, 'Design').click();
+  await expect(body).toHaveAttribute('data-appeared', /tools/);
 });
 
 test('the layers are always in view, and only the player switches them', async ({ page }) => {

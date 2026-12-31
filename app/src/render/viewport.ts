@@ -196,6 +196,8 @@ export class Viewport {
       preserveDrawingBuffer: true,
     });
     this.dissolve = new Dissolve(canvas);
+    // What the player takes hold of must not have an old picture over it.
+    canvas.addEventListener('pointerdown', () => this.dissolve.stop());
     this.scene.background = AIR;
     this.scenery = surroundings ? new Scenery(room, surroundings) : null;
     if (surroundings) {
