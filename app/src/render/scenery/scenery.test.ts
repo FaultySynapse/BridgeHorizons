@@ -16,8 +16,8 @@ import type { MaterialId } from '../../engine';
 import { Grid } from '../grid';
 import { type Ground, landAround } from './land';
 import { Motion } from './motion';
-import { lieOf } from './relief';
-import { Scenery } from './scenery';
+import { bedsAtCut, lieOf } from './relief';
+import { FADED, Scenery } from './scenery';
 import { DRAWN } from './section';
 import { makeSurfaces, TRAFFIC_ENDS } from './surfaces';
 import { TRAFFIC } from './templates/city-road';
@@ -64,8 +64,8 @@ const LOWEST = {
   'rolling from bank to bank': -12,
 };
 const BACKDROPS = Object.keys(SETTINGS) as Backdrop[];
-/** PLACEHOLDER (#248): water on ground that goes on from bank to bank does not come forward yet. */
-const comesForward = (backdrop: Backdrop) => SETTINGS[backdrop].stream === undefined;
+/** Where water lies on the ground from bank to bank, and not on the floor. */
+const followsGround = (backdrop: Backdrop) => SETTINGS[backdrop].stream !== undefined;
 const SITE_NAMES = Object.keys(SITES) as (keyof typeof SITES)[];
 const CASES = BACKDROPS.flatMap((backdrop) => SITE_NAMES.map((site) => [backdrop, site] as const));
 
@@ -112,12 +112,12 @@ function triangles(mesh: Mesh): Box3[] {
 
 test.each(CASES)('%s fits around ground that is %s', (backdrop, site) => {
   const floor = LOWEST[site] - SETTINGS[backdrop].below;
-  const all = meshes(backdrop, site)
-    .filter((mesh) => !isTraffic(mesh) && !isBuried(mesh))
-    .flatMap(triangles);
+  const isWater = ({ renderOrder }: Mesh) => renderOrder === -1 || renderOrder === DRAWN.ahead;
+  const parts = meshes(backdrop, site).filter((mesh) => !isTraffic(mesh) && !isBuried(mesh));
+  const all = parts.flatMap(triangles);
   const isSound = ({ min, max }: Box3) => Number.isFinite(min.lengthSq() + max.lengthSq());
   expect(all.every(isSound)).toBe(true);
-  if (comesForward(backdrop)) {
+  if (!followsGround(backdrop)) {
     // Something to look down on, which in front of the bridge is only as wide as the gap.
     const isFloor = ({ min, max }: Box3) => Math.abs(min.y - floor) < 1e-6 && max.y === min.y;
     const ahead = all.filter((box) => isFloor(box) && box.max.z > ROOM.front);
@@ -134,7 +134,9 @@ test.each(CASES)('%s fits around ground that is %s', (backdrop, site) => {
   expect(cut.max.z).toBeLessThan(ROOM.front);
   expect(cut.max.z).toBeGreaterThan(ROOM.front - 0.05);
 
-  const standing = all.filter(({ max }) => max.y > floor + 1);
+  // Water on ground from bank to bank is higher than the floor, and has a test of its own.
+  const solid = parts.filter((mesh) => !(followsGround(backdrop) && isWater(mesh)));
+  const standing = solid.flatMap(triangles).filter(({ max }) => max.y > floor + 1);
   expect(standing.filter(({ max }) => max.z > ROOM.front - 1e-3)).toEqual([]);
   // Where the bridge goes.
   const beside = standing.filter(({ max }) => max.z > 1e-3 - ROOM.front);
@@ -231,12 +233,21 @@ test('what the ground stands on reaches the bottom of the gap, and a pier goes o
     for (const foot of feet) {
       const { min, max } = new Box3().setFromObject(foot, true);
       // The rock under ground that goes on from bank to bank meets the cut there.
-      const isPier = comesForward(backdrop) && min.x > -25 && max.x < 25;
+      const isPier = !followsGround(backdrop) && min.x > -25 && max.x < 25;
       if (isPier) expect(min.y).toBeLessThan(floor - 0.5);
       // Beside the gap it ends where the cut goes on, or the two would flicker in the same place.
       else expect(floor - min.y).toBeCloseTo(0.02);
     }
   }
+});
+
+test('what the ground stands on reaches up behind it, so that nothing shows in between', () => {
+  const feet = meshes('valley', 'rolling from bank to bank').filter(
+    ({ renderOrder }) => renderOrder === DRAWN.footing,
+  );
+  const tops = feet.map((foot) => new Box3().setFromObject(foot, true).max.y);
+  // The banks go down to -4.
+  expect(Math.max(...tops)).toBeCloseTo(-3.98, 5);
 });
 
 test.each(BACKDROPS)('what moves in %s never gets to where the bridge goes', (backdrop) => {
@@ -286,7 +297,7 @@ test('what is built again takes the place of what was there, and frees it', () =
 });
 
 test('what is built below the bottom of the gap shows, but not the cut there', () => {
-  for (const backdrop of BACKDROPS.filter(comesForward)) {
+  for (const backdrop of BACKDROPS) {
     const all = meshes(backdrop, 'level');
     const room = (mesh: Mesh) => new Box3().setFromObject(mesh, true);
     const floors = all.filter(({ renderOrder }) => renderOrder === -1);
@@ -302,8 +313,12 @@ test('what is built below the bottom of the gap shows, but not the cut there', (
       return shader.fragmentShader;
     });
     for (const [i, mesh] of ahead.entries()) {
-      const thin = /float thin = ([\d.]+) - 0.2 \* fade/.exec(looks[i] ?? '');
-      expect(Number(thin?.[1])).toBeLessThanOrEqual(0.5);
+      const thin = /float thin = max\(0.0, ([\d.]+) - ([\d.]+) \* fade\)/.exec(looks[i] ?? '');
+      const [most, less] = [Number(thin?.[1]), Number(thin?.[2])];
+      expect(most).toBeLessThanOrEqual(0.5);
+      expect(less).toBeGreaterThan(0);
+      // Nothing may change colours that stand for the stress in the ground behind it.
+      if (followsGround(backdrop)) expect(most - less * FADED).toBeLessThanOrEqual(0);
       // Nothing makes it thicker again after that.
       expect(looks[i]?.lastIndexOf('diffuseColor.a =')).toBe(
         looks[i]?.indexOf('diffuseColor.a = min('),
@@ -377,7 +392,7 @@ test('land that rolls goes on behind the bridge at the height it has there, with
 
 test('no sky shows between the ground under the bridge and the land behind it, or the hills', () => {
   const site = 'rolling from bank to bank';
-  for (const backdrop of BACKDROPS.filter((name) => !comesForward(name))) {
+  for (const backdrop of BACKDROPS.filter(followsGround)) {
     const floor = LOWEST[site] - SETTINGS[backdrop].below;
     const coloured = meshes(backdrop, site).filter(({ geometry }) =>
       geometry.hasAttribute('color'),
@@ -396,21 +411,50 @@ test('no sky shows between the ground under the bridge and the land behind it, o
   }
 });
 
-test('the front of the water ends where it meets the ground', () => {
-  const water = meshes('valley', 'rolling from bank to bank')
-    .filter(({ renderOrder, geometry }) => {
-      geometry.computeBoundingBox();
-      const { min, max } = geometry.boundingBox ?? new Box3();
-      return renderOrder === -1 && max.y > min.y;
-    })
-    .flatMap(triangles)
-    .filter(({ min, max }) => max.y - min.y > 1e-3);
-  expect(water.length).toBeGreaterThan(0);
-  for (const { min, max } of water) {
-    // The ground falls by 0.2 m for each metre, and 1 m of it is under water.
-    expect(Math.max(-min.x, max.x)).toBeLessThan(5.6);
-    expect(min.y).toBeGreaterThan(-6 - 1e-6);
+test('water on the ground comes forward with its bed, from where it meets the ground at the cut', () => {
+  const all = meshes('valley', 'rolling from bank to bank');
+  const ahead = (order: number) =>
+    all
+      .filter(({ renderOrder }) => renderOrder === order)
+      .map((mesh) => new Box3().setFromObject(mesh, true))
+      .filter(({ max }) => max.z > ROOM.front);
+  // The ground falls by 0.2 m for each metre, and 1 m of it is under water.
+  for (const order of [-1, DRAWN.ahead]) {
+    const [{ min, max } = new Box3(), ...others] = ahead(order);
+    expect(others).toEqual([]);
+    expect([min.x, max.x, max.y]).toEqual([-5, 5, -5].map((at) => expect.closeTo(at, 5)));
+    expect(min.y).toBeCloseTo(order === -1 ? -5 : -6, 5);
+    expect(max.z).toBeGreaterThan(500);
   }
+});
+
+test('water at the cut goes from shore to shore, past what is built into it', () => {
+  const bedsOf = (ground: Ground[], water: number) => {
+    const land = landAround(ground, 2);
+    if (!land) throw new Error('No land');
+    const place = {
+      ...land,
+      room: ROOM,
+      surfaces: makeSurfaces(ROOM),
+      stream: 1,
+      motion: new Motion(),
+    };
+    return bedsAtCut(place, { water }).map((bed) => [bed[0]?.[0], bed.at(-1)?.[0]]);
+  };
+  const banks = [block(-24, -20), block(20, 24)] as const;
+  // Two valleys, with a knoll in between.
+  const valley = (left: number, right: number) => [
+    part('soil', left, -9, (left + right) / 2, -9, (left + right) / 2, -6, left, -2),
+    part('soil', (left + right) / 2, -9, right, -9, right, -2, (left + right) / 2, -6),
+  ];
+  const two = bedsOf([banks[0], ...valley(-20, 0), ...valley(0, 20), banks[1]], -4);
+  expect(two).toEqual([[-15, -5], [5, 15]].map((ends) => ends.map((x) => expect.closeTo(x, 5)))); // biome-ignore format: a line
+  // A pier in the water does not part it.
+  const pier = bedsOf([banks[0], ...valley(-20, 20), block(-1, 1, -3), banks[1]], -4);
+  expect(pier).toEqual([[-10, 10].map((x) => expect.closeTo(x, 5))]);
+  // Where there is no ground, it reaches the banks.
+  expect(bedsOf([...banks], -4)).toEqual([[-20, 20]]);
+  expect(bedsOf([banks[0], ...valley(-20, 20), banks[1]], -7)).toEqual([]);
 });
 
 test('no line on the floor is so long that its depth gets rough, and shows through the ground', () => {

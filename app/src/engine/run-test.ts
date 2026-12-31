@@ -18,7 +18,7 @@ export function runTest(
   const pass = (message: TestMessage) => {
     // Messages sent before the end can still arrive after it.
     if (ended) return;
-    if (message.type === 'refused' || message.complete) end();
+    if (message.type === 'refused' || (message.type === 'part' && message.complete)) end();
     receive(message);
   };
   const fail = (reason: string) =>

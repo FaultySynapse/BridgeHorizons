@@ -1,20 +1,21 @@
 import {
   BufferAttribute,
   Color,
-  ExtrudeGeometry,
   Mesh,
   PlaneGeometry,
   Shape,
+  ShapeGeometry,
   Vector2,
   Vector3,
 } from 'three';
 import type { MaterialId } from '../../engine';
-import { type Course, LAP, ramp, shaded } from './ground';
+import { type Course, FORWARD, LAP, level, ramp, shaded } from './ground';
 import { drift } from './motion';
 import { DRAWN, FACE } from './section';
-import { byPlace, loft } from './shapes';
+import { byPlace, loft, type Spot } from './shapes';
 import type { SurfaceName } from './surfaces';
 import type { Place } from './template';
+import { lay, sink } from './water';
 
 /** How far apart its points are across, near the bridge, in metres. */
 const ACROSS = 1.5;
@@ -136,42 +137,82 @@ export function land({ floor, gap, room, surfaces }: Place, { at }: Lie, far: nu
 }
 
 /**
- * Water on the ground, up to the front of the bridge, where it is cut like the ground. It drifts
- * towards the player at this `speed`, in metres a second.
- *
- * PLACEHOLDER (#248): where the ground does not go on from bank to bank, water comes forward from the cut.
+ * The bed of the water at the cut, for each stretch from shore to shore. Like the land behind, it
+ * leaves out what people have built into it.
+ */
+export function bedsAtCut({ floor, gap, relief }: Place, { water }: Pick<Lie, 'water'>): Spot[][] {
+  const count = 2 * Math.ceil(gap.right - gap.left);
+  const beds: Spot[][] = [];
+  let before: Spot | undefined;
+  for (let i = 0; i <= count; i++) {
+    const x = gap.left + ((gap.right - gap.left) * i) / count;
+    const here = relief.at(x);
+    if (here?.material === 'concrete') continue;
+    // Where nothing is known, the ground is as low as the floor.
+    const spot: Spot = [x, here?.y ?? floor - 1];
+    const wasWet = before !== undefined && before[1] < water;
+    const isWet = spot[1] < water;
+    if (isWet && !wasWet)
+      beds.push(
+        before
+          ? []
+          : [
+              [gap.left, water],
+              [gap.left, spot[1]],
+            ],
+      );
+    if (before && isWet !== wasWet) {
+      const share = (water - before[1]) / (spot[1] - before[1]);
+      beds.at(-1)?.push([before[0] + share * (x - before[0]), water]);
+    }
+    if (isWet) beds.at(-1)?.push(spot);
+    before = spot;
+  }
+  if (before && before[1] < water) {
+    beds.at(-1)?.push([gap.right, before[1]], [gap.right, water]);
+  }
+  return beds;
+}
+
+/**
+ * Water on the ground, which drifts towards the player at this `speed`, in metres a second. In front
+ * of the cut it goes on past the camera with its bed, as wide as it is there. The bed only hides the
+ * cut: the ground that the player builds on shows through the water.
  */
 export function waterOn(
   place: Place,
   { water }: Lie,
-  { far, speed }: { far: number; speed: number },
+  { far, speed, bed }: { far: number; speed: number; bed: SurfaceName },
 ): Mesh[] {
-  const { gap, motion, relief, room, surfaces } = place;
-  drift(motion, surfaces('stream'), speed);
-  const face = 0.997 * room.front;
+  const { floor, gap, motion, room, surfaces } = place;
+  const surface = surfaces('stream');
+  drift(motion, surface, speed);
+  const face = FACE * room.front;
   const depth = far + BEYOND + room.front + face;
   const width = gap.right - gap.left + 2 * WIDE;
-  const top = new PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
-  byPlace(top.translate(gap.middle, water, face - depth / 2));
-  const columns = Array.from(
-    { length: 2 * Math.ceil(gap.right - gap.left) + 1 },
-    (_, i) => gap.left + i / 2,
-  );
-  const beds = columns.map((x) => Math.min(water, relief.at(x)?.y ?? water));
-  const front = loft([
-    columns.map((x, i) => new Vector3(x, beds[i], face)),
-    columns.map((x) => new Vector3(x, water, face)),
-  ]);
-  // Alike all the way down, so that nothing seems to fall there, and too wide to look like stripes.
-  const uv = front.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 25, face);
-  const meshes = [top, front].map((geometry) => new Mesh(geometry, surfaces('stream')));
+  const top = [level(place, surface, width, depth, face - depth / 2, water - floor)];
+  const beds: Mesh[] = [];
+  for (const spots of bedsAtCut(place, { water })) {
+    const [left, right] = [spots[0]?.[0] ?? 0, spots.at(-1)?.[0] ?? 0];
+    const sheet = new PlaneGeometry(right - left, FORWARD).rotateX(-Math.PI / 2);
+    byPlace(sheet.translate((left + right) / 2, water, face + FORWARD / 2));
+    top.push(new Mesh(sheet, surface));
+    // Below the bridge it shows where there is no ground.
+    const rows = [face + FORWARD, face, -room.front].map((z) =>
+      spots.map(([x, y]) => new Vector3(x, y, z)),
+    );
+    const below = new Mesh(loft(rows), surfaces(bed, true));
+    lay(below.geometry);
+    sink(below.geometry, water);
+    below.renderOrder = DRAWN.ahead;
+    beds.push(below);
+  }
   // Before the grid and everything else that is see-through.
-  for (const mesh of meshes) mesh.renderOrder = -1;
-  return shaded(meshes);
+  for (const mesh of top) mesh.renderOrder = -1;
+  return shaded([...top, ...beds]);
 }
 
-/** What the ground that the player builds on lies on, down to the floor. */
+/** The cut through what the ground that the player builds on lies on, down to the floor. */
 export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
   const { relief, floor, room, surfaces } = place;
   const face = FACE * room.front;
@@ -183,7 +224,8 @@ export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
     const inset = 1e-6 * (right - left);
     const [from, to] = [relief.foot(left + inset), relief.foot(right - inset)];
     if (from === null || to === null) return;
-    const top = [new Vector2(left, from), new Vector2(right, to)];
+    // Up behind the ground, whose edge is bevelled, or one could look in between the two.
+    const top = [new Vector2(left, from + LAP), new Vector2(right, to + LAP)];
     const before = stretches.at(-1);
     if (before?.at(-1)?.x === left) before.push(...top);
     else stretches.push(top);
@@ -192,12 +234,9 @@ export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
     stretches.map((top) => {
       const [left = 0, right = 0] = [top[0]?.x, top.at(-1)?.x];
       const bottom = [new Vector2(right, floor - LAP), new Vector2(left, floor - LAP)];
-      const block = new ExtrudeGeometry(new Shape([...top, ...bottom]), {
-        depth: face + room.front,
-        bevelEnabled: false,
-      });
-      byPlace(block.translate(0, 0, -room.front));
-      const mesh = new Mesh(block, surfaces(surface));
+      const front = new ShapeGeometry(new Shape([...top, ...bottom]));
+      byPlace(front.translate(0, 0, face));
+      const mesh = new Mesh(front, surfaces(surface));
       mesh.renderOrder = DRAWN.footing;
       return mesh;
     }),

@@ -100,20 +100,22 @@ impl Strength {
         self.tension > 0.0 && self.compression > 0.0
     }
 
-    /// How much of its strength a stress uses, and the direction of the pull or push that does.
-    /// 1 is the limit. The strongest pull and push are each judged alone.
-    fn use_by(&self, stress: Stress) -> (f64, Vec2) {
+    /// How much of its strength the strongest pull and push of a stress use. 1 is the limit. Each is
+    /// judged alone.
+    fn uses(&self, stress: Stress) -> [f64; 2] {
         let middle = (stress.xx + stress.yy) / 2.0;
-        let half_gap = (stress.xx - stress.yy) / 2.0;
-        let radius = half_gap.hypot(stress.xy);
-        let (s, c) = (stress.xy.atan2(half_gap) / 2.0).sin_cos();
+        let radius = stress.most_shear();
         let pull = (middle + radius).max(0.0) / self.tension;
         let push = (radius - middle).max(0.0) / self.compression;
-        if pull >= push {
-            (pull, [c, s])
-        } else {
-            (push, [-s, c])
-        }
+        [pull, push]
+    }
+
+    /// The direction of the one that uses the most.
+    fn direction(&self, stress: Stress) -> Vec2 {
+        let half_gap = (stress.xx - stress.yy) / 2.0;
+        let (s, c) = (stress.xy.atan2(half_gap) / 2.0).sin_cos();
+        let [pull, push] = self.uses(stress);
+        if pull >= push { [c, s] } else { [-s, c] }
     }
 }
 
@@ -147,7 +149,9 @@ impl Motion {
         let stretches = self.average_stretches();
         for (i, e) in (mesh.elements.iter().enumerate()).filter(|(i, _)| can_break(*i)) {
             for &node in &e.nodes[..4] {
-                let (mut used, direction) = strengths[e.section].use_by(stresses[node]);
+                let strength = &strengths[e.section];
+                let [pull, push] = strength.uses(stresses[node]);
+                let mut used = pull.max(push);
                 if let Some(yielding) = self.yielding(i) {
                     // The stretch stays when the pull is gone, and must not break it then.
                     let strained = stresses[node].von_mises() >= STILL_STRAINED * yielding.stress;
@@ -158,6 +162,7 @@ impl Motion {
                     };
                 }
                 if used >= 1.0
+                    && let direction = strength.direction(stresses[node])
                     && let Some(seam) = self.seams.most_square_to(direction, mesh, node)
                 {
                     overloaded.push((used, i, seam));
