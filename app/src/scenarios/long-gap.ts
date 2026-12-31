@@ -1,4 +1,4 @@
-import { block, type Scenario } from './scenario';
+import { block, keepClear, type Scenario } from './scenario';
 import { HEAVY_TRUCK } from './vehicles';
 
 /**
@@ -17,6 +17,7 @@ export const LONG_GAP: Scenario = {
     goal: [
       { type: 'vehiclesCross', within: 60 },
       { type: 'costsAtMost', cost: 15_000 },
+      keepClear('ships', { left: -14, right: 14, bottom: -12, top: -1 }),
     ],
   },
   vehicleLook: 'truck',
