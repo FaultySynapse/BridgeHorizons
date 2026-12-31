@@ -192,8 +192,6 @@ let drawn: Drawn = {
 let problem: string | null = null;
 /** What can change about the new pattern. For the design that it was last worked out for, because it takes long enough to slow a drag. */
 let madePattern: { design: Design; state: PatternState['made'] } | null = null;
-/** Whether the game picked the road, because the player marked none. */
-let roadPicked = false;
 /** What the cost of the design decides already about each part of the goal. */
 let outcomesSoFar: Outcome[] = challenge.goal.map(() => ({ type: 'undecided' }));
 /** What the design could still earn. */
@@ -213,7 +211,6 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   if ((editor.canUndo || editor.canRedo) && settled()) {
     designs.save(scenario.id, editor.design.structure);
   }
-  roadPicked = latest.road.picked && latest.road.members.length > 0;
   viewport.setBridge({
     members: latest.members,
     draft: latest.active,
@@ -765,10 +762,6 @@ function testNote(): string {
   }
 }
 
-function roadNote(): string {
-  return roadPicked ? 'No member is marked as road, so the game picked one' : '';
-}
-
 function show(): void {
   showAnalysis();
   showToolbar();
@@ -891,7 +884,7 @@ function jointStates(): JointState[] {
 function designNote(): string {
   if (modes.rules.results === 'own-weight' && anyHanging()) return HANGING;
   if (failingJoints().size > 0) return 'A joint marked purple is pulled harder than it can take';
-  return roadNote();
+  return '';
 }
 
 function showToolbar(): void {
@@ -906,6 +899,7 @@ function showToolbar(): void {
     started: design.draft !== null,
     selected: selectedState(),
     pulls: tools.pulls,
+    hasDragged: tools.hasDragged,
     moved:
       tools.pulls === 'nudge' && tools.span ? describeSpan(tools.span.from, tools.span.to) : null,
     joints: jointStates(),
@@ -918,14 +912,8 @@ function showToolbar(): void {
       filling: tools.filling,
       picked: tools.picked,
     },
-    trim: {
-      hasParts: drawn.parts?.length !== 0,
-      overlapping: tools.parts?.pointed.length ?? 0,
-      choosing: tools.choosing !== null,
-    },
     select: { hasMembers: design.structure.members.length > 0, count: tools.selectedCount },
     group: groupState(design),
-    choices: { count: tools.pointed.among.length, listed: tools.choosing !== null },
     problem,
     ownWeightProblem: analysis?.possible === false ? analysis.reason : null,
     loads: loadsState(),

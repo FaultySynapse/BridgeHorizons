@@ -57,7 +57,7 @@ test('chooses how a joint with the ground holds, and undoes it', async ({ page, 
   // Nothing can ignore the ground.
   await expect(type(page).locator('option[value=separate]')).toBeDisabled();
   await type(page).selectOption('glued');
-  await expect(hint(page)).toHaveText(/glued to the ground/);
+  await expect(type(page)).toHaveValue('glued');
   await press(page, 'Undo');
   await expect(type(page)).toHaveValue('bolted');
 });
@@ -65,7 +65,7 @@ test('chooses how a joint with the ground holds, and undoes it', async ({ page, 
 test('with the joint tool, presses only pick joints', async ({ page, hasTouch }) => {
   await toggleTool(page, 'Joint');
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeHidden();
-  await expect(hint(page)).toHaveText(/Press a joint/);
+  await expect(hint(page)).toBeHidden();
   for (let i = 0; i < 2; i++) {
     await pressLeftJoint(page, hasTouch);
     await expect(type(page)).toBeVisible();
@@ -86,26 +86,26 @@ test('paints over joints to change them all at once', async ({ page, hasTouch })
   await toggleTool(page, 'Joint');
   await paint.click();
   await expect(paint).toHaveAttribute('aria-pressed', 'true');
-  await expect(hint(page)).toHaveText(/^Drag over joints/);
+  await expect(hint(page)).toHaveText(/^Paint over joints/);
   // From one bank to the other.
   const drag = await startDrag(page, hasTouch, 0.12, 0.505);
   await drag.to(0.88, 0.505);
+  await expect(hint(page)).toBeHidden();
   await drag.lift();
-  await expect(hint(page)).toHaveText('2 joints selected: 2 bolted');
+  await expect(type(page)).toHaveValue('bolted');
   await type(page).selectOption('slide');
-  await expect(hint(page)).toHaveText('2 joints selected: 2 sliding');
+  await expect(type(page)).toHaveValue('slide');
   await press(page, 'Undo');
-  await expect(hint(page)).toHaveText('2 joints selected: 2 bolted');
+  await expect(type(page)).toHaveValue('bolted');
   // A press takes one out, and then only the other changes.
   await pressLeftJoint(page, hasTouch);
-  await expect(hint(page)).toHaveText(/sits in the ground/);
   await type(page).selectOption('slide');
   await pressLeftJoint(page, hasTouch);
-  await expect(hint(page)).toHaveText('2 joints selected: 1 bolted, 1 sliding');
   await expect(type(page).locator('option:checked')).toHaveText('Several types');
   await press(page, 'Select none');
   await expect(type(page)).toBeHidden();
-  await expect(hint(page)).toHaveText(/^Drag over joints/);
+  // The player knows by now.
+  await expect(hint(page)).toBeHidden();
 });
 
 test('similar materials start out merged, and others cannot be', async ({ page, hasTouch }) => {
@@ -123,7 +123,7 @@ test('similar materials start out merged, and others cannot be', async ({ page, 
   await pickLeftJoint(page, hasTouch);
   await expect(type(page)).toHaveValue('merged');
   await type(page).selectOption('glued');
-  await expect(hint(page)).toHaveText(/glued to the ground/);
+  await expect(type(page)).toHaveValue('glued');
 });
 
 test('either part of a joint with an edge can keep the space', async ({ page, hasTouch }) => {
@@ -131,7 +131,7 @@ test('either part of a joint with an edge can keep the space', async ({ page, ha
   const other = page.getByRole('button', { name: 'Keep the other' });
   await expect(other).toBeHidden();
   await type(page).selectOption('slide');
-  await expect(hint(page)).toHaveText(/rests on the ground along the marked edge/);
+  await expect(other).toBeVisible();
   // The steel is kept, being stiffer, until the ground is.
   const whole = await cost(page).textContent();
   await press(page, 'Keep the other');
@@ -139,7 +139,7 @@ test('either part of a joint with an edge can keep the space', async ({ page, ha
   // Gluing them keeps that choice.
   const cut = await cost(page).textContent();
   await type(page).selectOption('glued');
-  await expect(hint(page)).toHaveText(/glued to the ground along the marked edge/);
+  await expect(type(page)).toHaveValue('glued');
   await expect(cost(page)).toHaveText(cut ?? '');
   await press(page, 'Keep the other');
   await expect(cost(page)).toHaveText(whole ?? '');
@@ -148,7 +148,7 @@ test('either part of a joint with an edge can keep the space', async ({ page, ha
 test('says how near a joint is to giving way, and when it does', async ({ page, hasTouch }) => {
   const percent = async () => Number((await hint(page).innerText()).match(/(\d+)%/)?.[1]);
   await pickLeftJoint(page, hasTouch);
-  await expect(hint(page)).toHaveText(/bolts keep it from lifting/);
+  await expect(hint(page)).toBeHidden();
   await showStress(page);
   await pickLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText(/pulled hardest, \d+% of what this joint can take/);
@@ -161,7 +161,7 @@ test('says how near a joint is to giving way, and when it does', async ({ page, 
   await expect(hint(page)).toHaveText(/% of what this joint can take/);
   // What only slides has nothing to give way.
   await type(page).selectOption('slide');
-  await expect(hint(page)).toHaveText(/rests on the ground along the marked edge/);
+  await expect(hint(page)).toBeHidden();
   await type(page).selectOption('bolted');
   await expect(hint(page)).toHaveText(new RegExp(` ${alone}%`));
 });
@@ -188,6 +188,6 @@ test('a joint that is pulled too hard is marked while stress shows', async ({ pa
   // A member that is being drawn has joints too, and does not take the mark away.
   await toggleTool(page, 'Build');
   for (const y of [0.4, 0.6]) await page.mouse.click(0.45 * width, y * height);
-  await expect(hint(page)).toHaveText(/to bend it$/);
+  await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expect.poll(() => isPurple(page)).toBe(true);
 });
