@@ -28,7 +28,7 @@ Steps use the second-order backward difference formula. It takes almost nothing 
 3. `step` with the loads for each moment. Loads act at points of the material, so they follow it. **Use 120 steps per second.** A step much longer than the last is taken in parts.
 4. Read movement, speed and stress at any time. Movement is true to scale.
 
-Parts that rest on others with [contacts](analysis.md#contacts) slide and lift off as they move. Which points press is first taken from the last step, and the stiffness includes how a push turns as the parts do. The shape at rest is first looked for with all points pressing, and once that gets slow or seems done, with those that do. A part that swings on a small circle still needs a few factorisations for every step. Points that rest on ground that slides, or where a bond still holds, come and go all the time, and only change the factorisation that is there. Anything harder that lands gets a new one, because without it a thrown block can end up on the other side of what it hits.
+Parts that rest on others with [contacts](analysis.md#contacts) slide and lift off as they move. Which points press is first taken from the last step, and the stiffness includes how a push turns as the parts do. The shape at rest is first looked for with all points pressing, and once that gets slow or seems done, with those that do. A part that swings on a small circle still needs a few factorisations for every step. Points that rest on ground that slides, or where a bond still holds, come and go all the time, and only change the factorisation that is there. Room is made ahead for the sides that a point may slide on to. Anything harder that lands gets a new one, because without it a thrown block can end up on the other side of what it hits.
 
 It knows nothing about vehicles, pass criteria or playback.
 
@@ -90,6 +90,7 @@ Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each st
 Code: [`bond.rs`](../../crates/bh-fea/src/bond.rs). Call `let_go` after each step.
 
 - **Each spot of a [bond](analysis.md#bonds) goes on its own.** In every step, the worst spots of each joint that are past their limit let go, with those within 10% of them. The rest takes over in the next step. So a joint peels from an end, and an even pull opens it all at once.
+- **A few spots at a time are taken out of the factorisation that is there.** When more go in one step, a new one is faster.
 - **The parts stay whole and the mesh stays the same.** Glued parts then push and slide, as their contacts were there all along.
 - No rest is accepted that a bond could not hold.
 

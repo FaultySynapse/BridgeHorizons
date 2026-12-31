@@ -208,7 +208,9 @@ impl Ldl {
             work[i] += factor;
         }
         let mut left = stiffness;
-        let mut next = sum.iter().map(|&(i, _)| i).min();
+        // One without a share may have no place next to the others.
+        let shares = sum.iter().filter(|(_, factor)| *factor != 0.0);
+        let mut next = shares.map(|&(i, _)| i).min();
         while let Some(j) = next {
             let column = self.starts[j]..self.starts[j + 1];
             // The first entry below the diagonal is the parent in the tree.
@@ -294,6 +296,25 @@ mod tests {
             }
         }
         assert_eq!(ldl.add(-5.0, &between), None);
+    }
+
+    #[test]
+    fn an_unknown_without_a_share_does_not_need_a_place_next_to_the_others() {
+        // The first is only next to the last, so nothing leads from it to the two that change.
+        let matrix = |extra: f64| {
+            let mut a: Vec<_> = (0..4).map(|i| (i, i, 4.0)).collect();
+            a.extend([(0, 3, -1.0), (1, 2, -1.0), (2, 3, -1.0)]);
+            a.extend([(1, 1, extra), (1, 2, -extra), (2, 2, extra)]);
+            Ldl::new(&UpperColumns::from_triplets(4, &a)).unwrap()
+        };
+        let mut ldl = matrix(0.0);
+        ldl.add(2.0, &[(0, 0.0), (1, 1.0), (2, -1.0)]).unwrap();
+        let (mut found, mut expected) = ([1.0, -2.0, 3.0, 0.5], [1.0, -2.0, 3.0, 0.5]);
+        ldl.solve_in_place(&mut found);
+        matrix(2.0).solve_in_place(&mut expected);
+        for (a, b) in found.iter().zip(expected) {
+            assert!((a - b).abs() < 1e-12, "{a} {b}");
+        }
     }
 
     #[test]

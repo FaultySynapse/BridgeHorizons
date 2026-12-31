@@ -121,7 +121,7 @@ impl Stress {
 
     /// The greatest shear stress on any line in the plane.
     pub fn most_shear(&self) -> f64 {
-        ((self.xx - self.yy) / 2.0).hypot(self.xy)
+        crate::length([(self.xx - self.yy) / 2.0, self.xy])
     }
 
     /// Von Mises equivalent stress for plane stress.

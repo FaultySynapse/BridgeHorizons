@@ -5,7 +5,7 @@
 
 use crate::element::gradients;
 use crate::motion::Motion;
-use crate::{FeaError, Mesh, Model, Solution, Solver, Tie, Vec2};
+use crate::{FeaError, Mesh, Model, Solution, Solver, Tie, Vec2, length};
 
 /// The spots that are pulled at least this share as hard as the worst one let go along with it.
 /// Below 1, so that an even pull does not open a joint from wherever rounding is worst.
@@ -55,7 +55,7 @@ impl Spot {
         let Tie { a, b, .. } = self.tie;
         let [to_a, to_b] = [a, b].map(|at| mesh.value_at(displacements, at));
         let apart = [to_a[0] - to_b[0], to_a[1] - to_b[1]];
-        let all = apart[0].hypot(apart[1]);
+        let all = length(apart);
         let Some([x, y]) = self.facing else {
             return all;
         };
@@ -71,8 +71,7 @@ impl Spot {
         }
         let [[xx, xy], [yx, yy]] = moved;
         let turned = [(1.0 + yy) * x - yx * y, (1.0 + xx) * y - xy * x];
-        let length = turned[0].hypot(turned[1]);
-        let outwards = (apart[0] * turned[0] + apart[1] * turned[1]) / length;
+        let outwards = (apart[0] * turned[0] + apart[1] * turned[1]) / length(turned);
         if outwards >= 0.0 {
             all
         } else {
