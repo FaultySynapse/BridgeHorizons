@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Mutex;
 
-use bh_model::{MaterialId, Outcome, Structure, structure_cost};
+use bh_model::{MaterialId, Structure, structure_cost};
 
 use crate::guard::guarded;
 use crate::moves::Mover;
@@ -206,11 +206,6 @@ type Crashes = Mutex<Vec<Structure>>;
 fn look_at(brief: &Brief, aim: &Aim, structure: Structure) -> Option<Look> {
     let structure = aim.comply(brief, structure)?;
     let cost = cost_of(brief, &structure)?;
-    // Rules that need no test, such as where nothing may be built.
-    let mut rules = brief.without_prices().goal.into_iter();
-    if rules.any(|rule| matches!(rule.before_test(cost), Outcome::NotMet { .. })) {
-        return None;
-    }
     let used = aim.load_factor(quick_look(brief, &structure)?);
     Some(Look {
         structure,
