@@ -37,7 +37,7 @@ What works now, as a placeholder:
 - While stress or strain is shown, all members come to the front, so that the one [closer to its limit](testing.md) is seen where they overlap. The far side is a little darker.
 - Timber is glued from boards that follow its bends, concrete shows the marks of its boards, and steel is painted. The sun throws shadows. The road is asphalt with a white line on both sides.
 - Stress and strain are shown without light or shadow, so that colours match the legend.
-- The bridge stands in one of nine [places](#places). Each scenario names one, and any of them fits around any ground. In the last three, the land behind goes on as the ground under the bridge does. Nothing can be built on it or run into it, and nothing in it moves. What is under water, or below a road or an apron at the bottom of the gap, still shows a little.
+- The bridge stands in one of nine [places](#places). Each scenario names one, and any of them fits around any ground. In the last three, the land behind goes on as the ground under the bridge does. Nothing can be built on it or run into it. The player looks at a cut through the ground, which goes on down to the bottom of the view. The water, road or apron at the bottom of the gap carries on forward past the player, only as wide as the gap, so no car or boat is cut through. In the last three places the water ends at the cut for now. Traffic fades before it gets so close to the player that it fills the view, and in front of the bridge while stress is shown. What is built below it shows through.
 - While stress or strain is shown, the surroundings turn pale, so that they do not compete with it.
 - The grid shows only where the player can build, so not in Test.
 - The truck has a cab, a cargo box, and wheels that turn as it drives. Longer vehicles are the same truck with more axles. Some scenarios have a car instead.
@@ -61,6 +61,14 @@ What we made of v's list, for v to react to:
 v wants to see through water to the bed, and to build supports on it. The last three places do that: the ground is cut open at the front with the water on it. Building on the bed may be ruled out in some scenarios, and other water may be very deep, like the Golden Gate, the Bay Bridge or a viaduct.
 
 v: "ships and planes should be used to explain build limits." So a scenario can have areas that the bridge must [keep clear](scenarios.md), and the place shows why: a ship or a boat in the water, an airliner coming in to land, or the traffic on the road. How deep the gap looks has no other effect on the rules.
+
+v asked for the backgrounds to move. Traffic drives by below, water drifts, trees sway, birds circle, cranes carry containers, boats rock and planes take off. A ship, boat or plane that explains what to keep clear only rocks where it is, because the area does not move. All of it stands still while colours show stress or strain, where the device asks for less motion, and on a device that is too slow for it. PLACEHOLDER: the player cannot switch it off in the game yet ([#17](https://github.com/FaultySynapse/BridgeHorizons/issues/17)).
+
+v chose from pictures that only the river or road comes forward, and not the ground beside it. That keeps the layers and what is buried in sight.
+
+The cut shows layers of soil and rock, which v asked for. Each place has its own. PLACEHOLDER: they are only for looks, and say nothing of how strong the ground is.
+
+v: the cut "is a good opportunity for some visual gags with buried objects." Each place has a few to find, such as a dinosaur, a lost suitcase or a mole on the metro. They are flat pictures that hold nothing, away from the ground that is built on and beside the gap.
 
 ## Joints and members
 
@@ -113,6 +121,7 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 
 ## Open
 
+- [Which odd things should be buried in the ground?](https://github.com/FaultySynapse/BridgeHorizons/issues/257)
 - [Where should ships, boats, traffic and planes limit the bridge, and how strictly?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
 - [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
 - [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)

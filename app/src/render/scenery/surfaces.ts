@@ -1,15 +1,20 @@
 import {
+  AlwaysDepth,
   DoubleSide,
+  LessDepth,
   type Material,
   MeshLambertMaterial,
   type MeshLambertMaterialParameters,
+  ShaderMaterial,
   type Texture,
 } from 'three';
-import { hazy } from '../haze';
+import { clock, hazy } from '../haze';
 import type { Room } from '../layout';
 import { asphalt, lookOf } from '../materials';
 import { noise, SIZE, texture } from '../textures';
 import { unrepeated, type Variation } from '../unrepeated';
+import { geology } from './geology';
+import { FACE } from './section';
 
 type Rgb = readonly [number, number, number];
 
@@ -48,7 +53,29 @@ const cloud = () => noise(43, [6, 14], 6);
 function foliage(): Material {
   const map = grain(noise(47, [40, 40], 3), [205, 215, 190], 0.45, 1.1);
   map.repeat.set(0.6, 0.6);
-  return lit({ map, vertexColors: true });
+  return swaying(lit({ map, vertexColors: true }));
+}
+
+/** Bends plants in the wind, more towards the top, and each at its own time. */
+function swaying(material: Material): Material {
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, { clock });
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'uniform float clock;\nvoid main() {')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float start = 0.15 * instanceMatrix[3].x + 0.1 * instanceMatrix[3].z;
+          float wind = sin(1.4 * clock + start) + 0.4 * sin(3.7 * clock + 5.0 * start);
+          transformed.x += 0.022 * wind * position.y * position.y;
+        #endif`,
+      );
+  };
+  material.customProgramCacheKey = () => 'swaying';
+  return material;
 }
 
 function hills(colour: Rgb, seed: number): Material {
@@ -57,7 +84,86 @@ function hills(colour: Rgb, seed: number): Material {
   return wide({ map });
 }
 
-/** The bottom of the gap. What is built below it still shows a little, and so does the grid. */
+/** How much of what is built below the bottom of the gap that hides in front of the bridge. */
+const THIN = 0.5;
+
+/** Lets more show through what is in front of the bridge, where it would hide what is built below. */
+function thinInFront(material: Material, front: number): Material {
+  const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'varying float ahead;\nvoid main() {')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nahead = (modelMatrix * vec4(position, 1.0)).z;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying float ahead;\nvoid main() {')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (ahead > ${(FACE * front).toFixed(4)}) diffuseColor.a = ${THIN.toFixed(2)};`,
+      );
+  };
+  material.customProgramCacheKey = () => `${key} thin in front of ${front}`;
+  return material;
+}
+
+/** The same, with nothing to be seen through it. It hides the cut through the ground. */
+function solid(material: Material): Material {
+  const copy = material.clone();
+  copy.onBeforeCompile = material.onBeforeCompile;
+  copy.customProgramCacheKey = material.customProgramCacheKey;
+  copy.transparent = false;
+  copy.opacity = 1;
+  return copy;
+}
+
+/**
+ * Where there is traffic, in metres in front of the bridge. It comes into view and goes out of it
+ * slowly at both ends.
+ */
+export const TRAFFIC_ENDS = { near: 180, far: -480 };
+/** How close it may come to the player, as a share of how far away the bridge is. */
+const [GONE, WHOLE] = [0.25, 0.5];
+
+/**
+ * Lets traffic fade before it gets so close that it would be cut open or fill the view. What is in
+ * front of the bridge is left out while stress is shown, as it would stand still there and hide it.
+ */
+function passingBy(material: Material, front: number): Material {
+  const before = material.onBeforeCompile;
+  const { near, far } = TRAFFIC_ENDS;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    // The camera shows nothing closer than a tenth of the way to the bridge.
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'varying float ahead;\nvarying float share;\nvoid main() {')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        ahead = (modelMatrix * vec4(transformed, 1.0)).z;
+        share = -0.1 * mvPosition.z * (projectionMatrix[2][2] - 1.0) / projectionMatrix[3][2];`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying float ahead;\nvarying float share;\nvoid main() {')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        diffuseColor.a = smoothstep(${GONE.toFixed(2)}, ${WHOLE.toFixed(2)}, share)
+          * smoothstep(${far.toFixed(1)}, ${(far + 80).toFixed(1)}, ahead)
+          * (1.0 - smoothstep(${(near - 40).toFixed(1)}, ${near.toFixed(1)}, ahead))
+          * (1.0 - step(0.01, fade) * smoothstep(0.0, 4.0, ahead - ${front.toFixed(2)}));
+        if (diffuseColor.a < 0.05) discard;`,
+      );
+  };
+  material.customProgramCacheKey = () => `passing by ${front}`;
+  return material;
+}
+
+/** The bottom of the gap. What is built below it still shows, and so does the grid. */
 const floor = (map: Texture, opacity: number, variation?: Variation) =>
   wide({ map, opacity, transparent: true, depthWrite: false }, variation);
 
@@ -153,6 +259,32 @@ const ribbon: Window = (x, y) => {
 };
 const curtain: Window = (x, y) => (x < 1 || y < 1 ? 'frame' : y < 7 ? 'band' : 'glass');
 
+/** Leaves the colours, and changes only how far away they count as: this many metres further. */
+function behind(metres: number): Material {
+  return new ShaderMaterial({
+    colorWrite: false,
+    depthFunc: AlwaysDepth,
+    vertexShader: /* glsl */ `
+      varying float away;
+      void main() {
+        vec4 place = modelViewMatrix * vec4(position, 1.0);
+        away = place.z;
+        gl_Position = projectionMatrix * place;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform mat4 projectionMatrix;
+      varying float away;
+      void main() {
+        float z = away - ${metres.toFixed(1)};
+        float depth = (projectionMatrix[2][2] * z + projectionMatrix[3][2]) / -z;
+        gl_FragDepth = clamp(0.5 * depth + 0.5, 0.0, 1.0);
+        gl_FragColor = vec4(1.0);
+      }
+    `,
+  });
+}
+
 /** How everything around the bridge can look. PLACEHOLDER (#17): made up from noise, by eye. */
 const MAKE = {
   grass: () => wide({ map: grain(blades(), [104, 112, 66], 0.75, 0.45) }),
@@ -162,6 +294,11 @@ const MAKE = {
   slabs: () => wide({ map: slabs([140, 140, 136], 6, 0.8) }, LINED),
   apron: () => floor(slabs([140, 140, 136], 6, 0.8), 0.92, LINED),
   tarmac: () => floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92),
+  /** The ground where it is cut. */
+  meadow: () => geology('meadow'),
+  city: () => geology('city'),
+  coast: () => geology('coast'),
+  desert: () => geology('desert'),
   masonry,
   strata,
   river: () => water([48, 72, 82]),
@@ -172,7 +309,6 @@ const MAKE = {
     look.opacity = 0.62;
     return look;
   },
-  meadow: () => floor(grain(blades(), [104, 112, 66], 0.75, 0.45), 0.95),
   /** Ground with the colours that it brings. */
   relief: () => wide({ map: grain(blades(), [255, 255, 255], 0.62, 0.5), vertexColors: true }),
   bedrock: () => wide({ map: lookOf('rock').map ?? null, color: FOOTING_TINT }),
@@ -186,23 +322,51 @@ const MAKE = {
   curtain: () => facade(curtain, [118, 152, 176], 110),
   /** For small things, with colours of their own. */
   plain: () => lit({ vertexColors: true }),
-  /** For what is painted on the bottom of the gap, which must not hide more than that does. */
+  /** A strip of road along the bottom of the gap. */
+  lane: () => lit({ color: 0x55585b, transparent: true, opacity: 0.92, depthWrite: false }),
+  /** For what is painted on the bottom of the gap, in lines too thin to hide much. */
   paint: () => lit({ vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false }),
-  shadeOnGrass: () => lit({ color: 0x2f3a22, side: DoubleSide }),
-  shadeOnStone: () => lit({ color: 0x4a4d52, side: DoubleSide }),
-} satisfies Record<string, () => Material>;
+  /** For traffic on the bottom of the gap. */
+  traffic: (front) => passingBy(lit({ vertexColors: true, transparent: true }), front),
+  trafficShade: (front) =>
+    // Each part of a shadow only counts once, where several lie on each other.
+    passingBy(lit({ color: 0x4a4d52, transparent: true, depthFunc: LessDepth }), front),
+  birds: () => lit({ vertexColors: true, side: DoubleSide }),
+  /** For flat pictures on the cut through the ground, each covering those before it. */
+  buried: () => lit({ vertexColors: true, depthWrite: false }),
+  /** Seen by nobody. It moves what was drawn there so far to behind the bridge. */
+  behind: (front) => behind(3 * front),
+  shadeOnGrass: () => lit({ color: 0x2f3a22 }),
+  shadeOnStone: () => lit({ color: 0x4a4d52 }),
+} satisfies Record<string, (front: number) => Material>;
+
+/** What the player can build below, so it lets that show. */
+const SEEN_THROUGH: ReadonlySet<string> = new Set([
+  'apron',
+  'tarmac',
+  'river',
+  'sea',
+  'mud',
+  'lane',
+]);
 
 export type SurfaceName = keyof typeof MAKE | 'road';
 /** Makes each look when it is first needed. A place only needs some of them. */
-export type Surfaces = (name: SurfaceName) => Material;
+export type Surfaces = (name: SurfaceName, isSolid?: boolean) => Material;
 
-export function makeSurfaces({ inner }: Room): Surfaces {
-  const made = new Map<SurfaceName, Material>();
-  return (name) => {
-    const known = made.get(name);
+export function makeSurfaces({ inner, front }: Room): Surfaces {
+  const made = new Map<string, Material>();
+  const find: Surfaces = (name, isSolid = false) => {
+    const key = isSolid ? `solid ${name}` : name;
+    const known = made.get(key);
     if (known) return known;
-    const material = name === 'road' ? lit({ map: asphalt(2 * inner) }) : MAKE[name]();
-    made.set(name, material);
+    let material: Material;
+    if (isSolid) material = solid(find(name));
+    else if (name === 'road') material = lit({ map: asphalt(2 * inner) });
+    else material = MAKE[name](front);
+    if (!isSolid && SEEN_THROUGH.has(name)) thinInFront(material, front);
+    made.set(key, material);
     return material;
   };
+  return find;
 }

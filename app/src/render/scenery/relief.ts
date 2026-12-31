@@ -10,6 +10,7 @@ import {
 } from 'three';
 import type { MaterialId } from '../../engine';
 import { type Course, ramp, shaded } from './ground';
+import { DRAWN, FACE } from './section';
 import { byPlace, inMetres, loft } from './shapes';
 import type { SurfaceName } from './surfaces';
 import type { Place } from './template';
@@ -29,6 +30,9 @@ const COLOURS: Partial<Record<MaterialId, number>> = {
 };
 /** Of what is too steep for grass. */
 const BARE = new Color(0x86704f);
+
+/** How far land and water go on under the first hills, in metres. */
+const BEYOND = 40;
 
 export interface Lie {
   /** The height and the kind of the ground at a place behind the bridge. */
@@ -105,7 +109,7 @@ export function land({ gap, room, surfaces }: Place, { at }: Lie, far: number): 
     ...Array.from({ length: inner + 1 }, (_, i) => -half + (2 * half * i) / inner),
     ...outer.map((x) => half + x),
   ].map((x) => gap.middle + x);
-  const rows = [...BACK.filter((behind) => behind < far), far].map(
+  const rows = [...BACK.filter((behind) => behind < far), far, far + BEYOND].map(
     (behind) => -room.front - behind,
   );
   const ground = rows.flatMap((z) => columns.map((x) => ({ x, z, ...at(x, z) })));
@@ -122,14 +126,19 @@ export function land({ gap, room, surfaces }: Place, { at }: Lie, far: number): 
     colour.toArray(colours, 3 * i);
   });
   geometry.setAttribute('color', new BufferAttribute(colours, 3));
-  return shaded([new Mesh(geometry, surfaces('relief'))]);
+  // It cannot follow every bend of the ground under the bridge. Where it is higher, this closes the gap.
+  const edge = points[0] ?? [];
+  const skirt = loft([edge.map(({ x, y, z }) => new Vector3(x, y - 1, z)), edge]);
+  const twice = [...colours.subarray(0, 3 * width), ...colours.subarray(0, 3 * width)];
+  skirt.setAttribute('color', new BufferAttribute(new Float32Array(twice), 3));
+  return shaded([geometry, skirt].map((part) => new Mesh(part, surfaces('relief'))));
 }
 
 /** Water that stands on the ground, up to the front of the bridge, where it is cut like the ground. */
 export function waterOn(place: Place, { water }: Lie, far: number): Mesh[] {
   const { gap, relief, room, surfaces } = place;
   const face = 0.997 * room.front;
-  const depth = far + room.front + face;
+  const depth = far + BEYOND + room.front + face;
   const width = gap.right - gap.left + 2 * WIDE;
   const top = new PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
   inMetres(top, width, depth);
@@ -152,7 +161,7 @@ export function waterOn(place: Place, { water }: Lie, far: number): Mesh[] {
 /** What the ground that the player builds on lies on, down to the floor. */
 export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
   const { relief, floor, room, surfaces } = place;
-  const face = 0.998 * room.front;
+  const face = FACE * room.front;
   const stretches: Vector2[][] = [];
   relief.corners.forEach((right, i) => {
     const left = relief.corners[i - 1];
@@ -175,7 +184,9 @@ export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
         bevelEnabled: false,
       });
       byPlace(block.translate(0, 0, -room.front));
-      return new Mesh(block, surfaces(surface));
+      const mesh = new Mesh(block, surfaces(surface));
+      mesh.renderOrder = DRAWN.footing;
+      return mesh;
     }),
   );
 }

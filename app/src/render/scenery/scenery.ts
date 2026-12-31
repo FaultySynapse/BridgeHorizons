@@ -12,7 +12,9 @@ import type { Clearance } from '../../engine';
 import { hazeUniforms, setFade } from '../haze';
 import type { Room } from '../layout';
 import { type Ground, landAround } from './land';
+import { Motion } from './motion';
 import { thatPass } from './passing';
+import { DRAWN } from './section';
 import { makeSurfaces, type Surfaces } from './surfaces';
 import { TEMPLATES } from './templates';
 
@@ -27,14 +29,16 @@ export class Scenery {
   private readonly room: Room;
   private readonly backdrop: Backdrop;
   private readonly surfaces: Surfaces;
+  private readonly motion = new Motion();
+  private seconds = 0;
 
   constructor(room: Room, backdrop: Backdrop) {
     this.room = room;
     this.backdrop = backdrop;
     this.surfaces = makeSurfaces(room);
+    // First, or it would cover the bottom of the gap, which leaves no depth.
+    this.sky.renderOrder = DRAWN.sky;
     this.sky.frustumCulled = false;
-    // Last, so that only what is not covered gets drawn.
-    this.sky.renderOrder = 1;
     this.object.add(this.sky, this.surroundings);
   }
 
@@ -45,12 +49,20 @@ export class Scenery {
       if (object instanceof Mesh) object.geometry.dispose();
     });
     this.surroundings.clear();
-    const { room, surfaces, backdrop } = this;
+    this.motion.clear();
+    const { room, surfaces, motion, backdrop } = this;
     const { below, stream = 0 } = SETTINGS[backdrop];
     const land = landAround(ground, below);
     if (!land) return;
-    const place = { ...land, room, surfaces, stream };
+    const place = { ...land, room, surfaces, stream, motion };
     this.surroundings.add(...TEMPLATES[backdrop](place), ...thatPass(place, passing));
+    motion.at(this.seconds);
+  }
+
+  /** Moves on what moves, by this many seconds. */
+  pass(seconds: number): void {
+    this.seconds += seconds;
+    this.motion.at(this.seconds);
   }
 
   /** Makes it pale, so that it does not compete with colours that stand for values. */

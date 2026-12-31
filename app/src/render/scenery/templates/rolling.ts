@@ -1,9 +1,25 @@
 import { IcosahedronGeometry } from 'three';
 import { random } from '../../textures';
-import { type Course, cutBank, floorOf } from '../ground';
+import {
+  AMPHORA,
+  ANCHOR,
+  BURROW,
+  type Buried,
+  bury,
+  CHEST,
+  DUCK,
+  GNOME,
+  MINE_CART,
+  MOLE,
+  SAUCER,
+  SHIPWRECK,
+} from '../buried';
+import { type Course, cutBank } from '../ground';
 import { hills } from '../horizon';
+import { birds } from '../motion';
 import { type Plant, type Planted, plant } from '../plants';
 import { bedrock, land, lieOf, waterOn } from '../relief';
+import { section } from '../section';
 import { Batch } from '../shapes';
 import type { SurfaceName } from '../surfaces';
 import type { Template } from '../template';
@@ -17,6 +33,8 @@ interface Style {
   /** Boulders where the ground is rock. */
   readonly boulders: number;
   readonly cut: SurfaceName;
+  readonly buried: Buried;
+  readonly birds: { readonly colour: number; readonly count: number; readonly span: number };
   /** How high the hills at the back are. */
   readonly back: number;
 }
@@ -29,7 +47,8 @@ const TALL: Record<Plant, readonly [number, number]> = {
 };
 
 /** Land that goes on behind the bridge as it lies under it. */
-function rolling({ course, far, rise, trees, boulders, cut, back }: Style): Template {
+function rolling(style: Style): Template {
+  const { course, far, rise, trees, boulders, cut, back } = style;
   return (place) => {
     const { banks, gap, surfaces } = place;
     const lie = lieOf(place, { course, rise });
@@ -58,12 +77,15 @@ function rolling({ course, far, rise, trees, boulders, cut, back }: Style): Temp
       const rock = new IcosahedronGeometry(size, 0).scale(1.3, 0.8, 1).rotateY(6 * next());
       rocks.add(rock.translate(x, y + 0.2 * size, z), 0x8a8780);
     }
+    const flock = { x: gap.middle + 12, y: lie.water + rise + 32, z: -110, radius: 40 };
     return [
+      ...birds(place.motion, surfaces, { ...flock, ...style.birds, round: 40, beat: 0.7 }),
       ...banks.flatMap((bank) => cutBank(bank, place, { land: 'grass', cut })),
       ...land(place, lie, far),
       ...waterOn(place, lie, far),
       ...bedrock(place, 'bedrock'),
-      ...floorOf(place, 'meadow'),
+      ...section(place, cut),
+      ...bury(place, style.buried),
       ...plants,
       ...rocks.meshes(surfaces('plain')),
       ...hills({ ...place, floor: lie.water }, { surface: 'hills', from: far, rise: back }),
@@ -78,7 +100,9 @@ export const valley = rolling({
   rise: 14,
   trees: { fir: 260, oak: 130, bush: 160 },
   boulders: 160,
-  cut: 'earth',
+  cut: 'meadow',
+  buried: { left: [MOLE, CHEST], right: [BURROW, GNOME] },
+  birds: { colour: 0x3a3f42, count: 7, span: 2.2 },
   back: 30,
 });
 
@@ -89,7 +113,9 @@ export const estuary = rolling({
   rise: 4,
   trees: { oak: 90, bush: 260 },
   boulders: 0,
-  cut: 'earth',
+  cut: 'coast',
+  buried: { left: [ANCHOR, DUCK], right: [SHIPWRECK, AMPHORA] },
+  birds: { colour: 0xdfe3e4, count: 9, span: 1.6 },
   back: 9,
 });
 
@@ -101,5 +127,7 @@ export const gorge = rolling({
   trees: { fir: 200, bush: 120 },
   boulders: 300,
   cut: 'bedrock',
+  buried: { left: [MINE_CART], right: [SAUCER, CHEST] },
+  birds: { colour: 0x2f2824, count: 3, span: 3.6 },
   back: 48,
 });

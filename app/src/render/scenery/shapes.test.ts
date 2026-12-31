@@ -1,4 +1,4 @@
-import { type Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { type BufferAttribute, type Mesh, MeshBasicMaterial, Triangle, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { SUN } from '../daylight';
 import { limitTo } from './ground';
@@ -37,4 +37,19 @@ test('a shadow ends where the land does', () => {
 test('nothing makes no mesh', () => {
   expect(new Batch().meshes(material)).toEqual([]);
   expect(new Batch().shadows(0, material)).toEqual([]);
+});
+
+test('all of a shadow faces up, so that no two parts of it are lit in different ways', () => {
+  const boxes = new Batch().box([2, 3, 4], [1, 0, -9], 0xffffff, 0.4).box([1, 1, 1], [1, 4, -9], 0);
+  const [shadow] = boxes.shadows(0, new MeshBasicMaterial());
+  const position = shadow?.geometry.getAttribute('position') as BufferAttribute;
+  expect(position.count).toBe(2 * 36);
+  for (let i = 0; i < position.count; i += 3) {
+    const [a, b, c] = [i, i + 1, i + 2].map((at) =>
+      new Vector3().fromBufferAttribute(position, at),
+    );
+    const normal = new Triangle(a, b, c).getNormal(new Vector3());
+    // Those that are seen from the side have no size.
+    expect(normal.y).toBeGreaterThanOrEqual(0);
+  }
 });

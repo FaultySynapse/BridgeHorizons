@@ -1,6 +1,7 @@
 import { Box3, MeshBasicMaterial } from 'three';
 import { expect, test } from 'vitest';
 import { type Ground, landAround } from './land';
+import { Motion } from './motion';
 import { thatPass } from './passing';
 import type { Place } from './template';
 
@@ -10,8 +11,14 @@ const GROUND: Ground[] = [-20, 20].map((x) => ({
   material: 'concrete',
 }));
 const material = new MeshBasicMaterial();
-const land = landAround(GROUND, 8);
-const place = { ...land, room: ROOM, surfaces: () => material, stream: 0 } as Place;
+const motion = new Motion();
+const place = {
+  ...landAround(GROUND, 8),
+  room: ROOM,
+  surfaces: () => material,
+  stream: 0,
+  motion,
+} as unknown as Place;
 
 test.each([
   ['ships', { left: -12, right: 12, bottom: -12, top: -1 }],
@@ -21,8 +28,11 @@ test.each([
   ['planes', { left: 5, right: 25, bottom: 3, top: 8 }],
 ] as const)('%s fit into %o, behind the bridge', (of, area) => {
   const box = new Box3();
-  for (const mesh of thatPass(place, [{ type: 'keepsClear', of, area }])) {
-    box.expandByObject(mesh, true);
+  const meshes = thatPass(place, [{ type: 'keepsClear', of, area }]);
+  // Wherever it is as it moves.
+  for (let seconds = 0; seconds < 12; seconds += 0.5) {
+    motion.at(seconds);
+    for (const mesh of meshes) box.expandByObject(mesh, true);
   }
   expect(box.min.x).toBeGreaterThanOrEqual(area.left);
   expect(box.max.x).toBeLessThanOrEqual(area.right);
