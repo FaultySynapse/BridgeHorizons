@@ -1,5 +1,5 @@
 import { type JointPlace, select, selectJoints } from '../editor';
-import type { JointShape } from '../engine';
+import type { JointShape, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import {
   type Choice,
@@ -18,17 +18,25 @@ import { Tool, type ToolOptions } from './tool';
  */
 const BRUSH = 11;
 
-/** A drag that paints. It ends up as a selection once all that it passed is known. */
+/** A drag that paints. */
 interface Stroke {
-  /** Where the pointer was, with the first place twice. */
-  readonly path: ScreenPoint[];
+  /** Where it began, for a press that does not move. */
+  readonly start: ScreenPoint;
+  /** Where the pointer was. On the structure, so that it still holds after a zoom. */
+  readonly path: Point[];
+  /** How far to each side it paints, in metres. */
+  readonly reach: number;
   /** The joints along the path so far. */
   readonly over: Set<JointShape>;
-  /** The drawn joints that this was worked out for, and up to where on the path. */
+  /** The drawn joints that this was worked out for, and how much of the path. */
   among: readonly JointShape[] | null;
   read: number;
-  /** How the press ended, or null while it goes on. */
-  end: 'drag' | 'press' | null;
+}
+
+/** A stroke or press that ended before the joints it could mean were on screen. */
+interface Ended {
+  readonly stroke: Stroke;
+  readonly moved: boolean;
 }
 
 /** Picks joints, and nothing else, so that the members they are on do not get in the way. */
@@ -41,6 +49,8 @@ export class JointTool extends Tool {
   private place: ScreenPoint | null = null;
   private painting = false;
   private stroke: Stroke | null = null;
+  /** Those that wait, oldest first. */
+  private ended: Ended[] = [];
 
   constructor(options: ToolOptions, targets: Targets, chooser: Chooser) {
     super(options);
@@ -77,7 +87,7 @@ export class JointTool extends Tool {
   }
 
   override get busy(): boolean {
-    return this.stroke !== null && this.stroke.end === null;
+    return this.stroke !== null;
   }
 
   override hover(at: ScreenPoint | null): void {
@@ -88,24 +98,36 @@ export class JointTool extends Tool {
 
   override grab(at: ScreenPoint): boolean {
     if (!this.painting) return false;
-    this.place = null;
-    this.stroke = { path: [at, at], over: new Set(), among: null, read: 1, end: null };
+    // A press lights up more than a drag from there would select.
+    this.hover(null);
+    this.stroke = {
+      start: at,
+      path: [],
+      reach: this.targets.reachAt(at, BRUSH),
+      over: new Set(),
+      among: null,
+      read: 0,
+    };
+    this.extend(this.stroke, at);
     return true;
   }
 
   override move(at: ScreenPoint, moved: boolean): void {
-    if (!this.stroke || !moved) return;
-    this.stroke.path.push(at);
-    const before = this.stroke.over.size;
-    this.follow(this.stroke);
-    if (this.stroke.over.size !== before) this.options.onMarks();
+    const { stroke } = this;
+    if (!stroke || !moved) return;
+    const before = stroke.over.size;
+    this.extend(stroke, at);
+    this.follow(stroke);
+    if (stroke.over.size !== before) this.options.onMarks();
   }
 
   override drop(at: ScreenPoint, moved: boolean): void {
-    if (!this.stroke) return;
-    if (moved) this.stroke.path.push(at);
-    this.stroke.end = moved ? 'drag' : 'press';
-    this.finishStroke();
+    const { stroke } = this;
+    if (!stroke) return;
+    if (moved) this.extend(stroke, at);
+    this.stroke = null;
+    this.ended.push({ stroke, moved });
+    this.finishEnded();
   }
 
   override tap(at: ScreenPoint): void {
@@ -115,8 +137,8 @@ export class JointTool extends Tool {
 
   override membersDrawn(): void {
     this.selectPressed();
-    if (this.stroke?.end) this.finishStroke();
-    else if (this.stroke && this.stroke.path.length > 2) {
+    this.finishEnded();
+    if (this.stroke && this.stroke.path.length > 1) {
       this.follow(this.stroke);
       this.options.onMarks();
     }
@@ -126,6 +148,7 @@ export class JointTool extends Tool {
     this.waitingTap = null;
     this.place = null;
     this.stroke = null;
+    this.ended = [];
   }
 
   override putDown(): void {
@@ -134,12 +157,13 @@ export class JointTool extends Tool {
 
   override dropWaiting(): void {
     this.waitingTap = null;
-    if (this.stroke?.end) this.stroke = null;
+    this.ended = [];
   }
 
   override viewMoved(): void {
     this.waitingTap = null;
-    this.stroke = null;
+    // A drag goes on from where it is. A press that waits would mean another place now.
+    this.ended = this.ended.filter(({ moved }) => moved);
     this.hover(null);
   }
 
@@ -159,35 +183,47 @@ export class JointTool extends Tool {
     });
   }
 
+  private extend(stroke: Stroke, at: ScreenPoint): void {
+    const place = this.options.camera.pointAt(at);
+    if (place) stroke.path.push(place);
+  }
+
   /** Finds the joints along what is new of the path, or along all of it once others are drawn. */
   private follow(stroke: Stroke): void {
     if (!this.targets.upToDate) return;
     const { joints } = this.options.drawn();
     if (stroke.among !== joints) {
       stroke.over.clear();
-      stroke.read = 1;
+      stroke.read = 0;
       stroke.among = joints;
     }
     for (; stroke.read < stroke.path.length; stroke.read++) {
-      const [from, to] = [stroke.path[stroke.read - 1], stroke.path[stroke.read]];
+      const to = stroke.path[stroke.read];
+      const from = stroke.path[stroke.read - 1] ?? to;
       if (!from || !to) return;
-      for (const joint of this.targets.jointsAlong(from, to, BRUSH)) stroke.over.add(joint);
+      for (const joint of this.targets.jointsAlong(from, to, stroke.reach)) stroke.over.add(joint);
     }
   }
 
-  /** A drag only ever adds, so that passing over a joint twice does no harm. */
-  private finishStroke(): void {
-    const { stroke, targets } = this;
-    const at = stroke?.path[0];
-    if (!stroke || !at || !targets.upToDate) return;
-    this.stroke = null;
-    const selected = targets.drawnJoints;
-    if (stroke.end === 'drag') {
-      this.follow(stroke);
-      this.selectAll([...new Set([...selected, ...stroke.over])]);
-      return;
+  private finishEnded(): void {
+    while (this.targets.upToDate) {
+      const next = this.ended.shift();
+      if (!next) return;
+      if (next.moved) this.finishDrag(next.stroke);
+      else this.finishPress(next.stroke.start);
     }
-    const pressed = targets.jointsAt(at, REACH);
+  }
+
+  /** It only ever adds, so that passing over a joint twice does no harm. */
+  private finishDrag(stroke: Stroke): void {
+    this.follow(stroke);
+    this.selectAll([...new Set([...this.targets.drawnJoints, ...stroke.over])]);
+  }
+
+  /** Adds what is there, or takes it out if all of it was selected. */
+  private finishPress(at: ScreenPoint): void {
+    const selected = this.targets.drawnJoints;
+    const pressed = this.targets.jointsAt(at, REACH);
     const isTakenOut = pressed.every((joint) => selected.includes(joint));
     this.selectAll(
       isTakenOut

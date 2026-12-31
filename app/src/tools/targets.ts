@@ -86,21 +86,18 @@ export class Targets {
     return this.nearest(regions, at, reach).flatMap((index) => joints[index] ?? []);
   }
 
-  /** The drawn joints that come within reach of a straight line between two pixels. */
-  jointsAlong(from: ScreenPoint, to: ScreenPoint, reach: number): JointShape[] {
-    const { camera, drawn } = this.options;
-    const [a, b] = [camera.pointAt(from), camera.pointAt(to)];
-    if (!a || !b) return [];
-    const metres = this.reachAt(to, reach);
+  /** The drawn joints that come within this many metres of a straight line between two places. */
+  jointsAlong(a: Point, b: Point, metres: number): JointShape[] {
+    if (metres <= 0) return [];
     // Close enough together that nothing worth mentioning fits between.
-    const steps = Math.ceil((2 * Math.hypot(to.x - from.x, to.y - from.y)) / reach);
+    const steps = Math.ceil((2 * Math.hypot(b.x - a.x, b.y - a.y)) / metres);
     const places = Array.from({ length: steps + 1 }, (_, i) => {
       const share = steps > 0 ? i / steps : 0;
       return { x: a.x + share * (b.x - a.x), y: a.y + share * (b.y - a.y) };
     });
-    return drawn().joints.filter(({ region }) =>
-      places.some((place) => isNear(region, place, metres)),
-    );
+    return this.options
+      .drawn()
+      .joints.filter(({ region }) => places.some((place) => isNear(region, place, metres)));
   }
 
   /** The indices of the circles under a pixel, or of the nearest within reach if there are none. */

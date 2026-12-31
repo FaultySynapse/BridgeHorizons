@@ -779,6 +779,44 @@ describe('painting with the joint tool', () => {
     expect(anchors()).toEqual([0, 1, 2]);
   });
 
+  test('drags and presses that wait are all carried out, in order', () => {
+    const { world, editor, draw, anchors } = paint();
+    const members = [...DESIGN.structure.members];
+    editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
+    drag(world, [1, 5], [7, 5]);
+    drag(world, [1, 4], [5, 4]);
+    press(world, 2, 5);
+    expect(anchors()).toEqual([]);
+    draw();
+    expect(anchors()).toEqual([1, 2, 3, 4]);
+  });
+
+  test('a zoom during a drag keeps what it passed, but drops a press that waits', () => {
+    const { world, tools, editor, draw, anchors } = paint();
+    tools.grab(pixel(1, 5));
+    tools.move(pixel(3, 5), true);
+    tools.zoom(pixel(3, 5), 2);
+    tools.move(pixel(5, 5), true);
+    tools.drop(pixel(7, 5), true);
+    expect(anchors()).toEqual([0, 1, 2]);
+    const members = [...DESIGN.structure.members];
+    editor.apply((design) => ({ ...design, structure: { ...design.structure, members } }));
+    press(world, 9, 9);
+    tools.zoom(pixel(3, 5), 2);
+    draw();
+    expect(anchors()).toEqual([0, 1, 2]);
+  });
+
+  test('what is lit goes out when a drag begins', () => {
+    const { tools, onMarks, picked } = paint();
+    tools.hover(pixel(1.1, 5));
+    expect(picked()).toEqual([0]);
+    onMarks.mockClear();
+    tools.grab(pixel(1.1, 5));
+    expect(picked()).toEqual([]);
+    expect(onMarks).toHaveBeenCalledOnce();
+  });
+
   test('a drag goes on with the joints that are drawn while it is under way', () => {
     const { tools, editor, draw, anchors, picked } = paint();
     const members = [...DESIGN.structure.members];
