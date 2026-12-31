@@ -9,6 +9,7 @@ export const MIDDLE_PIER: Scenario = {
   id: 'middle-pier',
   name: 'Middle pier',
   site: { anchors: [block(-29, -25), block(-1, 1, -3), block(25, 29)] },
+  backdrop: 'cityRiver',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {
     vehicle: HEAVY_TRUCK,

@@ -9,6 +9,7 @@ export const HEAVY_LOAD: Scenario = {
   id: 'heavy-load',
   name: 'Heavy load',
   site: { anchors: [block(-19, -15), block(15, 19)] },
+  backdrop: 'cityRoad',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {
     vehicle: HEAVY_TRUCK,

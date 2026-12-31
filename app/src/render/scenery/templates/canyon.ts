@@ -1,0 +1,89 @@
+import { IcosahedronGeometry, Mesh } from 'three';
+import { random } from '../../textures';
+import {
+  type Course,
+  cutBank,
+  floorOf,
+  footings,
+  plain,
+  rimOf,
+  type Step,
+  sideOfGap,
+} from '../ground';
+import { hills, mesa } from '../horizon';
+import { type Planted, plant } from '../plants';
+import { Batch } from '../shapes';
+import type { Template } from '../template';
+
+const FAR = 640;
+/** Where they are to the right and behind, and how wide and high, in metres. */
+const MESAS = [
+  [-250, 420, 130, 44],
+  [-120, 560, 70, 58],
+  [40, 600, 170, 50],
+  [190, 380, 60, 38],
+  [330, 500, 190, 62],
+] as const;
+const COURSE: Course = {
+  bend: (d) => 26 * Math.sin(d / 47) * Math.min(1, d / 40) - 0.0009 * Math.min(d, 260) ** 2,
+  widen: (d) => 5 * Math.min(1, d / 30) + 0.06 * d + 2.5 * Math.sin(d / 9) * Math.min(1, d / 20),
+};
+
+/** Cliffs with ledges, which come and go along the canyon. */
+function cliff(behind: number): Step[] {
+  const wave = (seed: number) => 0.5 + 0.5 * Math.sin(behind / (7 + seed) + 2.4 * seed);
+  const steps: Step[] = [];
+  let into = 0;
+  [0.2, 0.42, 0.66, 0.84].forEach((down, ledge) => {
+    into += 0.5 + 0.6 * wave(ledge);
+    steps.push([into, down - 0.02]);
+    into += 0.8 + 2.4 * wave(ledge + 4);
+    steps.push([into, down]);
+  });
+  steps.push([into + 3 + 2 * wave(9), 1]);
+  return steps;
+}
+
+/** A deep canyon in the desert, with a river at the bottom and flat-topped rocks beyond. */
+export const canyon: Template = (place) => {
+  const { banks, surfaces } = place;
+  const next = random(113);
+  const rocks = new Batch();
+  const bushes: Planted[] = [];
+  for (const bank of banks) {
+    const { side, top: y } = bank;
+    const rim = rimOf(bank, COURSE, place);
+    for (let i = 0; i < 90; i++) {
+      const z = -7 - 170 * next() ** 1.5;
+      bushes.push({ x: rim(z) + side * (1.5 + 110 * next()), y, z, height: 0.6 + 1.3 * next() });
+    }
+    for (let i = 0; i < 34; i++) {
+      const z = -9 - 150 * next() ** 1.4;
+      const size = 0.4 + 2.4 * next() ** 3;
+      const rock = new IcosahedronGeometry(size, 0).scale(1.3, 0.8, 1).rotateY(6 * next());
+      rocks.add(rock.translate(rim(z) + side * (3 + 90 * next()), y + 0.2 * size, z), 0xb67d5c);
+    }
+  }
+  return [
+    ...banks.flatMap((bank) => [
+      ...cutBank(bank, place, { land: 'sand', cut: 'strata' }),
+      ...plain(bank, COURSE, place, { land: 'sand', far: FAR }),
+      ...sideOfGap(bank, COURSE, place, { face: 'strata', far: FAR, steps: cliff }),
+    ]),
+    ...footings(place, 'strata'),
+    ...floorOf(place, 'mud'),
+    ...rocks.meshes(surfaces('plain')),
+    ...plant('bush', bushes, surfaces, 'shadeOnGrass'),
+    ...hills(place, { surface: 'sandHills', from: 640, rise: 34 }),
+    ...MESAS.map(([x, behind, width, height]) => {
+      const rock = mesa(next, {
+        x,
+        y: Math.min(...banks.map(({ top }) => top)),
+        z: -behind,
+        width,
+        height,
+      });
+      return new Mesh(rock, surfaces('strata'));
+    }),
+  ];
+};

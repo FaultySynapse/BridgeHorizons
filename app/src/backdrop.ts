@@ -1,0 +1,25 @@
+/** The kinds of place that a bridge can stand in. Any scenario can use any of them. */
+export type Backdrop =
+  'forestRiver' | 'cityRiver' | 'cityRoad' | 'shippingChannel' | 'canyon' | 'airport';
+
+/** What the picture of a place and the view of it have to agree on. */
+export interface Setting {
+  /** What is at the bottom of the gap. */
+  readonly floor: 'water' | 'road';
+  /** How far that is below the lowest ground that the player builds on, in metres. */
+  readonly below: number;
+  readonly horizon: 'hills' | 'buildings' | 'rocks';
+}
+
+/** PLACEHOLDER (#248): only for looks. Nothing stops a bridge from reaching down to the floor. */
+export const SETTINGS: Readonly<Record<Backdrop, Setting>> = {
+  // A little above the foot of the ground, so that it stands in the water.
+  forestRiver: { floor: 'water', below: -0.4, horizon: 'hills' },
+  cityRiver: { floor: 'water', below: 1, horizon: 'buildings' },
+  // Room for lorries.
+  cityRoad: { floor: 'road', below: 2.5, horizon: 'buildings' },
+  // Room for boats, though not for the largest ships.
+  shippingChannel: { floor: 'water', below: 8, horizon: 'buildings' },
+  canyon: { floor: 'water', below: 34, horizon: 'rocks' },
+  airport: { floor: 'road', below: 2.5, horizon: 'buildings' },
+};

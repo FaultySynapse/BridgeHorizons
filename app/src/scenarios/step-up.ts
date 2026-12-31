@@ -9,6 +9,7 @@ export const STEP_UP: Scenario = {
   id: 'step-up',
   name: 'Step up',
   site: { anchors: [block(-16, -12), block(12, 16, 2)] },
+  backdrop: 'canyon',
   materials: ['concrete', 'timber'],
   task: {
     vehicle: TRUCK,

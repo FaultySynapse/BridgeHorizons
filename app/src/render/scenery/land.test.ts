@@ -7,14 +7,14 @@ const block = (left: number, right: number, top = 0) => ({
 });
 
 test('the outermost ground belongs to the banks, and a pier does not', () => {
-  const land = landAround([block(-1, 1, -3), block(10, 14, 2), block(-14, -10)]);
+  const land = landAround([block(-1, 1, -3), block(10, 14, 2), block(-14, -10)], -0.4);
   expect(land?.banks).toEqual([
     { side: -1, inner: -10, outer: -14, top: 0 },
     { side: 1, inner: 10, outer: 14, top: 2 },
   ]);
   // Just above the foot of the pier, which reaches down to -7.
-  expect(land?.water).toBeGreaterThan(-7);
-  expect(land?.water).toBeLessThan(-6);
+  expect(land?.floor).toBeGreaterThan(-7);
+  expect(land?.floor).toBeLessThan(-6);
   // The banks end above that, and would float.
   expect(land?.footings).toEqual([
     { left: 10, right: 14, top: -2 },
@@ -23,6 +23,12 @@ test('the outermost ground belongs to the banks, and a pier does not', () => {
 });
 
 test('one part of ground has one bank, and none has no land', () => {
-  expect(landAround([block(-4, 0)])?.banks).toHaveLength(1);
-  expect(landAround([])).toBeNull();
+  expect(landAround([block(-4, 0)], 0)?.banks).toHaveLength(1);
+  expect(landAround([], 0)).toBeNull();
+});
+
+test('ground that ends above a deep floor stands on footings, also a pier', () => {
+  const land = landAround([block(-14, -10), block(-1, 1, -3), block(10, 14)], 8);
+  expect(land?.floor).toBe(-15);
+  expect(land?.footings.map(({ top }) => top)).toEqual([-4, -7, -4]);
 });

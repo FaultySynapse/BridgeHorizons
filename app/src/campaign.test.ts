@@ -70,8 +70,8 @@ test('unlocking everything opens each scenario, without passing or buying any', 
 test('the map follows the tree', () => {
   // One that is no longer in the game still counts as a point, but not as one of this scenario.
   const map = mapOf(tree, gapWith('sturdy', 'gone'), tree[1].scenario);
-  const { vehicleLook } = tree[0].scenario;
-  expect(map).toMatchObject({ id: 'gap', current: false, vehicleLook });
+  const { vehicleLook, backdrop } = tree[0].scenario;
+  expect(map).toMatchObject({ id: 'gap', current: false, vehicleLook, backdrop });
   // The safety margin is the second of the five.
   expect(map.achievements.map(({ earned }) => earned)).toEqual([false, true, false, false, false]);
   expect(map.next.map(({ id }) => id)).toEqual(['river', 'hill']);

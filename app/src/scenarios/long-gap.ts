@@ -9,6 +9,7 @@ export const LONG_GAP: Scenario = {
   id: 'long-gap',
   name: 'Long gap',
   site: { anchors: [block(-29, -25), block(25, 29)] },
+  backdrop: 'shippingChannel',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {
     vehicle: HEAVY_TRUCK,

@@ -6,6 +6,7 @@ export const FIRST_CROSSING: Scenario = {
   id: 'first-crossing',
   name: 'First crossing',
   site: { anchors: [block(-14, -10), block(10, 14)] },
+  backdrop: 'forestRiver',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {
     vehicle: CAR,
