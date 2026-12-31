@@ -670,7 +670,7 @@ fn beam_on_two_circles_bends_as_theory_says() {
 fn merged_members_are_as_heavy_and_as_stiff_as_one_solid() {
     // Two beams, one half a metre higher, against one with the depth of both.
     let beam =
-        |y: f64, height: f64| straight(MaterialId::Timber, &[(-27.0, y, height), (0.0, y, height)]);
+        |y: f64, height: f64| straight(MaterialId::Steel, &[(-27.0, y, height), (0.0, y, height)]);
     let ground = || vec![block(-30.0, -20.0, 0.0, 6.0)];
     let measure = |members: Vec<Member>, joints: Vec<JointSetting>| {
         let analysis = analyse_joined(members, joints, ground()).unwrap();
@@ -698,7 +698,7 @@ fn merged_members_are_as_heavy_and_as_stiff_as_one_solid() {
 fn three_merged_members_are_one_solid_in_any_order() {
     // Two long beams that are bolted to each other, and a short one that both merge with.
     let beam =
-        |from: f64, to: f64| straight(MaterialId::Timber, &[(from, 0.0, 1.0), (to, 0.0, 1.0)]);
+        |from: f64, to: f64| straight(MaterialId::Steel, &[(from, 0.0, 1.0), (to, 0.0, 1.0)]);
     let members = [beam(-14.0, 6.0), beam(-14.0, 6.0), beam(-4.0, 0.0)];
     for order in [[0, 1, 2], [0, 2, 1], [2, 0, 1]] {
         let place =
@@ -711,7 +711,7 @@ fn three_merged_members_are_one_solid_in_any_order() {
         )
         .unwrap();
         let weight = -total(&analysis.under_own_weight().weights)[1];
-        let volume = weight / (MaterialId::Timber.properties().density * GRAVITY * WIDTH);
+        let volume = weight / (MaterialId::Steel.properties().density * GRAVITY * WIDTH);
         // Both long ones, less one layer along the short one.
         assert_within(volume, 40.0 - 4.0, 0.005);
     }

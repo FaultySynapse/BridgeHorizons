@@ -72,7 +72,25 @@ impl JointType {
         if a == b {
             choices.insert(0, Self::Merged);
         }
+        // Wood is joined to wood in one way only.
+        // PLACEHOLDER (#226): it is as strong as solid wood, and costs as much as any joint.
+        if [a, b] == [MaterialId::Timber; 2] {
+            choices.retain(|&choice| choice != Self::Bolted);
+        }
         choices
+    }
+
+    /// What a player's choice comes to among those that there are, or none if nothing is like it.
+    /// Bolts become a merged joint where there are none, as in bridges saved while wood had both.
+    fn among(self, choices: &[Self]) -> Option<Self> {
+        let has = |joint: Self| choices.iter().any(|choice| choice.is_same_type(joint));
+        if has(self) {
+            Some(self)
+        } else if self == Self::Bolted && has(Self::Merged) {
+            Some(Self::Merged)
+        } else {
+            None
+        }
     }
 
     /// Whether both are of one type, even if set up differently.
@@ -108,7 +126,7 @@ impl JointType {
 }
 
 /// A player's choice for one joint. Those without one are of the default type, and so are those
-/// whose choice does not suit their materials.
+/// whose choice does not suit their materials, but for bolts where there is only a merged joint.
 ///
 /// It applies to the overlap of the two parts nearest to `near`, however far that is. So it follows
 /// the only joint of two parts anywhere, but can jump between several (#79). It waits, without
@@ -447,11 +465,11 @@ fn joints_between(a: &Part, b: &Part, circles: &[Point], settings: &[JointSettin
         used.push((i, setting));
         let joint = &mut joints[i];
         joint.near = setting.near;
-        if !choices.iter().any(|c| c.is_same_type(setting.joint)) {
+        let Some(chosen) = setting.joint.among(&choices) else {
             continue;
-        }
-        joint.joint = setting.joint;
-        joint.kept = (setting.joint.chosen_to_keep())
+        };
+        joint.joint = chosen;
+        joint.kept = (chosen.chosen_to_keep())
             .filter(|kept| joint.between.contains(kept))
             .unwrap_or(joint.kept);
     }
@@ -717,6 +735,38 @@ mod tests {
         let changed = cross(Timber, Some(Merged));
         assert_eq!(changed.joint, Bolted);
         assert!(!changed.choices.contains(&Merged));
+    }
+
+    #[test]
+    fn wood_is_never_bolted_to_wood_and_saved_bolts_there_become_merged() {
+        use MaterialId::Timber;
+        let of_wood = |member: Member| Member {
+            material: Timber,
+            ..member
+        };
+        let beam = || of_wood(straight(&[(0.0, 0.0), (10.0, 0.0)]));
+        let post = || of_wood(straight(&[(4.0, -5.0), (4.0, 5.0)]));
+        let bolted = JointSetting {
+            between: [Beam(0), Beam(1)],
+            near: at(4.0, 0.0),
+            joint: JointType::Bolted,
+        };
+        for settings in [vec![], vec![bolted]] {
+            let found = joints_of(vec![beam(), post()], settings);
+            assert_eq!(found[0].joint, JointType::Merged);
+            assert!(!found[0].choices.contains(&JointType::Bolted));
+        }
+        // Where a pin holds the two, they would pass each other without the player's choice.
+        let pin = of_wood(circle(4.0, 0.0, 0.4));
+        let with_pin = |settings| joints_of(vec![beam(), post(), pin.clone()], settings)[0].joint;
+        assert_eq!(with_pin(vec![]), JointType::Separate);
+        assert_eq!(with_pin(vec![bolted]), JointType::Merged);
+        // The ground has nothing like it if it is of soil, and bolts of its own if of concrete.
+        assert_eq!(
+            JointType::Bolted.among(&JointType::choices(Timber, MaterialId::Soil)),
+            None
+        );
+        assert!(JointType::choices(Timber, MaterialId::Concrete).contains(&JointType::Bolted));
     }
 
     #[test]

@@ -3,18 +3,17 @@ import { grown } from './areas';
 import type { Meeting, Role } from './meetings';
 import { grouped, type Piece, type Stud } from './pieces';
 import { add, areaOf, centreOf, left, pointsOf } from './plane';
-import { boltsOn, clusters, plateOver, strapsOver } from './plates';
+import { boltsOn, clusters, plateOver } from './plates';
 import { depthOf, middleOf, type Workpiece } from './workpiece';
 
 /** PLACEHOLDER (#159): sizes chosen by eye, in metres. */
 export const PLATE = { thickness: 0.025, chamfer: 0.007, bolt: 0.034 };
-const STRAP = { chamfer: 0.004, step: 0.004 };
 /** Of the plate around a pocket: how far it reaches past it, and where its bolts are. */
 const OPENING = { arm: 0.3, bolts: 0.12, edge: 0.05 };
 /** Room around steel in a pocket. */
 const POCKET_ROOM = 0.022;
 /** How deep iron lies in wood, which is past the slope of its edges, and how far it sticks out. */
-const INLAY = { deep: 0.024, out: 0.005 };
+const INLAY = { deep: 0.024, out: 0.005, chamfer: 0.004 };
 
 /** What holds members together where they meet. */
 interface Fixture {
@@ -28,9 +27,19 @@ export function platesOn(
   workpieces: readonly Workpiece[],
 ): Fixture[] {
   return clusters(meetings).flatMap((cluster) => {
-    const base = baseOf(cluster, workpieces);
-    if (!base) return [];
-    const { roles, on, under } = base;
+    const [first] = cluster;
+    const owner = first && workpieces[first.host.member];
+    if (!owner) return [];
+    const roles = cluster.flatMap(({ host, guest }) => [host, guest]);
+    const places = roles.flatMap(({ member }) => workpieces[member]?.place ?? []);
+    const under = Math.max(...places.map(({ front }) => front));
+    const back = Math.min(...places.map((place) => place.back));
+    const on = {
+      members: owner.members,
+      grain: owner.grain,
+      heldAt: centreOf(pointsOf(first.joint.region.outline)),
+      twinAbout: middleOf({ back, front: under }),
+    };
     const area = areaOf(plateOver(roles));
     const front = under + PLATE.thickness;
     const { chamfer } = PLATE;
@@ -38,47 +47,6 @@ export function platesOn(
     const studs = boltsOn(area, roles).map((at) => boltAt(at, front, PLATE.bolt, 'bolt', on));
     return [{ pieces: [plate], studs }];
   });
-}
-
-/** Iron straps along all wood that meets in one place, let into its faces. */
-export function strapsOn(
-  meetings: readonly Meeting[],
-  workpieces: readonly Workpiece[],
-): Fixture[] {
-  return clusters(meetings).flatMap((cluster) => {
-    const base = baseOf(cluster, workpieces);
-    if (!base) return [];
-    return strapsOver(base.roles).flatMap(({ member, area, bolts }, i) => {
-      const own = workpieces[member];
-      if (!own) return [];
-      // On its own member, which may be thinner than what that goes into.
-      const { front: under } = own.place;
-      const on = { ...base.on, twinAbout: middleOf(own.place) };
-      // Each crosses the others, so none may be as far out as another.
-      const front = under + INLAY.out + STRAP.step * i;
-      const { chamfer } = STRAP;
-      const back = under - INLAY.deep;
-      const strap = { ...on, surface: 'iron', area, back, front, chamfer } as const;
-      for (const { member: other } of base.roles) inlay(workpieces[other], [area], under);
-      const studs = bolts.map((at) => boltAt(at, front, boltFor(own), 'lag', on));
-      return [{ pieces: [strap], studs }];
-    });
-  });
-}
-
-/** What a group of joints is held by, and how far out the front of their members is. */
-function baseOf(cluster: readonly Meeting[], workpieces: readonly Workpiece[]) {
-  const [first] = cluster;
-  const owner = first && workpieces[first.host.member];
-  if (!owner) return null;
-  const roles = cluster.flatMap(({ host, guest }) => [host, guest]);
-  const places = roles.flatMap(({ member }) => workpieces[member]?.place ?? []);
-  const under = Math.max(...places.map(({ front }) => front));
-  const back = Math.min(...places.map((place) => place.back));
-  const { members, grain } = owner;
-  const heldAt = centreOf(pointsOf(first.joint.region.outline));
-  const twinAbout = middleOf({ back, front: under });
-  return { roles, under, on: { members, grain, heldAt, twinAbout } };
 }
 
 function boltAt(
@@ -159,7 +127,7 @@ function pocketIn(
   inlay(beam, [whole], place.front);
   const front = place.front + INLAY.out;
   const back = place.front - INLAY.deep;
-  const { chamfer } = STRAP;
+  const { chamfer } = INLAY;
   const plate = { ...held, grain, surface: 'iron', area: whole, back, front, chamfer } as const;
   const rows = on.height < 0.5 ? [-0.24, 0.24] : [-0.3, 0, 0.3];
   const studs = [low + OPENING.bolts, high - OPENING.bolts].flatMap((s) =>

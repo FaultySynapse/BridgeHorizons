@@ -4,7 +4,7 @@ import { grainOf } from '../grain';
 import type { Place } from '../layout';
 import { boxFrom, boxOf, grown, joined, shared, sizeOf, without } from './areas';
 import { solid, steelwork, webOf } from './build-up';
-import { PLATE, platesOn, pocketsIn, strapsOn } from './fixtures';
+import { PLATE, platesOn, pocketsIn } from './fixtures';
 import type { Meeting } from './meetings';
 import { type Dress, grouped, type Piece } from './pieces';
 import { areaOf, centreOf, disc, isOn, pointsOf, type Stretch, strip } from './plane';
@@ -83,7 +83,6 @@ export function dress(
   });
   const fixtures = [
     ...platesOn(plated, workpieces),
-    ...strapsOn(by.get('strapped') ?? [], workpieces),
     ...pocketsIn(by.get('housed') ?? [], workpieces),
   ];
   const plates = fixtures.flatMap((fixture) => fixture.pieces);
