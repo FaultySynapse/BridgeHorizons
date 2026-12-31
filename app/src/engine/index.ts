@@ -28,6 +28,8 @@ export type {
   Anchor,
   Challenge,
   Clearance,
+  CostBreakdown,
+  CostLine,
   CurveType,
   Evaluation,
   FailureReason,

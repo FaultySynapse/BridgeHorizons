@@ -291,6 +291,23 @@ export interface MemberPart {
   toggled: Trim[];
 }
 
+/** One thing that the player pays for. */
+export interface CostLine {
+  /** Joints are together in one line for each rate. */
+  item: { type: 'material'; material: MaterialId } | { type: 'joints' };
+  /** Cubic metres of a material, or square metres that joints cover, seen from the side. */
+  amount: number;
+  /** The price of each unit of the amount. */
+  rate: number;
+  cost: number;
+}
+
+/** What a structure costs, and what for. */
+export interface CostBreakdown {
+  total: number;
+  lines: CostLine[];
+}
+
 /** What the core works out without an analysis. */
 export interface Evaluation {
   /** One per member, in the same order. */
@@ -299,6 +316,8 @@ export interface Evaluation {
   joints: JointShape[];
   /** Includes a price for each joint. */
   cost: number;
+  /** What adds up to the cost. What is free or not used has no line. */
+  costLines: CostLine[];
   /** One for each part of the goal asked about. Before a test, only what the design alone shows can decide one. */
   goal: Outcome[];
   /** One for each achievement asked about. Before a test, none is earned. */

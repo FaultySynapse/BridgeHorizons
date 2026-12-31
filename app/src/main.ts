@@ -93,6 +93,7 @@ import { HANGING, type LoadsState } from './ui/controls/load-controls';
 import type { SelectedState } from './ui/controls/member-controls';
 import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
+import { Drawers } from './ui/drawers';
 import { GoalPanel } from './ui/goal-panel';
 import { describeHindrance } from './ui/goal-text';
 import { Hud } from './ui/hud';
@@ -154,8 +155,11 @@ ui.append(header);
 const modes = new Modes(modeChanged);
 // Before the cost, whose width changes, so that the switch never moves.
 const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
+const drawers = new Drawers();
 const hud = new Hud(
+  ui,
   header,
+  drawers,
   challenge.goal.find((part) => part.type === 'costsAtMost')?.cost ?? null,
 );
 const dock = document.createElement('div');
@@ -166,6 +170,7 @@ const goals = new GoalPanel(
   ui,
   header,
   dock,
+  drawers,
   scenario.name,
   challenge.goal,
   challenge.achievements,
@@ -225,6 +230,7 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
   withinReach = latest.achievements;
   hud.setCost(
     latest.cost,
+    latest.costLines,
     latest.goal.some((part) => part.type === 'notMet' && part.reason.type === 'overBudget'),
   );
   showScore();
@@ -408,7 +414,7 @@ const pulls: PullActions = {
   step: (pull, across, up) => tools.step(pull, across, up),
 };
 /** What comes, goes and changes size along the top of the view. */
-const panelsOnTop = [header, ...ui.querySelectorAll('.goals-button, .goals, .layers')];
+const panelsOnTop = [header, ...ui.querySelectorAll('.goals-button, .drawer, .layers')];
 const pointMenu = new PointMenu(
   ui,
   {

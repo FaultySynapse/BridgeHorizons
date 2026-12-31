@@ -1,5 +1,50 @@
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
 use crate::joint::{areas_given_up, bodies};
-use crate::{ModelError, Site, Structure, joints};
+use crate::{MaterialId, ModelError, Site, Structure, joints};
+
+/// What a line of the breakdown is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum CostItem {
+    /// All of one material, in cubic metres.
+    Material { material: MaterialId },
+    /// All joints with the same rate, in square metres seen from the side.
+    Joints,
+}
+
+/// One thing that the player pays for: an amount at a rate.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct CostLine {
+    pub item: CostItem,
+    pub amount: f64,
+    /// Game currency for each unit of the amount.
+    pub rate: f64,
+    /// Game currency
+    pub cost: f64,
+}
+
+impl CostLine {
+    fn new(item: CostItem, amount: f64, rate: f64) -> Self {
+        Self {
+            item,
+            amount,
+            rate,
+            cost: amount * rate,
+        }
+    }
+}
+
+/// What a structure costs, and what for.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CostBreakdown {
+    /// The sum of the lines. Game currency
+    pub total: f64,
+    /// The materials in a fixed order, then joints. What is free or not used has no line.
+    pub lines: Vec<CostLine>,
+}
 
 /// What a structure costs: each member's volume times its material's cost per volume, and a price
 /// for the area of each joint, including those with the ground. Material that members do not both
@@ -8,30 +53,56 @@ use crate::{ModelError, Site, Structure, joints};
 /// PLACEHOLDER: what is trimmed is free (#165).
 ///
 /// `width` is the out-of-plane size of the structure in metres.
-pub fn structure_cost(structure: &Structure, site: &Site, width: f64) -> Result<f64, ModelError> {
+pub fn cost_breakdown(
+    structure: &Structure,
+    site: &Site,
+    width: f64,
+) -> Result<CostBreakdown, ModelError> {
     if !(width.is_finite() && width > 0.0) {
         return Err(ModelError::InvalidWidth);
     }
     let joints = joints(structure, site)?;
-    // Not `sum`, which gives -0 for an empty structure.
     let gone = areas_given_up(&joints, structure.members.len());
     let bodies = bodies(structure, site)?;
-    let materials = (bodies.iter().zip(&gone)).fold(0.0, |total, (body, gone)| {
+    let mut volumes: BTreeMap<MaterialId, f64> = BTreeMap::new();
+    for (body, gone) in bodies.iter().zip(&gone) {
         // It cannot be less than nothing, up to rounding.
-        let area = (body.area() - gone).max(0.0);
-        total + area * width * body.material.properties().cost_per_volume
-    });
-    Ok(joints
-        .iter()
-        .fold(materials, |total, joint| total + joint.cost(width)))
+        *volumes.entry(body.material).or_default() += (body.area() - gone).max(0.0) * width;
+    }
+    let mut lines: Vec<CostLine> = (volumes.into_iter())
+        .map(|(material, volume)| {
+            let rate = material.properties().cost_per_volume;
+            CostLine::new(CostItem::Material { material }, volume, rate)
+        })
+        .collect();
+    // Mostly one entry, as long as every type has the same rate.
+    let mut areas: Vec<(f64, f64)> = Vec::new();
+    for joint in &joints {
+        let (rate, area) = (joint.cost_per_area(width), joint.region.area());
+        match areas.iter_mut().find(|(other, _)| *other == rate) {
+            Some((_, total)) => *total += area,
+            None => areas.push((rate, area)),
+        }
+    }
+    lines.extend(
+        (areas.into_iter()).map(|(rate, area)| CostLine::new(CostItem::Joints, area, rate)),
+    );
+    lines.retain(|line| line.cost > 0.0);
+    // Not `sum`, which gives -0 for an empty structure.
+    let total = lines.iter().fold(0.0, |total, line| total + line.cost);
+    Ok(CostBreakdown { total, lines })
+}
+
+/// The total of the [`cost_breakdown`].
+pub fn structure_cost(structure: &Structure, site: &Site, width: f64) -> Result<f64, ModelError> {
+    Ok(cost_breakdown(structure, site, width)?.total)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        Anchor, CurveType, JointSetting, JointType, MaterialId, Member, PartId, Placement, Point,
-        Station,
+        Anchor, CurveType, JointSetting, JointType, Member, PartId, Placement, Point, Station,
     };
 
     fn beam(material: MaterialId) -> Member {
@@ -63,6 +134,36 @@ mod tests {
         assert!(
             (structure_cost(&structure, &Site::default(), 4.0).unwrap() - expected).abs() < 1e-9
         );
+    }
+
+    #[test]
+    fn the_breakdown_has_a_line_for_each_material_and_one_for_all_joints() {
+        // Two of steel cross one of timber and ignore each other, 0.5 m thick and 10 m long.
+        let mut upright = beam(MaterialId::Timber);
+        for (station, y) in upright.stations.iter_mut().zip([-5.0, 5.0]) {
+            station.position = Point { x: 5.0, y };
+        }
+        let steel = |y| beam_at(MaterialId::Steel, y);
+        let mut structure = Structure::from(vec![upright, steel(0.0), steel(0.25)]);
+        structure.joints = vec![JointSetting {
+            between: [PartId::Member(1), PartId::Member(2)],
+            near: Point { x: 5.0, y: 0.0 },
+            joint: JointType::Separate,
+        }];
+        let bill = cost_breakdown(&structure, &Site::default(), 4.0).unwrap();
+        let material = |material| CostItem::Material { material };
+        let expected = [
+            (material(MaterialId::Steel), 40.0, 1000.0),
+            (material(MaterialId::Timber), 20.0, 200.0),
+            (CostItem::Joints, 0.5, 500.0),
+        ];
+        assert_eq!(bill.lines.len(), expected.len(), "{bill:?}");
+        for (line, (item, amount, rate)) in bill.lines.iter().zip(expected) {
+            assert_eq!((line.item, line.rate), (item, rate));
+            assert!((line.amount - amount).abs() < 1e-6, "{line:?}");
+            assert!((line.cost - amount * rate).abs() < 1e-3, "{line:?}");
+        }
+        assert!((bill.total - 44_250.0).abs() < 1e-3);
     }
 
     #[test]
@@ -175,7 +276,8 @@ mod tests {
 
     #[test]
     fn empty_structure_is_free() {
-        let cost = structure_cost(&Structure::default(), &Site::default(), 4.0).unwrap();
-        assert!(cost == 0.0 && cost.is_sign_positive());
+        let bill = cost_breakdown(&Structure::default(), &Site::default(), 4.0).unwrap();
+        assert!(bill.total == 0.0 && bill.total.is_sign_positive());
+        assert_eq!(bill.lines, []);
     }
 }
