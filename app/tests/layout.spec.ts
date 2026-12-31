@@ -138,10 +138,14 @@ async function expectRoom(page: Page, state: string, goals: boolean): Promise<vo
 /** Tries every phone with the goals closed, then open, then closes them again. */
 async function expectRoomWithGoals(page: Page, state: string): Promise<void> {
   await expectRoom(page, state, false);
-  await press(page, 'Goals');
+  await press(page, 'Scenario');
   await expect(page.locator('.goals')).toBeVisible();
+  // While it opens, it is cut off.
+  await page
+    .locator('.goals')
+    .evaluate((list) => Promise.all(list.getAnimations().map((opening) => opening.finished)));
   await expectRoom(page, `${state} with goals`, true);
-  await press(page, 'Goals');
+  await press(page, 'Scenario');
 }
 
 /** Tries every phone with what the cost is made up of. */
@@ -540,6 +544,9 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   const end = await wholeTest(page);
   await timeline.fill(end);
   await expect(page.locator('.verdict')).toBeVisible();
+  // It opened by itself.
+  await expect(page.locator('.goals')).toBeVisible();
+  await press(page, 'Scenario');
   await expectRoomWithGoals(page, 'Test');
   for (const layer of ['Stress', 'Movement', 'Forces']) await press(page, layer);
   await expectRoomWithGoals(page, 'Test with every layer');

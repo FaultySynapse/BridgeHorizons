@@ -18,6 +18,9 @@ export interface Kept {
   achievements: readonly boolean[];
 }
 
+/** Milliseconds for which something new stands out. */
+const NEW_FOR = 8000;
+
 type Mark = 'open' | 'done' | 'missed';
 
 /** Each mark has a shape of its own, so that colour is not needed to tell them apart. */
@@ -34,16 +37,21 @@ const STANDING_MARKS: Record<AchievementStanding, Mark> = {
 };
 
 /**
- * A list of what the scenario asks for, folded away behind a button, and a line
- * with the verdict of a test.
+ * All about the scenario, folded away behind a button: its name, what it asks for and the way to the
+ * others. Also a line with the verdict of a test.
  */
 export class GoalPanel {
   /** Says whether the player has met the main goal, with any design. */
   private readonly goalHeading: HTMLElement;
   private readonly goalParts: HTMLLIElement[];
-  private readonly achievements: HTMLLIElement[];
+  private readonly achievements: HTMLElement[];
+  private readonly list = document.createElement('section');
+  private readonly others: HTMLButtonElement;
+  private readonly drawers: Drawers;
   private readonly verdict = document.createElement('p');
   private shown = '';
+  private kept: Kept | null = null;
+  private calming = 0;
 
   /**
    * The list goes in `root`, the button in `header`, and the verdict in `dock`. `drawers` opens it.
@@ -61,10 +69,12 @@ export class GoalPanel {
     supply: readonly string[],
     onScenarios: () => void,
   ) {
-    const list = document.createElement('section');
+    this.drawers = drawers;
+    this.others = button('All scenarios', onScenarios);
+    const { list, others } = this;
     list.className = 'goals';
     list.id = 'goals';
-    list.setAttribute('aria-label', 'Goals');
+    list.setAttribute('aria-label', 'Scenario');
     this.goalParts = goal.map(describeGoal).map(item);
     this.achievements = achievements.map((what) => {
       const element = item(describeAchievement(what));
@@ -73,11 +83,8 @@ export class GoalPanel {
     });
     const title = document.createElement('div');
     title.className = 'scenario sign';
-    const others = document.createElement('button');
-    others.type = 'button';
     others.className = 'sign-button';
-    others.append(icon('map'), 'Scenarios');
-    others.addEventListener('click', onScenarios);
+    others.prepend(icon('map'));
     title.append(name, others);
     const [heading, parts] = group('Goal', this.goalParts);
     heading.append(document.createElement('b'));
@@ -86,7 +93,7 @@ export class GoalPanel {
     if (supply.length > 0) list.append(...group('Materials and joints', supply.map(line)));
     if (achievements.length > 0) list.append(...group('Achievements', this.achievements));
 
-    const open = button('Goals', () => {});
+    const open = button('Scenario', () => {});
     open.className = 'goals-button panel';
     drawers.add(open, list);
     header.append(open);
@@ -98,7 +105,10 @@ export class GoalPanel {
   }
 
   /** Points out what the player already has, whatever becomes of the present design. */
-  showKept({ passed, achievements }: Kept): void {
+  showKept(kept: Kept): void {
+    this.calm();
+    this.kept = kept;
+    const { passed, achievements } = kept;
     tag(this.goalHeading, passed ? 'Passed' : '');
     achievements.forEach((earned, i) => {
       const element = this.achievements[i];
@@ -106,6 +116,38 @@ export class GoalPanel {
       if (token) setEarned(token, earned);
       tag(element, earned ? 'Earned' : '');
     });
+  }
+
+  /** As `showKept`, but opens the list, where what is new stands out for a while. */
+  celebrate(kept: Kept, opensScenarios: boolean): void {
+    const before = this.kept;
+    this.showKept(kept);
+    const fresh = this.achievements.filter(
+      (_, i) => kept.achievements[i] && !before?.achievements[i],
+    );
+    if (kept.passed && !before?.passed) fresh.unshift(this.goalHeading);
+    this.drawers.open(this.list);
+    this.scrollTo(fresh);
+    for (const element of opensScenarios ? [this.others, ...fresh] : fresh) {
+      element.toggleAttribute('data-new', true);
+    }
+    this.calming = window.setTimeout(() => this.calm(), NEW_FOR);
+  }
+
+  private calm(): void {
+    window.clearTimeout(this.calming);
+    for (const element of this.list.querySelectorAll('[data-new]')) {
+      element.removeAttribute('data-new');
+    }
+  }
+
+  /** Shows all of them, or as many as fit from the first. */
+  private scrollTo(items: readonly HTMLElement[]): void {
+    const [first] = items;
+    const last = items.at(-1);
+    if (!first || !last) return;
+    const end = last.offsetTop + last.offsetHeight - this.list.clientHeight;
+    this.list.scrollTop = Math.min(first.offsetTop, Math.max(end, 0));
   }
 
   /** Cheap to call for every frame of a test. */
@@ -141,7 +183,7 @@ function markOf(outcome: Outcome): Mark {
   return outcome.type === 'met' ? 'done' : 'missed';
 }
 
-function mark(item: HTMLLIElement | undefined, to: Mark): void {
+function mark(item: HTMLElement | undefined, to: Mark): void {
   if (!item) return;
   item.setAttribute('data-mark', to);
   const sign = item.querySelector('.mark');

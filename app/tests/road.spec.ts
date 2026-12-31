@@ -46,7 +46,7 @@ test('a vehicle does not drive on what is not marked', async ({ page }) => {
   await road(page).click();
   await press(page, 'Test');
   await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible();
-  await press(page, 'Goals');
+  await press(page, 'Scenario');
   await expect(page.getByText(/fell/i).first()).toBeVisible({ timeout: 30_000 });
 });
 

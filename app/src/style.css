@@ -84,27 +84,9 @@ body {
   cursor: pointer;
 }
 
-/* Points at where the breakdown opens. */
-.hud button::after {
-  content: "";
-  display: inline-block;
-  width: 0.375rem;
-  height: 0.375rem;
-  margin-left: 0.375rem;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  vertical-align: 0.1875rem;
-  rotate: 45deg;
-}
-
 /* Not green, which would look as if all were well when it is over budget. */
 .hud button[aria-expanded="true"] {
   background: #dfe5e8;
-}
-
-.hud button[aria-expanded="true"]::after {
-  vertical-align: 0;
-  rotate: 225deg;
 }
 
 .hud .budget {
@@ -353,8 +335,54 @@ body {
   pointer-events: auto;
 }
 
-/* What opens below the header: the list of goals or the cost, one at a time. */
+/* Points at where the panel opens. */
+.drawer-button::after {
+  content: "";
+  display: inline-block;
+  width: 0.375rem;
+  height: 0.375rem;
+  margin-left: 0.375rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  vertical-align: 0.1875rem;
+  rotate: 45deg;
+}
+
+.drawer-button[aria-expanded="true"]::after {
+  vertical-align: 0;
+  rotate: 225deg;
+}
+
+.drawer-button {
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+/* Joins an open panel to its button. */
+.drawer-post {
+  position: fixed;
+  /* Behind the layers, which can be in between. */
+  z-index: -1;
+  box-sizing: border-box;
+  width: 1.25rem;
+  margin-left: -0.625rem;
+  border: solid var(--ink);
+  border-width: 0 2px;
+  background: var(--sign-green);
+}
+
+#ui:has(> .cost-panel:not([hidden])) > .drawer-post {
+  background: #dfe5e8;
+}
+
+.drawer-post[hidden] {
+  display: none;
+}
+
+/* What opens below the header: all about the scenario, or the cost, one at a time. */
 .drawer {
+  position: relative;
   grid-row: 2;
   justify-self: start;
   margin: 0.5rem 0;
@@ -368,6 +396,27 @@ body {
 
 .drawer[hidden] {
   display: none;
+}
+
+/* Out of its button. The edge around it is outside its box. */
+.drawer:not([hidden]) {
+  animation: unfold 180ms ease-out;
+}
+
+@keyframes unfold {
+  from {
+    clip-path: inset(0 calc(100% - var(--from) - 2rem) 100% calc(var(--from) - 2rem));
+  }
+
+  to {
+    clip-path: inset(-0.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer:not([hidden]) {
+    animation-name: appear;
+  }
 }
 
 .goals h2 {
@@ -454,6 +503,40 @@ body {
   display: none;
 }
 
+/* What a test has just added. The colour stays without motion. */
+.goals [data-new] {
+  border-radius: 0.375rem;
+  box-shadow: 0 0 0 3px var(--sign-yellow);
+  animation: glow 1s ease-in-out infinite alternate;
+}
+
+.goals :is(li, h2)[data-new] {
+  background: #fdf0c8;
+}
+
+.goals [data-new] .medal {
+  animation: pop 1s ease-in-out infinite alternate;
+}
+
+@keyframes glow {
+  to {
+    box-shadow: 0 0 0 1px var(--sign-yellow);
+  }
+}
+
+@keyframes pop {
+  to {
+    scale: 1.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goals [data-new],
+  .goals [data-new] .medal {
+    animation: none;
+  }
+}
+
 .goals [data-mark="done"] .mark {
   color: var(--sign-green);
 }
@@ -530,12 +613,6 @@ body {
 .playback:not([hidden]),
 .toolbar.tools:not(.view-only) {
   animation: appear 200ms ease-out;
-}
-
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
 }
 
 .toolbar.tools button,
@@ -840,6 +917,15 @@ body {
     position: absolute;
     top: calc(100% + 0.5rem);
     left: 0;
+    padding: 0.25rem 0.375rem 0;
+    font-size: 0.8125rem;
+    line-height: 1;
+  }
+
+  /* Below the name, because there is no room beside it. */
+  .goals-button::after {
+    display: block;
+    margin: 0.125rem auto 0;
   }
 
   .drawer {
@@ -1194,7 +1280,8 @@ body {
   }
 
   .goals-button {
-    padding: 0 0.4rem;
+    padding-inline: 0.125rem;
+    font-size: 0.6875rem;
   }
 
   .drawer {

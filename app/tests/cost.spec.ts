@@ -42,9 +42,9 @@ test('pressing the cost shows amounts and rates that add up to it', async ({ pag
 
 test('the cost and the goals take turns', async ({ page }) => {
   await page.goto('./');
-  const goals = page.getByRole('region', { name: 'Goals' });
+  const goals = page.getByRole('region', { name: 'Scenario', exact: true });
   await costButton(page).click();
-  await press(page, 'Goals');
+  await press(page, 'Scenario');
   await expect(goals).toBeVisible();
   await expect(breakdown(page)).toBeHidden();
   await expect(costButton(page)).toHaveAttribute('aria-expanded', 'false');

@@ -93,7 +93,7 @@ import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
 import { Drawers } from './ui/drawers';
 import type { ScreenPoint } from './ui/gestures';
-import { GoalPanel } from './ui/goal-panel';
+import { GoalPanel, type Kept } from './ui/goal-panel';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
 import { ModeSwitch } from './ui/mode-switch';
@@ -154,7 +154,7 @@ ui.append(header);
 const modes = new Modes(modeChanged);
 // Before the cost, whose width changes, so that the switch never moves.
 const modeSwitch = new ModeSwitch(header, (mode) => modes.switchTo(mode));
-const drawers = new Drawers();
+const drawers = new Drawers(ui, header);
 const hud = new Hud(
   ui,
   header,
@@ -602,7 +602,7 @@ function keep(standings: AchievementStanding[]): void {
   const before = progress.all;
   if (!progress.addPass(scenario.id, earned)) return;
   progressBefore = before;
-  showKept();
+  goals.celebrate(keptHere(), scenariosOpened().length > 0);
   showToolbar();
 }
 
@@ -644,13 +644,22 @@ function updateMap(): void {
 }
 
 function showKept(): void {
+  goals.showKept(keptHere());
+}
+
+function keptHere(): Kept {
   const result = progress.of(scenario.id);
-  goals.showKept({
+  return {
     passed: result !== null,
     achievements: Object.keys(scenario.achievements).map(
       (key) => result?.achievements.includes(key) ?? false,
     ),
-  });
+  };
+}
+
+/** The names of those that the test on screen opened. */
+function scenariosOpened(): string[] {
+  return progressBefore ? newlyOpen(TREE, progressBefore, progress.all, dev.unlocksAll) : [];
 }
 
 /** What is on its way to the view: how the design stands, or the first moment of a test. */
@@ -753,9 +762,7 @@ function settled(): boolean {
 /** What to say about the test, or an empty string. */
 function testNote(): string {
   const { status } = designTest;
-  const opened = progressBefore
-    ? newlyOpen(TREE, progressBefore, progress.all, dev.unlocksAll)
-    : [];
+  const opened = scenariosOpened();
   switch (status.state) {
     case 'none':
       return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
@@ -764,7 +771,9 @@ function testNote(): string {
     case 'playing':
       return [
         ...(failedJoints.length > 0 ? ['A joint marked purple has started to give way'] : []),
-        ...(opened.length > 0 ? [`New under Goals, Scenarios: ${opened.join(', ')}`] : []),
+        ...(opened.length > 0
+          ? [`New scenario${opened.length > 1 ? 's' : ''}: ${opened.join(', ')}`]
+          : []),
         ...(status.gaveUp ? ['The simulation could not follow this any further'] : []),
       ].join('. ');
     case 'refused':
