@@ -6,6 +6,9 @@
     "useIgnoreFile": true,
     "root": ".."
   },
+  "files": {
+    "includes": ["**", "!textures"]
+  },
   "formatter": {
     "indentStyle": "space",
     "lineWidth": 100

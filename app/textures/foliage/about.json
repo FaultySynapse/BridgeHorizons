@@ -1,0 +1,9 @@
+{
+  "use": "Leaves of trees and bushes. Light grey only, because the game adds the colour",
+  "order": 17,
+  "metres": 2,
+  "maps": ["colour"],
+  "moves": [1, 1],
+  "status": "needs generation run",
+  "rounds": []
+}

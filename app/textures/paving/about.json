@@ -1,0 +1,9 @@
+{
+  "use": "City ground",
+  "order": 16,
+  "metres": 4,
+  "maps": ["colour"],
+  "moves": [1, 1],
+  "status": "needs generation run",
+  "rounds": []
+}

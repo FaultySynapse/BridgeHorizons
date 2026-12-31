@@ -1,24 +1,29 @@
 import { IcosahedronGeometry, Mesh } from 'three';
 import { random } from '../../textures';
-import { type Buried, bury, CHEST, COWBOY_DINOSAUR, MINE_CART, SAUCER } from '../buried';
-import {
-  type Course,
-  cutBank,
-  floorOf,
-  footings,
-  plain,
-  rimOf,
-  type Step,
-  sideOfGap,
-} from '../ground';
+import { type Buried, bury } from '../buried/buried';
+import { FOSSILS, MINE_CART } from '../buried/finds';
+import { CHEST, COWBOY_DINOSAUR, SAUCER } from '../buried/jokes';
+import { type Course, cutBank, footings, plain, rimOf, type Step, sideOfGap } from '../ground';
 import { hills, mesa } from '../horizon';
 import { birds } from '../motion';
 import { type Planted, plant } from '../plants';
 import { section } from '../section';
 import { Batch } from '../shapes';
 import type { Template } from '../template';
+import { bedAtCut, type River, river } from '../water';
 
-const BURIED: Buried = { left: [COWBOY_DINOSAUR, CHEST], right: [MINE_CART, SAUCER] };
+const WATER: River = {
+  surface: 'mud',
+  speed: 1.1,
+  depth: 2.5,
+  bed: 'gravel',
+  stones: 90,
+  stone: 0x9c6a50,
+};
+const BURIED: Buried = {
+  left: [[FOSSILS, COWBOY_DINOSAUR, CHEST]],
+  right: [[MINE_CART, FOSSILS, SAUCER]],
+};
 
 const FAR = 640;
 /** Where they are to the right and behind, and how wide and high, in metres. */
@@ -90,10 +95,10 @@ export const canyon: Template = (place) => {
       ...plain(bank, COURSE, place, { land: 'sand', far: FAR }),
       ...sideOfGap(bank, COURSE, place, { face: 'desert', far: FAR, steps }),
     ]),
-    ...footings(place, 'desert'),
-    ...section(place, 'desert'),
+    ...footings(place, 'desert', WATER.depth),
+    ...section(place, 'desert', bedAtCut(place, WATER)),
     ...bury(place, BURIED),
-    ...floorOf(place, 'mud', { speed: 1.1 }),
+    ...river(place, COURSE, WATER),
     ...rocks.meshes(surfaces('plain')),
     ...plant('bush', bushes, surfaces, 'shadeOnGrass'),
     ...hills(place, { surface: 'sandHills', from: 640, rise: 34 }),

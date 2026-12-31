@@ -35,7 +35,8 @@ const NOISE = /* glsl */ `
 
 /**
  * Noise splits the surface into areas, which each take the picture from another place, and fade into
- * their neighbours. So every pixel blends two places. All pictures of a material use the same ones.
+ * their neighbours. So pixels where two areas meet blend two places, and most need only one, which is
+ * quicker. All pictures of a material use the same ones.
  */
 const places = ([across, up]: readonly [number, number]) => /* glsl */ `
   vec2 placeA, placeB, slopeX, slopeY;
@@ -49,14 +50,13 @@ const places = ([across, up]: readonly [number, number]) => /* glsl */ `
     const vec2 far = vec2(0.618034, 0.754878) * vec2(${across}, ${up});
     placeA = fract(area * far);
     placeB = fract((area + 1.0) * far);
-    shareB = smoothstep(0.25, 0.75, level - area);
+    shareB = smoothstep(0.3, 0.7, level - area);
   }
   vec4 pictureAt(sampler2D picture, vec2 uv) {
-    return mix(
-      textureGrad(picture, uv + placeA, slopeX, slopeY),
-      textureGrad(picture, uv + placeB, slopeX, slopeY),
-      shareB
-    );
+    if (shareB <= 0.0) return textureGrad(picture, uv + placeA, slopeX, slopeY);
+    vec4 b = textureGrad(picture, uv + placeB, slopeX, slopeY);
+    if (shareB >= 1.0) return b;
+    return mix(textureGrad(picture, uv + placeA, slopeX, slopeY), b, shareB);
   }
 `;
 
@@ -102,6 +102,16 @@ export function varied(shader: string, { shift = [0, 0], shade = 0 }: Variation)
   return changed;
 }
 
+let isHiding = true;
+
+/**
+ * Whether repeats are hidden at all. It makes a picture without a graphics card a third slower. Set
+ * this before anything is drawn. All materials share it.
+ */
+export function hideRepeats(hide: boolean): void {
+  isHiding = hide;
+}
+
 /**
  * Hides that the pictures of a material repeat. It needs a `map`, and its other pictures have to be as
  * large as that. Call this after anything else that changes how the shader looks up its pictures.
@@ -111,9 +121,9 @@ export function unrepeated<M extends Material>(material: M, variation: Variation
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     onBeforeCompile.call(material, shader, renderer);
-    shader.fragmentShader = varied(shader.fragmentShader, variation);
+    if (isHiding) shader.fragmentShader = varied(shader.fragmentShader, variation);
   };
   // The renderer shares programs between materials with the same key.
-  material.customProgramCacheKey = () => `${key} ${JSON.stringify(variation)}`;
+  material.customProgramCacheKey = () => (isHiding ? `${key} ${JSON.stringify(variation)}` : key);
   return material;
 }

@@ -12,9 +12,10 @@
     "build": "npm run build:wasm && tsc && vite build",
     "lint": "biome ci .",
     "format": "biome check --write .",
-    "test": "vitest run src",
+    "test": "vitest run src scripts",
     "test:e2e": "playwright test",
-    "optimize": "node trials/optimize.mjs"
+    "optimize": "node trials/optimize.mjs",
+    "textures": "node scripts/textures.mjs"
   },
   "dependencies": {
     "@fontsource-variable/overpass": "6.0.2",
