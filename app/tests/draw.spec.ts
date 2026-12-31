@@ -241,7 +241,7 @@ test('the keyboard reaches every height profile', async ({ page, hasTouch }) => 
 
 test('selects a member again to restyle or delete it', async ({ page, hasTouch }) => {
   await drawAcross(page, hasTouch);
-  await tap(page, hasTouch, 0.5, 0.15);
+  await tap(page, hasTouch, 0.5, 0.25);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
   await tap(page, hasTouch, 0.5, 0.4);
   const concrete = await settledCost(page);

@@ -169,6 +169,7 @@ test('says how near a joint is to giving way, and when it does', async ({ page, 
 test('a joint that is pulled too hard is marked while stress shows', async ({ page, hasTouch }) => {
   await pickLeftJoint(page, hasTouch);
   await type(page).selectOption('glued');
+  await showStress(page);
   await toggleTool(page, 'Loads');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const heavier = page.getByRole('button', { name: 'Heavier' });

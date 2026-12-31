@@ -61,6 +61,9 @@ class SlowEngine {
           })),
           joints: [],
           cost: stations.length,
+          costLines: [
+            { item: { type: 'joints' }, amount: stations.length, rate: 1, cost: stations.length },
+          ],
           goal: goal.map(() => ({ type: 'met' as const, time: 0 })),
           achievements: achievements.map(() => 'possible' as const),
           road: route
@@ -132,7 +135,12 @@ test('asks one question at a time, and then about the newest design', async () =
   expect(engine.questions).toBe(1);
   await engine.answerAll();
   expect(editor.design.structure.members).toHaveLength(2);
-  expect(latest()).toMatchObject({ active: null, problem: null, cost: 4 });
+  expect(latest()).toMatchObject({
+    active: null,
+    problem: null,
+    cost: 4,
+    costLines: [{ cost: 4 }],
+  });
 });
 
 test('a possible shape is not overwritten by the impossible one before it', async () => {

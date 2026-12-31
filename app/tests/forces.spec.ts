@@ -4,6 +4,7 @@ import {
   drawThickBridge,
   openWithTruck,
   press,
+  results,
   screenshot,
   showStress,
   toggleTool,
@@ -51,7 +52,7 @@ test('the forces layer shows weight and the ground, also in Test', async ({ page
   await drawStrongBridge(page);
   await page.keyboard.press('Escape');
   await showStress(page);
-  await expect(page.getByRole('button', { name: 'Stress', exact: true })).toBeVisible();
+  await expect(results(page)).toBeVisible();
   expect((await arrows(page)).ground).toBe(0);
   await press(page, 'Forces');
   const shown = async () => {
@@ -76,7 +77,6 @@ test('each load and each wheel presses with an arrow of its own', async ({ page 
   await drawThickBridge(page);
   await page.keyboard.press('Escape');
   await toggleTool(page, 'Loads');
-  await press(page, 'Stress');
   await press(page, 'Forces');
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await page.mouse.click(0.4 * width, 0.5 * height);

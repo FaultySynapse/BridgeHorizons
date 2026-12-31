@@ -31,9 +31,9 @@
   touch-action: none;
 }
 
-/* On a phone the list needs the room. */
+/* On a phone an open drawer needs the room. */
 @media (max-width: 34.99rem), (max-height: 30rem) {
-  #ui:has(> .goals:not([hidden])) > .point-menu {
+  #ui:has(> .drawer:not([hidden])) > .point-menu {
     visibility: hidden;
   }
 }
