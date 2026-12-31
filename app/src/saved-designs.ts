@@ -72,8 +72,11 @@ export function parseStructure(text: string | null): Structure | null {
             ({ crossings, onLeft }) =>
               crossings
                 .flat()
-                .every(({ along, across, turn }) => [along, across, turn].every(Number.isFinite)) &&
-              Array.isArray(onLeft),
+                .every(
+                  ({ along, across, turn, past, isRound }) =>
+                    [along, across, turn, past].every(Number.isFinite) &&
+                    typeof isRound === 'boolean',
+                ) && Array.isArray(onLeft),
           ),
       ) &&
       saved.members.every(

@@ -93,11 +93,16 @@ export interface PartMark {
   onLeft: boolean[];
 }
 
-/** Where a member crosses another: shares of both lengths, and the sine of the angle. */
+/**
+ * Where a member crosses another: shares of both lengths, the sine of the angle, how far
+ * past it the part is, and whether the part goes round it.
+ */
 export interface Crossing {
   along: number;
   across: number;
   turn: number;
+  past: number;
+  isRound: boolean;
 }
 
 export interface Structure {
