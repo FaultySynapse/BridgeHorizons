@@ -201,6 +201,12 @@ impl LargeElement {
         (self.yielding).map_or(f64::INFINITY, |y| y.stress + y.hardening * stretch)
     }
 
+    /// The same for the most shear stress in ground.
+    pub fn most_shear(&self) -> f64 {
+        let slid = self.lasting.iter().map(|l| l.amount).fold(0.0, f64::max);
+        (self.shearing).map_or(f64::INFINITY, |s| s.limit(slid))
+    }
+
     /// Stress at some local positions, for ground on the area it has now. Lasting strain is blended
     /// between integration points.
     pub fn stresses_at<const N: usize>(
