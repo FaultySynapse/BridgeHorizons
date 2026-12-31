@@ -2,6 +2,7 @@ import type { Achievement, Route, Site, Vehicle } from '../engine';
 import type { Access } from '../progress';
 import { describeAchievement, nameAchievement } from './goal-text';
 import { type IconName, icon } from './icons';
+import { medal, setEarned } from './medal';
 import { sketchSite } from './site-sketch';
 
 /** One scenario in the tree. */
@@ -182,10 +183,9 @@ function listElement(): HTMLUListElement {
 function token(what: Achievement, earned: boolean): HTMLLIElement {
   const element = document.createElement('li');
   element.className = 'token';
-  element.setAttribute('data-earned', String(earned));
   element.title = describeAchievement(what);
-  const disc = document.createElement('i');
-  disc.append(icon(tokenIcon(what)));
+  const disc = medal(what);
+  setEarned(disc, earned);
   const short = document.createElement('span');
   short.setAttribute('aria-hidden', 'true');
   short.textContent = nameAchievement(what);
@@ -194,19 +194,6 @@ function token(what: Achievement, earned: boolean): HTMLLIElement {
   full.textContent = `${describeAchievement(what)}, ${earned ? 'earned' : 'not earned'}`;
   element.append(disc, short, full);
   return element;
-}
-
-function tokenIcon(what: Achievement): IconName {
-  switch (what.type) {
-    case 'costsAtMost':
-      return 'cost';
-    case 'keepsClearOfFailure':
-      return 'margin';
-    case 'madeOnlyOf':
-      return what.materials[0] ?? 'concrete';
-    case 'withoutJoints':
-      return 'joints';
-  }
 }
 
 function road(way: 'to' | 'past', built: boolean): HTMLElement {

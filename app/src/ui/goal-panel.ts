@@ -1,5 +1,7 @@
 import type { Achievement, AchievementStanding, GoalPart, Outcome } from '../engine';
 import { describeAchievement, describeFailure, describeGoal } from './goal-text';
+import { icon } from './icons';
+import { medal, setEarned } from './medal';
 
 export interface GoalState {
   verdict: 'undecided' | 'passed' | 'failed';
@@ -30,7 +32,7 @@ const STANDING_MARKS: Record<AchievementStanding, Mark> = {
 };
 
 /**
- * PLACEHOLDER: a plain list of what the scenario asks for, folded away behind a button, and a line
+ * A list of what the scenario asks for, folded away behind a button, and a line
  * with the verdict of a test.
  */
 export class GoalPanel {
@@ -53,17 +55,22 @@ export class GoalPanel {
     onScenarios: () => void,
   ) {
     const list = document.createElement('section');
-    list.className = 'goals';
+    list.className = 'goals panel';
     list.id = 'goals';
     list.setAttribute('aria-label', 'Goals');
     list.hidden = true;
     this.goalParts = goal.map(describeGoal).map(item);
-    this.achievements = achievements.map(describeAchievement).map(item);
+    this.achievements = achievements.map((what) => {
+      const element = item(describeAchievement(what));
+      element.prepend(medal(what));
+      return element;
+    });
     const title = document.createElement('div');
-    title.className = 'scenario';
+    title.className = 'scenario sign';
     const others = document.createElement('button');
     others.type = 'button';
-    others.textContent = 'Scenarios';
+    others.className = 'sign-button';
+    others.append(icon('map'), 'Scenarios');
     others.addEventListener('click', onScenarios);
     title.append(name, others);
     list.append(title, ...group('Goal', this.goalParts));
@@ -71,7 +78,7 @@ export class GoalPanel {
 
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'goals-button';
+    button.className = 'goals-button panel';
     button.textContent = 'Goals';
     button.setAttribute('aria-controls', list.id);
     button.setAttribute('aria-expanded', 'false');
@@ -84,7 +91,7 @@ export class GoalPanel {
     header.append(button);
     root.append(list);
 
-    this.verdict.className = 'verdict';
+    this.verdict.className = 'verdict sign';
     this.verdict.setAttribute('role', 'status');
     dock.append(this.verdict);
   }
@@ -93,7 +100,10 @@ export class GoalPanel {
   showKept({ passed, achievements }: Kept): void {
     for (const part of this.goalParts) tag(part, passed ? 'Passed' : '');
     achievements.forEach((earned, i) => {
-      tag(this.achievements[i], earned ? 'Earned' : '');
+      const element = this.achievements[i];
+      const token = element?.querySelector('.medal');
+      if (token) setEarned(token, earned);
+      tag(element, earned ? 'Earned' : '');
     });
   }
 
@@ -133,7 +143,7 @@ function markOf(outcome: Outcome): Mark {
 function mark(item: HTMLLIElement | undefined, to: Mark): void {
   if (!item) return;
   item.setAttribute('data-mark', to);
-  const sign = item.querySelector('i');
+  const sign = item.querySelector('.mark');
   if (!sign) return;
   sign.textContent = MARKS[to].sign;
   sign.setAttribute('aria-label', MARKS[to].name);
@@ -147,6 +157,7 @@ function tag(item: HTMLLIElement | undefined, text: string): void {
 function item(text: string): HTMLLIElement {
   const element = document.createElement('li');
   const sign = document.createElement('i');
+  sign.className = 'mark';
   sign.setAttribute('role', 'img');
   const words = document.createElement('span');
   words.textContent = text;

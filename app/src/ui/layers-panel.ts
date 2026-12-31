@@ -36,7 +36,7 @@ export interface AnalysisSummary {
 }
 
 /**
- * PLACEHOLDER: plain switches and a legend until the interface is designed. Stress is a percentage
+ * Switches for the layers, and their legends. PLACEHOLDER: stress is a percentage
  * of what the material can take until v decides how technical it should be (#18).
  */
 export class LayersPanel {
@@ -73,7 +73,7 @@ export class LayersPanel {
     this.strainEnds = row('limits', '', '0', '');
     this.strainLegend = strainLegend(stress, this.strainEnds);
     this.forceKey = forceKey(forces);
-    this.panel.className = 'layers';
+    this.panel.className = 'layers panel';
     this.panel.setAttribute('aria-label', 'Layers');
     const switches = document.createElement('div');
     switches.className = 'switches';

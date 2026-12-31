@@ -304,3 +304,40 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   await press(page, 'Forces');
   await expectRoomWithGoals(page, 'Test with every layer');
 });
+
+test('the tools are large enough to press on phones', async ({ page }) => {
+  // What fits: fingers want 44 px, but there are eight in a row.
+  for (const [width, least] of [
+    [320, 34],
+    [360, 38],
+    [390, 42],
+    [412, 44],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    const buttons = await page.locator('.tools button').all();
+    expect(buttons).toHaveLength(8);
+    for (const button of buttons) {
+      const box = await button.boundingBox();
+      expect.soft(box?.width, `${width}`).toBeGreaterThanOrEqual(least);
+      expect.soft(box?.height, `${width}`).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
+test('high contrast shows which tool is active', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await press(page, 'Build');
+  const colour = (name: string) =>
+    page
+      .getByRole('button', { name, exact: true })
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+  const highlight = await page.evaluate(() => {
+    const sample = document.createElement('div');
+    sample.style.cssText = 'forced-color-adjust: none; background: Highlight';
+    document.body.append(sample);
+    return getComputedStyle(sample).backgroundColor;
+  });
+  await expect.poll(() => colour('Build')).toBe(highlight);
+  await expect.poll(() => colour('Design')).toBe(highlight);
+  expect(await colour('Joint')).not.toBe(highlight);
+});
