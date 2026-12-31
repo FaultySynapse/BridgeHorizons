@@ -109,11 +109,19 @@ function hills(colour: Rgb, seed: number): Material {
 /** How much of what is built below the bottom of the gap that hides in front of the bridge. */
 const THIN = 0.5;
 
+/** How a surface gets thinner in front of the bridge. */
+interface Thinner {
+  /** The metres it takes. */
+  readonly over: number;
+  /** How much less it hides while colours stand for stress. */
+  readonly less: number;
+}
+
 /**
  * Lets more show through what is in front of the bridge, where it would hide what is built below, and
- * even more while that has colours that stand for stress. It gets thinner over so many metres.
+ * even more while that has colours that stand for stress.
  */
-function thinInFront(material: Material, front: number, over: number): Material {
+function thinInFront(material: Material, front: number, { over, less }: Thinner): Material {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -129,12 +137,12 @@ function thinInFront(material: Material, front: number, over: number): Material 
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float thin = ${THIN.toFixed(2)} - 0.2 * fade;
+        float thin = max(0.0, ${THIN.toFixed(2)} - ${less.toFixed(2)} * fade);
         diffuseColor.a = min(diffuseColor.a, mix(1.0, thin, smoothstep(
           ${(FACE * front - over).toFixed(4)}, ${(FACE * front).toFixed(4)}, ahead)));`,
       );
   };
-  material.customProgramCacheKey = () => `${key} thin in front of ${front} ${over}`;
+  material.customProgramCacheKey = () => `${key} thin in front of ${front} ${over} ${less}`;
   return material;
 }
 
@@ -417,7 +425,7 @@ const MAKE = {
   strata,
   river: () => water([48, 72, 82], 0.6, 'water'),
   sea: () => water([36, 66, 84], 0.45, 'water'),
-  /** Seen from the side as well, with what stands in it. */
+  /** On the ground that the player builds on. */
   stream: () => water([62, 88, 92], 0.45, 'water'),
   /** Ground with the colours that it brings. */
   relief: () => wide({ map: grain(blades(), [255, 255, 255], 0.62, 0.5), vertexColors: true }),
@@ -470,14 +478,15 @@ const MAKE = {
 } satisfies Record<string, (front: number) => Material>;
 
 /** What the player can build below, so it lets that show. */
-const SEEN_THROUGH: ReadonlyMap<string, number> = new Map([
-  ['apron', 0.01],
-  ['tarmac', 0.01],
-  ['lane', 0.01],
-  ['river', 9],
-  ['sea', 9],
-  ['mud', 9],
-  ['stream', 9],
+const SEEN_THROUGH: ReadonlyMap<string, Thinner> = new Map([
+  ['apron', { over: 0.01, less: 0.2 }],
+  ['tarmac', { over: 0.01, less: 0.2 }],
+  ['lane', { over: 0.01, less: 0.2 }],
+  ['river', { over: 9, less: 0.2 }],
+  ['sea', { over: 9, less: 0.2 }],
+  ['mud', { over: 9, less: 0.2 }],
+  // In front of ground that is stressed itself, so all of it goes, or the colours would not be right.
+  ['stream', { over: 9, less: 1 }],
 ]);
 
 export type SurfaceName = keyof typeof MAKE | 'road';
@@ -494,8 +503,8 @@ export function makeSurfaces({ inner, front }: Room): Surfaces {
     if (isSolid) material = solid(find(name));
     else if (name === 'road') material = lit({ map: asphalt(2 * inner) });
     else material = MAKE[name](front);
-    const over = SEEN_THROUGH.get(name);
-    if (!isSolid && over) thinInFront(material, front, over);
+    const thinner = SEEN_THROUGH.get(name);
+    if (!isSolid && thinner) thinInFront(material, front, thinner);
     made.set(key, material);
     return material;
   };

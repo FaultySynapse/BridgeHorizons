@@ -17,7 +17,7 @@ import { Grid } from '../grid';
 import { type Ground, landAround } from './land';
 import { Motion } from './motion';
 import { bedsAtCut, lieOf } from './relief';
-import { Scenery } from './scenery';
+import { FADED, Scenery } from './scenery';
 import { DRAWN } from './section';
 import { makeSurfaces, TRAFFIC_ENDS } from './surfaces';
 import { TRAFFIC } from './templates/city-road';
@@ -304,8 +304,12 @@ test('what is built below the bottom of the gap shows, but not the cut there', (
       return shader.fragmentShader;
     });
     for (const [i, mesh] of ahead.entries()) {
-      const thin = /float thin = ([\d.]+) - 0.2 \* fade/.exec(looks[i] ?? '');
-      expect(Number(thin?.[1])).toBeLessThanOrEqual(0.5);
+      const thin = /float thin = max\(0.0, ([\d.]+) - ([\d.]+) \* fade\)/.exec(looks[i] ?? '');
+      const [most, less] = [Number(thin?.[1]), Number(thin?.[2])];
+      expect(most).toBeLessThanOrEqual(0.5);
+      expect(less).toBeGreaterThan(0);
+      // Nothing may change colours that stand for the stress in the ground behind it.
+      if (followsGround(backdrop)) expect(most - less * FADED).toBeLessThanOrEqual(0);
       // Nothing makes it thicker again after that.
       expect(looks[i]?.lastIndexOf('diffuseColor.a =')).toBe(
         looks[i]?.indexOf('diffuseColor.a = min('),

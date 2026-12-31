@@ -1,10 +1,10 @@
 import {
   BufferAttribute,
   Color,
-  ExtrudeGeometry,
   Mesh,
   PlaneGeometry,
   Shape,
+  ShapeGeometry,
   Vector2,
   Vector3,
 } from 'three';
@@ -212,7 +212,7 @@ export function waterOn(
   return shaded([...top, ...beds]);
 }
 
-/** What the ground that the player builds on lies on, down to the floor. */
+/** The cut through what the ground that the player builds on lies on, down to the floor. */
 export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
   const { relief, floor, room, surfaces } = place;
   const face = FACE * room.front;
@@ -233,12 +233,9 @@ export function bedrock(place: Place, surface: SurfaceName): Mesh[] {
     stretches.map((top) => {
       const [left = 0, right = 0] = [top[0]?.x, top.at(-1)?.x];
       const bottom = [new Vector2(right, floor - LAP), new Vector2(left, floor - LAP)];
-      const block = new ExtrudeGeometry(new Shape([...top, ...bottom]), {
-        depth: face + room.front,
-        bevelEnabled: false,
-      });
-      byPlace(block.translate(0, 0, -room.front));
-      const mesh = new Mesh(block, surfaces(surface));
+      const front = new ShapeGeometry(new Shape([...top, ...bottom]));
+      byPlace(front.translate(0, 0, face));
+      const mesh = new Mesh(front, surfaces(surface));
       mesh.renderOrder = DRAWN.footing;
       return mesh;
     }),
