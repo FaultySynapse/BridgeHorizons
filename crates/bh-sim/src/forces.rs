@@ -143,6 +143,36 @@ pub(crate) fn from_ground(
         add([a, b], share, true, force);
         add([b, a], share, true, force.map(|f| -f));
     }
+    // An edge where nothing presses or holds just now is listed too, so that there are always as many.
+    for contact in &model.contacts {
+        let ([point, ..], [(line, _), ..]) = (&contact.points[..], &contact.line[..]) else {
+            continue;
+        };
+        for (on_member, other) in [
+            (*point, *line),
+            (
+                MaterialPoint {
+                    element: *line,
+                    local: [0.0; 2],
+                },
+                point.element,
+            ),
+        ] {
+            let (a, b) = (part_of(on_member.element), part_of(other));
+            if a < member_count && b >= member_count {
+                sums.entry((a, b, true)).or_insert_with(|| {
+                    let at = model.mesh.position(on_member.element, on_member.local);
+                    let shift = model.mesh.value_at(displacements, on_member);
+                    let nothing = OutsideForce {
+                        at,
+                        shift,
+                        newtons: [0.0; 2],
+                    };
+                    (nothing, 1.0)
+                });
+            }
+        }
+    }
     (sums.into_values())
         .map(|(sum, shares)| OutsideForce {
             at: sum.at.map(|v| v / shares),

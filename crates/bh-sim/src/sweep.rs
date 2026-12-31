@@ -11,9 +11,12 @@ use crate::round::Circle;
 pub(crate) const ACROSS: usize = 2;
 /// Metres. Soil is meshed as finely as this at its top, because it slides along bands there.
 const SOIL_ELEMENT: f64 = 0.5;
-/// Metres. The same for hard ground, all the way down. Cracks run between elements, so larger ones would
-/// leave a narrow piling with no way to break but level.
-const PILING_ELEMENT: f64 = 0.5;
+/// Metres. The same for hard ground, all the way down. Smaller ones find such high stress where a member
+/// presses on its corners that it would chip under ordinary bridges.
+const PILING_ELEMENT: f64 = 1.0;
+/// Elements that hard ground has at least, both ways. Cracks run between them, so with fewer a narrow
+/// piling could hardly break but level.
+const ACROSS_PILING: f64 = 4.0;
 /// How many times as deep each layer of soil is as the one above it. Small elements all the way down
 /// would take far longer, and what stands on the soil shears it most near the top. That is its left
 /// edge, so soil has to be drawn from left to right.
@@ -81,8 +84,13 @@ pub(crate) fn sweep(
 /// The same for a block of hard ground, which is far thicker than most members.
 pub(crate) fn sweep_piling(member: &Member, edges: &[[Point; 2]]) -> Result<Swept, ModelError> {
     let deepest = (member.stations.iter()).fold(0.0, |most: f64, s| most.max(s.height));
-    // As many as fit an element of about that size, up to rounding.
-    let across = (deepest / PILING_ELEMENT - 0.1).ceil() as usize;
+    let long: f64 = (member.stations.windows(2))
+        .map(|w| w[1].position - w[0].position)
+        .map(|way| way.x.hypot(way.y))
+        .sum();
+    let element = PILING_ELEMENT.min(deepest.min(long) / ACROSS_PILING);
+    // Up to rounding.
+    let across = (deepest / element - 0.1).ceil() as usize;
     sweep_as(member, 0, edges, across.clamp(ACROSS, MAX_ACROSS))
 }
 

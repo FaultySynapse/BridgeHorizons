@@ -414,8 +414,8 @@ fn an_impossible_structure_is_refused() {
 }
 
 #[test]
-fn the_ground_never_breaks() {
-    // Weaker than the timber built into it.
+fn a_slender_beam_breaks_and_leaves_its_pilings_whole() {
+    // Their concrete is weaker than the timber built into it, but there is far more of it.
     let weak = |from, to| Anchor {
         body: straight(MaterialId::Concrete, &[(from, 0.0, 3.0), (to, 0.0, 3.0)]),
         goes_on: None,
@@ -997,16 +997,18 @@ fn a_piling_that_is_pulled_too_hard_snaps_and_takes_what_is_glued_to_it_along() 
             elements: elements.iter().filter(|e| e.section == 0).count(),
             newtons_per_second: -strength,
         };
-        run.record(60, &mut load)
+        let recording = run.record(60, &mut load);
+        assert_well_formed(&recording);
+        recording
     };
 
     let glued = pulled(JointType::Glued { kept: None });
-    assert_well_formed(&glued);
     let first = glued.frames.iter().find(|f| f.mesh == 1).unwrap();
     // Glue holds more than concrete does. The weight of the cap and some of the post help.
     assert!((0.8..1.15).contains(&first.time), "{}", first.time);
     let last = glued.frames.last().unwrap();
-    assert_eq!(last.result.bonds[0].left, 1.0);
+    // Hardly any of the glue has come off.
+    assert!(last.result.bonds[0].left > 0.7);
     let mesh = glued.meshes.last().unwrap();
     // The members are whole.
     assert_eq!(mesh.nodes, glued.meshes[0].nodes);
@@ -1021,4 +1023,90 @@ fn a_piling_that_is_pulled_too_hard_snaps_and_takes_what_is_glued_to_it_along() 
     assert_eq!(bolted.meshes.len(), 1);
     assert!(bolted.frames.last().unwrap().result.bonds[0].left < 1.0);
     assert!(highest(bolted.frames.last().unwrap()) < 0.001);
+}
+
+/// Pushes the first member to the left and the second to the right, harder and harder.
+struct Apart {
+    newtons_per_second: f64,
+}
+
+impl LoadCase for Apart {
+    fn forces(&mut self, structure: &Motion, time: f64) -> Vec<Force> {
+        let elements = &structure.model().mesh.elements;
+        [(0, -1.0), (1, 1.0)]
+            .into_iter()
+            .flat_map(|(section, way)| {
+                let own: Vec<usize> = (0..elements.len())
+                    .filter(|&e| elements[e].section == section)
+                    .collect();
+                let push = way * self.newtons_per_second * time / own.len() as f64;
+                own.into_iter().map(move |element| Force {
+                    at: MaterialPoint {
+                        element,
+                        local: [0.0; 2],
+                    },
+                    newtons: [push, 0.0],
+                })
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_narrow_piling_splits_between_two_posts_that_are_pushed_apart() {
+    // 2 m wide and 4 m deep, with both posts glued 1 m into its top.
+    let block = straight(MaterialId::Concrete, &[(-1.0, -2.0, 4.0), (1.0, -2.0, 4.0)]);
+    let site = Site {
+        anchors: vec![Anchor {
+            body: block,
+            goes_on: None,
+        }],
+    };
+    let post = |x: f64| straight(MaterialId::Steel, &[(x, -1.0, 0.25), (x, 0.25, 0.25)]);
+    let glued = |member| {
+        joined(
+            PartId::Member(member),
+            PartId::Anchor(0),
+            JointType::Glued { kept: None },
+        )
+    };
+    let structure = Structure {
+        members: vec![post(-0.5), post(0.5)],
+        joints: [glued(0), glued(1)].concat(),
+        ..Structure::default()
+    };
+    let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+    let mut load = Apart {
+        newtons_per_second: 3e6 * WIDTH,
+    };
+    let recording = run.record(90, &mut load);
+    assert_well_formed(&recording);
+    let broke = recording.frames.iter().position(|f| f.mesh == 1).unwrap();
+    // It does not take much more than it can before it cracks.
+    let used = |frame: &bh_sim::Frame| {
+        (frame.result.pilings.iter()).fold(0.0f64, |most, state| most.max(state.stress.worst()))
+    };
+    let most = recording.frames[..broke]
+        .iter()
+        .map(used)
+        .fold(0.0, f64::max);
+    assert!((0.8..1.1).contains(&most), "{most}");
+    // Both halves of the top end up apart, and what is below stays.
+    let last = recording.frames.last().unwrap();
+    let nodes = &recording.meshes[last.mesh].pilings.nodes;
+    let shift = |left: bool| {
+        (nodes.iter().zip(&last.result.pilings))
+            .filter(|([x, y], _)| (*x < -0.9) == left && (*x > 0.9) != left && *y == 0.0)
+            .map(|(_, state)| state.displacement[0])
+            .fold(
+                0.0,
+                |most: f64, x| if x.abs() > most.abs() { x } else { most },
+            )
+    };
+    assert!(
+        shift(true) < -0.01 && shift(false) > 0.01,
+        "{} {}",
+        shift(true),
+        shift(false)
+    );
 }

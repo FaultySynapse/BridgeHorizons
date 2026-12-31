@@ -43,8 +43,9 @@ interface Seated {
 }
 
 /**
- * The hard ground on the near side, cut to fit what is joined to it, with all that is fixed to it. None
- * of it moves in a test, so that a member that comes off leaves its seat empty. For looks only.
+ * The hard ground on the near side, cut to fit what is joined to it, with all that is fixed to it. It
+ * stays there in a test unless it cracks, so that a member that comes off leaves its seat empty. For
+ * looks only.
  */
 export function groundwork(
   anchors: readonly MemberShape[],

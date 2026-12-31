@@ -312,11 +312,18 @@ test('drawing the ground again lets go of what was there', () => {
   bridge.setGround([BANK]);
   const view = new GroundView();
   view.set(bridge.groundPieces);
-  const [first] = view.object.children as Mesh[];
-  expect(view.object.children).toHaveLength(2);
+  const drawn = () => {
+    const meshes: Mesh[] = [];
+    view.object.traverse((object) => {
+      if (object instanceof Mesh) meshes.push(object);
+    });
+    return meshes;
+  };
+  const [first] = drawn();
+  expect(drawn()).toHaveLength(2);
   let disposed = 0;
   first?.geometry.addEventListener('dispose', () => disposed++);
   view.set(bridge.groundPieces);
   expect(disposed).toBeGreaterThan(0);
-  expect(view.object.children).toHaveLength(2);
+  expect(drawn()).toHaveLength(2);
 });

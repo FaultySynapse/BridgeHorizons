@@ -84,6 +84,10 @@ test('hard ground stands still until it cracks, and then its pieces move', () =>
   view.move(moved([4, 5, 6, 7], 8, 1), 2);
   expect(farthest(view)).toBeCloseTo(4);
 
+  // The bridge can be drawn anew while a test stands still.
+  view.set([PIECE]);
+  expect(farthest(view)).toBeCloseTo(4);
+
   // As when the player goes back to building.
   view.setMesh(null);
   expect(farthest(view)).toBeCloseTo(2);
