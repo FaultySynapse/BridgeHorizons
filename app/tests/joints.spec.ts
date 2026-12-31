@@ -106,7 +106,7 @@ test('paints over joints to change them all at once', async ({ page, hasTouch })
   await expect(cost(page)).toHaveText(bolted ?? '');
   // A press takes one out, and then only the other changes.
   await pressLeftJoint(page, hasTouch);
-  await expect(hint(page)).toHaveText(/bolted together/);
+  await expect(hint(page)).toHaveText(/sits in the ground/);
   await type(page).selectOption('slide');
   await pressLeftJoint(page, hasTouch);
   await expect(hint(page)).toHaveText('2 joints selected: 1 bolted, 1 sliding');
