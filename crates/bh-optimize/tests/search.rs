@@ -128,6 +128,15 @@ fn the_same_seed_finds_the_same() {
 }
 
 #[test]
+fn a_margin_costs_more_than_just_passing() {
+    let finds = run(&brief(vec![]), 0);
+    let [just, clear] = [0, 1].map(|at| finds.best[at].1.as_ref().unwrap());
+    assert_eq!(clear.earned, [true]);
+    assert_eq!(just.passed, clear.passed);
+    assert!(clear.cost >= just.cost);
+}
+
+#[test]
 fn a_bridge_that_breaks_does_not_pass_and_one_over_budget_does() {
     let brief = brief(vec![]);
     let beam = |height| {

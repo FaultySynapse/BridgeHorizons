@@ -29,9 +29,15 @@ pub struct Tried {
 
 /// Runs one design through the test of the game. `None` if its shape is impossible.
 pub fn try_design(brief: &Brief, structure: Structure) -> Option<Tried> {
+    try_for(brief, structure, 0)
+}
+
+/// The same for one of [`aims`]. It stops as soon as that is out of reach, and then the design counts as
+/// failed for all of them.
+pub fn try_for(brief: &Brief, structure: Structure, aim: usize) -> Option<Tried> {
     let cost = structure_cost(&structure, &brief.site, brief.width).ok()?;
     let challenge = challenge(brief, &aims(brief));
-    let result = guarded(|| run(brief, &challenge, &structure));
+    let result = guarded(|| run(brief, &challenge, &structure, aim));
     let crashed = result.is_none();
     let Ran {
         report,
@@ -66,13 +72,13 @@ fn challenge(brief: &Brief, aims: &[Aim]) -> Challenge {
 
 #[derive(Default)]
 struct Ran {
-    /// `None` if the design cannot be tested or falls apart.
+    /// `None` if the design cannot be tested, falls apart or misses the aim.
     report: Option<Report>,
     cracked: bool,
     let_go: bool,
 }
 
-fn run(brief: &Brief, challenge: &Challenge, structure: &Structure) -> Ran {
+fn run(brief: &Brief, challenge: &Challenge, structure: &Structure, aim: usize) -> Ran {
     let mut ran = Ran::default();
     let Ok(mut trial) = Trial::new(structure, &brief.site, brief.width, challenge) else {
         return ran;
@@ -85,7 +91,11 @@ fn run(brief: &Brief, challenge: &Challenge, structure: &Structure) -> Ran {
         ran.cracked = meshes > 1;
         ran.let_go |=
             (part.frames.iter()).any(|frame| frame.result.bonds.iter().any(BondState::has_let_go));
-        if meshes > 1 + BREAKS {
+        let is_missed = aim > 0 && {
+            let achievements = trial.report().achievements;
+            achievements[aim - 1].standing == Standing::Missed
+        };
+        if is_missed || meshes > 1 + BREAKS {
             return ran;
         }
     }

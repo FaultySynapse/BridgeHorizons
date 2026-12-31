@@ -8,7 +8,7 @@ use crate::moves::Mover;
 use crate::random::Random;
 use crate::screen::quick_look;
 use crate::starts::{beams, starts};
-use crate::tester::{Tried, try_design};
+use crate::tester::{Tried, try_design, try_for};
 use crate::{Aim, Brief, Stock, aims, parallel};
 
 /// Different bridges that are improved side by side for each aim. It does not depend on the computer,
@@ -25,6 +25,9 @@ const OVERLOAD: f64 = 1.5;
 /// that is better than both. This shrinks to nothing.
 const DETOUR: f64 = 0.1;
 
+/// How much worse than the best of them a rival may be at the start, as a multiple. Those in a dear
+/// material hardly ever catch up, and thin steel takes longest to test.
+const WORST_RIVAL: f64 = 1.6;
 /// Starts that cost this many times as much as a plain beam that holds are not looked at.
 const DEAREST_START: f64 = 2.0;
 
@@ -231,6 +234,8 @@ fn rivals(brief: &Brief, aim: &Aim, dearest: f64, crashes: &Crashes) -> Vec<Vec<
     });
     rivals.retain(|looks| !looks.is_empty());
     rivals.sort_by(|a, b| a[0].badness().total_cmp(&b[0].badness()));
+    let best = rivals.first().map_or(0.0, |looks| looks[0].badness());
+    rivals.retain(|looks| looks[0].badness() <= WORST_RIVAL * best);
     rivals.truncate(RIVALS);
     rivals
 }
@@ -286,7 +291,7 @@ impl Run<'_> {
         if !design.is_worth_a_test() || self.best.is_some_and(|best| design.cost >= best) {
             return true;
         }
-        let Some(tried) = try_design(self.brief, design.structure.clone()) else {
+        let Some(tried) = try_for(self.brief, design.structure.clone(), self.at) else {
             return false;
         };
         let holds = self.aim.is_met(self.at, &tried);
