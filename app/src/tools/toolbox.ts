@@ -23,6 +23,7 @@ import { Targets } from './targets';
 import {
   type Handles,
   NO_HANDLES,
+  type Pull,
   type Span,
   type Tool,
   type ToolId,
@@ -136,6 +137,34 @@ export class Toolbox implements PointerInputHandlers {
     this.options.onPreview();
   }
 
+  /** What the button that is held changes, or null. */
+  get pulls(): Pull | null {
+    return this.tool.shaping?.pulls ?? null;
+  }
+
+  /** The player pressed a button that changes the selected member while it is dragged from. */
+  hold(pull: Pull): void {
+    if (!this.options.canEdit()) return;
+    this.tool.shaping?.hold(pull);
+    this.options.onPreview();
+  }
+
+  /** The pointer that holds the button went from one pixel to another. */
+  pull(from: ScreenPoint, to: ScreenPoint): void {
+    this.tool.shaping?.pull(from, to);
+  }
+
+  release(): void {
+    this.tool.shaping?.release();
+    // The edit may change nothing, but the preview still has to go.
+    this.options.onPreview();
+  }
+
+  /** Does what a drag of one step from that button would. */
+  step(pull: Pull, across: number, up: number): void {
+    if (this.options.canEdit()) this.tool.shaping?.step(pull, across, up);
+  }
+
   /** What the shape tool adds. */
   get shape(): ShapeType {
     return this.newShape;
@@ -202,7 +231,8 @@ export class Toolbox implements PointerInputHandlers {
   }
 
   grab(at: ScreenPoint): boolean {
-    return this.options.canEdit() && this.tool.grab(at);
+    // A second finger can only move the view while another holds a button.
+    return this.options.canEdit() && !this.pulls && this.tool.grab(at);
   }
 
   move(at: ScreenPoint, moved: boolean): void {

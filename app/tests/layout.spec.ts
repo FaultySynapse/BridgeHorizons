@@ -240,7 +240,15 @@ test('the row of controls that scrolls shows the one in focus, and starts at the
   for (const width of [320, 375, 412]) {
     await page.setViewportSize({ width, height: 667 });
     await row.getByRole('button', { name: 'Lower' }).focus();
-    for (const name of ['Higher', 'Road', 'Height profile', 'Delete member']) {
+    for (const name of [
+      /^Height \d/,
+      'Higher',
+      'Arch',
+      'Move',
+      'Road',
+      'Height profile',
+      'Delete member',
+    ]) {
       await page.keyboard.press('Tab');
       const control = row.getByLabel(name).or(row.getByRole('button', { name, exact: true }));
       await expect(control).toBeFocused();

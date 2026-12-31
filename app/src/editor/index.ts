@@ -10,6 +10,7 @@ export * from './path';
 export * from './shapes';
 export * from './sides';
 export * from './trims';
+export * from './whole';
 
 /** Holds the design and its undo history, and reports every change. */
 export class Editor {

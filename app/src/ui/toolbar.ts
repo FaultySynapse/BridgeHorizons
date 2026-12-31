@@ -1,4 +1,5 @@
 import type { MaterialId, ShapeType } from '../engine';
+import type { Pull } from '../tools';
 import {
   type JointActions,
   JointControls,
@@ -16,6 +17,7 @@ import {
   type MemberActions,
   MemberControls,
   memberHint,
+  PULL_HINTS,
   type SelectedState,
 } from './controls/member-controls';
 import { type ShapeActions, ShapeControls, shapeHint } from './controls/shape-controls';
@@ -35,6 +37,8 @@ export interface ToolbarState extends ToolBarState {
   started: boolean;
   /** The member being adjusted, or null. */
   selected: SelectedState | null;
+  /** What the button that is held changes about it, or null. */
+  pulls: Pull | null;
   /** The joint being set up, or null. */
   joint: JointState | null;
   /** The test loads. */
@@ -115,6 +119,7 @@ export function hintFor(state: ToolbarState): string {
   // First, because an edit made just before a test can be refused during it.
   if (problem) return `Not possible: ${problem}`;
   if (!editing) return note;
+  if (state.pulls) return PULL_HINTS[state.pulls];
   // While something is added, what is wrong elsewhere can wait.
   if (tool === 'build') {
     if (selected) return memberHint(selected);

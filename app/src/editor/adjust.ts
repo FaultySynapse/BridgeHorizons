@@ -179,7 +179,8 @@ export function removeSelected(design: Design): Design {
   return canRemovePoint(design) ? removePoint(design) : removeMember(design);
 }
 
-function sameStations(a: Member, b: Member): boolean {
+/** Whether both have the same points, as thick as each other. */
+export function sameStations(a: Member, b: Member): boolean {
   return (
     a.stations.length === b.stations.length &&
     a.stations.every(({ position, height }, index) => {

@@ -47,6 +47,7 @@ import {
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
   MOVEMENT_SECONDS,
+  PIXELS_PER_STEP,
   SHAPES,
   SHOWN_MOVEMENT,
   SLENDER_SHARE,
@@ -195,6 +196,8 @@ const tools = new Toolbox({
   gridStep: GRID_STEP,
   heightOf: (material) => heightsOf(material).usual,
   shapes: SHAPES,
+  stepsOf: heightsOf,
+  pixelsPerStep: PIXELS_PER_STEP,
   style: { material: scenario.materials[0], curve: FIRST_CURVE, side: FIRST_SIDE },
   shape: FIRST_SHAPE,
   drawn: () => drawn,
@@ -312,7 +315,7 @@ const commands = {
     if (editor.design.selection) editor.apply((design) => select(design, null), false);
   },
   cancel: () => {
-    if (tools.active !== 'modify') tools.back();
+    if (tools.active !== 'modify' || tools.pulls) tools.back();
     else editor.apply((design) => select(design, null), false);
   },
   remove: () => {
@@ -346,6 +349,11 @@ const toolbar = new Toolbar(dock, scenario.materials, {
       }
       return resizeShape(design, size + direction * SHAPES.sizeStep, SHAPES);
     }),
+  hold: (pull) => tools.hold(pull),
+  pull: (from, to) => tools.pull(from, to),
+  release: () => tools.release(),
+  letGo: () => tools.cancel(),
+  step: (pull, across, up) => tools.step(pull, across, up),
   toggleRoad: () => editor.apply((design) => setRoad(design, !selectedMember(design)?.road)),
   fillHeights: (type) => void profiles.fill(type),
   fitView: () => tools.fitView(),
@@ -667,6 +675,7 @@ function showToolbar(): void {
     newShape: tools.shape,
     started: design.draft !== null,
     selected: selectedState(),
+    pulls: tools.pulls,
     joint: jointState(),
     hasJoints: drawn.joints.length > 0,
     trim: {

@@ -9,7 +9,7 @@ import { type Handles, type Span, Tool, type ToolOptions } from './tool';
 /** Selects a member or a joint, and shapes the selected member. What is left when no tool is picked. */
 export class ModifyTool extends Tool {
   private readonly targets: Targets;
-  private readonly shaping: Shaping;
+  override readonly shaping: Shaping;
   /** A press that waits until the members it could mean are on screen. */
   private waitingTap: ScreenPoint | null = null;
 
