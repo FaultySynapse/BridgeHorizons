@@ -40,6 +40,7 @@ impl Cut {
         Self {
             regions: cut_back(joints, part),
             edge: (joints.iter())
+                .filter(|joint| joint.cuts_back())
                 .filter(|joint| joint.between.contains(&part) && joint.kept != part)
                 .flat_map(|joint| joint.edge.iter().copied())
                 .collect(),

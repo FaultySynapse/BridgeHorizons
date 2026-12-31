@@ -164,8 +164,10 @@ fn a_cable_that_is_overloaded_snaps() {
             let x = cable.stations[0].position.x;
             let thin = [
                 (x, 0.0, 0.05),
-                (x, 2.0, height),
-                (x, 8.0, height),
+                (x, 2.0, 0.05),
+                (x, 4.0, height),
+                (x, 6.0, height),
+                (x, 8.0, 0.05),
                 (x, 10.0, 0.05),
             ];
             *cable = straight(MaterialId::Cable, &thin);
@@ -345,7 +347,8 @@ fn a_cable_can_be_glued_anywhere_along_it() {
             let half = (weight(&structure.members[0]) + weight(&structure.members[1])) / 2.0;
             let mesh = analysis.as_ref().unwrap().mesh();
             let pull = pull(&mesh, &still, 1, (-2.0, 5.0), thick);
-            assert_within(pull, half, 0.04);
+            // A thick one bends at its ends, and its mean stress near a point is not quite free of that.
+            assert_within(pull, half, if thick > 0.1 { 0.07 } else { 0.04 });
         }
     }
 }
@@ -506,5 +509,33 @@ fn glue_a_curved_cable(placement: Placement) {
         let above = [-2.0 - out, 2.0 + out].map(|x| block(x - 1.0, x + 1.0, 6.0, 1.0));
         let analysis = Analysis::new(&structure, &site(above.into()), WIDTH);
         assert!(analysis.is_ok(), "{out} {thick} {:?}", analysis.err());
+    }
+}
+
+#[test]
+fn a_level_cable_hardly_sags_however_it_is_held_by_its_banks() {
+    // Its weight counts where it is held, because it pulls itself nearly straight.
+    for joint in [JointType::Bolted, JointType::Glued { kept: None }] {
+        for height in [0.05, 0.1, 0.2] {
+            let mut design = Structure::from(vec![cable((-12.0, -1.0), (12.0, -1.0), height)]);
+            design.joints = [-11.0, 11.0]
+                .into_iter()
+                .enumerate()
+                .map(|(bank, x)| JointSetting {
+                    between: [PartId::Member(0), PartId::Anchor(bank)],
+                    near: Point { x, y: -1.0 },
+                    joint,
+                })
+                .collect();
+            let analysis = Analysis::new(&design, &banks(), WIDTH).unwrap();
+            assert!(
+                analysis.sag() < 0.02,
+                "{joint:?} {height}: {}",
+                analysis.sag()
+            );
+            for bond in &analysis.under_own_weight().bonds {
+                assert!(bond.used < 0.5, "{joint:?} {height}: {}", bond.used);
+            }
+        }
     }
 }

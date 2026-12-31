@@ -55,7 +55,10 @@ export type PartId = { member: number } | { anchor: number };
 export type JointType =
   /** One solid piece, with the material they share there once. */
   | { type: 'merged' }
-  /** Both keep all of their material and are held together all over. */
+  /**
+   * Both keep all of their material and are held together all over. The ground is only bolted
+   * to a member along the edge, and bears it there.
+   */
   | { type: 'bolted' }
   /**
    * One keeps the space, and the other is cut back to its edge and glued on there. `kept` is null
@@ -232,9 +235,9 @@ export interface JointShape {
   near: Point;
   joint: JointType;
   region: MemberArea;
-  /** The one that keeps the shared space in a glued or sliding joint, or that would. */
+  /** The one that keeps the shared space if only one does, or that would. */
   kept: PartId;
-  /** Where a glued or sliding part is cut back to: both ends of each straight piece, as x, y, x, y. */
+  /** Where the other is cut back to, or where a bolted member sits in the ground: both ends of each straight piece, as x, y, x, y. */
   edge: ArrayLike<number>;
   /** The types it could be. The first is what it is until the player chooses. */
   choices: JointType[];
