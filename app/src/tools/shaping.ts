@@ -389,6 +389,7 @@ export class Shaping implements Pullable {
 
   /** Halfway between each two points of the member. None until it is drawn as it is now. */
   private get middles(): Addition[] {
+    if (!this.options.canBend()) return [];
     const middles = this.drawnShape?.middles ?? [];
     return middles.map((station, i) => ({ index: i + 1, station }));
   }
@@ -402,7 +403,7 @@ export class Shaping implements Pullable {
   /** The place on the path under a pixel, or near the sides of the member. */
   private pathAt(at: ScreenPoint, place: Point): PlaceOnPath | null {
     const { member } = this;
-    if (!member || isShape(member)) return null;
+    if (!member || isShape(member) || !this.options.canBend()) return null;
     // Until it is drawn, straight lines are near enough to tell which part of it was pressed.
     const { path, axis }: Record<'path' | 'axis', Station[]> = this.drawnShape ?? {
       path: member.stations,

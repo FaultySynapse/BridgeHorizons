@@ -33,6 +33,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
   const loads = new TestLoads([5, 10], vi.fn());
   const mode = {
     canEdit: true,
+    canBend: true,
     /** How far the view is zoomed in, around the origin. */
     zoom: 1,
     preview: false,
@@ -116,6 +117,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
       preview: mode.preview,
     }),
     canEdit: () => mode.canEdit,
+    canBend: () => mode.canBend,
     onPreview,
     // Loads are drawn at the level y = 6, whatever their own height.
     loads: {

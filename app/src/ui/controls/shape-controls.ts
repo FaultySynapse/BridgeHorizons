@@ -1,7 +1,8 @@
 import type { MaterialId, ShapeType } from '../../engine';
+import type { Offer } from '../../skill';
 import { group } from '../elements';
 import type { PickButton } from '../pick-button';
-import { materialPicker, type Style, shapePicker } from './style-pickers';
+import { limitMaterials, materialPicker, type Style, shapePicker } from './style-pickers';
 
 /** What new shapes are. */
 export interface ShapeState {
@@ -28,10 +29,11 @@ export class ShapeControls {
   }
 
   /** Null while the tool is not active. */
-  update(state: ShapeState | null): void {
+  update(state: ShapeState | null, offer: Offer): void {
     this.group.hidden = !state;
     if (!state) return;
     this.shape.show(state.shape);
+    limitMaterials(this.material, offer);
     this.material.show(state.material);
   }
 }

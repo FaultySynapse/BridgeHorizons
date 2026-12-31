@@ -589,6 +589,12 @@ body {
   --sign: var(--sign-green);
 }
 
+.verdict .sign-button {
+  margin-left: 0.5rem;
+  pointer-events: auto;
+  text-decoration: none;
+}
+
 .verdict:empty {
   display: none;
 }

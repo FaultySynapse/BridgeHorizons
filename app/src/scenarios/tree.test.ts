@@ -14,13 +14,17 @@ import type {
 } from '../engine';
 import { costInPlace, testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
+import { EVERYTHING } from '../skill';
 import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
 import { MUD_FLATS } from './mud-flats';
+import { PLANK } from './plank';
+import { PROP_IT_UP } from './prop-it-up';
 import { ROCKY_GORGE } from './rocky-gorge';
 import { ROLLING_VALLEY } from './rolling-valley';
-import { challengeOf, clearancesOf } from './scenario';
+import { challengeOf, clearancesOf, type Scenario } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
+import { STIFFER_PLANK } from './stiffer-plank';
 import { type Stage, TREE } from './tree';
 import { CAR } from './vehicles';
 
@@ -160,7 +164,9 @@ const structureOf = (design: Member[] | Structure): Structure =>
 
 /** These take long, so they have test files of their own. */
 const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE];
-const TRIED_HERE = TREE.filter(({ scenario }) => !TRIED_ELSEWHERE.includes(scenario));
+const TRIED_HERE = TREE.filter(
+  ({ scenario }) => !scenario.lesson && !TRIED_ELSEWHERE.includes(scenario),
+);
 
 describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) => {
   test('can be passed, and every achievement earned, but not all by one of these', {
@@ -212,12 +218,67 @@ test.each(['timber', 'steel'] as const)(
   'a plain beam of %s carries the car',
   { timeout: 60_000 },
   async (material) => {
-    expect((await tryBeam(TREE[0], material)).verdict).toBe('passed');
+    const stage = { scenario: FIRST_CROSSING, after: null, price: 0 };
+    expect((await tryBeam(stage, material)).verdict).toBe('passed');
   },
 );
 
 // On soft banks it is the ground that fails.
 const HARDER = TRIED_HERE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
+
+async function verdictOf(scenario: Scenario, members: Member[]): Promise<string> {
+  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
+  return (await testInPlace({ members, joints: [] }, setting)).report.verdict;
+}
+
+test('any plank from bank to bank passes the first lesson', async () => {
+  const { usual } = heightsOf('timber');
+  expect(
+    await verdictOf(PLANK, [member('timber', 'straight', [-4, 0, usual], [4, 0, usual])]),
+  ).toBe('passed');
+});
+
+test('a stiffer plank is all that the second lesson takes', { timeout: 60_000 }, async () => {
+  const start = STIFFER_PLANK.lesson?.start ?? [];
+  expect(await verdictOf(STIFFER_PLANK, [...start])).toBe('failed');
+  const withHeight = (height: number) =>
+    start.map((each) => ({
+      ...each,
+      stations: each.stations.map((station) => ({ ...station, height })),
+    }));
+  for (const height of [0.6, 1]) {
+    expect(await verdictOf(STIFFER_PLANK, withHeight(height))).toBe('passed');
+  }
+});
+
+test('the third lesson takes something under the deck', { timeout: 120_000 }, async () => {
+  const start = PROP_IT_UP.lesson?.start ?? [];
+  expect(await verdictOf(PROP_IT_UP, [...start])).toBe('failed');
+  const { usual } = heightsOf('timber');
+  // Neither is a new deck, as thick as it comes, nor one along the old one, a way around it.
+  const beam = member('timber', 'straight', [-13, 0, usual], [13, 0, usual]);
+  expect(await verdictOf(PROP_IT_UP, [beam])).toBe('failed');
+  expect(await verdictOf(PROP_IT_UP, [...start, beam])).toBe('failed');
+  const arch = member('timber', 'smooth', [-13, -3, usual], [0, 0, usual], [13, -3, usual]);
+  expect(await verdictOf(PROP_IT_UP, [...start, arch])).toBe('passed');
+  const props = [-1, 1].map((side) =>
+    member('timber', 'straight', [13 * side, -3, usual], [4 * side, 0, usual]),
+  );
+  expect(await verdictOf(PROP_IT_UP, [...start, ...props])).toBe('passed');
+});
+
+test('the lessons teach everything between them, and offer a material to build with', () => {
+  const taught = TREE.flatMap(({ scenario, brings = [] }) => [
+    ...(scenario.lesson?.offers ?? []),
+    ...brings,
+  ]);
+  expect(new Set(taught)).toEqual(EVERYTHING);
+  for (const { scenario } of TREE) {
+    const { lesson, materials } = scenario;
+    if (lesson)
+      expect(materials.some((material) => lesson.offers.includes(material as 'timber'))).toBe(true);
+  }
+});
 
 test.each(HARDER)('a plain beam fails in $scenario.name', { timeout: 60_000 }, async (stage) => {
   for (const material of ['timber', 'concrete'] as const) {

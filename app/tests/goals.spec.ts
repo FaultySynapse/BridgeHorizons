@@ -69,7 +69,7 @@ test('says while building that the bridge is in the way of what passes below', a
 test('a bridge that carries the vehicle passes, once playback gets there', async ({ page }) => {
   await drawStrongBridge(page);
   await runTest(page);
-  await expect(verdict(page)).toHaveText('Passed, with 1 of 5 achievements');
+  await expect(verdict(page)).toHaveText(/^Passed, with 1 of 5 achievements/);
   await expect(mark(page, /across/)).toHaveAccessibleName('done');
   await expect(mark(page, /stress/)).toHaveAccessibleName('done');
   // Going back takes the verdict away again.
@@ -110,14 +110,15 @@ test('opens by itself when a test adds something, and points that out for a whil
   page,
 }) => {
   const fresh = goals(page).locator('[data-new]');
-  await drawStrongBridge(page);
+  // It earns enough points for the branch.
+  await drawBridge(page, 'timber');
   await expect(goals(page)).toBeHidden();
   await runTest(page);
   await expect(goals(page)).toBeVisible();
   const others = page.getByRole('button', { name: 'All scenarios', exact: true });
   await expect(others).toHaveCSS('background-color', 'rgb(246, 196, 69)');
-  // The way to the next scenario, the goal and one achievement.
-  await expect(fresh).toHaveText([/All scenarios/, /Goal.*Passed/, /stress.*Earned/]);
+  // The way to the other scenarios, the goal and two achievements.
+  await expect(fresh).toHaveText([/All scenarios/, /Goal.*Passed/, /Earned/, /Earned/]);
   await expect(fresh).toHaveCount(0, { timeout: 15_000 });
   await expect(others).toHaveCSS('background-color', 'rgb(11, 102, 68)');
   await expect(goals(page)).toBeVisible();
@@ -248,6 +249,7 @@ test('the list and the verdict fit on a narrow phone', async ({ page }) => {
   expect(button.x + button.width).toBeLessThanOrEqual(layers.x);
   const controls = await page.getByRole('region', { name: 'Playback' }).boundingBox();
   const list = await goals(page).boundingBox();
+  await expect(verdict(page).getByRole('link', { name: 'Next: Heavy load' })).toBeVisible();
   const line = await verdict(page).boundingBox();
   if (!controls || !list || !line) throw new Error('Not shown');
   expect(list.x + list.width).toBeLessThanOrEqual(320);

@@ -110,6 +110,11 @@ export class LayersPanel {
     this.update();
   }
 
+  /** Whether the player can use layers yet. */
+  offer(isOffered: boolean): void {
+    this.panel.hidden = !isOffered;
+  }
+
   /** Has a strip of colours. While it is on, a cross says that another press switches it off. */
   private colourSwitch(name: string, layer: 'stress' | 'strain'): HTMLButtonElement {
     const element = this.layerSwitch(name, layer);

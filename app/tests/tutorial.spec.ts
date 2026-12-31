@@ -1,0 +1,187 @@
+import { expect, type Page, test } from '@playwright/test';
+import { press, startAnew, startDrag, wholeTest } from './drawing';
+
+const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
+const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
+const next = (page: Page) => page.getByRole('link', { name: /^Next: / });
+
+/** The names of the buttons and pickers in the bar, without those that are always there. */
+async function offered(page: Page): Promise<string[]> {
+  const names = await page
+    .locator('.tools')
+    .locator('button:visible, select:visible')
+    .evaluateAll((all) =>
+      all.map((one) => one.getAttribute('aria-label') ?? one.textContent ?? ''),
+    );
+  return names.filter((name) => !['Undo', 'Redo', 'Fit'].includes(name));
+}
+
+async function runTest(page: Page): Promise<void> {
+  await press(page, 'Test');
+  await expect(timeline(page)).toBeVisible();
+  await timeline(page).fill(await wholeTest(page));
+}
+
+async function openMap(page: Page): Promise<void> {
+  // It opens by itself after a pass, and stays open once it is.
+  if (!(await page.locator('.goals').isVisible())) await press(page, 'Scenario');
+  await press(page, 'All scenarios');
+  await expect(map(page)).toBeVisible();
+}
+
+test('a new player learns to draw, then to make it thicker, and then has a challenge', async ({
+  page,
+  hasTouch,
+}) => {
+  await startAnew(page);
+  await page.goto('./');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  expect(await offered(page)).toEqual(['Build']);
+  await expect(page.getByRole('region', { name: 'Layers' })).toBeHidden();
+
+  await press(page, 'Build');
+  // One material and one curve leave nothing to pick.
+  expect(await offered(page)).toEqual(['Back']);
+  const drag = await startDrag(page, hasTouch, 0.12, 0.5);
+  await drag.to(0.88, 0.5);
+  await drag.lift();
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  expect(await offered(page)).toEqual(['Done', 'Delete member']);
+  await runTest(page);
+  await expect(page.locator('.verdict')).toHaveText(/^Passed/);
+  // It opens by itself, and says nothing of what the lesson leaves out.
+  const about = page.getByRole('region', { name: 'Scenario', exact: true });
+  await expect(about).toContainText('Plank');
+  await expect(about).not.toContainText(/No steel|Materials and joints/);
+  await next(page).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page).toHaveURL(/scenario=stiffer-plank$/);
+  // The plank is there and selected already, and breaks.
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await expect.poll(() => offered(page)).toEqual(['Done', 'Lower', 'Height 0.3 m', 'Higher']);
+  await runTest(page);
+  await expect(page.locator('.verdict')).toHaveText(/^Not passed/);
+  await expect(next(page)).toHaveCount(0);
+  await press(page, 'Design');
+  for (let i = 0; i < 4; i++) await press(page, 'Higher');
+  await runTest(page);
+  await expect(page.locator('.verdict')).toHaveText(/^Passed/);
+  await next(page).click();
+
+  await expect(page).toHaveURL(/scenario=first-crossing$/);
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  expect(await offered(page)).toEqual(['Build']);
+  await press(page, 'Manual');
+  const manual = page.getByRole('dialog', { name: 'Manual' });
+  await manual.getByRole('tab', { name: 'Materials' }).click();
+  await expect(manual.getByText('You can build with these here: timber.')).toBeVisible();
+});
+
+test('a lesson can be skipped, and what it teaches is there in earlier challenges', async ({
+  page,
+}) => {
+  await startAnew(page);
+  await page.goto('./');
+  await openMap(page);
+  await expect(map(page).getByRole('button', { name: /^Skip/ })).toHaveCount(1);
+  await press(page, 'Skip Plank');
+  await expect(map(page).getByRole('link', { name: 'Stiffer plank' })).toBeFocused();
+  await press(page, 'Skip Stiffer plank');
+  await map(page).getByRole('link', { name: 'First crossing' }).click();
+  await expect(page).toHaveURL(/scenario=first-crossing$/);
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  expect(await offered(page)).toEqual(['Build']);
+});
+
+test('dev mode gives every tool, in a lesson only when asked', async ({ page }) => {
+  await startAnew(page);
+  await page.goto('./');
+  const all = ['Build', 'Joint', 'Shape', 'Pattern', 'Trim', 'Select', 'Loads'];
+  await openMap(page);
+  await press(page, 'Dev mode');
+  await press(page, 'Unlock all');
+  await press(page, 'Close');
+  expect(await offered(page)).toEqual(['Build']);
+  await openMap(page);
+  await press(page, 'All tools here');
+  await expect(map(page).getByRole('button', { name: 'All tools here' })).toBeHidden();
+  await press(page, 'Close');
+  expect(await offered(page)).toEqual(all);
+  await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
+
+  // Nothing is taken away before the player leaves.
+  await openMap(page);
+  await press(page, 'Lock again');
+  await press(page, 'Close');
+  expect(await offered(page)).toEqual(all);
+  await openMap(page);
+  await press(page, 'Unlock all');
+
+  await page.goto('./?scenario=first-crossing');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  expect(await offered(page)).toEqual(all);
+});
+
+test('a lesson starts afresh each time, and undo keeps what was there', async ({ page }) => {
+  await startAnew(page);
+  await page.addInitScript(() => window.localStorage.setItem('bridge-horizons.dev.1', 'unlocked'));
+  await page.goto('./?scenario=stiffer-plank');
+  const height = page.locator('.member output.heights');
+  await expect(height).toHaveText('Height 0.3 m');
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  // It cannot be deleted either, because nothing here could bring it back.
+  await page.keyboard.press('Delete');
+  await expect(height).toHaveText('Height 0.3 m');
+  await press(page, 'Higher');
+  await expect(height).not.toHaveText('Height 0.3 m');
+  await press(page, 'Undo');
+  await expect(height).toHaveText('Height 0.3 m');
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  // The keys stay in the bar, though it has no tool to go back to.
+  await page.getByRole('button', { name: 'Done' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Fit' })).toBeFocused();
+  await page.reload();
+  await expect(height).toHaveText('Height 0.3 m');
+});
+
+test('a bridge of a material that is not learned yet stays, and can still change', async ({
+  page,
+}) => {
+  await startAnew(page, 'plank', 'stiffer-plank');
+  const stations = [-11, 11].map((x) => ({ position: { x, y: 0 }, height: 0.3 }));
+  const design = { members: [{ material: 'steel', curve: 'straight', stations }], joints: [] };
+  await page.addInitScript(
+    (text) => window.localStorage.setItem('bridge-horizons.design.1.first-crossing', text),
+    JSON.stringify(design),
+  );
+  await page.goto('./?scenario=first-crossing');
+  const cost = page.getByText(/^Cost \$[1-9]/);
+  await expect(cost).toBeVisible();
+  const before = await cost.innerText();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.click(width / 2, height / 2);
+  await expect.poll(() => offered(page)).toContain('Higher');
+  await expect(page.getByRole('combobox', { name: 'Material' })).toBeHidden();
+  await expect(cost).toHaveText(before);
+  await press(page, 'Higher');
+  await expect(cost).not.toHaveText(before);
+});
+
+test('the way on follows what is skipped on the map', async ({ page }) => {
+  await startAnew(page);
+  await page.goto('./');
+  await press(page, 'Build');
+  const drag = await startDrag(page, false, 0.12, 0.5);
+  await drag.to(0.88, 0.5);
+  await drag.lift();
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await runTest(page);
+  await expect(page.getByRole('link', { name: 'Next: Stiffer plank' })).toBeVisible();
+  await openMap(page);
+  await press(page, 'Skip Stiffer plank');
+  await press(page, 'Close');
+  await expect(page.getByRole('link', { name: 'Next: First crossing' })).toBeVisible();
+  await expect(page.locator('.hint')).toHaveText('');
+});

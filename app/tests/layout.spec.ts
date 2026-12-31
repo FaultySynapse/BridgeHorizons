@@ -546,7 +546,7 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   await expect(timeline).toBeVisible();
   const end = await wholeTest(page);
   await timeline.fill(end);
-  await expect(page.locator('.verdict')).toBeVisible();
+  await expect(page.locator('.verdict').getByRole('link')).toBeVisible();
   // It opened by itself.
   await expect(page.locator('.goals')).toBeVisible();
   await press(page, 'Scenario');
