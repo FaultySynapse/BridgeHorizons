@@ -10,7 +10,8 @@ export interface Station {
   height: number;
 }
 
-export type MaterialId = 'steel' | 'concrete' | 'timber' | 'cable';
+/** Only the ground is made of soil. */
+export type MaterialId = 'steel' | 'concrete' | 'timber' | 'cable' | 'soil';
 
 /** Runs through its points. */
 export type PathType = 'straight' | 'smooth';
@@ -116,6 +117,8 @@ export interface Structure {
 /** A part of the ground that members can be built into. */
 export interface Anchor {
   body: Member;
+  /** The end where more of the same ground follows, which keeps it from moving that way. */
+  goesOn?: 'start' | 'end';
 }
 
 /** What is there before the player builds. */

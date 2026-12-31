@@ -195,6 +195,7 @@ mod tests {
         let site = Site {
             anchors: vec![Anchor {
                 body: level(MaterialId::Concrete, -5.0, 1.0),
+                goes_on: None,
             }],
         };
         let standing = |second: MaterialId, choices: &[(PartId, JointType)]| {

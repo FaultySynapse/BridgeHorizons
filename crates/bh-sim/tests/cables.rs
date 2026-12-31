@@ -39,6 +39,7 @@ fn cable(from: (f64, f64), to: (f64, f64), height: f64) -> Member {
 fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
     Anchor {
         body: straight(MaterialId::Steel, &[(from, y, height), (to, y, height)]),
+        goes_on: None,
     }
 }
 

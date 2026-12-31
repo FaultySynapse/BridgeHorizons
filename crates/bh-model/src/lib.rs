@@ -39,6 +39,6 @@ pub use placement::Placement;
 pub use rules::{Judge, Moment, Outcome, PassRule, Progress, Reason, Verdict};
 pub use score::{Challenge, Decided, Report, Score};
 pub use shape::Shape;
-pub use site::{Anchor, Site};
+pub use site::{Anchor, End, Site};
 pub use trim::{MemberPart, Trim, Trimmed, member_outlines, member_parts, toggle_trim, trimmed};
 pub use vehicle::{Axle, Route, Vehicle};

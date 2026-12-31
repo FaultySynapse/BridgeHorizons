@@ -133,11 +133,19 @@ impl Motion {
         if !strengths.iter().all(Strength::is_usable) {
             return Err(FeaError::InvalidNumber);
         }
-        let stresses = self.average_stresses();
+        // Leaving out what never breaks, such as the ground, saves working out its stress.
+        let can_break = |i: usize| {
+            let Strength {
+                tension,
+                compression,
+            } = strengths[self.model().mesh.elements[i].section];
+            tension.is_finite() || compression.is_finite() || self.yielding(i).is_some()
+        };
+        let stresses = self.average_stresses_of(can_break);
         let mesh = &self.model().mesh;
         let mut overloaded: Vec<(f64, usize, usize)> = Vec::new();
         let stretches = self.average_stretches();
-        for (i, e) in mesh.elements.iter().enumerate() {
+        for (i, e) in (mesh.elements.iter().enumerate()).filter(|(i, _)| can_break(*i)) {
             for &node in &e.nodes[..4] {
                 let (mut used, direction) = strengths[e.section].use_by(stresses[node]);
                 if let Some(yielding) = self.yielding(i) {

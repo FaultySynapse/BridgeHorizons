@@ -8,6 +8,8 @@ pub enum MaterialId {
     Timber,
     /// Steel rope.
     Cable,
+    /// Wet clay. Only the ground is made of it.
+    Soil,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -26,9 +28,14 @@ pub struct Material {
     /// How much it stretches for good at its strength before it breaks, such as 0.1 for 10%.
     /// Zero if it snaps at once.
     pub ductility: f64,
+    /// The shear stress at which it slides along itself, if it is ground that does. Pa
+    pub slides_at: Option<f64>,
     /// Game currency per m³
     pub cost_per_volume: f64,
 }
+
+/// Pa
+const SOIL_STRENGTH: f64 = 40e3;
 
 impl MaterialId {
     /// PLACEHOLDER: typical textbook stiffness, strength and density, with untuned costs. Steel
@@ -43,6 +50,7 @@ impl MaterialId {
                 compressive_strength: 250e6,
                 only_pulls: false,
                 ductility: 0.05,
+                slides_at: None,
                 cost_per_volume: 1000.0,
             },
             Self::Concrete => Material {
@@ -53,6 +61,7 @@ impl MaterialId {
                 compressive_strength: 30e6,
                 only_pulls: false,
                 ductility: 0.0,
+                slides_at: None,
                 cost_per_volume: 100.0,
             },
             Self::Timber => Material {
@@ -63,6 +72,7 @@ impl MaterialId {
                 compressive_strength: 20e6,
                 only_pulls: false,
                 ductility: 0.0,
+                slides_at: None,
                 cost_per_volume: 200.0,
             },
             // PLACEHOLDER: like wire rope, which stretches more than solid steel. v only said that it is
@@ -75,7 +85,21 @@ impl MaterialId {
                 compressive_strength: 1000e6,
                 only_pulls: true,
                 ductility: 0.0,
+                slides_at: None,
                 cost_per_volume: 600.0,
+            },
+            // PLACEHOLDER: soft to medium clay. A column of it that nothing holds at its sides takes twice
+            // its shear strength.
+            Self::Soil => Material {
+                density: 1800.0,
+                youngs_modulus: 20e6,
+                poisson_ratio: 0.45,
+                tensile_strength: 2.0 * SOIL_STRENGTH,
+                compressive_strength: 2.0 * SOIL_STRENGTH,
+                only_pulls: false,
+                ductility: 0.0,
+                slides_at: Some(SOIL_STRENGTH),
+                cost_per_volume: 0.0,
             },
         }
     }

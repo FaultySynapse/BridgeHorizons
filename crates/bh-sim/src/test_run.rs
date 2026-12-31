@@ -1,7 +1,7 @@
 //! A test: the structure moves in time under its loads, breaks where it is overloaded, and is
 //! recorded for playback. `docs/tech/collapse.md` explains the method.
 
-use bh_fea::{Loads, MaterialPoint, Motion, MotionError, Strength, Vec2, Yielding};
+use bh_fea::{Loads, MaterialPoint, Motion, MotionError, Shearing, Strength, Vec2, Yielding};
 use bh_model::{Site, Structure};
 
 use crate::SimError;
@@ -9,7 +9,7 @@ use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
 use crate::results::{
     AnalysisMesh, AnalysisResult, Share, Stretch, TRIANGLES, member_triangles, node_count,
-    share_of_limit,
+    read_soil, share_of_limit, soil_states,
 };
 use crate::surface::Ways;
 
@@ -25,6 +25,9 @@ const FRICTION_TIME: f64 = 0.002;
 /// How much more stress a material takes as it gives way, as a share of its stiffness. PLACEHOLDER:
 /// about right for steel. Much less would stretch it all at one place.
 const HARDENING: f64 = 0.01;
+/// The same for soil that slides, as a share of its strength. PLACEHOLDER: only enough to find a
+/// balance.
+const SOIL_HARDENING: f64 = 0.05;
 /// Seconds over which weight comes on when the structure cannot rest: a part can swing,
 /// buckles or tears off.
 /// Letting go all at once would load it twice as hard.
@@ -126,7 +129,7 @@ impl TestRun {
             MotionError::NoRest | MotionError::Stuck => SimError::OutOfRange,
         };
         let mut motion = Motion::new(model, &densities, FRICTION_TIME).map_err(explain)?;
-        // Nor does the ground give way.
+        // Nor does the ground give way like metal. Soil slides.
         for section in of_members {
             let material = &materials[section];
             if material.ductility > 0.0 {
@@ -137,6 +140,17 @@ impl TestRun {
                 };
                 motion
                     .set_yielding(section, yielding)
+                    .map_err(|error| parts.explain(error))?;
+            }
+        }
+        for (section, material) in materials.iter().enumerate() {
+            if let Some(strength) = material.slides_at {
+                let shearing = Shearing {
+                    strength,
+                    hardening: SOIL_HARDENING * strength,
+                };
+                motion
+                    .set_shearing(section, shearing)
                     .map_err(|error| parts.explain(error))?;
             }
         }
@@ -281,15 +295,20 @@ impl TestRun {
             road: (self.parts.along_road(mesh).into_iter())
                 .map(|nodes| nodes.map(number))
                 .collect(),
+            soil: read_soil(mesh, &self.parts),
         }
     }
 
     fn result(&self) -> AnalysisResult {
         let mut stress = vec![Share::default(); self.motion.displacements().len()];
-        let averages = self.motion.average_stresses();
-        let strain: Vec<Stretch> = (self.motion.average_strains().into_iter())
-            .map(Stretch::from)
-            .collect();
+        let of_members = self.parts.members().last().map_or(0, |m| m.elements.end);
+        let averages = self.motion.average_stresses_of(|i| i < of_members);
+        let strain: Vec<Stretch> = (self
+            .motion
+            .average_strains_of(|i| i < of_members)
+            .into_iter())
+        .map(Stretch::from)
+        .collect();
         let elements = &self.motion.model().mesh.elements;
         for part in self.parts.members() {
             for node in elements[part.elements.clone()].iter().flat_map(|e| e.nodes) {
@@ -297,6 +316,7 @@ impl TestRun {
             }
         }
         let displacements = self.of_members(self.motion.displacements());
+        let slides = self.motion.slides();
         AnalysisResult {
             stress: self.of_members(&stress),
             strain: self.of_members(&strain),
@@ -309,6 +329,9 @@ impl TestRun {
                 &self.motion.pushes(),
             ),
             bonds: (self.parts).bonds(self.motion.model(), &self.motion.bonds_used()),
+            soil: soil_states(&self.parts, self.motion.displacements(), |node| {
+                slides[node]
+            }),
         }
     }
 
@@ -355,6 +378,7 @@ impl TestRun {
                 displacements,
                 ground: last.result.ground.clone(),
                 bonds: last.result.bonds.clone(),
+                soil: last.result.soil.clone(),
             },
         })
     }

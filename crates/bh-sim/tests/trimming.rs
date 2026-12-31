@@ -35,6 +35,7 @@ fn block(from: f64, to: f64, y: f64, height: f64) -> Anchor {
             material: MaterialId::Steel,
             ..straight(height, &[(from, y), (to, y)])
         },
+        goes_on: None,
     }
 }
 

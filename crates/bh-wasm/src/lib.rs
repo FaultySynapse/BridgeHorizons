@@ -7,8 +7,8 @@ use bh_model::{
     Route, Site, Structure, TestLoad, Trim,
 };
 use bh_sim::{
-    Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, Share, Stretch,
-    Trial, VehicleState, ramps, with_road,
+    Analysis, AnalysisMesh, AnalysisResult, BondState, Frame, Loaded, OutsideForce, Share,
+    SoilState, Stretch, Trial, VehicleState, ramps, with_road,
 };
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint32Array};
 use serde::Serialize;
@@ -263,6 +263,16 @@ impl LoadableStructure {
     pub fn members(&self) -> Uint32Array {
         members(&self.mesh)
     }
+
+    #[wasm_bindgen(getter, js_name = soilNodes)]
+    pub fn soil_nodes(&self) -> Float64Array {
+        Float64Array::from(self.mesh.soil.nodes.as_flattened())
+    }
+
+    #[wasm_bindgen(getter, js_name = soilTriangles)]
+    pub fn soil_triangles(&self) -> Uint32Array {
+        indices(self.mesh.soil.triangles.as_flattened())
+    }
 }
 
 /// `AnalysisResult` in `app/src/engine/types.ts`, and where the loads stand. Getters copy.
@@ -294,6 +304,11 @@ impl LoadedStructure {
     #[wasm_bindgen(getter)]
     pub fn ground(&self) -> Float32Array {
         outside_forces(&self.0.result.ground)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn soil(&self) -> Float32Array {
+        soil(&self.0.result.soil)
     }
 
     /// For each joint that can give way, its index among all joints, and how much of what it can take
@@ -355,6 +370,14 @@ impl RecordedTest {
                 ("triangles", triangles(mesh).into()),
                 ("road", road(mesh).into()),
                 ("members", members(mesh).into()),
+                (
+                    "soilNodes",
+                    Float64Array::from(mesh.soil.nodes.as_flattened()).into(),
+                ),
+                (
+                    "soilTriangles",
+                    indices(mesh.soil.triangles.as_flattened()).into(),
+                ),
             ])
         });
         let frames = (part.structure.frames.iter().zip(&part.vehicle))
@@ -402,6 +425,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
         weights,
         ground,
         bonds,
+        soil: soil_states,
     } = &frame.result;
     object([
         ("time", frame.time.into()),
@@ -415,6 +439,7 @@ fn test_frame(frame: &Frame, vehicle: &VehicleState) -> JsValue {
         ("weights", outside_forces(weights).into()),
         ("ground", outside_forces(ground).into()),
         ("loose", loose(bonds).into()),
+        ("soil", soil(soil_states).into()),
         ("vehicle", vehicle),
     ])
 }
@@ -450,6 +475,14 @@ fn stretches(strain: &[Stretch]) -> Float32Array {
 fn outside_forces(forces: &[OutsideForce]) -> Float32Array {
     let values: Vec<f64> = (forces.iter())
         .flat_map(|f| [f.at, f.shift, f.newtons].concat())
+        .collect();
+    rounded(&values)
+}
+
+/// How far each node has moved in x and y, and how much the soil there has sheared for good.
+fn soil(states: &[SoilState]) -> Float32Array {
+    let values: Vec<f64> = (states.iter())
+        .flat_map(|s| [s.displacement[0], s.displacement[1], s.slid])
         .collect();
     rounded(&values)
 }

@@ -5,6 +5,8 @@
 
 /// A pivot this small next to its diagonal entry is rounding error, not stiffness.
 const SINGULAR: f64 = 1e-14;
+/// Taking away stiffness until less than this share of a pivot is left would mostly leave rounding error.
+const WEAKENED: f64 = 1e-8;
 
 /// The upper triangle, diagonal included, by columns. Row order within a column is free.
 #[derive(Clone)]
@@ -193,6 +195,45 @@ impl Ldl {
         }
     }
 
+    /// Brings it up to date after `stiffness` times the square of a sum of unknowns was added to the
+    /// matrix, or taken away. `sum` has a factor for each unknown, and all of its pairs need to have had
+    /// a place in the matrix. `None` if that leaves no stiffness, which spoils it.
+    ///
+    /// Method C1 of Gill, Golub, Murray and Saunders, "Methods for modifying matrix factorizations",
+    /// 1974, along the path in the elimination tree that Davis and Hager describe.
+    #[must_use]
+    pub fn add(&mut self, stiffness: f64, sum: &[(usize, f64)]) -> Option<()> {
+        let mut work = vec![0.0; self.inverse_diagonal.len()];
+        for &(i, factor) in sum {
+            work[i] += factor;
+        }
+        let mut left = stiffness;
+        let mut next = sum.iter().map(|&(i, _)| i).min();
+        while let Some(j) = next {
+            let column = self.starts[j]..self.starts[j + 1];
+            // The first entry below the diagonal is the parent in the tree.
+            next = self.rows[column.clone()].first().map(|&row| row as usize);
+            let at = work[j];
+            let before = 1.0 / self.inverse_diagonal[j];
+            let pivot = before + left * at * at;
+            if pivot.is_nan() || pivot <= WEAKENED * before {
+                return None;
+            }
+            self.inverse_diagonal[j] = 1.0 / pivot;
+            let share = left * at / pivot;
+            left *= before / pivot;
+            for (&row, value) in self.rows[column.clone()]
+                .iter()
+                .zip(&mut self.values[column])
+            {
+                let row = row as usize;
+                work[row] -= at * *value;
+                *value += share * work[row];
+            }
+        }
+        Some(())
+    }
+
     pub fn stored_entries(&self) -> usize {
         self.values.len()
     }
@@ -226,6 +267,33 @@ mod tests {
         for (x, expected) in x.iter().zip([1.0, 2.0, 3.0]) {
             assert!((x - expected).abs() < 1e-14);
         }
+    }
+
+    #[test]
+    fn follows_stiffness_that_is_added_and_taken_away() {
+        // A chain of springs from a wall, with room for one between the first and the third.
+        let chain = |extra: f64| {
+            let mut a = vec![(3, 3, 1.0)];
+            for i in 0..3 {
+                a.extend([(i, i, 2.0), (i, i + 1, -1.0)]);
+            }
+            a.extend([(0, 0, extra), (0, 2, -extra), (2, 2, extra)]);
+            Ldl::new(&UpperColumns::from_triplets(4, &a)).unwrap()
+        };
+        let solve = |ldl: &Ldl| {
+            let mut x = [1.0, -2.0, 3.0, 0.5];
+            ldl.solve_in_place(&mut x);
+            x
+        };
+        let mut ldl = chain(0.0);
+        let between = [(2, -1.0), (0, 1.0)];
+        for (change, extra) in [(5.0, 5.0), (-4.0, 1.0), (-1.0, 0.0)] {
+            ldl.add(change, &between).unwrap();
+            for (x, expected) in solve(&ldl).iter().zip(solve(&chain(extra))) {
+                assert!((x - expected).abs() < 1e-12, "{x} {expected}");
+            }
+        }
+        assert_eq!(ldl.add(-5.0, &between), None);
     }
 
     #[test]
