@@ -7,6 +7,7 @@ import type {
   PresetShape,
   Structure,
 } from '../engine';
+import type { Side } from './sides';
 
 /** The member the player is adjusting, and perhaps one of its points. Both are indices. */
 export interface Selection {
@@ -23,6 +24,8 @@ export interface JointPlace {
 export interface MemberStyle {
   readonly material: MaterialId;
   readonly curve: CurveType;
+  /** Where its thickness lies. A ready-made shape has no sides, and ignores it. */
+  readonly side: Side;
 }
 
 export interface Draft extends MemberStyle {
@@ -37,6 +40,11 @@ export interface Design {
   readonly selection: Selection | null;
   /** Whether the selected member was only just drawn, and the player has not said that it is done. */
   readonly isNew: boolean;
+  /**
+   * The side that was picked for the new member. It can come to lie on another when it is turned over,
+   * because it keeps its material on the same side of its line.
+   */
+  readonly pickedSide?: Side;
   /** The joint the player is setting up. */
   readonly joint: JointPlace | null;
 }

@@ -26,6 +26,9 @@ const ICONS = {
   /** A gauge that stays out of its last part. */
   margin:
     '<path d="M4.5 16.5a7.7 7.7 0 0 1 11-7.7"/><path d="M18 10.7a7.7 7.7 0 0 1 1.5 5.8" stroke-dasharray="1.5 2.5"/><path d="m12 16.5-3-4.5"/><circle cx="12" cy="16.5" r="1" fill="currentColor"/>',
+  /** The line through the points of a member. Its material is a part of its own, to be moved. */
+  thickness:
+    '<rect class="material" x="3" y="9" width="18" height="6" stroke="none" fill="currentColor" opacity="0.4"/><path d="M1.5 12h21" stroke-width="1.75"/><circle cx="3.5" cy="12" r="1.5" fill="currentColor"/><circle cx="20.5" cy="12" r="1.5" fill="currentColor"/>',
   /** The end of a log. */
   timber:
     '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/><path d="m16.5 12 3.5 0"/>',

@@ -75,7 +75,11 @@ test('moving the view drops a press that is still waiting', () => {
 });
 
 test('a drag never draws, even if the start of a member comes back during it', () => {
-  const begun = startMember(EMPTY_DESIGN, { material: 'steel', curve: 'straight' }, at(0));
+  const begun = startMember(
+    EMPTY_DESIGN,
+    { material: 'steel', curve: 'straight', side: 'middle' },
+    at(0),
+  );
   const { editor, tools } = setup(begun);
   editor.apply((design) => addMember(design, LEVEL));
   expect(tools.grab(pixel(10, 0))).toBe(true);

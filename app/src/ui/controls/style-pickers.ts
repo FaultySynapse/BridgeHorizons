@@ -1,9 +1,12 @@
+import type { Side, Slope } from '../../editor';
 import type { CurveType, MaterialId, PathType, PresetShape, ShapeType } from '../../engine';
 import { picker } from '../elements';
+import { icon } from '../icons';
 
 export interface Style {
   material: MaterialId;
   curve: CurveType;
+  side: Side;
 }
 
 const MATERIAL_NAMES: Record<MaterialId, string> = {
@@ -41,6 +44,37 @@ export function curvePicker(onPick: (curve: CurveType) => void): HTMLSelectEleme
   const element = picker('Curve', CURVE_NAMES);
   element.addEventListener('change', () => onPick(element.value as CurveType));
   return element;
+}
+
+/** What the sides are called. On a steep member, above is also to one side, which says more. */
+const SIDE_NAMES: Record<Slope, Record<Side, string>> = {
+  level: { above: 'Above', middle: 'Middle', below: 'Below' },
+  rising: { above: 'Left', middle: 'Middle', below: 'Right' },
+  falling: { above: 'Right', middle: 'Middle', below: 'Left' },
+};
+
+/** Lets the player pick where the thickness lies. A picture tells it where there is no room for words. */
+export class SidePicker {
+  readonly element = document.createElement('span');
+  private readonly select: HTMLSelectElement;
+
+  constructor(onPick: (side: Side) => void) {
+    this.select = picker('Thickness', SIDE_NAMES.level);
+    this.select.addEventListener('change', () => onPick(this.select.value as Side));
+    this.element.className = 'side';
+    this.element.append(icon('thickness'), this.select);
+  }
+
+  show(side: Side, slope: Slope): void {
+    for (const option of this.select.options) {
+      const name = SIDE_NAMES[slope][option.value as Side];
+      // Browsers may close an open list when it changes.
+      if (option.text !== name) option.text = name;
+    }
+    this.select.value = side;
+    this.element.dataset.shown = SIDE_NAMES[slope][side].toLowerCase();
+    this.element.dataset.steep = String(slope !== 'level');
+  }
 }
 
 /** Offers every shape, or only those that one with two ends can change into. */

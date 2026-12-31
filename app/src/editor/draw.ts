@@ -1,30 +1,32 @@
 import type { MaterialId, Member, Point } from '../engine';
 import { removeMember, restyle } from './adjust';
 import { type Design, type MemberStyle, samePoint } from './design';
+import { placementOn, sideOf } from './sides';
 
 // Edits for drawing a new member.
 
 /** Places the start of a new member. One that was drawn before this counts as done. */
 export function startMember(design: Design, style: MemberStyle, start: Point): Design {
-  const { material, curve } = style;
-  const draft = { material, curve, start };
+  const { material, curve, side } = style;
+  const draft = { material, curve, side, start };
   return { ...design, draft, selection: null, isNew: false, joint: null };
 }
 
 /** The member between two places, or null if they are the same. */
 export function memberBetween(
-  { material, curve }: MemberStyle,
+  { material, curve, side }: MemberStyle,
   start: Point,
   end: Point,
   height: number,
 ): Member | null {
   if (samePoint(start, end)) return null;
-  return { material, curve, stations: [start, end].map((position) => ({ position, height })) };
+  const stations = [start, end].map((position) => ({ position, height }));
+  return { material, curve, stations, placement: placementOn(side, start, end) };
 }
 
 /** Adds a new member and selects it, so that the player can shape it before going on. */
 export function addNewMember(design: Design, member: Member): Design {
-  return { ...addMember(design, member), isNew: true };
+  return { ...addMember(design, member), isNew: true, pickedSide: sideOf(member) };
 }
 
 /** Adds a member that needs nothing more, and selects it. */
@@ -55,11 +57,17 @@ export function dropDraft(design: Design): Design {
 /** Changes what is being drawn. */
 export function restyleNew(
   design: Design,
-  { material, curve }: MemberStyle,
+  style: Partial<MemberStyle>,
   heightOf: (material: MaterialId) => number,
 ): Design {
   const { draft, isNew } = design;
-  if (isNew) return restyle(design, { material, curve }, heightOf);
-  if (!draft || (draft.material === material && draft.curve === curve)) return design;
-  return { ...design, draft: { ...draft, material, curve } };
+  if (isNew) {
+    const restyled = restyle(design, style, heightOf);
+    if (!style.side || style.side === restyled.pickedSide) return restyled;
+    return { ...restyled, pickedSide: style.side };
+  }
+  if (!draft) return design;
+  const { material, curve, side } = { ...draft, ...style };
+  if (draft.material === material && draft.curve === curve && draft.side === side) return design;
+  return { ...design, draft: { ...draft, material, curve, side } };
 }
