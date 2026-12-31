@@ -60,6 +60,10 @@ export class FailedJointView {
           'position',
           new BufferAttribute(new Float32Array(3 * patch.length), 3),
         );
+        // Not lit by them, but without them the graphics card would have to get ready for a new kind of
+        // mark just when the joint gives way, which shows as a stutter.
+        const normals = new Float32Array(3 * patch.length).map((_, i) => (i % 3 === 2 ? 1 : 0));
+        geometry.setAttribute('normal', new BufferAttribute(normals, 3));
         this.moving.push({ geometry, patch });
       } else {
         // The ground stays where it is.

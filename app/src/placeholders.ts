@@ -36,7 +36,7 @@ export function heightsOf(material: MaterialId): Heights {
 /** PLACEHOLDER: how far a drag from a button goes for each step of thickness, in CSS pixels (#32). */
 export const PIXELS_PER_STEP = 12;
 
-/** PLACEHOLDER: how far the button at a point moves it, as a share of the drag (#25). */
+/** PLACEHOLDER: how far the buttons that move a member or a point do so, as a share of the drag (#25). */
 export const FINENESS = 0.25;
 
 /**

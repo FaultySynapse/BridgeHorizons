@@ -346,11 +346,6 @@ impl Part {
         self.outlines.iter().flat_map(Outline::rings)
     }
 
-    /// Whether a piece of it is more than a sliver.
-    pub fn is_substantial(&self, piece: &Outline) -> bool {
-        is_thicker(piece, self.height_near(piece.centroid()))
-    }
-
     /// Each place where it overlaps another part and does not only touch it.
     pub fn overlaps(&self, other: &Self) -> Vec<Outline> {
         if self.is_empty() || other.is_empty() || !self.may_reach(other) {
@@ -361,13 +356,13 @@ impl Part {
             .filter(|region| {
                 let middle = region.centroid();
                 let height = self.height_near(middle).min(other.height_near(middle));
-                is_thicker(region, height)
+                is_thicker(region, height, TOUCHING)
             })
             .collect()
     }
 
     /// The height at the place along it nearest to a point.
-    fn height_near(&self, point: Point) -> f64 {
+    pub fn height_near(&self, point: Point) -> f64 {
         let distance = |(position, _): &&(Point, f64)| (*position - point).length();
         (self.middle.iter())
             .min_by(|a, b| distance(a).total_cmp(&distance(b)))
@@ -382,9 +377,9 @@ impl Part {
     }
 }
 
-/// Whether a region is more than a sliver next to something of this height.
-fn is_thicker(region: &Outline, height: f64) -> bool {
-    region.area() > TOUCHING * height * region.length()
+/// Whether a region is more than a sliver, which is thinner than about this share of a height.
+pub(crate) fn is_thicker(region: &Outline, height: f64, share: f64) -> bool {
+    region.area() > share * height * region.length()
 }
 
 /// `circles` are the centres of all circles.

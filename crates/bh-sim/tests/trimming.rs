@@ -219,3 +219,30 @@ fn a_short_piece_beyond_a_trimmed_part_outlasts_a_cut_elsewhere() {
     let mesh = analysis.mesh();
     assert!((mesh.members[0].clone()).any(|node| mesh.nodes[node][0] > 8.0));
 }
+
+#[test]
+fn an_arch_without_the_corners_below_a_beam_still_holds_it() {
+    let site = Site {
+        anchors: vec![block(-16.0, -10.0, 0.0, 3.0), block(10.0, 16.0, 0.0, 3.0)],
+    };
+    let beam = straight(1.0, &[(-13.0, 0.0), (13.0, 0.0)]);
+    let arch = member(
+        CurveType::Smooth,
+        1.0,
+        &[(-8.0, -0.6), (0.0, 4.0), (8.0, -0.6)],
+    );
+    let whole = Structure::from(vec![beam.clone(), arch]);
+    let mut structure = whole.clone();
+    for x in [-7.8, 7.8] {
+        let at = Point { x, y: -0.7 };
+        structure.trims = toggle_trim(&structure, &site, 1, at).unwrap();
+    }
+    assert_eq!(structure.trims.len(), 2);
+    let sag = |structure: &Structure| Analysis::new(structure, &site, WIDTH).unwrap().sag();
+    // The corners carry little.
+    assert_within(sag(&structure), sag(&whole), 0.05);
+    let alone = sag(&Structure::from(vec![beam]));
+    assert!((sag(&structure) / alone - 1.0).abs() > 0.1, "{alone}");
+    let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
+    assert_eq!(run.record(3, &mut OwnWeightOnly).frames.len(), 4);
+}

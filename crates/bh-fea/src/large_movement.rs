@@ -5,6 +5,7 @@
 
 use crate::element::{GAUSS_3, gauss_3x3, gradients, shape};
 use crate::fibres::Fibres;
+use crate::shearing::Shearing;
 use crate::yielding::{Lasting, Response, UNYIELDED, Yielding, elastic_tangent};
 use crate::{IsotropicElastic, Section, Strain, Stress, Vec2};
 
@@ -27,6 +28,8 @@ pub(crate) struct LargeElement {
     material: IsotropicElastic,
     /// How the material gives way, unless it is elastic up to where it breaks.
     pub yielding: Option<Yielding>,
+    /// How it slides along itself, if it is ground. It has no `yielding` then.
+    pub shearing: Option<Shearing>,
     /// If it has any, `material` is only the soft body that they are in.
     fibres: Option<Fibres>,
     /// What yielding has left so far. Trying out a shape does not change it.
@@ -78,6 +81,7 @@ impl LargeElement {
             points,
             material: section.material,
             yielding: None,
+            shearing: None,
             fibres: None,
             lasting: [UNYIELDED; 9],
             mass,
@@ -140,9 +144,10 @@ impl LargeElement {
 
     fn respond(&self, point: usize, strain: Strain) -> Response {
         let before = &self.lasting[point];
-        match &self.yielding {
-            Some(yielding) => yielding.respond(&self.material, strain, before),
-            None => Response {
+        match (&self.yielding, &self.shearing) {
+            (Some(yielding), _) => yielding.respond(&self.material, strain, before),
+            (None, Some(shearing)) => shearing.respond(&self.material, strain, before),
+            (None, None) => Response {
                 stress: self.material.stress(strain),
                 tangent: elastic_tangent(&self.material),
                 lasting: *before,
@@ -150,8 +155,25 @@ impl LargeElement {
         }
     }
 
-    /// The most lasting stretch near each corner.
+    /// Whether it is ground that a shape would turn inside out, which its strain cannot tell.
+    pub fn is_folded(&self, moved: &Nodal) -> bool {
+        self.shearing.is_some()
+            && self.points.iter().any(|p| {
+                let [[a, b], [c, d]] = deformation(&p.gradients, moved);
+                a * d - b * c <= 0.0
+            })
+    }
+
+    /// Whether it can keep a new shape.
+    pub fn can_yield(&self) -> bool {
+        self.yielding.is_some() || self.shearing.is_some()
+    }
+
+    /// The most lasting stretch near each corner. Ground does not count, which slides without breaking.
     pub fn stretch_at_corners(&self) -> [f64; 4] {
+        if self.shearing.is_some() {
+            return [0.0; 4];
+        }
         // Points run through y first, then x, both from -1 to 1.
         [0, 6, 8, 2].map(|point| self.lasting[point].amount)
     }
@@ -162,8 +184,22 @@ impl LargeElement {
         (self.yielding).map_or(f64::INFINITY, |y| y.stress + y.hardening * stretch)
     }
 
-    /// Stress at a local position. Lasting strain is blended between integration points.
+    /// Stress at a local position, for ground on the area it has now. Lasting strain is blended
+    /// between integration points.
     pub fn stress_at(&self, nodes: &Nodal, moved: &Nodal, at: Vec2) -> Stress {
+        if let Some(shearing) = &self.shearing {
+            // Ground slides too unevenly within an element to blend its strain. Its stress has a limit.
+            let mut stress = self.fibre_stress(moved).0;
+            for ((weight, point), lasting) in blend(at).iter().zip(&self.points).zip(&self.lasting)
+            {
+                let strain = green_strain(deformation(&point.gradients, moved));
+                let there = shearing.true_stress(&self.material, strain, lasting);
+                stress.xx += weight * there.xx;
+                stress.yy += weight * there.yy;
+                stress.xy += weight * there.xy;
+            }
+            return stress;
+        }
         let mut elastic = strain_at(nodes, moved, at);
         if self.yielding.is_some() {
             for (weight, lasting) in blend(at).iter().zip(&self.lasting) {
@@ -420,9 +456,14 @@ mod tests {
             hardening: 50.0,
             stretch: 1.0,
         };
-        for yielding in [None, Some(yielding)] {
+        let shearing = Shearing {
+            strength: 5.0,
+            hardening: 20.0,
+        };
+        for (yielding, shearing) in [(None, None), (Some(yielding), None), (None, Some(shearing))] {
             let element = LargeElement {
                 yielding,
+                shearing,
                 ..element()
             };
             check_stiffness(&element);
@@ -476,6 +517,12 @@ mod tests {
         let corners = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
         let expected = corners.map(|[x, y]: Vec2| end * x + 10.0 * end * y);
         assert_eq!(element.stretch_at_corners(), expected);
+        // Steel that shares a node with ground must not break because the ground slid.
+        element.shearing = Some(Shearing {
+            strength: 1.0,
+            hardening: 1.0,
+        });
+        assert_eq!(element.stretch_at_corners(), [0.0; 4]);
     }
 
     #[test]

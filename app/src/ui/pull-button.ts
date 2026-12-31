@@ -67,9 +67,19 @@ function pullButton(
 export const PULL_HINTS: Record<Pull, string> = {
   thickness: 'Drag up for thicker, down for thinner',
   arch: 'Drag up for thicker ends, down for thinner',
-  move: 'Drag to move the whole member',
+  move: 'Drag to move the whole member, slowly',
   'point-thickness': 'Drag up for thicker here, down for thinner',
   nudge: 'Drag to move the point, slowly',
+  pattern: 'Drag to move all of it, slowly',
+};
+
+const WAYS: Record<Pull, 'all' | 'up-down'> = {
+  thickness: 'up-down',
+  arch: 'up-down',
+  move: 'all',
+  'point-thickness': 'up-down',
+  nudge: 'all',
+  pattern: 'all',
 };
 
 /** What buttons that are dragged from do. Each call tells which of them it is about. */
@@ -86,7 +96,7 @@ export interface PullActions {
 
 /** The button for one of the ways to change a member by dragging. */
 export function pullButtonFor(kind: Pull, name: string, actions: PullActions): HTMLButtonElement {
-  const ways = kind === 'move' || kind === 'nudge' ? 'all' : 'up-down';
+  const ways = WAYS[kind];
   return pullButton(name, PULL_HINTS[kind], ways, {
     hold: () => actions.hold(kind),
     pull: (from, to) => actions.pull(kind, from, to),

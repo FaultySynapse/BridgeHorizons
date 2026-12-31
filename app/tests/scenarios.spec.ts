@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { drawStrongBridge, press, screenshot } from './drawing';
+import { drawStrongBridge, press, screenshot, wholeTest } from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
@@ -45,10 +45,9 @@ test('passing the first scenario opens the next, but not what costs points', asy
   await drawStrongBridge(page);
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await press(page, 'Test');
-  const testing = () => page.workers().some((worker) => worker.url().includes('test-worker'));
   await expect(timeline(page)).toBeVisible();
-  await expect.poll(testing, { timeout: 20_000 }).toBe(false);
-  await timeline(page).fill((await timeline(page).getAttribute('max')) ?? '');
+  const end = await wholeTest(page);
+  await timeline(page).fill(end);
   await expect(page.locator('.hint')).toHaveText('New under Goals, Scenarios: Heavy load');
 
   await openMap(page);
@@ -136,6 +135,43 @@ for (const [what, material, says] of [
     await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   });
 }
+
+test('dev mode opens every scenario until it is left, and progress stays as it was', async ({
+  page,
+}) => {
+  await startWith(page, { 'first-crossing': ['thrifty'] });
+  const progress = () =>
+    page.evaluate(() => window.localStorage.getItem('bridge-horizons.progress.1'));
+  await open(page);
+  const before = await progress();
+  await openMap(page);
+  const links = map(page).getByRole('link');
+  await expect(links).toHaveCount(1);
+  await expect(map(page).getByRole('button', { name: 'Unlock all' })).toBeHidden();
+  await press(page, 'Dev mode');
+  await expect(links).toHaveCount(1);
+  await press(page, 'Unlock all');
+  await expect(links).toHaveCount(3);
+  await expect(map(page)).toContainText('1 achievement point to spend');
+
+  await map(page).getByRole('link', { name: 'Middle pier' }).click();
+  await expect(page).toHaveURL(/scenario=middle-pier$/);
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  await openMap(page);
+  await expect(map(page).locator('[aria-current]')).toContainText('Middle pier');
+  await expect(links).toHaveCount(3);
+  await press(page, 'Lock again');
+  await expect(links).toHaveCount(2);
+  await expect(map(page).locator('[aria-current]')).toContainText('Locked');
+  await press(page, 'Unlock all');
+  await press(page, 'Leave dev mode');
+  await expect(links).toHaveCount(2);
+  expect(await progress()).toBe(before);
+  // It was played last, but is locked again.
+  await open(page);
+  await press(page, 'Goals');
+  await expect(page.getByRole('region', { name: 'Goals' })).toContainText('First crossing');
+});
 
 test('the address of a locked scenario leads to the first', async ({ page }) => {
   await open(page, 'step-up');

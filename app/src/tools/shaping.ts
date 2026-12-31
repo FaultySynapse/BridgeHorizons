@@ -3,6 +3,7 @@ import {
   addPoint,
   arch,
   type Design,
+  fineMove,
   isBetweenEnds,
   isCircle,
   isInBox,
@@ -31,7 +32,14 @@ import type { Subject } from '../editor/live-shapes';
 import type { Member, Point, Station } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import { CROWDED_REACH, REACH, type Targets } from './targets';
-import { type Handles, NO_HANDLES, type Pull, type Span, type ToolOptions } from './tool';
+import {
+  type Handles,
+  NO_HANDLES,
+  type Pull,
+  type Pullable,
+  type Span,
+  type ToolOptions,
+} from './tool';
 
 /**
  * What was pressed: a point, a place on the path between points, the dot next to a shape, or a shape
@@ -55,7 +63,7 @@ interface Drag {
 }
 
 /** Shapes the selected member by dragging, whichever tool is active. */
-export class Shaping {
+export class Shaping implements Pullable {
   private readonly options: ToolOptions;
   private readonly targets: Targets;
   private drag: Drag | null = null;
@@ -235,11 +243,10 @@ export class Shaping {
   /** Does what a drag of one step would. */
   step(pull: Pull, across: number, up: number): void {
     if (this.holds) return;
-    const { editor, fineness, gridStep, shapes, pixelsPerStep } = this.options;
+    const { editor, fineness, shapes, pixelsPerStep } = this.options;
     const { member } = this;
-    const step = isShape(member) || pull === 'nudge' ? shapes.gridStep : gridStep;
-    const share = pull === 'nudge' ? fineness : 1;
-    const by = { x: (across * step) / share, y: (up * step) / share };
+    const step = shapes.gridStep / fineness;
+    const by = { x: across * step, y: up * step };
     // A member with material on both sides of its line goes in steps twice as large.
     const isCentred = (member?.placement ?? 'centred') === 'centred' && !isShape(member);
     const pixels = up * pixelsPerStep * (isCentred ? 2 : 1);
@@ -294,20 +301,20 @@ export class Shaping {
    * neighbour.
    */
   private pulled(design: Design, pull: Pull, by: Point, pixels: number): Design | null {
-    const { fineness, gridStep, pixelsPerStep, shapes, stepsOf } = this.options;
+    const { fineness, pixelsPerStep, shapes, stepsOf } = this.options;
     const member = selectedMember(design);
     if (!member) return design;
     const point = design.selection?.point ?? null;
     if (pull === 'nudge') {
       const place = member.stations[point ?? -1]?.position;
-      const { x, y } = snapToGrid({ x: by.x * fineness, y: by.y * fineness }, shapes.gridStep);
+      const { x, y } = fineMove(by, fineness, shapes.gridStep);
       if (!place || (x === 0 && y === 0)) return design;
       const moved = movePoint(design, { x: place.x + x, y: place.y + y });
       return moved === design ? null : moved;
     }
     if (pull === 'move') {
       // In steps from where it was, so that it can stay off the grid.
-      return moveMember(design, snapToGrid(by, isShape(member) ? shapes.gridStep : gridStep));
+      return moveMember(design, fineMove(by, fineness, shapes.gridStep));
     }
     const change = pixels / pixelsPerStep;
     const width = isShape(member) ? member.stations[0]?.height : undefined;
