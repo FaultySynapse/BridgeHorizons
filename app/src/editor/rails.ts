@@ -52,24 +52,40 @@ function placesAcross([a, b]: Rails, steps: number[]): [Station[], Station[]] | 
   return [pairs.map(([place]) => place), pairs.map(([, place]) => place)];
 }
 
-/** A rail can be at one measure more than once, such as at a leg. The sides that face count. */
-function nearestPair(ofA: Station[], ofB: Station[]): [Station, Station] {
-  const pairs = ofA.flatMap((a) => ofB.map((b): [Station, Station] => [a, b]));
+/**
+ * A rail can be at one measure more than once, and all along a leg. The places that are nearest to
+ * the other rail count.
+ */
+function nearestPair(ofA: Rail[], ofB: Rail[]): [Station, Station] {
+  const pairs = ofA.flatMap((a) =>
+    ofB.flatMap((b): [Station, Station][] => [
+      ...a.map((place): [Station, Station] => [place, nearestIn(b, place)]),
+      ...b.map((place): [Station, Station] => [nearestIn(a, place), place]),
+    ]),
+  );
   const gap = ([a, b]: [Station, Station]) => distance(a.position, b.position);
   return pairs.reduce((best, next) => (gap(next) < gap(best) ? next : best));
 }
 
-/** Every place where a rail reaches a measure, given that of each of its own. At least one. */
-function placesWhere(rail: Rail, measures: number[], wanted: number): Station[] {
-  const found = rail.flatMap((a, i) => {
+function nearestIn(stretch: Rail, { position }: Station): Station {
+  const path = [...stretch];
+  return nearestOnPath(path, path, position)?.station ?? (stretch[0] as Station);
+}
+
+/**
+ * Every place where a rail is at a measure, given that of each of its own, or both ends of a stretch
+ * that is there all along. At least one.
+ */
+function placesWhere(rail: Rail, measures: number[], wanted: number): Rail[] {
+  const found = rail.flatMap((a, i): Rail[] => {
     const [b, from, to] = [rail[i + 1], measures[i] ?? 0, measures[i + 1] ?? 0];
     if (!b || (from - wanted) * (to - wanted) > 0) return [];
-    return from === to ? [a, b] : [between(a, b, (wanted - from) / (to - from))];
+    return [from === to ? [a, b] : [between(a, b, (wanted - from) / (to - from))]];
   });
   if (found.length > 0) return found;
   // Only rounding errors lead past an end.
   const off = measures.map((measure) => Math.abs(measure - wanted));
-  return rail.filter((_, i) => off[i] === Math.min(...off));
+  return rail.filter((_, i) => off[i] === Math.min(...off)).map((place) => [place]);
 }
 
 function between(a: Station, b: Station, share: number): Station {
@@ -82,8 +98,7 @@ function between(a: Station, b: Station, share: number): Station {
 
 /** The place this far along a rail. */
 function placeAt(rail: Rail, along: number): Station {
-  const [place] = placesWhere(rail, distancesAlong(rail), along);
-  return place as Station;
+  return placesWhere(rail, distancesAlong(rail), along)[0]?.[0] as Station;
 }
 
 /**

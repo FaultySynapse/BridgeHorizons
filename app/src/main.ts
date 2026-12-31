@@ -6,6 +6,7 @@ import {
   changePattern,
   chosen,
   confirmPattern,
+  type Design,
   dropPattern,
   Editor,
   EMPTY_DESIGN,
@@ -156,6 +157,8 @@ let drawn: Drawn = {
   preview: false,
 };
 let problem: string | null = null;
+/** What can change about the new pattern. For the design that it was last worked out for, because it takes long enough to slow a drag. */
+let madePattern: { design: Design; state: PatternState['made'] } | null = null;
 /** Whether the game picked the road, because the player marked none. */
 let roadPicked = false;
 /** What the design could still earn. */
@@ -708,6 +711,11 @@ function showToolbar(): void {
 
 function patternState(): PatternState['made'] {
   const { design } = editor;
+  if (madePattern?.design !== design) madePattern = { design, state: patternStateOf(design) };
+  return madePattern.state;
+}
+
+function patternStateOf(design: Design): PatternState['made'] {
   const { pattern } = design;
   if (!pattern) return null;
   const { count, height } = pattern;

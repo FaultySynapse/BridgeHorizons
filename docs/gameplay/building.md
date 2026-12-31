@@ -88,7 +88,7 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 - A drag from corner to corner makes a whole truss along the longer side of that box, at least 2 m deep. One that is drawn flat lies above the line.
 - Pressing one member and then another fills the space between them. Any two paths will do, such as an arch and its deck. A mast and a deck are joined from where they meet outwards, on both sides if the mast stands in between. What would lie almost wholly inside either of them is left out. It does not know yet what was trimmed from them, so a post can end where nothing is left. The pointer lights up what a press would pick.
 - It starts with steps about as long as the two sides are apart, and with members half as thick as usual. Until the player is done with it, or makes the next one, its type, material, number of steps and thickness change it as a whole. After that they are ordinary members. ([Should it stay linked?](https://github.com/FaultySynapse/BridgeHorizons/issues/168))
-- There are at most 20 steps, on each side of a mast, because more take too long to test on a phone.
+- There are at most 20 steps, shared by both sides of a mast, because more take too long to test on a phone.
 - The whole pattern is one step to undo, and so is each change to it.
 
 What works now, as a placeholder:

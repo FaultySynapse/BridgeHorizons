@@ -2,11 +2,11 @@ import {
   changePattern,
   confirmMember,
   confirmPattern,
+  countOn,
   type Design,
   dropDraft,
   dropMember,
   dropPattern,
-  fittingCount,
   type MemberStyle,
   type Pattern,
   type PatternKind,
@@ -175,9 +175,9 @@ export class Toolbox implements PointerInputHandlers {
 
   /** Changes that and the pattern that was just made. */
   pickPattern(kind: PatternKind): void {
-    this.changePattern(({ count }) => ({
+    this.changePattern(({ count, rails }) => ({
       kind,
-      count: fittingCount(kind, count, this.options.patterns.limits.mostSteps),
+      count: countOn(rails, kind, count, this.options.patterns.limits.mostSteps),
     }));
     // One that has no room for this kind stays as it was.
     this.newPattern = this.options.editor.design.pattern?.kind ?? kind;

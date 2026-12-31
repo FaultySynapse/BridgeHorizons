@@ -189,6 +189,15 @@ test('the first member stays picked while two fingers move the view', () => {
   expect(world.tools.filling).toBe('first');
 });
 
+test('a drag lets go of the first member', () => {
+  const world = begin();
+  press(world, 3, 0);
+  drag(world, [0, 10], [12, 13]);
+  expect(world.tools.filling).toBe('first');
+  world.tools.back();
+  expect(members(world)).toHaveLength(2);
+});
+
 test('a change that would leave nothing of a pattern is refused', () => {
   const world = begin();
   drag(world, [0, 10], [12, 13]);

@@ -184,6 +184,26 @@ test('a mast in the middle of a deck has stays on both sides, also if it goes on
   }
 });
 
+test('a mast that hangs above the deck has one stay straight down', () => {
+  const rails: Pattern['rails'] = [rail([10, 2], [10, 10]), rail([0, 0], [20, 0])];
+  const stays = sorted(patternMembers(pattern('posts', 2, rails)));
+  expect(stays).toHaveLength(5);
+  expect(new Set(stays).size).toBe(5);
+});
+
+test('both sides of a mast share the limit', () => {
+  const mast: Pattern['rails'] = [rail([10, 0], [10, 8]), rail([0, 0], [20, 0])];
+  expect(nextCount(pattern('posts', 10, mast), 1, 20)).toBe(10);
+  expect(usualCount('posts', mast, 6)).toBeLessThanOrEqual(3);
+});
+
+test('a deck half-way up a frame is filled evenly', () => {
+  const frame = rail([0, 0], [0, 6], [12, 6], [12, 0]);
+  const zigzag = patternMembers(pattern('zigzag', 4, [frame, rail([0, 3], [12, 3])]));
+  expect(zigzag.length).toBeGreaterThan(0);
+  expect(sorted(zigzag)).toEqual(sorted(zigzag, 6));
+});
+
 test('posts end at the side of a frame that faces the other member', () => {
   const frame = rail([0, 0], [0, 5], [10, 5], [10, 0]);
   const rails: Pattern['rails'] = [frame, rail([0, 8], [10, 8])];
@@ -347,6 +367,12 @@ describe('as an edit', () => {
     expect(selectJoint(added, joint).pattern).toBeNull();
     const style = { material: 'steel', curve: 'straight' } as const;
     expect(startMember(added, style, at(0, 9)).pattern).toBeNull();
+  });
+
+  test('does not get so thick that nothing shows between the sides of a truss', () => {
+    const truss = addPattern(before, pattern('zigzag', 4, LEVEL, true));
+    expect(changePattern(truss, { height: 1 })).not.toBe(truss);
+    expect(changePattern(truss, { height: 3 })).toBe(truss);
   });
 
   test('changes nothing where there is no room', () => {

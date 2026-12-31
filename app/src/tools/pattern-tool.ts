@@ -123,6 +123,8 @@ export class PatternTool extends Tool {
     this.moved = true;
     const { truss } = this;
     this.cancel();
+    this.first = null;
+    this.refused = false;
     if (truss) this.options.editor.apply((design) => addPattern(design, truss));
   }
 
