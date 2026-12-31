@@ -19,7 +19,13 @@ export function describeChoices(
 ): ChoiceText[] {
   const names = memberNames(choices, members);
   const nameOf = (index: number) => names.get(index) ?? '';
-  return choices.map((choice) => describe(choice, members, nameOf));
+  const texts = choices.map((choice) => describe(choice, members, nameOf));
+  // Such as two joints between the same members.
+  return texts.map((text, i) => {
+    const isSame = ({ name, detail }: ChoiceText) => name === text.name && detail === text.detail;
+    if (texts.filter(isSame).length === 1) return text;
+    return { ...text, name: `${text.name} ${texts.slice(0, i + 1).filter(isSame).length}` };
+  });
 }
 
 function describe(

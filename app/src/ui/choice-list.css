@@ -97,6 +97,13 @@
   stroke-dasharray: 3 2;
 }
 
+/* On a phone held sideways, it fits beside the place, where it leaves the controls free. */
+@media (min-width: 30rem) and (max-height: 30rem) {
+  .choices {
+    max-width: max(14rem, 50vw - 3rem);
+  }
+}
+
 @media (forced-colors: active) {
   .choices svg {
     forced-color-adjust: none;

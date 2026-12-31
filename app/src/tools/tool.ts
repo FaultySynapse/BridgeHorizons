@@ -176,6 +176,9 @@ export abstract class Tool {
   /** The finished members have been drawn. */
   membersDrawn(): void {}
 
+  /** Drops a press that still waits to select something, because the player went on. */
+  dropWaiting(): void {}
+
   /** The player moved the view. */
   viewMoved(): void {}
 }

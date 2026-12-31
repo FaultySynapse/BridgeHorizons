@@ -48,3 +48,9 @@ test('says whether a part is cut away', () => {
     { name: 'Steel member', detail: 'Whole here' },
   ]);
 });
+
+test('numbers joints that would have the same name', () => {
+  const sides: JointShape['between'] = [{ member: 0 }, { anchor: 0 }];
+  const names = describeChoices([joint('bolted', sides), joint('bolted', sides)], [member({})]);
+  expect(names.map(({ name }) => name)).toEqual(['Bolted joint 1', 'Bolted joint 2']);
+});

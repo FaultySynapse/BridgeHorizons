@@ -91,6 +91,13 @@ export class Toolbar {
   }
 
   /** Moves the focus to the first thing to change about the selected member as a whole. */
+  /** Moves the keys to the controls for what is selected, or else to the tools. */
+  focusSelected(): void {
+    if (this.joint.shown) this.joint.focus();
+    else if (this.member.shown) this.member.focus();
+    else this.bar.focus();
+  }
+
   focusMember(): void {
     this.member.focus();
   }

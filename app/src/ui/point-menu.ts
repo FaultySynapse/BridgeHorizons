@@ -2,6 +2,7 @@ import { button } from './elements';
 import { formatLength } from './format';
 import type { ScreenPoint } from './gestures';
 import { icon } from './icons';
+import { shieldFrom } from './press-shield';
 import { type PullActions, pullButtonFor } from './pull-button';
 
 export interface PointMenuState {
@@ -38,8 +39,6 @@ const GAP = 36;
 /** From the sides of the screen, and from what is above and below. */
 const SIDE = 8;
 const EDGE = 4;
-/** Within how many milliseconds a second press belongs to the first. */
-const DOUBLE_PRESS = 400;
 
 /**
  * The top left of a menu of this size: above the point, or below it where that has no room. With room
@@ -66,7 +65,6 @@ export class PointMenu {
   private readonly words = document.createElement('span');
   private readonly value = document.createTextNode('');
   private readonly remove: HTMLButtonElement;
-  private readonly root: HTMLElement;
   private readonly room: () => Room;
   private readonly passFocus: () => void;
   /** Where the point was when the menu was put next to it. */
@@ -82,7 +80,6 @@ export class PointMenu {
     room: () => Room,
     passFocus: () => void,
   ) {
-    this.root = root;
     this.room = room;
     this.passFocus = passFocus;
     this.menu.className = 'toolbar panel point-menu';
@@ -101,7 +98,8 @@ export class PointMenu {
     this.remove = button(
       '',
       () => {
-        this.catchSecondPress();
+        // The menu goes at the first press.
+        shieldFrom(root, this.menu);
         actions.removePoint();
       },
       'Delete point',
@@ -141,20 +139,5 @@ export class PointMenu {
     const { x, y } = placeMenu(at, { width, height }, this.room());
     this.menu.style.setProperty('--x', `${x}px`);
     this.menu.style.setProperty('--y', `${y}px`);
-  }
-
-  /** The menu goes at the first press, so the second of a double press would mean the view under it. */
-  private catchSecondPress(): void {
-    const { left, top, width, height } = this.menu.getBoundingClientRect();
-    const shield = document.createElement('div');
-    shield.className = 'press-shield';
-    Object.assign(shield.style, {
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${width}px`,
-      height: `${height}px`,
-    });
-    this.root.append(shield);
-    setTimeout(() => shield.remove(), DOUBLE_PRESS);
   }
 }

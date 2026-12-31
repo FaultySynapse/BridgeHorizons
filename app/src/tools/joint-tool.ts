@@ -55,8 +55,12 @@ export class JointTool extends Tool {
     this.place = null;
   }
 
-  override viewMoved(): void {
+  override dropWaiting(): void {
     this.waitingTap = null;
+  }
+
+  override viewMoved(): void {
+    this.dropWaiting();
     this.hover(null);
   }
 

@@ -47,6 +47,14 @@ export class JointControls {
     root.append(this.row);
   }
 
+  get shown(): boolean {
+    return !this.row.hidden;
+  }
+
+  focus(): void {
+    this.type.focus();
+  }
+
   update(state: JointState | null): void {
     this.row.hidden = !state;
     if (!state) return;

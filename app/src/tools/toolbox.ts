@@ -120,7 +120,9 @@ export class Toolbox implements PointerInputHandlers {
 
   /** Undoes the last edit, or drops the newest press that still waits to become one. */
   undo(): void {
-    if (!this.tool.takeBack()) this.options.editor.undo();
+    if (this.tool.takeBack()) return;
+    this.tool.dropWaiting();
+    this.options.editor.undo();
   }
 
   /** What new members are made of, and their curve. */
@@ -279,8 +281,9 @@ export class Toolbox implements PointerInputHandlers {
     if (this.options.canEdit()) this.chooser.choose(index);
   }
 
-  /** Closes the list without choosing. Returns whether it was open. */
+  /** Closes the list without choosing, also one that is about to open. Returns whether it was open. */
   stopChoosing(): boolean {
+    this.tool.dropWaiting();
     return this.chooser.close();
   }
 
@@ -335,6 +338,12 @@ export class Toolbox implements PointerInputHandlers {
     this.tool.viewMoved();
     this.options.camera.zoom(at, scale);
     this.showSpan();
+  }
+
+  /** The view has another size, so every pixel is another place. */
+  viewResized(): void {
+    this.chooser.close();
+    this.tool.viewMoved();
   }
 
   fitView(): void {

@@ -1,6 +1,6 @@
 import { choiceFor, isCircle, selectedJoint } from '../editor';
 import { membersWithin } from '../editor/hit';
-import type { JointShape, MemberShape } from '../engine';
+import type { JointShape, MemberShape, Point } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import type { Choice } from './choices';
 import type { ToolOptions } from './tool';
@@ -97,6 +97,14 @@ export class Targets {
     const face = camera.memberAt(at);
     if (face !== null) return [face];
     return nearby ? this.nearest(shapes, at, REACH) : [];
+  }
+
+  /** The pixel of a place that is close to another pixel. */
+  pixelNear(at: ScreenPoint, place: Point): ScreenPoint {
+    const from = this.options.camera.pointAt(at);
+    const metres = this.reachAt(at, 1);
+    if (!from || metres === 0) return at;
+    return { ...at, x: at.x + (place.x - from.x) / metres, y: at.y - (place.y - from.y) / metres };
   }
 
   /** How much further away than the nearest something can be and still be meant, in metres. */

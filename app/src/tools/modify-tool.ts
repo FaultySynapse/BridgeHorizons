@@ -13,6 +13,8 @@ export class ModifyTool extends Tool {
   override readonly shaping: Shaping;
   /** A press that waits until the members it could mean are on screen. */
   private waitingTap: ScreenPoint | null = null;
+  /** The same for a press on a point that was selected already. */
+  private waitingAgain: ScreenPoint | null = null;
   /** Where the pointer is. */
   private place: ScreenPoint | null = null;
 
@@ -28,6 +30,11 @@ export class ModifyTool extends Tool {
   }
 
   override membersDrawn(): void {
+    const { waitingAgain } = this;
+    if (waitingAgain && this.targets.upToDate) {
+      this.waitingAgain = null;
+      this.pressSelected(waitingAgain, false);
+    }
     this.selectPressed();
   }
 
@@ -59,7 +66,7 @@ export class ModifyTool extends Tool {
   }
 
   override grab(at: ScreenPoint): boolean {
-    this.waitingTap = null;
+    this.dropWaiting();
     return this.shaping.grab(at);
   }
 
@@ -77,7 +84,7 @@ export class ModifyTool extends Tool {
   }
 
   override cancel(): void {
-    this.waitingTap = null;
+    this.dropWaiting();
     this.place = null;
     this.shaping.cancel();
   }
@@ -87,9 +94,14 @@ export class ModifyTool extends Tool {
     this.selectPressed();
   }
 
+  override dropWaiting(): void {
+    this.waitingTap = null;
+    this.waitingAgain = null;
+  }
+
   /** A waiting press would mean another place now. */
   override viewMoved(): void {
-    this.waitingTap = null;
+    this.dropWaiting();
     this.hover(null);
   }
 
@@ -109,9 +121,13 @@ export class ModifyTool extends Tool {
     }
     if (!this.targets.upToDate) {
       if (points.length === 0) this.tap(at);
+      else this.waitingAgain = at;
       return;
     }
-    const others = this.targets.choicesAt(at);
+    // A press can be a little beside the point, and still means what that lies on.
+    const point = selectedMember(this.options.editor.design)?.stations[points[0]?.point ?? -1];
+    const under = point ? this.targets.pixelNear(at, point.position) : at;
+    const others = this.targets.choicesAt(under);
     const isAlone = others.every(
       (choice) => choice.kind === 'member' && choice.member === selection.member,
     );

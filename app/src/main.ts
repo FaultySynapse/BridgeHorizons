@@ -224,17 +224,25 @@ const tools = new Toolbox({
     if (tool === 'load') modes.check(true);
   },
   onMarks: () => {
-    showHandles();
     showToolbar();
+    // After the controls, because what floats keeps off them.
+    showHandles();
   },
   // The press also selects the member, where that is allowed.
   onTap: (at) => viewport.readAt(at),
 });
 
-const choiceList = new ChoiceList(ui, header, dock, {
-  light: (index) => tools.lightChoice(index),
-  choose: (index) => tools.choose(index),
-});
+const choiceList = new ChoiceList(
+  ui,
+  header,
+  dock,
+  {
+    light: (index) => tools.lightChoice(index),
+    choose: (index) => tools.choose(index),
+  },
+  // Once the controls for what was picked are there.
+  () => queueMicrotask(() => toolbar.focusSelected()),
+);
 
 const profiles = new ProfileFiller(
   engine,
@@ -419,8 +427,12 @@ listenToShortcuts((command) => {
 });
 listenToPointer(canvas, tools);
 // The view has followed by then, because it began to listen first.
-const sizes = new ResizeObserver(showPointMenu);
+const sizes = new ResizeObserver(() => {
+  showPointMenu();
+  choiceList.refit();
+});
 for (const part of [canvas, dock, ...panelsOnTop]) sizes.observe(part);
+new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
 void showGround();
 const left = designs.enter(scenario.id);

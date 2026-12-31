@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   choices,
   choose,
+  draw,
   drawBridge,
   drawStrongBridge,
   isPurpleAt,
@@ -105,6 +106,11 @@ test('a finger slides over the list and picks where it lifts', async ({ page, ha
   await finger.lift();
   await expect(choices(page)).toBeHidden();
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
+  // The keys still work after that.
+  await page.waitForTimeout(500);
+  await pressLeftJoint(page, hasTouch);
+  await rows.nth(0).press('Enter');
+  await expect(type(page)).toBeVisible();
 });
 
 test('the keys can pick from the list', async ({ page, hasTouch }) => {
@@ -113,7 +119,7 @@ test('the keys can pick from the list', async ({ page, hasTouch }) => {
   await row.focus();
   await expect(row).toHaveClass('lit');
   await page.keyboard.press('Enter');
-  await expect(type(page)).toBeVisible();
+  await expect(type(page)).toBeFocused();
 });
 
 test('with the joint tool, presses only pick joints', async ({ page, hasTouch }) => {
@@ -219,9 +225,12 @@ test('pressing a point again swaps its menu for the list, and picking the point 
   hasTouch,
 }) => {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  // One that begins inside the bank.
+  await press(page, 'Undo');
+  await draw(page, 0.13, 0.93, 0.5, 'steel');
   const pressEnd = async () => {
-    if (hasTouch) await page.touchscreen.tap(0.07 * width, 0.5 * height);
-    else await page.mouse.click(0.07 * width, 0.5 * height);
+    if (hasTouch) await page.touchscreen.tap(0.13 * width, 0.5 * height);
+    else await page.mouse.click(0.13 * width, 0.5 * height);
   };
   const menu = page.getByRole('group', { name: 'Point' });
   await pressEnd();
@@ -234,7 +243,33 @@ test('pressing a point again swaps its menu for the list, and picking the point 
     /^Bolted joint/,
     /^Steel member/,
   ]);
-  await choose(page, /^Point 1/);
+  // Where the menu then puts a button. The press must not reach that.
+  const before = await page.locator('.member output.heights').textContent();
+  const row = choices(page).getByRole('button', { name: /^Point 1/ });
+  const box = await row.boundingBox();
+  if (!box) throw new Error('No row');
+  const place = { x: 0.6 * box.width, y: 12 };
+  if (hasTouch) await row.tap({ position: place });
+  else await row.dblclick({ position: place });
   await expect(menu).toBeVisible();
   await expect(choices(page)).toBeHidden();
+  await expect(page.locator('.member output.heights')).toHaveText(before ?? '');
+});
+
+test('the list goes when the screen turns, and leaves the controls free on a small one', async ({
+  page,
+  hasTouch,
+}) => {
+  await pressLeftJoint(page, hasTouch);
+  await expect(choices(page)).toBeVisible();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(choices(page)).toBeHidden();
+  // The view starts out with the whole bridge in it.
+  await page.reload();
+  await expect(cost(page)).not.toHaveText('Cost $0');
+  await pressLeftJoint(page, hasTouch);
+  await expect(choices(page)).toBeVisible();
+  const list = await choices(page).boundingBox();
+  const tools = await page.locator('.toolbar.tools').boundingBox();
+  expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThanOrEqual(tools?.y ?? 0);
 });

@@ -432,6 +432,7 @@ test('the list closes without a choice after a press elsewhere, a step back or a
     () => tools.zoom(pixel(0), 2),
     () => tools.pan(pixel(0), pixel(1)),
     () => tools.fitView(),
+    () => tools.viewResized(),
     () => tools.cancel(),
     () => tools.pick('build'),
   ];
@@ -520,7 +521,7 @@ test('pointing at one in the list lights it up, among the others', () => {
 });
 
 test('pressing a point of the selected member again offers what is under it', () => {
-  const joint = jointAt(10, 5, 0);
+  const joint = jointAt(9.6, 5, 0);
   const { editor, tools } = setup(SELECTED, [joint]);
   const press = (x: number) => {
     tools.grab(pixel(x, 5));
@@ -533,6 +534,10 @@ test('pressing a point of the selected member again offers what is under it', ()
   expect(offered(tools)).toEqual(['point 1', 'joint 0', 'member 1']);
   choose(tools, 'joint 0');
   expect(tools.joint).toBe(joint);
+  // Beside the point, and too far from the joint for a press on that.
+  tools.tap(pixel(3, 5));
+  for (let i = 0; i < 2; i++) press(10.5);
+  expect(offered(tools)).toEqual(['point 1', 'joint 0', 'member 1']);
 });
 
 test('pressing a point again changes nothing if only its member is there', () => {
@@ -565,7 +570,7 @@ test('a joint under the press goes before one that is only near', () => {
   expect(offered(tools)).toEqual(['joint 1', 'member 1']);
 });
 
-test('pressing a point again does not offer a joint that is out of date', () => {
+test('pressing a point again waits until the joint there is up to date', () => {
   const { editor, tools, draw } = setup(SELECTED, [jointAt(10, 5, 0)]);
   const press = () => {
     tools.grab(pixel(10, 5));
@@ -577,7 +582,6 @@ test('pressing a point again does not offer a joint that is out of date', () => 
   press();
   expect(offered(tools)).toBeNull();
   draw();
-  press();
   expect(offered(tools)).toContain('joint 0');
 });
 
@@ -872,4 +876,17 @@ test('a circle that is seen there is offered with the member that it goes throug
   mode.moved = 2;
   tools.tap(pixel(5, 5));
   expect(offered(tools)).toEqual(['member 2', 'member 1']);
+});
+
+test('Escape, an undo or another size of the view drops a press that waits to open the list', () => {
+  for (const drop of ['stopChoosing', 'undo', 'viewResized'] as const) {
+    const { editor, tools, draw } = setup(DESIGN, [jointAt(5, 5, 0)]);
+    editor.apply((design) => addMember(design, LEVEL));
+    tools.tap(pixel(5, 5));
+    tools[drop]();
+    draw();
+    expect(offered(tools)).toBeNull();
+    tools.tap(pixel(5, 5));
+    expect(offered(tools)).toEqual(['joint 0', 'member 1']);
+  }
 });
