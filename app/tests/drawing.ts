@@ -138,8 +138,8 @@ export async function wholeTest(page: Page): Promise<string> {
     await drawn(page);
     await drawn(page);
   } while (end !== (await timeline.getAttribute('max')));
-  // To as many digits as a slider can hold in Chromium, or it could not be filled in.
-  return String(Number(Number(end).toPrecision(15)));
+  // Sliders hold fewer digits, and could not be filled in with more. The timeline takes this as its end.
+  return String(Math.floor(Number(end) * 1e10) / 1e10);
 }
 
 /** Whether a pixel has the colour of joints that fail. */

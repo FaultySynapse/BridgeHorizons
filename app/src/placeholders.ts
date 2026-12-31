@@ -1,4 +1,10 @@
-import type { CopyLimits, PatternKind, PatternLimits, Side } from './editor';
+import {
+  type CopyLimits,
+  convertThickness,
+  type PatternKind,
+  type PatternLimits,
+  type Side,
+} from './editor';
 import type { CurveType, MaterialId, ShapeType } from './engine';
 import type { Room } from './render/layout';
 import type { ShapeSizes } from './tools';
@@ -81,11 +87,14 @@ export const FIRST_SHAPE: ShapeType = 'circle';
 /** PLACEHOLDER: the pattern picked at the start (#164). */
 export const FIRST_PATTERN: PatternKind = 'zigzag';
 
-/** PLACEHOLDER: the members of a pattern are this share as thick as a single one (#164). */
+/** PLACEHOLDER: the members of a pattern are about this share as thick as a single one (#164). */
 const PATTERN_SHARE = 0.5;
 
-export const patternHeightOf = (material: MaterialId): number =>
-  heightsOf(material).usual * PATTERN_SHARE;
+/** On the steps of the material, so that changing it there and back keeps the thickness. */
+export const patternHeightOf = (material: MaterialId): number => {
+  const thickness = heightsOf(material);
+  return convertThickness(thickness.usual * PATTERN_SHARE, thickness, thickness);
+};
 
 /**
  * PLACEHOLDER: a truss of 20 steps with crossed posts has 63 members. Its test takes about twice as
