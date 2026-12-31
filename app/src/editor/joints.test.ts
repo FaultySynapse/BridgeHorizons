@@ -9,6 +9,7 @@ import {
   movePoint,
   notKept,
   removeMember,
+  removeMembers,
   replaceMember,
   select,
   selectedJoints,
@@ -58,6 +59,14 @@ test('changing or adding a member keeps the choices for joints', () => {
 test('removing a member drops its choices and the others follow their members', () => {
   const { joints } = removeMember(DESIGN).structure;
   expect(joints).toEqual([apart(first, second), apart(second, ground)]);
+});
+
+test('removing several members at once keeps what is between those left', () => {
+  const { members, joints } = removeMembers(DESIGN, [0, 1]).structure;
+  expect(members).toEqual([member(2)]);
+  expect(joints).toEqual([apart(first, ground)]);
+  expect(removeMembers(DESIGN, []).structure).toBe(DESIGN.structure);
+  expect(removeMembers(DESIGN, [0, 1, 2]).structure).toMatchObject({ members: [], joints: [] });
 });
 
 test('choosing a type again replaces the first choice', () => {

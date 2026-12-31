@@ -25,6 +25,13 @@ import {
   type PatternState,
   patternHint,
 } from './controls/pattern-controls';
+import {
+  type GroupActions,
+  type GroupState,
+  SelectControls,
+  type SelectState,
+  selectHint,
+} from './controls/select-controls';
 import { type ShapeActions, ShapeControls, shapeHint } from './controls/shape-controls';
 import { type StyleActions, StyleControls } from './controls/style-controls';
 import type { Style } from './controls/style-pickers';
@@ -57,6 +64,9 @@ export interface ToolbarState extends ToolBarState {
   hasJoints: boolean;
   pattern: PatternState;
   trim: TrimState;
+  select: SelectState;
+  /** The members that are selected together, or null. */
+  group: GroupState | null;
   /** How many things a press could mean where the pointer is, and whether they are in a list now. */
   choices: { count: number; listed: boolean };
   /** Why the latest shape is not possible, or null. */
@@ -70,6 +80,7 @@ export type ToolbarActions = ToolBarActions &
   ShapeActions &
   PatternActions &
   JointActions &
+  GroupActions &
   MemberActions &
   LoadActions;
 
@@ -82,6 +93,7 @@ export class Toolbar {
   private readonly loads: LoadControls;
   private readonly joint: JointControls;
   private readonly member: MemberControls;
+  private readonly group: SelectControls;
   private readonly style: StyleControls;
   private readonly shape: ShapeControls;
   private readonly pattern: PatternControls;
@@ -95,6 +107,7 @@ export class Toolbar {
     this.loads = new LoadControls(root, actions);
     this.joint = new JointControls(root, actions);
     this.member = new MemberControls(root, actions);
+    this.group = new SelectControls(root, materials, actions);
     this.style = new StyleControls(root, materials, actions);
     this.shape = new ShapeControls(root, materials, actions);
     this.pattern = new PatternControls(root, materials, actions);
@@ -110,6 +123,7 @@ export class Toolbar {
   /** Moves the keys to the controls for what is selected, or else to the tools. */
   focusSelected(): void {
     if (this.joint.shown) this.joint.focus();
+    else if (this.group.shown) this.group.focus();
     else if (this.member.shown) this.member.focus();
     else this.bar.focus();
   }
@@ -119,6 +133,8 @@ export class Toolbar {
     const building = tool === 'build';
     this.loads.update(editing && tool === 'load' ? loads.selected : null);
     this.joint.update(editing && tool === 'joint' ? { joints, paints } : null);
+    const hadFocus = this.group.hasFocus;
+    this.group.update(editing && tool === 'select' ? state.group : null);
     this.member.update(editing ? selected : null);
     this.style.update(
       editing && (building || selected)
@@ -134,6 +150,8 @@ export class Toolbar {
     );
     this.pattern.update(editing && isPattern(tool) ? state.pattern : null);
     this.bar.update(state);
+    // The button with the keys has gone, such as after Delete.
+    if (hadFocus && !this.group.shown) this.bar.focus();
 
     const hint = hintFor(state);
     this.hint.hidden = hint === '';
@@ -168,6 +186,7 @@ export function hintFor(state: ToolbarState): string {
     return joints.length > 0 ? jointHint(joints) : jointToolHint(state.hasJoints, state.paints);
   }
   if (tool === 'trim') return trimHint(state.trim);
+  if (tool === 'select') return selectHint(state.select);
   if (tool === 'load') return loadHint(loads);
   return selected ? memberHint(selected) : note;
 }

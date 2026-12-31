@@ -1,0 +1,63 @@
+import type { Point } from '../engine';
+import type { ScreenPoint } from '../ui/gestures';
+
+/** A straight part of a drag. */
+interface Stretch {
+  readonly from: Point;
+  readonly to: Point;
+  /** How far to each side it reaches, in metres. */
+  readonly reach: number;
+}
+
+/** A drag that takes in everything that it passes. */
+export class Stroke<T> {
+  /** Where it began, for a press that does not move. */
+  readonly start: ScreenPoint;
+  /** What is along the path so far. */
+  readonly over = new Set<T>();
+  /** Where the pointer went. On the structure, so that it still holds after a zoom. */
+  private readonly path: Stretch[] = [];
+  /** Where the pointer was last, or null once the view has moved under it. */
+  private last: Point | null = null;
+  /** What was drawn when `over` was worked out, and for how much of the path. */
+  private among: unknown = null;
+  private read = 0;
+
+  constructor(start: ScreenPoint) {
+    this.start = start;
+  }
+
+  get hasMoved(): boolean {
+    return this.path.length > 1;
+  }
+
+  /** The pointer went to a place. */
+  extend(to: Point, reach: number): void {
+    this.path.push({ from: this.last ?? to, to, reach });
+    this.last = to;
+  }
+
+  /** The view has moved. The drag goes on from where the pointer is now, without a line to there. */
+  interrupt(): void {
+    this.last = null;
+  }
+
+  /**
+   * Finds what is along the part of the path that is new, or along all of it once `among`, which is
+   * what is drawn, is another. Returns whether that is a change.
+   */
+  follow(among: unknown, along: (from: Point, to: Point, reach: number) => Iterable<T>): boolean {
+    const isRedrawn = among !== this.among;
+    const before = this.over.size;
+    if (isRedrawn) {
+      this.over.clear();
+      this.read = 0;
+      this.among = among;
+    }
+    for (const { from, to, reach } of this.path.slice(this.read)) {
+      for (const thing of along(from, to, reach)) this.over.add(thing);
+    }
+    this.read = this.path.length;
+    return (isRedrawn && before > 0) || this.over.size !== before;
+  }
+}

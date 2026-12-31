@@ -1,5 +1,5 @@
 import { type JointPlace, select, selectJoints } from '../editor';
-import type { JointShape, Point } from '../engine';
+import type { JointShape } from '../engine';
 import type { ScreenPoint } from '../ui/gestures';
 import {
   type Choice,
@@ -9,6 +9,7 @@ import {
   pointedAmong,
   sameChoices,
 } from './choices';
+import { Stroke } from './stroke';
 import { REACH, type Targets } from './targets';
 import { Tool, type ToolOptions } from './tool';
 
@@ -18,32 +19,9 @@ import { Tool, type ToolOptions } from './tool';
  */
 const BRUSH = 11;
 
-/** A straight part of a drag. */
-interface Stretch {
-  readonly from: Point;
-  readonly to: Point;
-  /** How far to each side it paints, in metres. */
-  readonly reach: number;
-}
-
-/** A drag that paints. */
-interface Stroke {
-  /** Where it began, for a press that does not move. */
-  readonly start: ScreenPoint;
-  /** Where the pointer went. On the structure, so that it still holds after a zoom. */
-  readonly path: Stretch[];
-  /** Where the pointer was last, or null once the view has moved under it. */
-  last: Point | null;
-  /** The joints along the path so far. */
-  readonly over: Set<JointShape>;
-  /** The drawn joints that this was worked out for, and how much of the path. */
-  among: readonly JointShape[] | null;
-  read: number;
-}
-
 /** A stroke or press that ended before the joints it could mean were on screen. */
 interface Ended {
-  readonly stroke: Stroke;
+  readonly stroke: Stroke<JointShape>;
   readonly moved: boolean;
 }
 
@@ -56,7 +34,7 @@ export class JointTool extends Tool {
   /** Where the pointer is. */
   private place: ScreenPoint | null = null;
   private painting = false;
-  private stroke: Stroke | null = null;
+  private stroke: Stroke<JointShape> | null = null;
   /** Those that wait, oldest first. */
   private ended: Ended[] = [];
 
@@ -108,14 +86,7 @@ export class JointTool extends Tool {
     if (!this.painting) return false;
     // A press lights up more than a drag from there would select.
     this.hover(null);
-    this.stroke = {
-      start: at,
-      path: [],
-      last: null,
-      over: new Set(),
-      among: null,
-      read: 0,
-    };
+    this.stroke = new Stroke(at);
     this.extend(this.stroke, at);
     return true;
   }
@@ -146,7 +117,7 @@ export class JointTool extends Tool {
   override membersDrawn(): void {
     this.selectPressed();
     this.finishEnded();
-    if (this.stroke && this.stroke.path.length > 1) {
+    if (this.stroke?.hasMoved) {
       this.follow(this.stroke);
       this.options.onMarks();
     }
@@ -170,8 +141,7 @@ export class JointTool extends Tool {
 
   override viewMoved(): void {
     this.waitingTap = null;
-    // A drag goes on from where the pointer is now, without a line to there.
-    if (this.stroke) this.stroke.last = null;
+    this.stroke?.interrupt();
     // A press that waits would mean another place now.
     this.ended = this.ended.filter(({ moved }) => moved);
     this.hover(null);
@@ -193,29 +163,16 @@ export class JointTool extends Tool {
     });
   }
 
-  private extend(stroke: Stroke, at: ScreenPoint): void {
+  private extend(stroke: Stroke<JointShape>, at: ScreenPoint): void {
     const place = this.options.camera.pointAt(at);
-    if (!place) return;
-    const reach = this.targets.reachAt(at, BRUSH);
-    stroke.path.push({ from: stroke.last ?? place, to: place, reach });
-    stroke.last = place;
+    if (place) stroke.extend(place, this.targets.reachAt(at, BRUSH));
   }
 
-  /** Finds the joints along what is new of the path, or along all of it once others are drawn. */
-  private follow(stroke: Stroke): void {
+  private follow(stroke: Stroke<JointShape>): void {
     if (!this.targets.upToDate) return;
-    const { joints } = this.options.drawn();
-    if (stroke.among !== joints) {
-      stroke.over.clear();
-      stroke.read = 0;
-      stroke.among = joints;
-    }
-    for (; stroke.read < stroke.path.length; stroke.read++) {
-      const stretch = stroke.path[stroke.read];
-      if (!stretch) return;
-      const { from, to, reach } = stretch;
-      for (const joint of this.targets.jointsAlong(from, to, reach)) stroke.over.add(joint);
-    }
+    stroke.follow(this.options.drawn().joints, (from, to, reach) =>
+      this.targets.jointsAlong(from, to, reach),
+    );
   }
 
   private finishEnded(): void {
@@ -228,7 +185,7 @@ export class JointTool extends Tool {
   }
 
   /** It only ever adds, so that passing over a joint twice does no harm. */
-  private finishDrag(stroke: Stroke): void {
+  private finishDrag(stroke: Stroke<JointShape>): void {
     this.follow(stroke);
     this.selectAll([...new Set([...this.targets.drawnJoints, ...stroke.over])]);
   }

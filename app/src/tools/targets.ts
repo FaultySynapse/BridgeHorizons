@@ -62,21 +62,28 @@ export class Targets {
    * asks for them itself.
    */
   choicesAt(at: ScreenPoint): Choice[] {
+    return this.circlesThenMembers(at, this.options.camera.movedMemberAt(at));
+  }
+
+  /** The same where the bridge is as built, also while it is shown bent out of place. */
+  choicesAsBuilt(at: ScreenPoint): Choice[] {
+    return this.circlesThenMembers(at, null);
+  }
+
+  private circlesThenMembers(at: ScreenPoint, moved: number | null): Choice[] {
     const circles = this.circlesAt(at);
     const nearby = circles.length === 0 ? this.options.drawn().shapes : [];
-    const members = this.membersAt(at, this.outlinesBut(isCircle), nearby);
-    return [
-      ...circles.map((member): Choice => ({ kind: 'member', member })),
-      ...members
-        .filter((member) => !circles.includes(member))
-        .map((member): Choice => ({ kind: 'member', member })),
-    ];
+    const members = this.membersAt(at, this.outlinesBut(isCircle), nearby, moved);
+    return [...circles, ...members.filter((member) => !circles.includes(member))].map(
+      (member): Choice => ({ kind: 'member', member }),
+    );
   }
 
   /** The members that a press could mean, as if circles and preset shapes were not there. */
   pathsAt(at: ScreenPoint): Choice[] {
     const paths = this.outlinesBut(isShape);
-    return this.membersAt(at, paths, paths).map((member) => ({ kind: 'member', member }));
+    const moved = this.options.camera.movedMemberAt(at);
+    return this.membersAt(at, paths, paths, moved).map((member) => ({ kind: 'member', member }));
   }
 
   /** The drawn joints under a pixel, or the nearest within reach if there are none. */
@@ -88,16 +95,20 @@ export class Targets {
 
   /** The drawn joints that come within this many metres of a straight line between two places. */
   jointsAlong(a: Point, b: Point, metres: number): JointShape[] {
-    if (metres <= 0) return [];
-    // Close enough together that nothing worth mentioning fits between.
-    const steps = Math.ceil((2 * Math.hypot(b.x - a.x, b.y - a.y)) / metres);
-    const places = Array.from({ length: steps + 1 }, (_, i) => {
-      const share = steps > 0 ? i / steps : 0;
-      return { x: a.x + share * (b.x - a.x), y: a.y + share * (b.y - a.y) };
-    });
+    const places = placesAlong(a, b, metres);
     return this.options
       .drawn()
       .joints.filter(({ region }) => places.some((place) => isNear(region, place, metres)));
+  }
+
+  /** The indices of the drawn members that come that close to such a line. */
+  membersAlong(a: Point, b: Point, metres: number): number[] {
+    const places = placesAlong(a, b, metres);
+    return this.options
+      .drawn()
+      .shapes.flatMap(({ areas }, index) =>
+        areas.some((area) => places.some((place) => isNear(area, place, metres))) ? [index] : [],
+      );
   }
 
   /** The indices of the circles under a pixel, or of the nearest within reach if there are none. */
@@ -107,14 +118,18 @@ export class Targets {
   }
 
   /**
-   * The indices of those of `around` under a pixel. While the bridge is bent out of place, the one
-   * that is seen there. If there are none, the one of `nearby` with another visible face there, and
+   * The indices of those of `around` under a pixel. While the bridge is bent out of place, `moved` is
+   * the one that is seen there. If there are none, the one of `nearby` with another visible face there, and
    * else those of `nearby` that are nearly under it.
    */
-  private membersAt(at: ScreenPoint, around: Outline[], nearby: Outline[]): number[] {
+  private membersAt(
+    at: ScreenPoint,
+    around: Outline[],
+    nearby: Outline[],
+    moved: number | null,
+  ): number[] {
     const { camera } = this.options;
     const under = this.nearest(around, at, 0);
-    const moved = camera.movedMemberAt(at);
     if (moved !== null && around[moved] !== NOWHERE && !under.includes(moved)) return [moved];
     if (under.length > 0) return under;
     const face = camera.memberAt(at);
@@ -156,4 +171,14 @@ export class Targets {
     const [a, b] = [camera.pointAt(at), camera.pointAt({ x: at.x + reach, y: at.y })];
     return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
   }
+}
+
+/** Places on a straight line, so close together that nothing worth mentioning fits between. */
+function placesAlong(a: Point, b: Point, reach: number): Point[] {
+  if (reach <= 0) return [];
+  const steps = Math.ceil((2 * Math.hypot(b.x - a.x, b.y - a.y)) / reach);
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const share = steps > 0 ? i / steps : 0;
+    return { x: a.x + share * (b.x - a.x), y: a.y + share * (b.y - a.y) };
+  });
 }

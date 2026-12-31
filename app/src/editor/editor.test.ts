@@ -53,6 +53,7 @@ test('a new member is selected, and stays new while it is shaped', () => {
     ...isNew,
     structure: { members: [{ ...DRAWN, stations }], joints: [] },
     selection: { member: 0, point: null },
+    group: [],
   });
   editor.apply((design) => select(design, { member: 0, point: 1 }), false);
   editor.apply((design) => changeHeight(design, 1, 0));

@@ -32,6 +32,7 @@ import { JointTool } from './joint-tool';
 import { type LoadOptions, LoadTool } from './load-tool';
 import { ModifyTool } from './modify-tool';
 import { PatternTool } from './pattern-tool';
+import { SelectTool } from './select-tool';
 import { ShapeTool } from './shape-tool';
 import { Targets } from './targets';
 import {
@@ -75,6 +76,7 @@ export class Toolbox implements PointerInputHandlers {
   private readonly jointTool: JointTool;
   private readonly patternTool: PatternTool;
   private readonly copyTool: CopyTool;
+  private readonly selectTool: SelectTool;
   private readonly tools: Record<ToolId, Tool>;
   private current: ToolId;
   private newStyle: MemberStyle;
@@ -96,6 +98,7 @@ export class Toolbox implements PointerInputHandlers {
       kind: this.newPattern,
       material: this.newStyle.material,
     }));
+    this.selectTool = new SelectTool(options, this.targets, this.chooser);
     this.tools = {
       modify: new ModifyTool(options, this.targets, this.chooser),
       build: new BuildTool(options, this.targets, () => this.newStyle),
@@ -107,6 +110,7 @@ export class Toolbox implements PointerInputHandlers {
       pattern: this.patternTool,
       copy: this.copyTool,
       trim: new TrimTool(options, this.targets, this.chooser),
+      select: this.selectTool,
       load: new LoadTool(options, options.loads),
     };
     this.current = toolFor(options.editor.design, 'modify');
@@ -336,7 +340,8 @@ export class Toolbox implements PointerInputHandlers {
 
   /** Call when the finished members have been drawn. */
   membersDrawn(): void {
-    this.tool.membersDrawn();
+    // A press that waits is no edit while the design cannot change.
+    if (this.options.canEdit()) this.tool.membersDrawn();
   }
 
   get subject(): Subject {
@@ -380,6 +385,11 @@ export class Toolbox implements PointerInputHandlers {
     this.chooser.close();
     this.jointTool.togglePaint();
     this.options.onPreview();
+  }
+
+  /** How many members the select tool has selected, also by the drag under way. */
+  get selectedCount(): number {
+    return this.selectTool.count;
   }
 
   /** The parts of members that the trim tool shows, or null while it is not active. */
@@ -534,12 +544,13 @@ function styleInHand(design: Design): MemberStyle | null {
 
 /** The tool that a design is worked on with: the current one, unless it cannot. */
 function toolFor(
-  { draft, isNew, selection, joints, pattern, copies }: Design,
+  { draft, isNew, selection, joints, group, pattern, copies }: Design,
   current: ToolId,
 ): ToolId {
   if (draft || isNew) return 'build';
   if (pattern) return 'pattern';
   if (copies) return 'copy';
   if (selection) return 'modify';
+  if (group.length > 0) return 'select';
   return joints.length > 0 ? 'joint' : current;
 }
