@@ -17,6 +17,12 @@ The player should feel they are shaping material, not assembling sticks.
 - Helper tools, such as adding a joint plate or an end cap, simplify common operations.
 - An arch applied to a member with two points gives it one in the middle.
 
+Asked for on 2026-12-31, and built in a first version:
+
+- The tool bar is hidden while a tool is selected.
+- Some tools need a cancel button.
+- Everything works on a phone held sideways.
+
 Asked for on 2026-12-30, and built in a first version:
 
 - **Tools** fit the controls to the task: build, joint, shape, pattern, trim and [test loads](testing.md). With none active, the player can select a member and change it.
@@ -109,13 +115,14 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 
 What works now, as a placeholder:
 
-- One tool is active at a time, or none. Pressing its button again, or Escape, leaves it. Each brings only its own controls, and a line of text says what a press does. Test hides them.
+- One tool is active at a time, or none. While one is, the row of tools gives way to the name of that tool, and its own controls. A line of text says what a press does. Test hides them.
+- **Tools**, in the place of that row, goes back to all of them and keeps what was made. **Cancel** drops what is new or half done, such as a member just drawn or a pattern that can still change, and keeps the tool. **Done** keeps it, and also keeps the tool. Those two are there for the build and pattern tools, always at the same place. The other tools leave nothing half done, so undo takes back what they did.
 - With **no tool**, pressing selects a member, never a joint, and shows what can be changed about it. v may also have meant that a new member can be started this way. For now that takes the build tool.
 - The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
 - After the drag the member can be shaped at once, with the same controls as when it is selected later. The tool stays active. A drag that does not begin on the new member draws the next one, so there is no need to confirm each. To begin on the new member, such as at its end, press Done first.
 - Curve type, material and the side for the thickness keep their place on screen, from before a member is drawn until it is done. New members get what was last picked with the tool, whatever is selected in between. While a new member is not done, a change is for that one too.
-- Cancel or Escape takes back the new member, and undo brings it back. Pressed again, it puts the tool down. During a drag it only stops that drag. Putting it down with its own button, or picking another tool, keeps the member.
-- The **joint tool** is the only one that picks joints. It picks nothing else, so members never get in the way, and a press can be further off. Where there are several, the player picks from the list of them. Putting it down lets go of them.
+- Cancel or Escape takes back the new member, and undo brings it back. Escape again puts the tool down. During a drag it only stops that drag. Going back to the tools keeps the member.
+- The **joint tool** is the only one that picks joints. It picks nothing else, so members never get in the way, and a press can be further off. Where there are several, the player picks from the list of them. Going back to the tools lets go of them.
 - **Paint select**, a button of the joint tool, is for changing many joints at once. While it is on, a drag selects every joint that it passes, and more drags add to them. A press adds a joint or takes it out, and two fingers still move the view. A new type then goes to all that are selected, as one step to undo. A type that only some can have says how many, and the others stay as they are.
 - The **shape tool** places a circle or a preset shape, of the shape and material picked. It is put down after each, and leaves the new one selected.
 - The **trim tool** outlines every part that members are split into. A press cuts one away, or brings it back. What is cut away is gone everywhere else, but here it shows as a pale shape with a dashed edge. Where members overlap, the list has the part of each. It stays open, so that the player can cut away several, or bring them back.
@@ -126,7 +133,7 @@ What works now, as a placeholder:
 - Pressing a member selects it, and pressing one of its points selects that point. The player can drag its points, change its curve type or material, and delete a point or the member. Done lets go of it.
 - Dragging a selected path, which is any member but a shape, adds a point there. With a mouse, a dot shows where. Small dots mark the middle between each two points, and a press near one takes hold of exactly the middle. Dragging an end makes the member longer. A press that does not drag means what is next to or under it. Pressing a selected point again offers what lies under it.
 - A point between two others snaps to the grid, or to a place equally far from both. So an arch is even when its middle is not on the grid.
-- On an upright phone, the controls for the selected member leave a level bridge and its dots in view. Those for its height are in one row that scrolls sideways. On a phone held sideways they can still cover it ([#107](https://github.com/FaultySynapse/BridgeHorizons/issues/107)).
+- On an upright phone, the controls for the selected member leave a level bridge and its dots in view. Those for its height are in one row that scrolls sideways. On a phone held sideways, rows of controls go side by side at the bottom and the line of text goes to the top, so that a level bridge shows between them. On the smallest, 568 px wide, they can still cover it.
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
 - The shape tool places a **circle** of the chosen material with one press, 0.5 m across, on a finer grid of 0.25 m. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
 - A **preset shape** is drawn with one drag from end to end, with all sides equal and on the same fine grid as circles. A press without a drag places one 2 m long, level, or pointing up if it is a triangle.
