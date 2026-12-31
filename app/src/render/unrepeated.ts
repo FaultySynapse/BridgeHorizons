@@ -35,28 +35,28 @@ const NOISE = /* glsl */ `
 
 /**
  * Noise splits the surface into areas, which each take the picture from another place, and fade into
- * their neighbours. So pixels where two areas meet blend two places, and most need only one, which is
- * quicker. All pictures of a material use the same ones.
+ * their neighbours. So every pixel blends two places. All pictures of a material use the same ones.
+ *
+ * One of the two belongs to the areas with even numbers, and the other to the odd ones, so each only
+ * jumps where nothing of it shows. That lets the renderer work out the slopes by itself, and at most
+ * blurs a few pixels where the picture is tiny. Giving them to `textureGrad` takes over twice as long
+ * without a graphics card, even with one place for most pixels.
  */
 const places = ([across, up]: readonly [number, number]) => /* glsl */ `
-  vec2 placeA, placeB, slopeX, slopeY;
-  float shareB;
+  vec2 placeEven, placeOdd;
+  float shareOdd;
   void findPlaces(vec2 uv) {
-    // Taken before moving anything, because the jumps between areas are not slopes.
-    slopeX = dFdx(uv);
-    slopeY = dFdy(uv);
     float level = 8.0 * areasAt(uv * ${AREAS});
     float area = floor(level);
+    float isOdd = mod(area, 2.0);
     const vec2 far = vec2(0.618034, 0.754878) * vec2(${across}, ${up});
-    placeA = fract(area * far);
-    placeB = fract((area + 1.0) * far);
-    shareB = smoothstep(0.3, 0.7, level - area);
+    placeEven = fract((area + isOdd) * far);
+    placeOdd = fract((area + 1.0 - isOdd) * far);
+    float next = smoothstep(0.3, 0.7, level - area);
+    shareOdd = mix(next, 1.0 - next, isOdd);
   }
   vec4 pictureAt(sampler2D picture, vec2 uv) {
-    if (shareB <= 0.0) return textureGrad(picture, uv + placeA, slopeX, slopeY);
-    vec4 b = textureGrad(picture, uv + placeB, slopeX, slopeY);
-    if (shareB >= 1.0) return b;
-    return mix(textureGrad(picture, uv + placeA, slopeX, slopeY), b, shareB);
+    return mix(texture(picture, uv + placeEven), texture(picture, uv + placeOdd), shareOdd);
   }
 `;
 
@@ -105,8 +105,8 @@ export function varied(shader: string, { shift = [0, 0], shade = 0 }: Variation)
 let isHiding = true;
 
 /**
- * Whether repeats are hidden at all. It makes a picture without a graphics card a third slower. Set
- * this before anything is drawn. All materials share it.
+ * Whether repeats are hidden at all. It takes time without a graphics card. Set this
+ * before anything is drawn. All materials share it.
  */
 export function hideRepeats(hide: boolean): void {
   isHiding = hide;
