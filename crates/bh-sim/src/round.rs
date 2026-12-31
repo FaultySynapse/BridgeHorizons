@@ -94,6 +94,7 @@ fn mesh_whole(
             laps: false,
             ends_touch: false,
             right: Vec::new(),
+            ends: [Vec::new(), Vec::new()],
             holes: Vec::new(),
         };
         return Ok((swept, Cut::new(joints, part)));

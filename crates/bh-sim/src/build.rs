@@ -100,6 +100,7 @@ pub(crate) fn build(
             paved: paved_here,
             sizes: sizes_here,
             right,
+            ends,
         } = meshed.map_err(|reason| blame(PartError { part, reason }))?;
         kept.extend(kept_here);
         sizes.extend(sizes_here);
@@ -128,8 +129,12 @@ pub(crate) fn build(
             let held = right.iter().map(|node| first + node);
             (model.supports).extend(held.flat_map(|node| [(node, Axis::X), (node, Axis::Y)]));
             if let Some(end) = site.anchors[index - member_count].goes_on {
-                let under: BTreeSet<usize> = right.iter().copied().collect();
-                let back = end_nodes(&body, end).filter(|node| !under.contains(node));
+                let [start, last] = &ends;
+                let back = match end {
+                    End::Start => start,
+                    End::End => last,
+                };
+                let back = back.iter().filter(|node| !right.contains(node));
                 (model.supports).extend(back.map(|node| (first + node, Axis::X)));
             }
         } else if shape.as_circle().is_some()
@@ -179,19 +184,6 @@ pub(crate) fn build(
             .collect(),
     };
     Ok((model, parts))
-}
-
-/// The nodes along one end of a swept body.
-fn end_nodes(body: &Body, end: End) -> impl Iterator<Item = usize> {
-    let elements = &body.mesh.elements;
-    let (first, corners) = match end {
-        End::Start => (0, [3, 7, 0]),
-        End::End => (elements.len() - body.across, [1, 5, 2]),
-    };
-    let nodes = elements[first..first + body.across]
-        .iter()
-        .flat_map(|element| corners.map(|corner| element.nodes[corner]));
-    nodes.collect::<BTreeSet<usize>>().into_iter()
 }
 
 /// Whether nothing holds a circle to what it goes through.
@@ -555,6 +547,8 @@ struct Meshed {
     sizes: Vec<f64>,
     /// The nodes along its right edge.
     right: Vec<usize>,
+    /// The nodes along its ends, as in [`Swept`].
+    ends: [Vec<usize>; 2],
 }
 
 /// Meshes a member or anchor and adds it to the model, not yet joined to any other. Its material is
@@ -575,6 +569,7 @@ fn mesh_body(
         laps,
         ends_touch,
         right,
+        ends,
         holes,
     } = swept;
     let first_element = model.mesh.elements.len();
@@ -649,6 +644,7 @@ fn mesh_body(
         paved,
         sizes,
         right,
+        ends,
     })
 }
 

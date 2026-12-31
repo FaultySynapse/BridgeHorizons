@@ -117,6 +117,22 @@ fn a_deck_holds_better_on_more_soil_and_on_piles() {
 }
 
 #[test]
+fn piles_in_soil_that_shakes_need_few_new_factorisations() {
+    // Points along the piles come off the soil and back all the time.
+    let pile = |x: f64| straight(MaterialId::Timber, [(x, 0.0), (x, -3.0)], 0.5);
+    let structure = Structure::from(vec![deck(2.0), pile(-11.0), pile(11.0)]);
+    let mut run = TestRun::new(&structure, &banks(), WIDTH).unwrap();
+    let mut load = Press {
+        at: point(&run, [0.01, 0.49]),
+        newtons: 8e5,
+    };
+    let before = run.structure().work().factorisations;
+    run.record(60, &mut load);
+    let made = run.structure().work().factorisations - before;
+    assert!(made < 25, "{made}");
+}
+
+#[test]
 fn soil_carries_all_of_the_weight_and_moves_little_under_it() {
     let structure = Structure::from(vec![deck(2.0)]);
     let still = Analysis::new(&structure, &banks(), WIDTH)
@@ -144,10 +160,29 @@ fn soil_that_goes_on_is_held_at_that_end_only() {
             anchors: vec![soil(-6.0, 6.0, goes_on)],
         };
         let block = straight(MaterialId::Timber, [(-1.0, 0.4), (1.0, 0.4)], 1.0);
-        let run = TestRun::new(&Structure::from(vec![block]), &site, WIDTH).unwrap();
-        for x in [-6.0, 6.0] {
-            let moved = run.structure().displacement_at(point(&run, [x, -1.0]))[0];
-            assert_eq!(moved.abs() < 1e-12, held == Some(x), "{goes_on:?} {x}");
+        let pin = |x: f64| Member {
+            curve: CurveType::Circle,
+            stations: vec![Station {
+                position: Point { x, y: -2.0 },
+                height: 1.0,
+            }],
+            ..block.clone()
+        };
+        // Soil makes room for a pin with small elements of its own.
+        for pins in [vec![], vec![pin(0.0)], vec![pin(-4.8), pin(4.8)]] {
+            let mut members = vec![block.clone()];
+            members.extend(pins);
+            let run = TestRun::new(&Structure::from(members), &site, WIDTH).unwrap();
+            let model = run.structure().model();
+            let at_sides: Vec<f64> = (model.supports.iter())
+                .map(|&(node, _)| model.mesh.nodes[node])
+                .filter(|node| node[1] > -3.99)
+                .map(|node| node[0])
+                .collect();
+            assert_eq!(at_sides.is_empty(), held.is_none(), "{goes_on:?}");
+            for x in at_sides {
+                assert!((x - held.unwrap()).abs() < 1e-9, "{goes_on:?} {x}");
+            }
         }
     }
 }

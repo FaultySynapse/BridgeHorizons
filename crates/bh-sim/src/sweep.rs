@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use bh_fea::{Mesh, Vec2};
+use bh_fea::{Element, Mesh, Vec2};
 use bh_model::{EdgePoint, Member, ModelError, Point, Strip};
 
 use crate::round::Circle;
@@ -50,6 +50,8 @@ pub(crate) struct Swept {
     pub ends_touch: bool,
     /// The nodes along the right edge.
     pub right: Vec<usize>,
+    /// The nodes along its first and its last end. None if it is not swept.
+    pub ends: [Vec<usize>; 2],
     /// The circles that it already has holes for.
     pub holes: Vec<Circle>,
 }
@@ -139,6 +141,15 @@ pub(crate) fn sweep(
         // The bottom side's corners and the node between them.
         .flat_map(|e| [e.nodes[0], e.nodes[1], e.nodes[4]])
         .collect();
+    let nodes_of = |elements: &[Element], corners: [usize; 3]| {
+        let nodes = (elements.iter()).flat_map(|e| corners.map(|corner| e.nodes[corner]));
+        nodes.collect::<BTreeSet<usize>>().into_iter().collect()
+    };
+    let last = mesh.elements.len() - across;
+    let ends = [
+        nodes_of(&mesh.elements[..across], [0, 7, 3]),
+        nodes_of(&mesh.elements[last..], [1, 5, 2]),
+    ];
     Ok(Swept {
         grid_nodes: mesh.nodes.len(),
         mesh,
@@ -146,6 +157,7 @@ pub(crate) fn sweep(
         laps: Strip::any_lap(&strips),
         ends_touch,
         right: right.into_iter().collect(),
+        ends,
         holes: Vec::new(),
     })
 }
