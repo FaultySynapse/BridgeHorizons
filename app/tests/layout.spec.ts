@@ -144,6 +144,17 @@ async function expectRoomWithCosts(page: Page, state: string): Promise<void> {
   await button.click();
   await expect(panel).toBeVisible();
   await expectRoom(page, `${state} with costs`, false);
+  // Longer lines than the bridge here has.
+  await panel.locator('tbody').evaluate((rows) => {
+    const long = ['Concrete', '105.35 m³', '$100/m³', '$10,535'];
+    const steel = ['Steel', '12.35 m³', '$1,000/m³', '$12,345'];
+    [long, steel].forEach((texts, row) => {
+      texts.forEach((text, cell) => {
+        const at = rows.children[row]?.children[cell];
+        if (at) at.textContent = text;
+      });
+    });
+  });
   for (const [width, height] of PHONES) {
     await page.setViewportSize({ width, height });
     const [cut, room] = await panel.evaluate((p) => [
@@ -177,6 +188,15 @@ test('nothing covers anything else in Build with a member selected, at any phone
   await expect(page.getByRole('button', { name: 'Delete member' })).toBeVisible();
   await expectRoomWithGoals(page, 'Build');
   await expectRoomWithCosts(page, 'Build');
+});
+
+test('the thickness can change while the cost is open on an upright phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const cost = page.locator('.cost-panel tfoot td');
+  await page.getByRole('button', { name: /^Cost / }).click();
+  const before = (await cost.textContent()) ?? '';
+  await press(page, 'Higher');
+  await expect(cost).not.toHaveText(before);
 });
 
 test('the menu at a point covers nothing else, and not the point, at any phone size', async ({
@@ -498,6 +518,7 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   await press(page, 'Movement');
   await press(page, 'Forces');
   await expectRoomWithGoals(page, 'Test with every layer');
+  await expectRoomWithCosts(page, 'Test with every layer');
 });
 
 test('the tools are large enough to press on phones', async ({ page }) => {

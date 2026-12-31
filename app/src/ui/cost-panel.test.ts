@@ -12,6 +12,12 @@ test('each line has an amount, a rate and a total in the units of what it is for
     { name: 'Joints', amount: '0.25 m²', rate: '$125/m²', total: '$31' },
   ]);
   expect(describeCosts([])).toEqual([]);
+  const amountOf = (amount: number) =>
+    describeCosts([
+      { item: { type: 'material', material: 'steel' }, amount, rate: 1, cost: amount },
+    ])[0]?.amount;
+  expect(amountOf(1.2345)).toBe('1.235 m³');
+  expect(amountOf(12.345_6)).toBe('12.35 m³');
 });
 
 test('the lines add up to the rounded total', () => {

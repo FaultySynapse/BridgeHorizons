@@ -20,18 +20,21 @@ test('pressing the cost shows amounts and rates that add up to it', async ({ pag
   await expect(rows.last()).toContainText('Joints');
   await expect(rows.last()).toContainText('/m²');
   await expect(rows.first()).toContainText('/m³');
-  const cost = amountIn(await costButton(page).textContent());
-  const totals = [];
-  for (const row of await rows.all()) {
-    const [amount = 0, rate = 0, total = 0] = (await row.locator('td').allTextContents()).map(
-      amountIn,
-    );
-    // Amounts are rounded to 0.01 m² or 0.001 m³, and totals to a dollar.
-    expect(Math.abs(amount * rate - total)).toBeLessThan(2);
-    totals.push(total);
-  }
-  expect(totals.reduce((sum, total) => sum + total, 0)).toBe(cost);
-  expect(amountIn(await breakdown(page).locator('tfoot td').textContent())).toBe(cost);
+  // The last answers may still be on their way.
+  await expect(async () => {
+    const cost = amountIn(await costButton(page).textContent());
+    const totals = [];
+    for (const row of await rows.all()) {
+      const [amount = 0, rate = 0, total = 0] = (await row.locator('td').allTextContents()).map(
+        amountIn,
+      );
+      // Amounts are rounded to 0.01 m² or 0.001 m³, and totals to a dollar.
+      expect(Math.abs(amount * rate - total)).toBeLessThan(2);
+      totals.push(total);
+    }
+    expect(totals.reduce((sum, total) => sum + total, 0)).toBe(cost);
+    expect(amountIn(await breakdown(page).locator('tfoot td').textContent())).toBe(cost);
+  }).toPass();
 
   await costButton(page).click();
   await expect(breakdown(page)).toBeHidden();

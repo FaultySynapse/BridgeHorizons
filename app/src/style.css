@@ -879,7 +879,14 @@ body {
 }
 
 /* The list has little room beside the controls for what is selected, so those wait until it closes. */
-@media (max-width: 35rem) and (max-height: 45rem), (min-width: 35rem) and (max-height: 30rem) {
+@media (max-width: 35rem) and (max-height: 45rem) {
+  #ui:has(> .goals:not([hidden])) > .dock > .toolbar:not(:last-child) {
+    display: none;
+  }
+}
+
+/* The cost is shorter, so only the lowest screens have no room for both. */
+@media (max-height: 30rem) {
   #ui:has(> .drawer:not([hidden])) > .dock > .toolbar:not(:last-child) {
     display: none;
   }

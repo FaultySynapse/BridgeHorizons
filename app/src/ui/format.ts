@@ -9,9 +9,9 @@ const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
 const fineNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 
-/** A volume in cubic metres. Finer than others, because a little can cost a lot. */
+/** A volume in cubic metres. A small one is finer than other numbers, because a little can cost a lot. */
 export function formatVolume(cubicMetres: number): string {
-  return `${fineNumber.format(cubicMetres)} m³`;
+  return `${(cubicMetres < 10 ? fineNumber : number).format(cubicMetres)} m³`;
 }
 
 /** An area in square metres. */
