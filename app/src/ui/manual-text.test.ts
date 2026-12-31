@@ -24,7 +24,7 @@ const book: Handbook = {
     { ...material, id: 'cable', onlyPulls: true },
   ],
   ground: [
-    { ...material, id: 'soil', slidesAt: 50e3 },
+    { ...material, id: 'soil', slidesAt: 15e3 },
     { ...material, id: 'rock' },
   ],
   joints: [
@@ -54,7 +54,7 @@ test('compares what can be built with, and keeps soil apart', () => {
   expect(ground.map(({ name }) => name)).toEqual(['Soil', 'Rock']);
   expect(ground[1]?.text).toContain('takes 4 MPa when it is pulled and 1,200 MPa');
   expect(ground[0]?.text).toContain(
-    'slides along itself at 0.05 MPa, which is about 5.1 tonnes on each square metre, and weighs 2,000 kg/m³',
+    'slides along itself at 15 kPa, which is a sideways pull of about 1.5 tonnes on each square metre, and weighs 2,000 kg/m³',
   );
 });
 

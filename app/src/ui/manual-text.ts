@@ -112,7 +112,7 @@ function describeGround({
   const limit =
     slidesAt === null
       ? `It takes ${mega(tensileStrength)} MPa when it is pulled and ${mega(compressiveStrength)} MPa when it is pushed`
-      : `It slides along itself at ${mega(slidesAt)} MPa, which is about ${tenths(tonnesPerSquareMetre(slidesAt))} tonnes on each square metre`;
+      : `It slides along itself at ${formatNumber(slidesAt / 1e3)} kPa, which is a sideways pull of about ${tenths(tonnesPerSquareMetre(slidesAt))} tonnes on each square metre`;
   return `${MATERIAL_TEXTS[id]} ${limit}, and weighs ${formatNumber(density)} kg/m³.`;
 }
 
