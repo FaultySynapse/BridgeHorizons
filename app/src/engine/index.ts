@@ -122,8 +122,8 @@ export interface Engine {
     receive: (message: TestMessage) => void,
   ): () => void;
 
-  /** The numbers behind materials and joints. Keep the answer, because it never changes. */
-  handbook(): Promise<Handbook>;
+  /** The numbers behind materials and joints on a site. Keep the answer, because it never changes. */
+  handbook(site: Site): Promise<Handbook>;
 }
 
 /**
@@ -161,13 +161,13 @@ export function startEngine(): Engine {
         { structure, ...setting },
         receive,
       ),
-    async handbook() {
+    async handbook(site) {
       // It is asked once, so its worker does not stay.
       const worker = new Worker(new URL('./handbook-worker.ts', import.meta.url), {
         type: 'module',
       });
       try {
-        const book = await new LatestClient<null, Handbook>(worker).request(null);
+        const book = await new LatestClient<Site, Handbook>(worker).request(site);
         if (!book) throw new Error('The engine did not answer');
         return book;
       } finally {

@@ -182,7 +182,7 @@ const engine = startEngine();
 new Manual(document.body, header, {
   materials: scenario.materials,
   width: STRUCTURE_WIDTH,
-  load: () => engine.handbook(),
+  load: () => engine.handbook(site),
 });
 const editor = new Editor(EMPTY_DESIGN, () => {
   tools.designChanged();

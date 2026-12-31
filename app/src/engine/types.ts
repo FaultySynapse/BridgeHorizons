@@ -485,10 +485,10 @@ export interface MaterialEntry {
   costPerVolume: number;
 }
 
-/** The numbers behind materials and joints, to look up. Mirrors `bh-model`, which explains each. */
+/** The numbers behind materials and joints on a site, to look up. Mirrors `bh-model`, which explains each. */
 export interface Handbook {
   materials: MaterialEntry[];
-  joints: { joint: JointType; costPerVolume: number }[];
+  joints: { joint: JointType; costPerVolume: number; isAvailable: boolean }[];
   /** Pa */
   glueStrength: number;
   /** Pa */

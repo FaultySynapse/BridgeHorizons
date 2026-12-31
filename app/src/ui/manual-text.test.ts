@@ -25,9 +25,10 @@ const book: Handbook = {
     { ...material, id: 'soil', slidesAt: 50e3 },
   ],
   joints: [
-    { joint: { type: 'bolted' }, costPerVolume: 100 },
-    { joint: { type: 'glued', kept: null }, costPerVolume: 100 },
-    { joint: { type: 'separate' }, costPerVolume: 0 },
+    { joint: { type: 'bolted' }, costPerVolume: 100, isAvailable: true },
+    { joint: { type: 'glued', kept: null }, costPerVolume: 100, isAvailable: true },
+    { joint: { type: 'merged' }, costPerVolume: 100, isAvailable: false },
+    { joint: { type: 'separate' }, costPerVolume: 0, isAvailable: true },
   ],
   glueStrength: 7e6,
   anchorBoltStrength: 3e6,
@@ -68,6 +69,7 @@ test('gives the strength and the price of each joint, by the area seen from the 
       },
     ],
     ['Glued', { Holds: '7 MPa along the edge', Price: '$200/m²' }],
+    ['Merged', { Price: 'Not available here' }],
     ['No interaction', { Price: 'Free' }],
   ]);
   expect(describeGroundJoints(book)[0]).toContain('3 MPa along the seat. That is about 3 tonnes');

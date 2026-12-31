@@ -5,7 +5,7 @@ import type { Handbook } from './types';
 
 test('the core gives the numbers of the handbook under the names that the app reads', async () => {
   await init({ module_or_path: wasm });
-  const book: Handbook = handbook();
+  const book: Handbook = handbook({ anchors: [] });
   const { materials, joints, ...bonds } = book;
   expect(materials.map(({ id }) => id)).toEqual(['steel', 'concrete', 'timber', 'cable', 'soil']);
   for (const { id, onlyPulls, slidesAt, costPerVolume, ...numbers } of materials) {
