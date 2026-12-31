@@ -158,8 +158,8 @@ fn a_cable_pulls_as_well_on_either_side_of_its_line() {
 fn a_cable_that_is_overloaded_snaps() {
     // The thin middle holds 1000 MPa, and gets about 1400 or 700. The ends are thick enough for
     // the joints to hold.
-    for (height, snaps) in [(0.001, true), (0.002, false)] {
-        let (mut structure, site) = hung(deck(1.5), 0.05);
+    for (height, snaps) in [(0.0005, true), (0.001, false)] {
+        let (mut structure, site) = hung(deck(0.75), 0.05);
         for cable in &mut structure.members[1..] {
             let x = cable.stations[0].position.x;
             let thin = [
@@ -173,7 +173,7 @@ fn a_cable_that_is_overloaded_snaps() {
             *cable = straight(MaterialId::Cable, &thin);
         }
         let mut run = TestRun::new(&structure, &site, WIDTH).unwrap();
-        let recording = run.record(21, &mut OwnWeightOnly);
+        let recording = run.record(45, &mut OwnWeightOnly);
         assert!(!run.is_stuck());
         assert_eq!(recording.meshes.len() > 1, snaps, "{height}");
         let fallen = furthest(&recording.frames.last().unwrap().result);
