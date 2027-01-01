@@ -111,3 +111,24 @@ test('clearing starts as a new player, and locks what dev mode had opened', () =
   expect(journey.overview).toMatchObject({ points: 0, dev: 'on' });
   expect([...enter().offer]).toEqual([]);
 });
+
+test('unlocking everything leads on to what comes next, and is not told as opened', () => {
+  const { journey } = start(0);
+  expect(journey.next).toBeNull();
+  journey.switchDev('unlocked');
+  expect(journey.next?.name).toBe('GAP');
+  expect(journey.overview.first.next[0]?.access.state).toBe('open');
+  journey.pass([]);
+  expect(journey.opened).toEqual([]);
+});
+
+test('takes in what another tab has saved', () => {
+  const { journey, enter } = start(1, 'plank');
+  const other = enter();
+  other.pass(earning(1));
+  other.switchDev('on');
+  expect(journey.kept.passed).toBe(false);
+  journey.refresh();
+  expect(journey.kept.passed).toBe(true);
+  expect(journey.overview.dev).toBe('on');
+});
