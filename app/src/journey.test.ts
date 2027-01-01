@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { DevMode } from './dev-mode';
 import { Journey } from './journey';
 import { ProgressStore } from './progress';
-import type { Stage } from './scenarios';
+import { examplesOf, type Stage } from './scenarios';
 import { FIRST_CROSSING } from './scenarios/first-crossing';
 import { EVERYTHING, type Skill } from './skill';
 
@@ -131,4 +131,20 @@ test('takes in what another tab has saved', () => {
   journey.refresh();
   expect(journey.kept.passed).toBe(true);
   expect(journey.overview.dev).toBe('on');
+});
+
+test('only dev mode gives example bridges away', () => {
+  const store = new Map<string, string>();
+  const storage = () => ({
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+  });
+  const dev = new DevMode(storage);
+  const journey = new Journey(FIRST_CROSSING, TREE, new ProgressStore(storage), dev);
+  expect(journey.examples).toEqual([]);
+  journey.switchDev('on');
+  expect(journey.examples).toEqual(examplesOf(FIRST_CROSSING));
+  expect(journey.examples.length).toBeGreaterThan(0);
+  journey.switchDev('off');
+  expect(journey.examples).toEqual([]);
 });

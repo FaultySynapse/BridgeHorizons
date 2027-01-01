@@ -526,6 +526,18 @@ body {
   margin-left: auto;
 }
 
+/* Each has a button, and below it what the bridge earns. */
+.goals .examples {
+  margin-top: 0.75rem;
+}
+
+.goals .examples li {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0.25rem 0;
+}
+
 /* What the player already has. */
 .goals b {
   align-self: center;

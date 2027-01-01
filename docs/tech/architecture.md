@@ -17,7 +17,7 @@ app/src/main.ts          wires the parts together
   journey.ts             what the player has passed, opened and can use, as they go
   campaign.ts            the rules behind that: what is open, what a scenario offers, and the map
   skill.ts               everything that a player learns to use
-  dev-mode.ts            whether every scenario is open for testing, saved on the device
+  dev-mode.ts            whether every scenario is open and has examples for testing, saved on the device
   saved-designs.ts       the latest design of each scenario, saved on the device
   score.ts               what is known of the goal at the moment on screen
   scenarios/             the places to build in, as data
@@ -46,7 +46,7 @@ app/src/main.ts          wires the parts together
 | [`bh-optimize`](../../crates/bh-optimize/src/lib.rs) | Looking for [cheap designs](optimizer.md), for development only | Rendering, UI. Nothing depends on it |
 | [`bh-wasm`](../../crates/bh-wasm/src/lib.rs) | Bindings | Any logic of its own |
 | [`engine/`](../../app/src/engine/index.ts) | Running the core in a worker, its TypeScript types | Rendering, UI |
-| [`scenarios/`](../../app/src/scenarios/index.ts) | Each scenario: its ground, materials, vehicle, main goal and achievements | The editor, rendering, UI, WebAssembly |
+| [`scenarios/`](../../app/src/scenarios/index.ts) | Each scenario: its ground, materials, vehicle, main goal and achievements, and example bridges | The editor, rendering, UI, WebAssembly |
 | [`progress/`](../../app/src/progress/index.ts) | What the player has passed and earned, saving it, and what that opens | The editor, rendering, UI, WebAssembly |
 | [`editor/`](../../app/src/editor/index.ts) | Edits to the design, undo, snapping | Rendering, UI, WebAssembly |
 | [`tools/`](../../app/src/tools/toolbox.ts) | The active tool, and what a press means to it | Rendering, WebAssembly |

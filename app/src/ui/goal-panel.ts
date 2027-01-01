@@ -109,6 +109,11 @@ export class GoalPanel {
     dock.append(this.verdict);
   }
 
+  /** Puts more at the end of the list. */
+  append(section: HTMLElement): void {
+    this.list.append(section);
+  }
+
   /** Points out what the player already has, whatever becomes of the present design. */
   showKept(kept: Kept): void {
     this.calm();

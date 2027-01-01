@@ -1,22 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { SETTINGS } from '../backdrop';
-import type {
-  Achievement,
-  CurveType,
-  GoalPart,
-  JointSetting,
-  JointType,
-  MaterialId,
-  Member,
-  Placement,
-  Structure,
-  Supply,
-} from '../engine';
+import type { Achievement, GoalPart, MaterialId, Member, Supply } from '../engine';
 import { costInPlace, testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
 import { EVERYTHING } from '../skill';
+import { examplesOf } from './examples';
 import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
+import { member } from './members';
 import { MUD_FLATS } from './mud-flats';
 import { PLANK } from './plank';
 import { PROP_IT_UP } from './prop-it-up';
@@ -26,169 +17,22 @@ import { challengeOf, clearancesOf, type Scenario } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { STIFFER_PLANK } from './stiffer-plank';
 import { type Stage, TREE } from './tree';
+import { testExamples } from './try-designs';
 import { CAR } from './vehicles';
-
-/** A member as a player could draw it: points on the grid, with their heights. */
-function member(
-  material: MaterialId,
-  curve: CurveType,
-  ...points: [x: number, y: number, height: number][]
-): Member {
-  const stations = points.map(([x, y, height]) => ({ position: { x, y }, height }));
-  return { material, curve, stations };
-}
-
-/** A member that lies to one side of its points. */
-const beside = (placement: Placement, member: Member): Member => ({ ...member, placement });
-
-/** These members, with these settings for joints between a member and an anchor. */
-function joined(
-  members: Member[],
-  ...joints: [
-    member: number,
-    anchor: number,
-    near: [x: number, y: number],
-    type: JointType['type'],
-  ][]
-): Structure {
-  return {
-    members,
-    joints: joints.map(([index, anchor, [x, y], type]): JointSetting => {
-      const between: JointSetting['between'] = [{ member: index }, { anchor }];
-      const joint = type === 'glued' || type === 'slide' ? { type, kept: null } : { type };
-      return { between, near: { x, y }, joint };
-    }),
-  };
-}
-
-/**
- * For each scenario, designs that pass it and between them earn every achievement. The cheapest are
- * from the optimizer, see docs/tech/optimizer.md.
- */
-const DESIGNS: Record<string, (Member[] | Structure)[]> = {
-  'first-crossing': [
-    joined(
-      [beside('left', member('concrete', 'smooth', [-10, -1, 0.2], [0, 2, 0.2], [10, -1, 0.2]))],
-      [0, 0, [-10.5, -0.7], 'merged'],
-      [0, 1, [10.9, 0], 'merged'],
-    ),
-    [member('timber', 'straight', [-11, 0, 0.3], [11, 0, 0.3])],
-  ],
-  'heavy-load': [
-    joined(
-      [beside('right', member('concrete', 'smooth', [-16, -2, 1.1], [0, 4, 1.1], [16, -2, 1.1]))],
-      [0, 0, [-15.2, -2.5], 'glued'],
-      [0, 1, [15.5, -1.7], 'bolted'],
-    ),
-    [member('timber', 'smooth', [-16, -2, 0.7], [0, 1, 0.7], [16, -2, 0.7])],
-  ],
-  'middle-pier': [
-    joined(
-      [
-        beside('right', member('concrete', 'smooth', [-26, 0, 0.9], [-11, 1, 1.1], [0, -3, 1.5])),
-        member('concrete', 'smooth', [0, -4, 0.9], [11, 1, 1.1], [26, 0, 1]),
-      ],
-      [1, 1, [0.5, -3.6], 'slide'],
-    ),
-    joined(
-      [
-        member('concrete', 'smooth', [-26, -2, 1.3], [-12, 1, 1.6], [0, -3, 2]),
-        member('concrete', 'smooth', [0, -3, 1.4], [12, 1, 1.6], [26, -2, 1.4]),
-      ],
-      [0, 1, [-0.6, -3.4], 'glued'],
-      [1, 1, [0.5, -3.3], 'glued'],
-    ),
-    [member('timber', 'smooth', [-26, -2, 0.9], [-2, 5, 0.7], [26, -2, 0.8])],
-  ],
-  'long-gap': [
-    joined(
-      [member('concrete', 'smooth', [-26, -2, 1.8], [0, 3, 1.1], [26, -2, 1.9])],
-      [0, 0, [-25.5, -1.7], 'slide'],
-      [0, 1, [25.5, -1.7], 'slide'],
-    ),
-    joined(
-      [member('concrete', 'smooth', [-26, -3, 1.5], [1, 5, 1.8], [26, -3, 1.4])],
-      [0, 0, [-25.6, -2.4], 'merged'],
-      [0, 1, [25.6, -2.4], 'merged'],
-    ),
-    [member('timber', 'smooth', [-26, -2, 1.1], [0, 3, 0.7], [26, -2, 1.1])],
-  ],
-  'step-up': [
-    joined(
-      [member('concrete', 'smooth', [-13, -1, 0.7], [-1, 5, 0.7], [13, 2, 0.8])],
-      [0, 0, [-12.5, -1.6], 'merged'],
-    ),
-    // Bolts are dear here.
-    joined(
-      [member('timber', 'smooth', [-13, -1, 0.4], [0, 2, 0.4], [13, 1, 0.4])],
-      [0, 0, [-12.5, -0.8], 'glued'],
-      [0, 1, [12.5, 1.1], 'glued'],
-    ),
-  ],
-  'soft-banks': [
-    joined(
-      [
-        member(
-          'timber',
-          'straight',
-          [-11, -1, 0.2],
-          [-7, 1, 0.2],
-          [0, 1, 0.2],
-          [7, 1, 0.2],
-          [11, -1, 0.2],
-        ),
-      ],
-      [0, 0, [-10.5, -0.8], 'glued'],
-      [0, 1, [10.5, -0.8], 'glued'],
-    ),
-    [member('timber', 'straight', [-12, 0, 0.3], [12, 0, 0.3])],
-    [
-      beside(
-        'right',
-        member(
-          'steel',
-          'straight',
-          [-11, -1, 0.15],
-          [-6, 0, 0.15],
-          [0, 1, 0.15],
-          [6, 0, 0.15],
-          [11, -1, 0.15],
-        ),
-      ),
-    ],
-  ],
-};
-
-const structureOf = (design: Member[] | Structure): Structure =>
-  Array.isArray(design) ? { members: design, joints: [] } : design;
 
 /** These take long, so they have test files of their own. */
 const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE];
-const TRIED_HERE = TREE.filter(
-  ({ scenario }) => !scenario.lesson && !TRIED_ELSEWHERE.includes(scenario),
-);
+const TRIED_HERE = TREE.filter(({ scenario }) => !TRIED_ELSEWHERE.includes(scenario));
 
-describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', (scenario) => {
-  test('can be passed, and every achievement earned, but not all by one of these', {
-    timeout: 120_000,
-  }, async () => {
-    const keys = Object.keys(scenario.achievements);
-    const setting = {
-      site: scenario.site,
-      width: STRUCTURE_WIDTH,
-      challenge: challengeOf(scenario),
-    };
-    const earned: string[][] = [];
-    for (const design of DESIGNS[scenario.id] ?? []) {
-      const structure = structureOf(design);
-      for (const { material } of structure.members) expect(scenario.materials).toContain(material);
-      const { report } = await testInPlace(structure, setting);
-      expect(report.verdict).toBe('passed');
-      earned.push(keys.filter((_, i) => report.achievements[i]?.standing === 'earned'));
-    }
-    expect(new Set(earned.flat())).toEqual(new Set(keys));
-    for (const some of earned) expect(some.length).toBeLessThan(keys.length);
-  });
+describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', testExamples);
+
+test.each(TREE)('$scenario.name has examples of what it offers', ({ scenario }) => {
+  const examples = examplesOf(scenario);
+  expect(examples.length).toBeGreaterThan(0);
+  expect(new Set(examples.map(({ name }) => name)).size).toBe(examples.length);
+  for (const { material } of examples.flatMap(({ structure }) => structure.members)) {
+    expect(scenario.materials).toContain(material);
+  }
 });
 
 /** The first thing that anyone would try: a beam from bank to bank, as thick as it comes. */
@@ -224,7 +68,9 @@ test.each(['timber', 'steel'] as const)(
 );
 
 // On soft banks it is the ground that fails.
-const HARDER = TRIED_HERE.slice(1).filter(({ scenario }) => scenario !== SOFT_BANKS);
+const HARDER = TRIED_HERE.filter(
+  ({ scenario }) => !scenario.lesson && scenario !== FIRST_CROSSING && scenario !== SOFT_BANKS,
+);
 
 async function verdictOf(scenario: Scenario, members: Member[]): Promise<string> {
   const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
@@ -349,8 +195,8 @@ test.each(LIMITED)(
       width: STRUCTURE_WIDTH,
       challenge: challengeOf(scenario),
     };
-    const [design = []] = DESIGNS[scenario.id] ?? [];
-    const working = structureOf(design);
+    const [example] = examplesOf(scenario);
+    const working = example?.structure ?? { members: [], joints: [] };
     for (const { of, area } of clearancesOf(scenario.task.goal)) {
       const x = (area.left + area.right) / 2;
       // Loose beside the bridge, so that it holds as before.

@@ -43,4 +43,4 @@ What a search with `--looks 300` found, which the budgets and cost targets are s
 
 - **Budget:** about 1.7 times the cheapest, and more than every achievement takes. First crossing is generous on purpose. Soft banks leaves room for steel that is not as thin as it comes.
 - **First cost target:** about 1.4 times the cheapest, and less than any plain beam that holds. In First crossing it is twice the cheapest, as this is where players start. **Second:** 1.15 to 1.2 times, because the search may have missed something but a player does not have to find the very same bridge.
-- [`tree.test.ts`](../../app/src/scenarios/tree.test.ts) has a bridge for every achievement, some of them from this search.
+- [`examples.ts`](../../app/src/scenarios/examples.ts) has a bridge for every achievement, some of them from this search.

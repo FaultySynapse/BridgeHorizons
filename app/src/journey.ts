@@ -2,7 +2,7 @@ import { mapOf, newlyOpen, nextAfter, offerIn } from './campaign';
 import type { DevMode, DevState } from './dev-mode';
 import type { AchievementStanding } from './engine';
 import { type Progress, type ProgressStore, pointsLeft } from './progress';
-import type { Scenario, Stage } from './scenarios';
+import { type Example, examplesOf, type Scenario, type Stage } from './scenarios';
 import { EVERYTHING, type Offer } from './skill';
 import type { Kept } from './ui/goal-panel';
 import type { MapEntry } from './ui/scenario-map';
@@ -78,6 +78,11 @@ export class Journey {
       dev: dev.state,
       hasAll: this.offered.size === EVERYTHING.size,
     };
+  }
+
+  /** Bridges that pass this scenario, which only dev mode gives away. */
+  get examples(): readonly Example[] {
+    return this.dev.state === 'off' ? [] : examplesOf(this.scenario);
   }
 
   /** Takes in what other tabs have saved since. */
