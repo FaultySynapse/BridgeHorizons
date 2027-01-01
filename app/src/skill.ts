@@ -1,7 +1,7 @@
 import type { MaterialId } from './engine';
 
 /**
- * Everything that a player learns to use, one at a time: the tools, what can be changed about a member,
+ * Everything that the lessons teach, one or two at a time: the tools, what can be changed about a member,
  * the layers and the materials.
  */
 const SKILLS = [
@@ -35,6 +35,9 @@ export type Skill = (typeof SKILLS)[number];
 export type Offer = ReadonlySet<Skill>;
 
 export const EVERYTHING: Offer = new Set(SKILLS);
+
+/** What makes building easier without changing what can be built. No lesson leaves it out. */
+export const ALWAYS: readonly Skill[] = ['select', 'remove'];
 
 /** Those of these materials that are on offer, in the same order. */
 export function offeredMaterials(offer: Offer, materials: readonly MaterialId[]): MaterialId[] {

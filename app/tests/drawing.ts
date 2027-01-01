@@ -1,5 +1,5 @@
 import { expect, type Page, type PageScreenshotOptions } from '@playwright/test';
-import { EVERY_TOOL } from './every-tool';
+import { OPEN_LEVELS } from './open-levels';
 
 /** Presses the button with exactly this name. */
 export const press = (page: Page, name: string) =>
@@ -155,8 +155,8 @@ export async function settledCost(page: Page): Promise<string> {
 export const testing = (page: Page) => page.workers().some((w) => w.url().includes('test-worker'));
 
 /** Waits until all of a test has been worked out and the timeline shows it, and returns its end. */
-export async function wholeTest(page: Page): Promise<string> {
-  await expect.poll(() => testing(page), { timeout: 20_000 }).toBe(false);
+export async function wholeTest(page: Page, timeout = 20_000): Promise<string> {
+  await expect.poll(() => testing(page), { timeout }).toBe(false);
   const timeline = page.getByRole('slider', { name: 'Time' });
   let end: string | null;
   do {
@@ -341,15 +341,15 @@ export async function startAt(page: Page, progress: Record<string, string[]>): P
   );
 }
 
-/** Starts with these passes besides those that bring every tool, as if from an earlier visit. */
+/** Starts with these passes besides those that open every level, as if from an earlier visit. */
 export async function startWith(page: Page, progress: Record<string, string[]>): Promise<void> {
-  const tools = Object.keys(EVERY_TOOL).map((id) => [id, []]);
-  await startAt(page, { ...Object.fromEntries(tools), ...progress });
+  const levels = Object.keys(OPEN_LEVELS).map((id) => [id, []]);
+  await startAt(page, { ...Object.fromEntries(levels), ...progress });
 }
 
-/** Starts with every tool but concrete, which Heavy load brings, so that First crossing leads on to it. */
+/** Starts with Heavy load left to pass, so that First crossing leads on to it. */
 export async function startBeforeHeavyLoad(page: Page): Promise<void> {
-  await startAnew(page, ...Object.keys(EVERY_TOOL).filter((id) => id !== 'heavy-load'));
+  await startAnew(page, ...Object.keys(OPEN_LEVELS).filter((id) => id !== 'heavy-load'));
 }
 
 /** Opens the scenario with a heavy truck, which matters more beside the weight of a bridge than a car does. */
@@ -361,5 +361,10 @@ export async function openWithTruck(page: Page): Promise<void> {
 
 /** Starts as someone who has only passed these, or has never played. Call it before the page loads. */
 export async function startAnew(page: Page, ...passed: string[]): Promise<void> {
+  await page.addInitScript(() => {
+    // Once, as below. Otherwise the game goes on in First crossing.
+    if (!window.sessionStorage.getItem('started'))
+      window.localStorage.removeItem('bridge-horizons.scenario.1');
+  });
   await startAt(page, Object.fromEntries(passed.map((id) => [id, []])));
 }

@@ -31,6 +31,11 @@
   #ui:has(> .drawer:not([hidden])) .grid-picker {
     display: none;
   }
+
+  /* The way past the tutorial goes below it where both would be in that place. */
+  #ui:has(> .layers:not([hidden])):has(.grid-picker:not([hidden])) .skip {
+    top: calc(100% + 2rem + 2 * 44px + 48px);
+  }
 }
 
 /* On the smallest phones held sideways, the menu at a point or an open drawer needs that place. */
