@@ -936,3 +936,85 @@ describe('what the player has dragged with', () => {
     expect(tools.hasDragged).toBe(false);
   });
 });
+
+describe('on a finer grid', () => {
+  const fine = (design?: Design) => {
+    const world = setup(design);
+    world.mode.grid = 0.05;
+    return world;
+  };
+  const near = (x: number, y: number) => ({ x: expect.closeTo(x, 9), y: expect.closeTo(y, 9) });
+
+  test('new members start and end there, from the moment that it is finer', () => {
+    const world = setup();
+    world.tools.pick('build');
+    drag(world, [0.32, 2.13], [4.24, 2.13]);
+    expect(positions(world, 2)).toEqual([at(0, 2), at(4, 2)]);
+    world.mode.grid = 0.05;
+    world.tools.pick('build');
+    drag(world, [0.32, 3.13], [4.24, 3.13]);
+    expect(positions(world, 3)).toEqual([near(0.3, 3.15), near(4.25, 3.15)]);
+  });
+
+  test('points and shapes go there when they are dragged', () => {
+    const world = fine(SELECTED);
+    drag(world, [10, 5], [10.12, 5.33]);
+    expect(positions(world, 1)?.[1]).toEqual(near(10.1, 5.35));
+    world.tools.pick('shape');
+    press(world, 3.12, 8.08);
+    expect(positions(world, 2)).toEqual([near(3.1, 8.1)]);
+  });
+
+  test('a button moves a member in those steps, by drag and by key', () => {
+    const world = fine(SELECTED);
+    world.tools.hold('move');
+    world.tools.pull('move', pixel(0, 0), pixel(0.4, 0));
+    world.tools.release('move');
+    expect(positions(world, 1)?.[0]).toEqual(near(0.1, 5));
+    world.tools.step('move', 0, 1);
+    expect(positions(world, 1)?.[0]).toEqual(near(0.1, 5.05));
+  });
+
+  test('a point steps over its neighbour, which is in exactly the same place', () => {
+    const world = fine(SELECTED);
+    const { tools } = world;
+    // A new point near the start, and then to just beside it.
+    drag(world, [5, 5], [0.6, 5]);
+    for (let i = 0; i < 11; i++) tools.step('nudge', -1, 0);
+    expect(positions(world, 1)).toEqual([at(0, 5), at(0.05, 5), at(10, 5)]);
+    tools.step('nudge', -1, 0);
+    expect(positions(world, 1)?.[1]).toEqual(at(-0.05, 5));
+    for (let i = 0; i < 12; i++) tools.step('move', 1, 0);
+    expect(positions(world, 1)).toEqual([at(0.6, 5), at(0.55, 5), at(10.6, 5)]);
+  });
+
+  test('a shape that is let go of where it was leaves no undo step', () => {
+    // Its centre is no round number.
+    const stations = [-20, 12.05].map((x) => ({ position: at(x), height: 1 }));
+    const world = fine({
+      ...EMPTY_DESIGN,
+      structure: { members: [{ material: 'steel', curve: 'oval', stations }], joints: [] },
+      selection: { member: 0, point: null },
+    });
+    drag(world, [-3.975, 0], [-3.97, 0]);
+    expect(world.editor.canUndo).toBe(false);
+    drag(world, [-3.975, 0], [-3.875, 0]);
+    expect(positions(world, 0)).toEqual([at(-19.9), at(12.15)]);
+  });
+
+  test('a pattern and copies go there too', () => {
+    const world = fine();
+    world.tools.pick('pattern');
+    drag(world, [0, 8], [8, 11]);
+    const before = world.editor.design.structure;
+    world.tools.step('pattern', 1, 0);
+    const moved = world.editor.design.structure.members.at(-1)?.stations[0]?.position.x ?? 0;
+    expect(moved - (before.members.at(-1)?.stations[0]?.position.x ?? 0)).toBeCloseTo(0.05, 9);
+    world.tools.leave();
+    const count = world.editor.design.structure.members.length;
+    world.tools.pick('pattern');
+    world.tools.pickPattern('copies');
+    drag(world, [3, 0], [3, 2.13]);
+    expect(positions(world, count)?.[0]).toEqual(near(0, 2.15));
+  });
+});

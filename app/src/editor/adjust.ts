@@ -6,6 +6,7 @@ import {
   isShape,
   type MemberStyle,
   NOTHING_IN_HAND,
+  rounded,
   samePoint,
   select,
   selectedMember,
@@ -272,9 +273,4 @@ export function sameStations(a: Member, b: Member): boolean {
       return height === other?.height && samePoint(position, other.position);
     })
   );
-}
-
-/** Without the rounding errors of decimal steps, which would count as a change. */
-export function rounded(metres: number): number {
-  return Number(metres.toFixed(6));
 }

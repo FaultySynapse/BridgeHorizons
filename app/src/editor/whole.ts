@@ -1,6 +1,5 @@
 import type { Member, Point, Station } from '../engine';
-import { rounded } from './adjust';
-import { changeSelected, type Design, isShape, selectedMember } from './design';
+import { changeSelected, type Design, isShape, movedBy, rounded, selectedMember } from './design';
 
 // Edits that shape the selected member as a whole, or in the same way at one point.
 
@@ -56,8 +55,8 @@ export function arch(design: Design, by: number, steps: ThicknessSteps): Design 
 export function moveMember(design: Design, by: Point): Design {
   const member = selectedMember(design);
   if (!member || (by.x === 0 && by.y === 0)) return design;
-  const stations = member.stations.map(({ position: { x, y }, height }) => ({
-    position: { x: x + by.x, y: y + by.y },
+  const stations = member.stations.map(({ position, height }) => ({
+    position: movedBy(position, by),
     height,
   }));
   return changeSelected(design, { stations });

@@ -1,0 +1,46 @@
+/* A picture, and what points snap to. Another line says so if that follows the zoom. */
+.grid-picker {
+  min-width: 48px;
+  min-height: 48px;
+  gap: 0.125rem;
+  padding: 0 0.25rem;
+  font-size: 0.6875rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+.grid-picker[hidden],
+.grid-picker [hidden] {
+  display: none;
+}
+
+.grid-picker .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+@media (max-width: 34.99rem) {
+  /* Below the button for the manual, where it covers the least of the bridge. */
+  .grid-picker {
+    position: absolute;
+    top: calc(100% + 1.5rem + 2 * 44px);
+    left: 0;
+  }
+
+  #ui:has(> .drawer:not([hidden])) .grid-picker {
+    display: none;
+  }
+
+  /* The way past the tutorial goes below it where both would be in that place. */
+  #ui:has(> .layers:not([hidden])):has(.grid-picker:not([hidden])) .skip {
+    top: calc(100% + 2rem + 2 * 44px + 48px);
+  }
+}
+
+/* On the smallest phones held sideways, the menu at a point or an open drawer needs that place. */
+@media (min-width: 35rem) and (max-width: 40rem) and (max-height: 30rem) {
+  #ui:has(> :is(.point-menu, .drawer):not([hidden])) .grid-picker {
+    display: none;
+  }
+}

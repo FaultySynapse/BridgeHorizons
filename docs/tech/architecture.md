@@ -23,6 +23,7 @@ app/src/main.ts          wires the parts together
   scenarios/             the places to build in, as data
   vehicle-look.ts        the kinds of vehicle that can be drawn
   backdrop.ts            the kinds of place that a bridge can stand in
+  grid-steps.ts          how fine the grid is, from the zoom or as the player picked, saved on the device
   graphics.ts            whether to draw what is around the bridge
   progress/              what the player has passed and earned, saved on the device
   editor/                the design being edited, with undo

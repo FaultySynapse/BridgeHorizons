@@ -24,6 +24,7 @@ const ICONS = {
   select:
     '<path d="M20.5 3.500 11.500 12.500" stroke-width="3"/><path d="M10 12.5c-2.500-.7-4.500.8-4.700 3-.1 1.300-.8 2.200-1.800 2.700 3.200 1.500 8 .6 8.300-3 0-1.200-.6-2.300-1.800-2.700z" fill="currentColor"/><path d="M13.5 20.500h7"/>',
   load: '<circle cx="12" cy="5.5" r="2.25"/><path d="M7.5 9h9l3 10.500h-15z" fill="currentColor"/>',
+  grid: '<path d="M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16"/>',
   undo: '<path d="M8.5 5 4 9.5 8.5 14M4.5 9.500H14a5 5 0 0 1 0 10h-3"/>',
   redo: '<path d="M15.5 5 20 9.5 15.5 14M19.5 9.500H10a5 5 0 0 0 0 10h3"/>',
   fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',

@@ -360,7 +360,7 @@ test('the bottom of the gap hides neither the grid nor what is built below it', 
     expect(floors.length).toBeGreaterThan(0);
     for (const { material, renderOrder } of floors) {
       expect(material).toMatchObject({ transparent: true, depthWrite: false });
-      for (const lines of new Grid(1).object.children) {
+      for (const lines of new Grid({ step: 1, major: 5, over: false }).object.children) {
         expect(lines.renderOrder).toBeGreaterThan(renderOrder);
       }
     }
