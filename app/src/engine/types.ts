@@ -135,7 +135,7 @@ export interface Site {
   anchors: Anchor[];
   /**
    * The height of the ground that nothing can be built on, wherever there is no anchor. What falls in a
-   * test comes to lie on it. Without it, that falls forever there.
+   * test comes to lie on that and on the anchors. Without it, that falls through everything.
    */
   floor?: number;
   /** Everything is as usual without it. */

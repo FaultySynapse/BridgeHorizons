@@ -76,7 +76,7 @@ fn a_bridge_that_breaks_comes_to_lie_at_the_bottom_of_the_gap() {
     }
     assert!(!run.is_stuck());
     assert!(lowest(&run) < -6.9 && fastest(&run) < 0.05);
-    // Without a floor nothing catches it.
+    // Without a floor nothing catches it, as if there was no land at all.
     let mut run = start(vec![beam()], &gap(None));
     run.record(90, &mut OwnWeightOnly);
     assert!(lowest(&run) < -20.0);
@@ -86,6 +86,7 @@ fn a_bridge_that_breaks_comes_to_lie_at_the_bottom_of_the_gap() {
 fn a_piece_lands_on_ground_that_can_be_built_on() {
     let site = Site {
         anchors: vec![block(-10.0, 10.0, 0.0)],
+        floor: Some(-4.0),
         ..Site::default()
     };
     // It comes down on one end first, and then on the other.
@@ -151,6 +152,7 @@ fn slides_by(slope: f64) -> f64 {
             body: ground,
             goes_on: None,
         }],
+        floor: Some(-50.0),
         ..Site::default()
     };
     // Its lower side is half a metre above the ground and parallel to it.

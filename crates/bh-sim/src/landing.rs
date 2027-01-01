@@ -29,6 +29,7 @@ const STALE: f64 = 0.02;
 const FAR: f64 = 1e5;
 
 pub(crate) struct Landing {
+    /// See [`bh_model::Site::floor`].
     floor: Option<f64>,
     /// What hung together when it was last looked at.
     groups: Groups,
@@ -67,6 +68,9 @@ impl Landing {
     /// Joins what would go into the ground within the next step of `duration` seconds. `weight` is that of
     /// the structure as it is now.
     pub fn catch(&mut self, motion: &mut Motion, parts: &Parts, weight: &Loads, duration: f64) {
+        let Some(floor) = self.floor else {
+            return;
+        };
         let has_begun = !self.sunk.is_empty();
         if !has_begun && !(0..motion.displacements().len()).any(|node| has_fallen(motion, node)) {
             return;
@@ -92,7 +96,7 @@ impl Landing {
         if falling.is_empty() {
             return;
         }
-        self.look_at_land(motion, parts);
+        self.look_at_land(motion, parts, floor);
         let Some(land) = &self.land else {
             return;
         };
@@ -201,7 +205,7 @@ impl Landing {
     }
 
     /// Finds the surface again if the ground has broken or slid since.
-    fn look_at_land(&mut self, motion: &Motion, parts: &Parts) {
+    fn look_at_land(&mut self, motion: &Motion, parts: &Parts, floor: f64) {
         let now = &motion.displacements()[parts.ground_nodes()];
         let has_slid =
             || (now.iter().zip(&self.seen)).any(|(a, b)| (a[0] - b[0]).hypot(a[1] - b[1]) > STALE);
@@ -209,7 +213,7 @@ impl Landing {
             return;
         }
         self.seen = now.to_vec();
-        self.land = Land::new(&tops(motion, &self.groups.held_ground), self.floor);
+        self.land = Land::new(&tops(motion, &self.groups.held_ground), floor);
         // Nothing stays joined to ground that is gone.
         let land = &self.land;
         self.joined
@@ -369,10 +373,9 @@ impl Spot {
 impl Land {
     /// The highest of these sides everywhere, and the floor between them. The land goes on level at both
     /// ends. `None` without any sides.
-    fn new(tops: &[[Vec2; 2]], floor: Option<f64>) -> Option<Self> {
+    fn new(tops: &[[Vec2; 2]], floor: f64) -> Option<Self> {
         /// Narrower gaps come from rounding, in metres.
         const NARROW: f64 = 1e-6;
-        let floor = floor.unwrap_or(-FAR);
         let mut sides = tops.to_vec();
         sides.sort_by(|a, b| a[0][0].total_cmp(&b[0][0]));
         let mut places: Vec<f64> = sides.iter().flatten().map(|p| p[0]).collect();
@@ -479,7 +482,7 @@ mod tests {
             // Up a slope.
             [[6.0, -1.0], [8.0, 1.0]],
         ];
-        let land = Land::new(&tops, Some(-3.0)).unwrap();
+        let land = Land::new(&tops, -3.0).unwrap();
         let expected = [
             [-FAR, 0.0],
             [0.0, 0.0],
@@ -492,13 +495,13 @@ mod tests {
         ];
         assert_eq!(land.line.len(), expected.len(), "{:?}", land.line);
         assert!(land.line.iter().zip(expected).all(|(a, b)| is_near(*a, b)));
-        assert!(Land::new(&[], Some(0.0)).is_none());
+        assert!(Land::new(&[], 0.0).is_none());
     }
 
     #[test]
     fn a_place_in_the_ground_is_measured_to_the_nearest_surface() {
         let tops = [[[0.0, 0.0], [4.0, 0.0]], [[6.0, 0.0], [9.0, 0.0]]];
-        let land = Land::new(&tops, Some(-3.0)).unwrap();
+        let land = Land::new(&tops, -3.0).unwrap();
         for (at, depth, surface, normal) in [
             ([2.0, -0.5], 0.5, [2.0, 0.0], [0.0, 1.0]),
             ([3.8, -2.0], 0.2, [4.0, -2.0], [1.0, 0.0]),
