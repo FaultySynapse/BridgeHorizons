@@ -4,7 +4,7 @@ import { testInPlace } from '../engine/run-in-place';
 import { STRUCTURE_WIDTH } from '../placeholders';
 import { examplesOf } from './examples';
 import { member } from './members';
-import { challengeOf, clearancesOf, type Scenario } from './scenario';
+import { challengeOf, clearancesOf, type Scenario, testSiteOf } from './scenario';
 
 // Helpers for the unit tests of levels that take long to try, which have a file each so that they run
 // side by side.
@@ -15,7 +15,7 @@ const TIME = { timeout: 240_000 };
 
 export async function reportOf(scenario: Scenario, structure: Structure) {
   const challenge = challengeOf(scenario);
-  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge };
+  const setting = { site: testSiteOf(scenario), width: STRUCTURE_WIDTH, challenge };
   return (await testInPlace(structure, setting)).report;
 }
 

@@ -7,6 +7,7 @@ use bh_model::{Site, Structure};
 use crate::SimError;
 use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
+use crate::landing::Landing;
 use crate::results::{
     AnalysisMesh, AnalysisResult, PilingState, Share, SoilState, Stretch, TRIANGLES,
     can_ground_break, member_triangles, node_count, piling_nodes, pilings, read_pilings, read_soil,
@@ -95,6 +96,7 @@ pub struct TestRun {
     original_nodes: usize,
     /// All of it, even while it comes on.
     weight: Loads,
+    landing: Landing,
     pieces: Pieces,
     /// For the last mesh that was recorded.
     shown: Shown,
@@ -166,7 +168,9 @@ impl TestRun {
             Err(MotionError::NoRest) => true,
             Err(error) => return Err(explain(error)),
         };
+        let landing = Landing::new(site.floor);
         Ok(Self {
+            landing,
             motion,
             parts,
             strengths,
@@ -237,9 +241,14 @@ impl TestRun {
                     .point(self.motion.model(), at, newtons)
                     .expect("a load case presses on points of the structure it was given");
             }
+            self.landing
+                .catch(&mut self.motion, &self.parts, &self.weight, STEP);
             self.motion.step(&loads, STEP)?;
+            self.landing.settle(&self.motion);
             self.motion.let_go();
-            if self.motion.crack(&self.strengths)? > 0 {
+            let landing = &self.landing;
+            let broken = (self.motion).crack_unless(&self.strengths, |e| landing.spares(e))?;
+            if broken > 0 {
                 self.weight = self.parts.weight(self.motion.model());
             }
         }

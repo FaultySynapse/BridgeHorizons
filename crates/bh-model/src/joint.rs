@@ -726,6 +726,7 @@ mod tests {
                     without_joints: without.to_vec(),
                     ..Supply::default()
                 },
+                ..Site::default()
             };
             joints(&structure(settings), &site).unwrap()
         };

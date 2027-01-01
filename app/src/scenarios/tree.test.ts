@@ -17,7 +17,7 @@ import { PLANK } from './plank';
 import { PROP_IT_UP } from './prop-it-up';
 import { ROCKY_GORGE } from './rocky-gorge';
 import { ROLLING_VALLEY } from './rolling-valley';
-import { challengeOf, clearancesOf, type Scenario } from './scenario';
+import { challengeOf, clearancesOf, type Scenario, testSiteOf } from './scenario';
 import { SHIPPING_LANES } from './shipping-lanes';
 import { SOFT_BANKS } from './soft-banks';
 import { STEP_UP } from './step-up';
@@ -61,7 +61,11 @@ async function tryBeam(
       [b, to.y, height],
     ),
   ];
-  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
+  const setting = {
+    site: testSiteOf(scenario),
+    width: STRUCTURE_WIDTH,
+    challenge: challengeOf(scenario),
+  };
   return (await testInPlace({ members, joints: [] }, setting)).report;
 }
 
@@ -101,7 +105,11 @@ const HARDER = TRIED_HERE.filter(
 );
 
 async function verdictOf(scenario: Scenario, members: Member[]): Promise<string> {
-  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
+  const setting = {
+    site: testSiteOf(scenario),
+    width: STRUCTURE_WIDTH,
+    challenge: challengeOf(scenario),
+  };
   return (await testInPlace({ members, joints: [] }, setting)).report.verdict;
 }
 
@@ -314,7 +322,7 @@ test.each(LIMITED)(
         : part,
     );
     const challenge = challengeOf({ ...scenario, task: { ...scenario.task, goal } });
-    const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge };
+    const setting = { site: testSiteOf(scenario), width: STRUCTURE_WIDTH, challenge };
     const ground = scenario.site.anchors.map(({ body }) => body);
     const { report } = await testInPlace({ members: ground, joints: [] }, setting);
     // Ships and boats need water in it.

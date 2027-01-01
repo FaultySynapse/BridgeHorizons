@@ -1,4 +1,4 @@
-import type { Backdrop } from '../backdrop';
+import { type Backdrop, SETTINGS } from '../backdrop';
 import type {
   Achievement,
   Anchor,
@@ -52,6 +52,18 @@ export interface Scenario {
 /** The scenario as the core wants it, with achievements in the same order. */
 export function challengeOf({ task, achievements }: Scenario): Challenge {
   return { ...task, achievements: Object.values(achievements) };
+}
+
+/**
+ * The site with what the backdrop shows at the bottom of the gap, for a test. Nothing but what falls
+ * takes any notice of that.
+ */
+export function testSiteOf({ site, backdrop }: Pick<Scenario, 'site' | 'backdrop'>): Site {
+  const { below, bed = 0 } = SETTINGS[backdrop];
+  const bottoms = site.anchors.flatMap(({ body }) =>
+    body.stations.map(({ position, height }) => position.y - height / 2),
+  );
+  return bottoms.length > 0 ? { ...site, floor: Math.min(...bottoms) - below - bed } : site;
 }
 
 /**

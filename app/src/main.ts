@@ -81,7 +81,7 @@ import { stressSwatches } from './render/stress-scale';
 import { spaceAround } from './render/view';
 import { Viewport } from './render/viewport';
 import { SavedDesigns } from './saved-designs';
-import { challengeOf, clearancesOf, type Lesson, TREE } from './scenarios';
+import { challengeOf, clearancesOf, type Lesson, TREE, testSiteOf } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
 import { offeredMaterials } from './skill';
 import { prefersStillness } from './stillness';
@@ -398,7 +398,7 @@ const waitPanel = new WaitPanel(dock, () => {
 });
 const designTest = new DesignTest(
   engine,
-  { site, width: STRUCTURE_WIDTH, challenge },
+  { site: testSiteOf(scenario), width: STRUCTURE_WIDTH, challenge },
   ({ part, complete }, first) => {
     if (first) {
       viewport.soften();

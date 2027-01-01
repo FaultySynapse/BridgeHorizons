@@ -12,6 +12,7 @@ use crate::bond::most_used;
 use crate::contact::{Follower, Push, Touch, TurningPush};
 use crate::crack::Seams;
 use crate::element::{GAUSS_2X2, LOCAL_NODES, extrapolation};
+use crate::hold::Hold;
 use crate::large_movement::{
     ENTRIES, Friction, LargeElement, NO_STRESS, Nodal, PerPoint, strain_at,
 };
@@ -104,6 +105,8 @@ pub struct Motion {
     pressing: Vec<usize>,
     /// Whether that changed in the last step, other than on ground.
     is_landing: bool,
+    /// What holds single nodes from outside, in the order of these nodes.
+    holds: Vec<Hold>,
     work: Work,
 }
 
@@ -190,6 +193,7 @@ impl Motion {
             ),
             pressing: vec![1; followers.len()],
             is_landing: false,
+            holds: Vec::new(),
             followers,
             seams: Seams::new(&model.mesh),
             copied_from: (0..model.mesh.nodes.len()).collect(),
@@ -225,6 +229,23 @@ impl Motion {
         for element in self.elements_of(section)? {
             (element.yielding, element.shearing) = (None, Some(shearing));
         }
+        Ok(())
+    }
+
+    /// Holds single nodes from outside from now on, in place of what held them so far. It is for what is
+    /// not part of the model, such as ground that a falling part has come to lie on. There can be one for
+    /// each node.
+    pub fn set_holds(&mut self, mut holds: Vec<Hold>) -> Result<(), FeaError> {
+        for hold in &holds {
+            hold.validate(self.model.mesh.nodes.len())?;
+        }
+        holds.sort_by_key(|hold| hold.node);
+        if holds.windows(2).any(|pair| pair[0].node == pair[1].node) {
+            return Err(FeaError::InvalidNumber);
+        }
+        // A factorisation without them still leads to the right balance, in a few more tries. It is made
+        // again once those get too many.
+        self.holds = holds;
         Ok(())
     }
 
@@ -1049,6 +1070,17 @@ impl Motion {
                 }
             }
         }
+        for hold in &self.holds {
+            let [at, moved] = [self.model.mesh.nodes[hold.node], u[hold.node]];
+            let past = step.past_velocity[hold.node];
+            let pull = hold.force(
+                [0, 1].map(|c| at[c] + moved[c]),
+                [0, 1].map(|c| step.rate * moved[c] + past[c]),
+            );
+            for c in [0, 1] {
+                force[hold.node][c] += pull[c];
+            }
+        }
         let mut unbalanced = vec![0.0; self.equations.count];
         for (equations, force) in self.equations.of_node.iter().zip(&force) {
             for (equation, f) in equations.iter().zip(force) {
@@ -1142,6 +1174,16 @@ impl Motion {
                         0.0
                     };
                     matrix.values[*place as usize] += k + mass;
+                }
+            }
+        }
+        for hold in &self.holds {
+            for (resistance, direction) in hold.resistance(step.rate) {
+                let along = self.equations.along(&[(hold.node, 1.0)], direction);
+                for &(row, by_row) in &along {
+                    for &(column, by_column) in along.iter().filter(|(column, _)| row <= *column) {
+                        matrix.add_at(row, column, resistance * by_row * by_column);
+                    }
                 }
             }
         }

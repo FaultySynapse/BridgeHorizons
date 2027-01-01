@@ -129,6 +129,15 @@ impl Motion {
     /// `strengths` has one entry for each of the model's sections. One that yields breaks when it
     /// has stretched too far instead, and its strength only tells which way the crack runs.
     pub fn crack(&mut self, strengths: &[Strength]) -> Result<usize, FeaError> {
+        self.crack_unless(strengths, |_| false)
+    }
+
+    /// The same, but elements stay whole if `is_spared` says so.
+    pub fn crack_unless(
+        &mut self,
+        strengths: &[Strength],
+        is_spared: impl Fn(usize) -> bool,
+    ) -> Result<usize, FeaError> {
         if strengths.len() != self.model().sections.len() {
             return Err(FeaError::MissingReference);
         }
@@ -143,6 +152,7 @@ impl Motion {
             } = strengths[self.model().mesh.elements[i].section];
             tension.is_finite() || compression.is_finite() || self.yielding(i).is_some()
         };
+        let can_break = |i: usize| can_break(i) && !is_spared(i);
         let stresses = self.average_stresses_of(can_break);
         let mesh = &self.model().mesh;
         let mut overloaded: Vec<(f64, usize, usize)> = Vec::new();
