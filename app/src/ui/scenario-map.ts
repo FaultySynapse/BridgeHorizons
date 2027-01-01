@@ -8,6 +8,7 @@ import { describeAchievement, nameAchievement } from './goal-text';
 import { type IconName, icon } from './icons';
 import { medal, setEarned } from './medal';
 import { sketchSite } from './site-sketch';
+import { type Link, skipLink } from './skip-link';
 
 /** One scenario in the tree. */
 export interface MapEntry {
@@ -26,7 +27,7 @@ export interface MapEntry {
   vehicle: Vehicle;
   vehicleLook: VehicleLook;
   backdrop: Backdrop;
-  /** Whether it only teaches something, and can be skipped. */
+  /** Whether it only teaches something. All of those are shown together, apart from the roads. */
   isLesson: boolean;
   /** Where nothing may be built. */
   clear: Rectangle[];
@@ -36,6 +37,16 @@ export interface MapEntry {
   href: string;
   /** Those that it leads to. */
   next: MapEntry[];
+}
+
+/** What the map shows. */
+export interface MapState {
+  points: number;
+  starts: MapEntry[];
+  pastLessons: Link | null;
+  lasts: boolean;
+  dev: DevState;
+  hasAll: boolean;
 }
 
 const STATE_ICONS: Record<Access['state'], IconName> = {
@@ -62,23 +73,20 @@ export class ScenarioMap {
   private dev: DevState = 'off';
 
   private readonly onBuy: (id: string) => void;
-  private readonly onSkip: (id: string) => void;
 
   /**
-   * `onBuy` is called when the player pays to open a scenario, `onSkip` when they skip a lesson,
-   * `onDev` when they change dev mode, `onOfferAll` when they want all tools where they are, and
-   * `onClear` once they are sure that they want to lose all progress. Show the outcome with `update`.
+   * `onBuy` is called when the player pays to open a scenario, `onDev` when they change dev mode,
+   * `onOfferAll` when they want all tools where they are, and `onClear` once they are sure that they want
+   * to lose all progress. Show the outcome with `update`.
    */
   constructor(
     root: HTMLElement,
     onBuy: (id: string) => void,
-    onSkip: (id: string) => void,
     onDev: (state: DevState) => void,
     onOfferAll: () => void,
     onClear: () => void,
   ) {
     this.onBuy = onBuy;
-    this.onSkip = onSkip;
     this.dialog.className = 'map';
     this.dialog.setAttribute('aria-label', 'Scenarios');
     const heading = document.createElement('h2');
@@ -144,10 +152,11 @@ export class ScenarioMap {
   }
 
   /**
-   * `points` are those left to spend. `lasts` is whether progress is still there after moving to
-   * another scenario, and `hasAll` whether the player can use everything where they are.
+   * `points` are those left to spend, `starts` the scenarios that come after no other, and `pastLessons`
+   * where skipping the lessons leads. `lasts` is whether progress is still there after moving to another
+   * scenario, and `hasAll` whether the player can use everything where they are.
    */
-  update(points: number, first: MapEntry, lasts: boolean, dev: DevState, hasAll: boolean): void {
+  update({ points, starts, pastLessons, lasts, dev, hasAll }: MapState): void {
     const count = document.createElement('b');
     count.append(icon('star'), String(points));
     this.points.replaceChildren(count, ` achievement ${noun(points)} to spend`);
@@ -158,7 +167,36 @@ export class ScenarioMap {
     this.clearButton.hidden = dev === 'off';
     this.offerButton.hidden = dev === 'off' || hasAll;
     this.unlockButton.textContent = dev === 'unlocked' ? 'Lock again' : 'Unlock all';
-    this.tree.replaceChildren(this.list([first]));
+    const lessons = starts.filter(({ isLesson }) => isLesson);
+    this.tree.replaceChildren(
+      ...(lessons.length > 0 ? [this.tutorial(lessons, pastLessons)] : []),
+      this.list(starts.filter(({ isLesson }) => !isLesson)),
+    );
+  }
+
+  /** All of the lessons, close together because nothing leads from one to another. */
+  private tutorial(lessons: MapEntry[], past: Link | null): HTMLElement {
+    const element = document.createElement('section');
+    element.className = 'tutorial';
+    element.setAttribute('aria-label', 'Tutorial');
+    const heading = document.createElement('header');
+    heading.className = 'sign';
+    const name = document.createElement('h3');
+    name.textContent = 'Tutorial';
+    const note = document.createElement('p');
+    note.textContent = 'Optional. One tool at a time, in any order.';
+    heading.append(name, note);
+    if (past) heading.append(skipLink(past));
+    const list = listElement();
+    list.append(
+      ...lessons.map((lesson) => {
+        const item = document.createElement('li');
+        item.append(this.stage(lesson));
+        return item;
+      }),
+    );
+    element.append(heading, list);
+    return element;
   }
 
   private list(entries: MapEntry[]): HTMLUListElement {
@@ -217,25 +255,10 @@ export class ScenarioMap {
       buy.textContent = `Open for ${describePoints(price)}`;
       buy.addEventListener('click', () => {
         this.onBuy(id);
-        // The button is gone. Keys go on from what it opened.
-        this.tree.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`)?.focus();
+        // The button is gone. Keys go on from what it opened, which the way past the lessons may lead to too.
+        this.tree.querySelector<HTMLElement>(`.stage a[href="${CSS.escape(href)}"]`)?.focus();
       });
       box.append(buy);
-    }
-    if (entry.isLesson && access.state === 'open') {
-      const skip = document.createElement('button');
-      skip.type = 'button';
-      skip.className = 'sign-button';
-      skip.textContent = 'Skip';
-      skip.setAttribute('aria-label', `Skip ${name}`);
-      skip.addEventListener('click', () => {
-        this.onSkip(id);
-        // The button is gone. Keys go on from what comes after it.
-        const [next] = entry.next;
-        if (next)
-          this.tree.querySelector<HTMLElement>(`a[href="${CSS.escape(next.href)}"]`)?.focus();
-      });
-      box.append(skip);
     }
     if (achievements.length > 0) {
       const tokens = listElement();

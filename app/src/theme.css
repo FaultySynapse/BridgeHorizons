@@ -76,6 +76,8 @@ button.panel:focus-visible,
   min-height: 44px;
   padding: 0 0.75rem;
   font-size: 1rem;
+  /* For those that are links. */
+  text-decoration: none;
   touch-action: manipulation;
   cursor: pointer;
 }

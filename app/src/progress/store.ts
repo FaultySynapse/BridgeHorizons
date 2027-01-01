@@ -20,20 +20,12 @@ const KEY = 'bridge-horizons.progress.1';
  */
 export class ProgressStore {
   private readonly storage: () => Pick<Storage, 'getItem' | 'setItem'>;
-  private readonly complete: (progress: Progress) => Progress;
   private progress: Progress;
   private lasting = true;
 
-  /**
-   * `storage` may throw, as `localStorage` does where it is blocked. `complete` adds what follows from
-   * the rest.
-   */
-  constructor(
-    storage: () => Pick<Storage, 'getItem' | 'setItem'>,
-    complete: (progress: Progress) => Progress = (progress) => progress,
-  ) {
+  /** `storage` may throw, as `localStorage` does where it is blocked. */
+  constructor(storage: () => Pick<Storage, 'getItem' | 'setItem'>) {
     this.storage = storage;
-    this.complete = complete;
     this.progress = this.load();
   }
 
@@ -44,7 +36,7 @@ export class ProgressStore {
 
   /** Takes in what other tabs have saved since. */
   refresh(): void {
-    this.progress = this.complete(combine(this.progress, this.load()));
+    this.progress = combine(this.progress, this.load());
   }
 
   get all(): Progress {
@@ -61,7 +53,7 @@ export class ProgressStore {
     if (withPass(this.progress, scenario, earned) === this.progress) return false;
     // First, because another tab may have cleared what this one started from.
     this.refresh();
-    this.progress = this.complete(withPass(this.progress, scenario, earned));
+    this.progress = withPass(this.progress, scenario, earned);
     this.save();
     return true;
   }
@@ -72,7 +64,7 @@ export class ProgressStore {
     const access = accessTo(scenario, gate, this.progress);
     if (access.state !== 'forSale' || !access.affordable) return false;
     const bought = { ...this.progress.bought, [scenario]: gate.price };
-    this.progress = this.complete({ ...this.progress, bought });
+    this.progress = { ...this.progress, bought };
     this.save();
     return true;
   }
@@ -98,7 +90,7 @@ export class ProgressStore {
 
   private load(): Progress {
     try {
-      return this.complete(parseProgress(this.storage().getItem(KEY)));
+      return parseProgress(this.storage().getItem(KEY));
     } catch {
       this.lasting = false;
       return NO_PROGRESS;

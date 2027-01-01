@@ -1,11 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
-import { EVERY_TOOL } from './tests/every-tool';
+import { OPEN_LEVELS } from './tests/open-levels';
 
 // The public site lives under this path, so the tests catch links that only work from the root.
 const base = '/BridgeHorizons/';
 const url = `http://localhost:4173${base}`;
 
-const SAVED = JSON.stringify({ passed: EVERY_TOOL, bought: {} });
+const SAVED = JSON.stringify({ passed: OPEN_LEVELS, bought: {} });
 
 export default defineConfig({
   testDir: 'tests',

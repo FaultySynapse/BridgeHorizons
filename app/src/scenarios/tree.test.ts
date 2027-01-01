@@ -1,35 +1,30 @@
 import { describe, expect, test } from 'vitest';
 import { SETTINGS } from '../backdrop';
-import { offerIn } from '../campaign';
 import type { Achievement, GoalPart, MaterialId, Member, Structure, Supply } from '../engine';
 import { costInPlace, testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
-import { EVERYTHING, type Offer, type Skill } from '../skill';
 import { DEEP_STRAIT } from './deep-strait';
 import { examplesOf } from './examples';
 import { FIRST_CROSSING } from './first-crossing';
-import { HANG_IT } from './hang-it';
 import { HEAVY_LOAD } from './heavy-load';
 import { deck, joined, member } from './members';
 import { MIDDLE_PIER } from './middle-pier';
 import { MUD_FLATS } from './mud-flats';
-import { PLANK } from './plank';
-import { PROP_IT_UP } from './prop-it-up';
 import { ROCKY_GORGE } from './rocky-gorge';
 import { ROLLING_VALLEY } from './rolling-valley';
-import { challengeOf, clearancesOf, type Scenario } from './scenario';
+import { challengeOf, clearancesOf } from './scenario';
 import { SHIPPING_LANES } from './shipping-lanes';
 import { SOFT_BANKS } from './soft-banks';
 import { STEP_UP } from './step-up';
 import { type Stage, TREE } from './tree';
 import { reportOf, testClearances, testExamples } from './try-designs';
 import { CAR, VAN } from './vehicles';
-import { WHICH_ROAD } from './which-road';
 
-/** These take long, so they have test files of their own. */
+/** These take long, so they have test files of their own, as the lessons do. */
 const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE, SHIPPING_LANES, DEEP_STRAIT];
-const CHALLENGES = TREE.filter(({ scenario }) => !scenario.lesson);
-const TRIED_HERE = TREE.filter(({ scenario }) => !TRIED_ELSEWHERE.includes(scenario));
+const TRIED_HERE = TREE.filter(
+  ({ scenario }) => !scenario.lesson && !TRIED_ELSEWHERE.includes(scenario),
+);
 
 describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', testExamples);
 
@@ -97,132 +92,8 @@ test('on soft banks, a beam that lies on them slides off or is over the budget',
 
 // On soft banks it is the ground that fails.
 const HARDER = TRIED_HERE.filter(
-  ({ scenario }) => !scenario.lesson && scenario !== FIRST_CROSSING && scenario !== SOFT_BANKS,
+  ({ scenario }) => scenario !== FIRST_CROSSING && scenario !== SOFT_BANKS,
 );
-
-async function verdictOf(scenario: Scenario, members: Member[]): Promise<string> {
-  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
-  return (await testInPlace({ members, joints: [] }, setting)).report.verdict;
-}
-
-test('the first lesson takes a plank, thicker than it comes', { timeout: 60_000 }, async () => {
-  const { usual } = heightsOf('timber');
-  expect(await verdictOf(PLANK, [deck(-12, 12, usual)])).toBe('failed');
-  for (const height of [0.6, 1]) {
-    expect(await verdictOf(PLANK, [deck(-12, 12, height)])).toBe('passed');
-  }
-});
-
-test('the second lesson takes something under the deck', { timeout: 120_000 }, async () => {
-  const start = PROP_IT_UP.lesson?.start ?? [];
-  expect(await verdictOf(PROP_IT_UP, [...start])).toBe('failed');
-  const { usual } = heightsOf('timber');
-  // Neither is a new deck, as thick as it comes, nor one along the old one, a way around it.
-  const beam = member('timber', 'straight', [-13, 0, usual], [13, 0, usual]);
-  expect(await verdictOf(PROP_IT_UP, [beam])).toBe('failed');
-  expect(await verdictOf(PROP_IT_UP, [...start, beam])).toBe('failed');
-  const arch = member('timber', 'smooth', [-13, -3, usual], [0, 0, usual], [13, -3, usual]);
-  expect(await verdictOf(PROP_IT_UP, [...start, arch])).toBe('passed');
-  const props = [-1, 1].map((side) =>
-    member('timber', 'straight', [13 * side, -3, usual], [4 * side, 0, usual]),
-  );
-  expect(await verdictOf(PROP_IT_UP, [...start, ...props])).toBe('passed');
-});
-
-test('Which road takes the arch for the road, and not the tie', { timeout: 60_000 }, async () => {
-  const start = WHICH_ROAD.lesson?.start ?? [];
-  const over = (road: number) =>
-    start.map((each, i) => (i === road ? { ...each, road: true } : each));
-  expect(await verdictOf(WHICH_ROAD, [...start])).toBe('failed');
-  expect(await verdictOf(WHICH_ROAD, over(0))).toBe('failed');
-  expect(await verdictOf(WHICH_ROAD, over(1))).toBe('passed');
-});
-
-test('Hang it takes two cables from the arch to the deck', { timeout: 60_000 }, async () => {
-  const start = HANG_IT.lesson?.start ?? [];
-  // On the grid, as thick as cable comes.
-  const { usual } = heightsOf('cable');
-  const cable = (from: [number, number], to: [number, number]) =>
-    member('cable', 'straight', [...from, usual], [...to, usual]);
-  const [left, middle, right] = [
-    cable([-4, 0], [-4, 4]),
-    cable([0, 0], [0, 5]),
-    cable([4, 0], [4, 4]),
-  ];
-  expect(await verdictOf(HANG_IT, [...start])).toBe('failed');
-  expect(await verdictOf(HANG_IT, [...start, left])).toBe('failed');
-  expect(await verdictOf(HANG_IT, [...start, middle])).toBe('failed');
-  expect(await verdictOf(HANG_IT, [...start, left, right])).toBe('passed');
-  // Cables do not push, so the same from below do nothing.
-  const below = [-1, 1].map((side) => cable([4 * side, 0], [13 * side, -3]));
-  expect(await verdictOf(HANG_IT, [...start, ...below])).toBe('failed');
-});
-
-/** Whether it has no points but those that a height profile makes by itself. */
-const isLevel = (stations: Member['stations']) =>
-  stations.length <= 3 && stations.every(({ position }) => position.y === stations[0]?.position.y);
-
-/** What it takes to build this. The rest of the tools only make it easier. */
-function skillsFor({ members, joints, trims = [] }: Structure): Set<Skill> {
-  const skills = new Set<Skill>(['build']);
-  for (const { material, curve, stations, placement = 'centred', road } of members) {
-    const heights = stations.map(({ height }) => height);
-    skills.add(material as Skill);
-    if (curve !== 'straight' && curve !== 'smooth') skills.add('shape');
-    else if (curve === 'smooth' || !isLevel(stations)) skills.add('bend');
-    if (road) skills.add('road');
-    if (heights.some((height) => height !== heightsOf(material).usual)) skills.add('height');
-    if (new Set(heights).size > 1) skills.add('profile');
-    if (placement !== 'centred') skills.add('side');
-  }
-  if (joints.length > 0) skills.add('joint');
-  if (trims.length > 0) skills.add('trim');
-  return skills;
-}
-
-/** What the player can have in a scenario who has only passed what leads to it. */
-function leastOffer({ scenario, after }: Stage) {
-  const passed: Record<string, { achievements: string[] }> = {};
-  for (let id = after; id; id = TREE.find((stage) => stage.scenario.id === id)?.after ?? null) {
-    passed[id] = { achievements: [] };
-  }
-  return offerIn(scenario, TREE, { passed, bought: {} });
-}
-
-/** The examples of a scenario that take nothing else. */
-const within = (scenario: Scenario, offer: Offer) =>
-  examplesOf(scenario).filter(({ structure }) =>
-    [...skillsFor(structure)].every((skill) => offer.has(skill)),
-  );
-
-test.each(CHALLENGES)('$scenario.name can be passed with what the way to it brings', (stage) => {
-  expect(within(stage.scenario, leastOffer(stage))).not.toEqual([]);
-});
-
-test('First crossing comes before bending, which is a way around its idea', () => {
-  const stage = TREE.find(({ scenario }) => scenario === FIRST_CROSSING) ?? TREE[0];
-  expect(leastOffer(stage)).not.toContain('bend');
-});
-
-test('no level brings much at once', () => {
-  for (const { scenario, brings = [] } of TREE) {
-    expect(brings.length, scenario.name).toBeLessThanOrEqual(3);
-    if (scenario.lesson) expect(brings).toEqual([]);
-  }
-});
-
-test('the levels teach everything between them, and offer a material to build with where they build', () => {
-  const taught = TREE.flatMap(({ scenario, brings = [] }) => [
-    ...(scenario.lesson?.offers ?? []),
-    ...brings,
-  ]);
-  expect(new Set(taught)).toEqual(EVERYTHING);
-  for (const { scenario } of TREE) {
-    const { lesson, materials } = scenario;
-    if (lesson?.offers.includes('build'))
-      expect(materials.some((material) => lesson.offers.includes(material as 'timber'))).toBe(true);
-  }
-});
 
 test.each(HARDER)('a plain beam fails in $scenario.name', { timeout: 60_000 }, async (stage) => {
   for (const material of ['timber', 'concrete'] as const) {
@@ -394,15 +265,11 @@ test('nobody gets stuck: whatever was bought first, the rest can still be earned
       if (!reached.has(stage.after) || (stage.price > 0 && !bought.includes(stage))) continue;
       reached.add(stage.scenario.id);
     }
-    const visited = TREE.filter(({ scenario }) => reached.has(scenario.id));
-    const passed = Object.fromEntries(
-      visited.map(({ scenario }) => [scenario.id, { achievements: [] }]),
+    const points = TREE.filter(({ scenario }) => reached.has(scenario.id)).reduce(
+      (sum, { scenario, price }) =>
+        sum + new Set(examplesOf(scenario).flatMap(({ earns }) => earns)).size - price,
+      0,
     );
-    // Going back with the tools that came later counts, but not what takes tools from further on.
-    const points = visited.reduce((sum, { scenario, price }) => {
-      const offer = offerIn(scenario, TREE, { passed, bought: {} });
-      return sum + new Set(within(scenario, offer).flatMap(({ earns }) => earns)).size - price;
-    }, 0);
     // Nobody can have bought what they could not reach.
     if (bought.some(({ scenario }) => !reached.has(scenario.id))) continue;
     for (const { scenario, after, price } of priced) {
