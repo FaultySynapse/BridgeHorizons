@@ -53,5 +53,6 @@ test('a curved bridge can be drawn, checked and tested', async ({
   await timeline(page).fill('4');
   await expect.poll(() => picture(page)).not.toBe(early);
   await timeline(page).fill(end);
-  await expect(page.locator('.verdict')).toHaveText(/^Passed/);
+  // It holds, but so much steel is dear.
+  await expect(page.locator('.verdict')).toHaveText(/^Not passed: \$[\d,]+ over budget$/);
 });

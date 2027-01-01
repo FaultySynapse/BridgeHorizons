@@ -42,15 +42,19 @@ const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
   ],
   'first-crossing': [
     {
+      name: 'Timber, thick at the banks',
+      structure: joined([member('timber', 'straight', [-11, 0, 0.4], [0, 0, 0.2], [11, 0, 0.4])]),
+      earns: ['sturdy', 'timber'],
+    },
+    {
       name: 'Thin concrete arch',
       structure: joined(
-        [beside('left', member('concrete', 'smooth', [-10, -1, 0.2], [0, 2, 0.2], [10, -1, 0.2]))],
-        [0, 0, [-10.5, -0.7], 'merged'],
-        [0, 1, [10.9, 0], 'merged'],
+        [member('concrete', 'smooth', [-11, 0, 0.3], [-2, 2, 0.3], [11, 0, 0.3])],
+        [0, 0, [-10.5, -1.6], 'merged'],
+        [0, 1, [10.8, 0], 'merged'],
       ),
       earns: ['thrifty', 'sturdy', 'boltless', 'shoestring'],
     },
-    { name: 'Timber beam', structure: joined([deck(-11, 11, 0.3)]), earns: ['sturdy', 'timber'] },
   ],
   'heavy-load': [
     {
@@ -145,41 +149,16 @@ const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
   ],
   'soft-banks': [
     {
-      name: 'Thin timber, bent over the gap',
-      structure: joined(
-        [
-          member(
-            'timber',
-            'straight',
-            [-11, -1, 0.2],
-            [-7, 1, 0.2],
-            [0, 1, 0.2],
-            [7, 1, 0.2],
-            [11, -1, 0.2],
-          ),
-        ],
-        [0, 0, [-10.5, -0.8], 'glued'],
-        [0, 1, [10.5, -0.8], 'glued'],
-      ),
+      name: 'Thin timber, bent into the ground',
+      structure: joined([member('timber', 'smooth', [-11, -1, 0.2], [0, 1, 0.2], [11, -1, 0.2])]),
       earns: ['thrifty', 'sturdy', 'timber', 'shoestring'],
     },
-    { name: 'Timber beam', structure: joined([deck(-12, 12, 0.3)]), earns: ['timber'] },
     {
       name: 'Bent steel',
-      structure: joined([
-        beside(
-          'right',
-          member(
-            'steel',
-            'straight',
-            [-11, -1, 0.15],
-            [-6, 0, 0.15],
-            [0, 1, 0.15],
-            [6, 0, 0.15],
-            [11, -1, 0.15],
-          ),
-        ),
-      ]),
+      structure: joined(
+        [beside('right', member('steel', 'straight', [-11, -1, 0.1], [0, 2, 0.1], [11, -1, 0.1]))],
+        [0, 0, [-10.5, -0.9], 'glued'],
+      ),
       earns: ['steel'],
     },
   ],

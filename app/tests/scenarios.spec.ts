@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   dragMouse,
-  draw,
   drawStrongBridge,
+  openPassing,
   press,
   screenshot,
   settledCost,
@@ -28,43 +28,42 @@ async function open(page: Page, scenario = ''): Promise<void> {
 }
 
 test('passing a scenario opens the next, and says what costs points', async ({ page }) => {
-  await startAnew(page, 'plank', 'prop-it-up');
+  await startAnew(page, 'plank');
   await open(page, 'first-crossing');
   await openMap(page);
   await expect(map(page)).toContainText('0 achievement points to spend');
-  // The two lessons before it. Nothing after it is open yet, so no road is built there.
-  await expect(map(page).getByRole('link')).toHaveCount(2);
-  await expect(map(page).locator('.to[data-built]')).toHaveCount(2);
+  // The lesson before it. Nothing after it is open yet, so no road is built there.
+  await expect(map(page).getByRole('link')).toHaveCount(1);
+  await expect(map(page).locator('.to[data-built]')).toHaveCount(1);
   await expect(map(page)).toContainText('Locked. Pass Heavy load, then pay 2 achievement points');
   await page.keyboard.press('Escape');
   await expect(map(page)).toBeHidden();
   await press(page, 'Scenario');
 
   // Of timber, which is all that a new player has.
-  await draw(page, 0.07, 0.93, 0.5);
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await openPassing(page);
   await press(page, 'Test');
   await expect(timeline(page)).toBeVisible();
   const end = await wholeTest(page);
   await timeline(page).fill(end);
-  await expect(page.getByRole('link', { name: 'Next: Heavy load' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Next: Prop it up' })).toBeVisible();
   await expect(page.locator('.hint')).toBeHidden();
 
   await openMap(page);
   await expect(map(page)).toContainText('2 achievement points to spend');
   await expect(map(page)).toContainText('Passed, with 2 of 5 achievements');
   // Its tokens say what they are for, and which one the test earned.
-  await expect(map(page).locator('.to[data-built]')).toHaveCount(3);
+  await expect(map(page).locator('.to[data-built]')).toHaveCount(2);
   const tokens = map(page).getByRole('list', { name: 'Achievements' }).first();
   await expect(tokens.getByRole('listitem')).toHaveCount(5);
   await expect(tokens.getByText(/, earned$/)).toHaveCount(2);
-  await expect(map(page).getByRole('link')).toHaveCount(3);
-  await map(page).getByRole('link', { name: 'Heavy load' }).click();
-  await expect(page).toHaveURL(/scenario=heavy-load$/);
-  await expect(page.getByText('Cost $0')).toBeVisible();
+  await expect(map(page).getByRole('link')).toHaveCount(2);
+  await map(page).getByRole('link', { name: 'Prop it up' }).click();
+  await expect(page).toHaveURL(/scenario=prop-it-up$/);
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await press(page, 'Scenario');
   await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText(
-    'Heavy load',
+    'Prop it up',
   );
 });
 
@@ -218,7 +217,7 @@ test('dev mode builds example bridges that pass, and undo brings back what was t
 test('clearing progress asks first, then starts again and keeps the bridges', async ({ page }) => {
   await startWith(page, { 'first-crossing': ['thrifty'], 'heavy-load': ['timber'] });
   await open(page);
-  await drawStrongBridge(page);
+  await openPassing(page);
   const cost = page.getByText(/^Cost \$[1-9]/);
   await expect(cost).toBeVisible();
   // A test that was passed is still on screen, and must not count again.

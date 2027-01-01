@@ -85,8 +85,26 @@ export async function dragMouse(
 /** A concrete beam across the gap, which its own weight bends more than concrete can take. */
 export const drawBridge = (page: Page, material?: string) => draw(page, 0.07, 0.93, 0.5, material);
 
-/** A steel beam across the gap, which carries the car. */
+/** A steel beam across the gap, which carries the van but is over the budget. */
 export const drawStrongBridge = (page: Page) => drawBridge(page, 'steel');
+
+/**
+ * Opens First crossing with a saved bridge that passes it, clear of failure: of timber, and thicker at the
+ * banks. Undo takes it away.
+ */
+export async function openPassing(page: Page): Promise<void> {
+  const stations = [
+    [-11, 0.4],
+    [0, 0.2],
+    [11, 0.4],
+  ].map(([x, height]) => ({ position: { x, y: 0 }, height }));
+  await page.evaluate(
+    (text) => window.localStorage.setItem('bridge-horizons.design.1.first-crossing', text),
+    JSON.stringify({ members: [{ material: 'timber', curve: 'straight', stations }], joints: [] }),
+  );
+  await page.goto('./?scenario=first-crossing');
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+}
 
 /** A steel beam across the gap that is a metre high, so that there is room to press on its edges. */
 export async function drawThickBridge(page: Page): Promise<void> {

@@ -37,7 +37,7 @@ export interface Heights {
 }
 
 /**
- * PLACEHOLDER: the heights that suit a material (#32). A beam of the usual height carries a car over
+ * PLACEHOLDER: the heights that suit a material (#32). A beam of the usual height carries a van over
  * the first gap, if it is not of concrete, but no truck over a later one. The steps are fine enough to
  * find out how little is enough.
  */
