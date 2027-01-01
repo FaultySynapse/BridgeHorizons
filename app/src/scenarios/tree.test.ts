@@ -300,3 +300,24 @@ test('those who played an earlier version go on at a level that is left', () => 
   expect(at('mud-flats', ...passed)).toBe('rocky-gorge');
   expect(at('rocky-gorge', ...passed)).toBe('rocky-gorge');
 });
+
+test('each branch keeps to places of its own, and the lessons share one', () => {
+  const branchOf = new Map<string, string>();
+  for (const { scenario, branch } of TREE) {
+    expect(scenario.lesson !== undefined).toBe(branch === 'tutorial');
+    expect(branchOf.get(scenario.backdrop) ?? branch).toBe(branch);
+    branchOf.set(scenario.backdrop, branch);
+  }
+  expect([...branchOf.values()].filter((branch) => branch === 'tutorial')).toHaveLength(1);
+});
+
+test('a branch goes on in one piece from where it starts', () => {
+  const started = new Set<string>();
+  for (const { scenario, branch, after } of TREE) {
+    const from = TREE.find(({ scenario: { id } }) => id === after);
+    if (scenario.lesson || from?.branch === branch) continue;
+    expect(started).not.toContain(branch);
+    started.add(branch);
+  }
+  expect(started).toEqual(new Set(['town', 'waterways', 'highlands']));
+});

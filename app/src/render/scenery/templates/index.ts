@@ -7,6 +7,7 @@ import { cityRoad } from './city-road';
 import { forestRiver } from './forest-river';
 import { estuary, gorge, sound, strait, valley } from './rolling';
 import { shippingChannel } from './shipping-channel';
+import { yard } from './yard';
 
 export const TEMPLATES: Readonly<Record<Backdrop, Template>> = {
   forestRiver,
@@ -20,4 +21,5 @@ export const TEMPLATES: Readonly<Record<Backdrop, Template>> = {
   gorge,
   sound,
   strait,
+  yard,
 };

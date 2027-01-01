@@ -1,9 +1,10 @@
-import { Matrix4, type Mesh } from 'three';
+import type { Mesh } from 'three';
 import { random } from '../../textures';
 import { City, row, skyline } from '../buildings';
 import { type Buried, bury } from '../buried/buried';
 import { BASEMENT, CABLES, WATER_MAIN } from '../buried/finds';
 import { DUCK, METRO, MOLE, PHONE_BOX } from '../buried/jokes';
+import { ROUND, stream } from '../flow';
 import {
   type Course,
   cutBank,
@@ -17,12 +18,10 @@ import {
   shaded,
   sideOfGap,
 } from '../ground';
-import { loop } from '../motion';
 import { type Planted, plant } from '../plants';
 import { section } from '../section';
 import { Batch } from '../shapes';
-import { TRAFFIC_ENDS } from '../surfaces';
-import type { Place, Template } from '../template';
+import type { Template } from '../template';
 import { car, lamp, lorry } from '../traffic';
 
 const BURIED: Buried = {
@@ -39,30 +38,6 @@ const COURSE: Course = {};
 const LANE = 3.6;
 const MEDIAN = 1.6;
 const PAINT = 0xe6e5df;
-
-/** After this many metres of road, the same cars come again, and how often they do. */
-const [ROUND, ROUNDS] = [330, 3];
-
-/** What drives through under the bridge and past the camera. */
-export const TRAFFIC = 'traffic';
-
-/** Cars that drive along the road at the same speed, in metres a second. Towards the player it is more than 0. */
-function stream({ floor, motion, surfaces }: Place, flow: Batch, speed: number): Mesh[] {
-  const cars = new Batch();
-  for (let round = 0; round < ROUNDS; round++) {
-    cars.addAll(flow, new Matrix4().makeTranslation(0, 0, -round * ROUND));
-  }
-  const meshes = cars.meshes(surfaces('traffic'));
-  const shadows = cars.shadows(floor, surfaces('trafficShade'));
-  // After the floor and what is painted on it, and before the grid.
-  for (const mesh of meshes) mesh.renderOrder = -0.3;
-  for (const mesh of shadows) mesh.renderOrder = -0.4;
-  const traffic = [...meshes, ...shadows];
-  for (const mesh of traffic) mesh.name = TRAFFIC;
-  return motion.add(traffic, (object, seconds) => {
-    object.position.z = TRAFFIC_ENDS.near + ROUND * loop(speed * seconds, ROUND);
-  });
-}
 
 /** A main road in a cutting, between the offices of a city. */
 export const cityRoad: Template = (place) => {

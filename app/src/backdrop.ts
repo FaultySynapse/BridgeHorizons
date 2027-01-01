@@ -10,12 +10,13 @@ export type Backdrop =
   | 'estuary'
   | 'gorge'
   | 'sound'
-  | 'strait';
+  | 'strait'
+  | 'yard';
 
 /** What the picture of a place and the view of it have to agree on. */
 export interface Setting {
   /** What is at the bottom of the gap. */
-  readonly floor: 'water' | 'road';
+  readonly floor: 'water' | 'road' | 'dirt';
   /** How far that is below the lowest ground that the player builds on, in metres. */
   readonly below: number;
   /**
@@ -25,7 +26,7 @@ export interface Setting {
   readonly bed?: number;
   /** How deep the water is over the lowest place of ground that goes on from bank to bank, in metres. */
   readonly stream?: number;
-  readonly horizon: 'hills' | 'buildings' | 'rocks';
+  readonly horizon: 'hills' | 'buildings' | 'rocks' | 'cranes';
 }
 
 /**
@@ -49,4 +50,6 @@ export const SETTINGS: Readonly<Record<Backdrop, Setting>> = {
   // Deep enough for ships, and low enough for them to pass under the bridge.
   sound: { floor: 'water', below: 2, stream: 29, horizon: 'buildings' },
   strait: { floor: 'water', below: 2, stream: 31, horizon: 'hills' },
+  // Only for the lessons, so that they look like a place to practise. Room for lorries.
+  yard: { floor: 'dirt', below: 2.5, horizon: 'cranes' },
 };

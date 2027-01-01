@@ -9,11 +9,17 @@ import { EVERYTHING, type Skill } from './skill';
 const stage = (id: string, after: string | null, price = 0): Stage => ({
   scenario: { ...FIRST_CROSSING, id, name: id.toUpperCase() },
   after,
+  branch: 'town',
   price,
 });
 const lesson = (id: string, ...offers: Skill[]): Stage => {
   const { scenario } = stage(id, null);
-  return { scenario: { ...scenario, achievements: {}, lesson: { offers } }, after: null, price: 0 };
+  return {
+    scenario: { ...scenario, achievements: {}, lesson: { offers } },
+    branch: 'tutorial',
+    after: null,
+    price: 0,
+  };
 };
 const TREE = [
   lesson('plank', 'build', 'timber'),

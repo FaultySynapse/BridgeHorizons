@@ -11,9 +11,13 @@ import { SOFT_BANKS } from './soft-banks';
 import { STEP_UP } from './step-up';
 import { TUTORIAL } from './tutorial';
 
+/** A part of the tree with places of one kind, which the map shows in colours of its own. */
+export type Branch = 'tutorial' | 'town' | 'waterways' | 'highlands';
+
 /** A scenario's place in the tree, and what it takes to get there. */
 export interface Stage {
   readonly scenario: Scenario;
+  readonly branch: Branch;
   /** The id of the one to pass first, or null where a branch starts. */
   readonly after: string | null;
   /** The achievement points that it costs to open. */
@@ -24,24 +28,28 @@ export interface Stage {
  * Every scenario, each after the one that leads to it. The lessons come first, and the game starts with the
  * first of them. They are open from the start, and nothing waits for them, so they can all be skipped.
  *
+ * Each branch keeps to one kind of place, and all of the lessons share one.
+ *
  * PLACEHOLDER: from the town one way goes along the waterways, and the other up into the highlands. The
  * order and the prices are only for trying it out (#132).
  */
 export const TREE: readonly [Stage, ...Stage[]] = [
-  { scenario: TUTORIAL[0], after: null, price: 0 },
-  ...TUTORIAL.slice(1).map((scenario) => ({ scenario, after: null, price: 0 })),
-  // The town.
-  { scenario: FIRST_CROSSING, after: null, price: 0 },
-  { scenario: HEAVY_LOAD, after: FIRST_CROSSING.id, price: 0 },
-  // The waterways.
-  { scenario: MIDDLE_PIER, after: HEAVY_LOAD.id, price: 3 },
-  { scenario: MUD_FLATS, after: MIDDLE_PIER.id, price: 0 },
-  { scenario: SHIPPING_LANES, after: MUD_FLATS.id, price: 0 },
-  { scenario: DEEP_STRAIT, after: MIDDLE_PIER.id, price: 0 },
-  // The highlands.
-  { scenario: STEP_UP, after: HEAVY_LOAD.id, price: 2 },
-  { scenario: ROLLING_VALLEY, after: STEP_UP.id, price: 0 },
-  { scenario: ROCKY_GORGE, after: ROLLING_VALLEY.id, price: 0 },
-  // Back in the town, last because the way through the town goes straight on from here.
-  { scenario: SOFT_BANKS, after: HEAVY_LOAD.id, price: 0 },
+  { scenario: TUTORIAL[0], branch: 'tutorial', after: null, price: 0 },
+  ...TUTORIAL.slice(1).map((scenario) => ({
+    scenario,
+    branch: 'tutorial' as const,
+    after: null,
+    price: 0,
+  })),
+  { scenario: FIRST_CROSSING, branch: 'town', after: null, price: 0 },
+  { scenario: HEAVY_LOAD, branch: 'town', after: FIRST_CROSSING.id, price: 0 },
+  { scenario: MIDDLE_PIER, branch: 'waterways', after: HEAVY_LOAD.id, price: 3 },
+  { scenario: MUD_FLATS, branch: 'waterways', after: MIDDLE_PIER.id, price: 0 },
+  { scenario: SHIPPING_LANES, branch: 'waterways', after: MUD_FLATS.id, price: 0 },
+  { scenario: DEEP_STRAIT, branch: 'waterways', after: MIDDLE_PIER.id, price: 0 },
+  { scenario: STEP_UP, branch: 'highlands', after: HEAVY_LOAD.id, price: 2 },
+  { scenario: ROLLING_VALLEY, branch: 'highlands', after: STEP_UP.id, price: 0 },
+  { scenario: ROCKY_GORGE, branch: 'highlands', after: ROLLING_VALLEY.id, price: 0 },
+  // Last, because the way through the town goes straight on from Heavy load.
+  { scenario: SOFT_BANKS, branch: 'town', after: HEAVY_LOAD.id, price: 0 },
 ];
