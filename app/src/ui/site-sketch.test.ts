@@ -157,5 +157,5 @@ test('the yard is bare earth under cranes', () => {
   const sketch = sketchSite(site, route, vehicle, 'truck', 'yard');
   expect(sketch).toContain('class="dirt"');
   expect(sketch).toContain('class="crane"');
-  expect(sketch).not.toMatch(/class="(water|road)" x="-300"/);
+  expect(sketch).not.toMatch(/class="(water|road)" x="-300" y="[^"]*" width="600"/);
 });

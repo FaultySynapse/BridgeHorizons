@@ -55,7 +55,7 @@ test('shows the land, which turns pale while stress is shown', async ({ page }) 
   await press(page, 'Stress');
   await slowly.poll(() => sand(page)).toBeGreaterThan(30);
 
-  // The car has materials of its own.
+  // The truck has materials of its own.
   await page.keyboard.press('Escape');
   await press(page, 'Test');
   await slowly(page.getByRole('region', { name: 'Playback' })).toBeVisible();
