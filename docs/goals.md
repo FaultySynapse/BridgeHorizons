@@ -1,42 +1,38 @@
 # Goals
 
-## Short term: first playable slice
+## Now: a game that v can play through and judge
 
-Draw one curved member between two anchors, check it under its own weight, then watch stress change as a vehicle crosses.
+A player starts with nothing explained, learns the tools one at a time, and gets through nine scenarios with bridges worth a screenshot. All nine can be played and passed. What is left:
 
-Tracked in the [M1 milestone](https://github.com/FaultySynapse/BridgeHorizons/milestone/1). All of it can be played. Still to do is [packaging the app for phones](https://github.com/FaultySynapse/BridgeHorizons/issues/8).
+- [The rest of the tutorial](gameplay/tutorial.md): the first lessons are in the game, and [eight more](https://github.com/FaultySynapse/BridgeHorizons/issues/264) are planned.
+- [Tests of long bridges on soft ground](https://github.com/FaultySynapse/BridgeHorizons/issues/270) that keep up with playback. They pause to be worked out now, more so on phones.
+- Measure speed and look [on real phones](https://github.com/FaultySynapse/BridgeHorizons/issues/17), and [package the app for them](https://github.com/FaultySynapse/BridgeHorizons/issues/8).
+- v's answers to the [open questions](#questions-for-v), above all on the scenarios.
 
 ## Done
 
-- [A test that can fail](https://github.com/FaultySynapse/BridgeHorizons/milestone/2): overloaded structures break and collapse, the player can replay it, and is told whether it passed.
-- Optional [achievements](gameplay/scenarios.md). They are kept, and are samples so far.
-- A [tree of scenarios](gameplay/scenarios.md) that open each other, with placeholders to try it out.
-- Members that [join where they overlap](gameplay/building.md): merged, bolted, glued, sliding or not at all.
+- **First playable slice** ([M1](https://github.com/FaultySynapse/BridgeHorizons/milestone/1), but for the packaging): draw a member, see stress, watch a vehicle cross.
+- **A test that can fail** ([M2](https://github.com/FaultySynapse/BridgeHorizons/milestone/2)): structures break and collapse, playback goes both ways, and the player is told whether it passed.
+- **Tools and a smoother build flow** ([M3](https://github.com/FaultySynapse/BridgeHorizons/milestone/3)): drawing and shaping by dragging, and a list where a press could mean several things.
+- **Bridges worth a screenshot** ([M4](https://github.com/FaultySynapse/BridgeHorizons/milestone/4)): members in one layer with joints that look built, nine places with moving surroundings, and menus with a look of their own.
+- **More to build with** ([M5](https://github.com/FaultySynapse/BridgeHorizons/milestone/5)): cables, preset shapes, trimming, patterns and copies.
+- **Scenarios**: a [map](gameplay/scenarios.md) where they open each other, with achievements, budgets from an [optimizer](tech/optimizer.md), special prices and materials, room to keep clear, and three of them on varied ground.
+- A **manual** with materials, joints and controls.
 
-## Next: change requests from v
+## Questions for v
 
-v asked for these on 2026-12-30, after trying the game. v's words are in the issues, mostly as ideas to improve on.
+Everything open has the label [`ux-question`](https://github.com/FaultySynapse/BridgeHorizons/issues?q=is%3Aissue+is%3Aopen+label%3Aux-question). A placeholder is in the game for each. These shape the most:
 
-- [Tools and a smoother build flow](https://github.com/FaultySynapse/BridgeHorizons/milestone/3): tools with their own controls, a list where a press could mean several things, and members drawn and shaped by dragging.
-- [Bridges worth a screenshot](https://github.com/FaultySynapse/BridgeHorizons/milestone/4): members in one layer with joints that look built, and menus and a scenario screen with a look of their own.
-- [More to build with](https://github.com/FaultySynapse/BridgeHorizons/milestone/5): cables, preset shapes, trimming, and helpers for repetitive work.
-
-Work in one row can go side by side. Each row waits for what it needs from the rows above.
-
-| Step | Interface | Look | Core |
-| --- | --- | --- | --- |
-| 1 | [Tools](https://github.com/FaultySynapse/BridgeHorizons/issues/151), done | [Try out joints and members](https://github.com/FaultySynapse/BridgeHorizons/issues/159). [Scenario screen](https://github.com/FaultySynapse/BridgeHorizons/issues/163), which also [finds the look of the menus](https://github.com/FaultySynapse/BridgeHorizons/issues/162), done | [Cables](https://github.com/FaultySynapse/BridgeHorizons/issues/157), core part, done. [Above, on or below the line](https://github.com/FaultySynapse/BridgeHorizons/issues/170), core part, done, then [trimming](https://github.com/FaultySynapse/BridgeHorizons/issues/156), core part, done |
-| 2 | [Load tool](https://github.com/FaultySynapse/BridgeHorizons/issues/152), done. [Drawing by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/154), done | [Joints](https://github.com/FaultySynapse/BridgeHorizons/issues/160) and [profiles](https://github.com/FaultySynapse/BridgeHorizons/issues/161) | [Shapes](https://github.com/FaultySynapse/BridgeHorizons/issues/158), core part, after that of trimming, done |
-| 3 | [Choosing between things](https://github.com/FaultySynapse/BridgeHorizons/issues/153), done. [Shaping by dragging](https://github.com/FaultySynapse/BridgeHorizons/issues/155), done. The switch for [above, on or below](https://github.com/FaultySynapse/BridgeHorizons/issues/170), done. [Trim tool](https://github.com/FaultySynapse/BridgeHorizons/issues/156), done. [Cables](https://github.com/FaultySynapse/BridgeHorizons/issues/157) in the menu, done | | |
-| 4 | [Shape tool](https://github.com/FaultySynapse/BridgeHorizons/issues/158), done. [Helpers for repetitive work](https://github.com/FaultySynapse/BridgeHorizons/issues/164), done | | |
-| 5 | | [Menus everywhere](https://github.com/FaultySynapse/BridgeHorizons/issues/162), done | |
+- [Which scenarios should there be, and how do they branch?](https://github.com/FaultySynapse/BridgeHorizons/issues/132)
+- [Which materials, joints and prices should each have?](https://github.com/FaultySynapse/BridgeHorizons/issues/250)
+- [Do joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159)
+- [What can players do about weak soil?](https://github.com/FaultySynapse/BridgeHorizons/issues/221)
 
 ## After that
 
-- [The other lessons](gameplay/tutorial.md) of the tutorial.
 - Material-specific settings such as preload.
 - Cost that players can predict.
-- Real scenarios in place of the placeholders, each with its own goal and achievements, and with different anchors, loads and space limits.
+- Loads that are not vehicles, such as an [observation deck that must stay in place](https://github.com/FaultySynapse/BridgeHorizons/issues/70).
 
 ## Long term
 

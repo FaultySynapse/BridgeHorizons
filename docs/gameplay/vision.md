@@ -125,9 +125,9 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 
 - [What else should be buried in the ground?](https://github.com/FaultySynapse/BridgeHorizons/issues/257)
 - [Where should ships, boats, traffic and planes limit the bridge, and how strictly?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
-- [Do these joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159) v has pictures to choose from.
+- [Is the look right, and does it run well on real phones?](https://github.com/FaultySynapse/BridgeHorizons/issues/17)
+- [Do joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159)
 - [Should the player choose the cross section of steel?](https://github.com/FaultySynapse/BridgeHorizons/issues/181)
-
 - [How should members look that pass each other in one layer?](https://github.com/FaultySynapse/BridgeHorizons/issues/167)
 
 Code: [`scenery/templates/`](../../app/src/render/scenery/templates/index.ts) for the places, [`materials.ts`](../../app/src/render/materials.ts) and [`daylight.ts`](../../app/src/render/daylight.ts) for the look, [`layout.ts`](../../app/src/render/layout.ts) for what lies where across the bridge, [`dress/`](../../app/src/render/dress/dress.ts) for joints and profiles, [`bracing.ts`](../../app/src/render/bracing.ts), [`deck.ts`](../../app/src/render/deck.ts), [`railings.ts`](../../app/src/render/railings.ts), [`truck.ts`](../../app/src/render/truck.ts) and [`car.ts`](../../app/src/render/car.ts), and [`bridge-view.ts`](../../app/src/render/bridge-view.ts), which draws them. [`analysis-view.ts`](../../app/src/render/analysis-view.ts) and [`moving-bracing.ts`](../../app/src/render/moving-bracing.ts) do so while stress shows and in Test.

@@ -74,12 +74,12 @@ What works now, as a placeholder:
 
 ## Open
 
-- [What should a test do when it takes longer to work out than to play?](https://github.com/FaultySynapse/BridgeHorizons/issues/216)
+- [What should a slow test do while it is still being worked out?](https://github.com/FaultySynapse/BridgeHorizons/issues/216)
 - [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)
-- [What happens to members that only touch, or that nothing holds?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
+- [What should happen to members that only touch?](https://github.com/FaultySynapse/BridgeHorizons/issues/39)
 - [How should strain be shown next to stress?](https://github.com/FaultySynapse/BridgeHorizons/issues/100)
 - [How should weight and forces be shown?](https://github.com/FaultySynapse/BridgeHorizons/issues/98)
-- [How technical should the information be?](https://github.com/FaultySynapse/BridgeHorizons/issues/18)
+- [How technical should stress on the bridge be?](https://github.com/FaultySynapse/BridgeHorizons/issues/18)
 
 Code: [`modes.ts`](../../app/src/modes.ts) for what each mode allows, [`app/src/render/`](../../app/src/render) for the 3D view and [`crates/bh-fea`](../../crates/bh-fea/src/lib.rs) for analysis. The layers are in [`analysis-view.ts`](../../app/src/render/analysis-view.ts), their colours in [`stress-scale.ts`](../../app/src/render/stress-scale.ts), the ends of the strain scale in [`strain-scale.ts`](../../app/src/render/strain-scale.ts), and how each pixel gets one in [`stress-material.ts`](../../app/src/render/stress-material.ts). Their switches are in [`layers-panel.ts`](../../app/src/ui/layers-panel.ts), and [`dissolve.ts`](../../app/src/render/dissolve.ts) fades from one look to the next. What a press reads out is found by [`spot.ts`](../../app/src/render/spot.ts), and joints that give way are marked by [`failed-joint-view.ts`](../../app/src/render/failed-joint-view.ts). Arrows are in [`forces.ts`](../../app/src/render/forces.ts), and the forces come from [`bh-sim`](../../crates/bh-sim/src/forces.rs). [`own-weight.ts`](../../app/src/own-weight.ts) decides when to analyse, [`load-tool.ts`](../../app/src/tools/load-tool.ts) how test loads are placed, and [`bh-sim`](../../crates/bh-sim/src/lib.rs) turns the design into an analysis. The vehicle is drawn by [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) and simulated as [a crossing](../tech/vehicle.md). [`design-test.ts`](../../app/src/design-test.ts) decides when to test. Playback is in [`app/src/playback/`](../../app/src/playback/index.ts) and [`test-player.ts`](../../app/src/test-player.ts).
