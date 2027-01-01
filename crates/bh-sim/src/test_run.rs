@@ -7,6 +7,7 @@ use bh_model::{Site, Structure};
 use crate::SimError;
 use crate::build::{Parts, build};
 use crate::forces::{OutsideForce, Pieces, from_ground};
+use crate::land::Land;
 use crate::landing::Landing;
 use crate::results::{
     AnalysisMesh, AnalysisResult, PilingState, Share, SoilState, Stretch, TRIANGLES,
@@ -253,6 +254,11 @@ impl TestRun {
             }
         }
         Ok(())
+    }
+
+    /// The ground as it is now, for what falls onto it. `None` where nothing lands.
+    pub(crate) fn land(&mut self) -> Option<&Land> {
+        (self.landing).land(&self.motion, &self.parts, &self.weight)
     }
 
     /// Whether the road at a place on this element has come down and lies on the ground.

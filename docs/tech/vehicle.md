@@ -35,9 +35,9 @@ Fixed, level road lies beyond both ends of the route. Members that lie on it the
 | `position`, `angle`, `velocity` | Of its centre of mass |
 | `wheels` | Where each one is, how hard it presses, and how far the surface there has moved |
 | `support()` | `AllWheels`, `SomeWheels` or `Nothing`. `Nothing` can be a hop after a bump, so also look at its height |
-| `driving` | `Arrived` once all wheels have stood on the road at the far end. It then brakes. `Fallen` once it stands on a piece that [lies on the ground](collapse.md#landing) |
+| `driving` | `Arrived` once all wheels have stood on the road at the far end. It then brakes. `Fallen` once it lies on the ground, or stands on a piece that [does](collapse.md#landing) |
 
-A `Crossing` never ends by itself, and a vehicle that falls keeps falling. [`Trial`](../../crates/bh-sim/src/trial.rs) ends the test two seconds after the [goal](../../crates/bh-model/src/rules.rs), which reads `progress()`, is decided. Leave room in the time limit: at 4 m/s, crossing a 20 m gap takes 10 to 15 seconds.
+A `Crossing` never ends by itself. [`Trial`](../../crates/bh-sim/src/trial.rs) ends the test two seconds after the [goal](../../crates/bh-model/src/rules.rs), which reads `progress()`, is decided. Leave room in the time limit: at 4 m/s, crossing a 20 m gap takes 10 to 15 seconds.
 
 In the app, `TestFrame` can carry the vehicle, playback blends it, and [`vehicle-view.ts`](../../app/src/render/vehicle-view.ts) draws it as a car or a truck, which only the [scenario](../../app/src/scenarios/scenario.ts) knows. The vehicle and its route come from the [scenario](../../app/src/scenarios/vehicles.ts). Where movement is enlarged, it is lifted or lowered to stay on the surface.
 
@@ -55,7 +55,7 @@ In the app, `TestFrame` can carry the vehicle, playback blends it, and [`vehicle
 - All its numbers, such as grip and springs, are placeholders at the top of `vehicle.rs`. It drives up steps of up to 1.1 m, which is enough for a deck 2 m high drawn level with the bank, or about 1 m if all of it [lies above its line](../gameplay/building.md). It stops in front of anything higher. But it counts the slanted end of a tilted deck as a slope, and tips over there ([#114](https://github.com/FaultySynapse/BridgeHorizons/issues/114)). Right after a steep way down or up, it can also fail to get up a step of more than about 0.7 m, because a wheel in the air counts as over a hole there.
 - On a ramp from the bank onto a deck, a wheel can press up to about 2.7 times what it carries on level road, because the body is stiff and turns. A deck drawn level with the bank has none of this.
 - It slows down for bends in the road, but only as the road was before the test. The app's truck gets over a peak where straight members rise by 25°, or an arch that rises 4 m over 12 m. On steeper ones it tips over backwards ([#72](https://github.com/FaultySynapse/BridgeHorizons/issues/72)).
-- A vehicle that has tipped too far falls through everything, even the ground.
-- Only wheels touch anything. The body passes through the structure, and there is no check for headroom.
+- A vehicle that has tipped too far falls through the structure, down to the ground.
+- The body only meets the ground, at six corners ([`body.rs`](../../crates/bh-sim/src/body.rs)), and only once the wheel near a corner has pressed on nothing for 0.3 s. So it has no part in driving. A corner of a bank can reach into it between two of them. It passes through the structure, and there is no check for headroom. Without `Site.floor` it falls for ever.
 - It starts about 4 m before the route, at the height of the fixed road. If a deck or ramp already lies there, it begins with a jolt.
 - One stiff body, so a train needs couplings first. It drives from left to right only.

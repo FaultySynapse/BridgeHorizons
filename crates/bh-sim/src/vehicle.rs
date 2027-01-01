@@ -3,7 +3,9 @@
 use bh_fea::{Motion, Vec2};
 use bh_model::{Progress, Route, Vehicle};
 
+use crate::body::{Body, Pose};
 use crate::build::GRAVITY;
+use crate::land::Land;
 use crate::ramps::On;
 use crate::road::FACE;
 use crate::surface::{CLIMB, Ground, Surface, Ways};
@@ -84,7 +86,8 @@ pub enum Driving {
     Crossing,
     /// All its wheels have stood on the road at the end of the route. It stays that way.
     Arrived,
-    /// It has come down with road that lies on the ground, and can drive on there. It stays that way.
+    /// It lies on the ground, or has come down with road that does and can drive on there. It stays that
+    /// way.
     ///
     /// PLACEHOLDER (#295): whether it could still arrive.
     Fallen,
@@ -140,6 +143,11 @@ pub(crate) struct MovingVehicle {
     state: VehicleState,
     /// The elements of road that wheels press on, and where.
     stands_on: Vec<(usize, Vec2)>,
+    body: Body,
+    /// Whether its body touched the ground at the last step.
+    lies: bool,
+    /// The ground that it can fall onto, as last seen.
+    land: Option<Land>,
 }
 
 struct Axle {
@@ -219,6 +227,9 @@ impl MovingVehicle {
                 wheels,
                 driving: Driving::Crossing,
             },
+            body: Body::new(outermost(&axles), height),
+            lies: false,
+            land: None,
             axles,
             stands_on: Vec::new(),
         }
@@ -231,6 +242,15 @@ impl MovingVehicle {
     /// The elements of road that wheels press on, and where.
     pub fn stands_on(&self) -> &[(usize, Vec2)] {
         &self.stands_on
+    }
+
+    /// Whether it may be about to hit the ground.
+    pub fn falls(&self) -> bool {
+        self.body.falls()
+    }
+
+    pub fn see_land(&mut self, land: Option<&Land>) {
+        self.land = land.cloned();
     }
 
     /// Says that the road it stands on has come down.
@@ -322,8 +342,10 @@ impl MovingVehicle {
         }
 
         let target = match self.state.driving {
-            Driving::Crossing | Driving::Fallen => careful_speed(surface, &wheels, self.speed),
-            Driving::Arrived => 0.0,
+            Driving::Crossing | Driving::Fallen if !self.lies => {
+                careful_speed(surface, &wheels, self.speed)
+            }
+            _ => 0.0,
         };
         let all_pressing: f64 = wheels.iter().map(|w| w.pressing).sum();
         let mut push = [0.0, -self.mass * GRAVITY];
@@ -370,6 +392,37 @@ impl MovingVehicle {
         let all_on_far_road =
             (wheels.iter()).all(|w| w.pressing > 0.0 && w.bottom[0] >= self.route.to.x);
 
+        let [rear, front] = outermost(&self.axles);
+        let presses = [rear, front].map(|ahead| {
+            (self.axles.iter().zip(&wheels)).any(|(a, w)| a.ahead == ahead && w.pressing > 0.0)
+        });
+        self.body.stand(presses, cos <= TIPPED, duration);
+        let pose = Pose {
+            position,
+            angle,
+            velocity,
+            spin: self.spin,
+            mass: self.mass,
+            inertia: self.inertia,
+        };
+        let landed = (self.land.as_ref()).and_then(|land| self.body.land(&pose, land));
+        self.lies = landed.is_some();
+        if let Some(landed) = landed {
+            push = [0, 1].map(|c| push[c] + landed.push[c]);
+            turn += landed.turn;
+            self.fall();
+        }
+
+        if let Some(land) = &self.land {
+            for wheel in wheels.iter_mut().filter(|w| w.pressing == 0.0) {
+                // The ground pushes its spring together.
+                let up = land
+                    .under(wheel.bottom)
+                    .map_or(0.0, |spot| spot.depth.min(2.0 * SAG));
+                wheel.bottom = [wheel.bottom[0] - up * sin, wheel.bottom[1] + up * cos];
+            }
+        }
+
         self.spin += duration * turn / self.inertia;
         self.state = VehicleState {
             position,
@@ -383,6 +436,15 @@ impl MovingVehicle {
         };
         forces
     }
+}
+
+/// How far the rear and the front axle are ahead of the centre, in metres.
+fn outermost(axles: &[Axle]) -> [f64; 2] {
+    let places = || axles.iter().map(|axle| axle.ahead);
+    [
+        places().fold(f64::INFINITY, f64::min),
+        places().fold(f64::NEG_INFINITY, f64::max),
+    ]
 }
 
 /// The speed at which it can still slow down for every bend, and stop before a wall.
