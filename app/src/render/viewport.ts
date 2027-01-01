@@ -34,7 +34,7 @@ import { painted } from './dress/areas';
 import { FailedJointView } from './failed-joint-view';
 import { ForceView } from './force-view';
 import { forceArrows } from './forces';
-import { Grid } from './grid';
+import { Grid, type GridLines } from './grid';
 import { GroundView } from './ground-view';
 import { AIR } from './haze';
 import { HighlightView } from './highlight-view';
@@ -63,7 +63,15 @@ import { SoilView } from './soil-view';
 import type { Spot } from './spot';
 import { hideRepeats } from './unrepeated';
 import { VehicleView } from './vehicle-view';
-import { around, type Bounds, fitBounds, panView, type View, zoomView } from './view';
+import {
+  around,
+  type Bounds,
+  fitBounds,
+  panView,
+  pixelsPerMetre,
+  type View,
+  zoomView,
+} from './view';
 
 /** A position in CSS pixels from the top left of the canvas. */
 interface Pixel {
@@ -163,6 +171,7 @@ export class Viewport {
   private readonly mark = new Markers(10, 0x1d2733);
   private readonly width: number;
   private readonly plane: Plane;
+  private readonly onScale: (pixelsPerMetre: number) => void;
   private readonly onReading: (reading: SpotReading | null) => void;
   private view: View = { target: { x: 0, y: 0 }, distance: 40 };
   private frameRequested = false;
@@ -177,20 +186,22 @@ export class Viewport {
   private triangles = 0;
 
   /**
-   * `room` is what the structure takes up across, and `gridStep` the grid spacing in metres.
-   * `site` is what to always show when everything has to fit, and `surroundings` what kind of place to
+   * `room` is what the structure takes up across, and `grid` the lines to start with. `site` is what to always show when everything has to fit, and `surroundings` what kind of place to
    * draw around the bridge, with shadows and reflections, or null for none of them. `look` is that of
-   * the vehicle in a test. `onReading` is told what is read out whenever a frame is drawn.
+   * the vehicle in a test. `onReading` is told what is read out whenever a frame is drawn, and
+   * `onScale` how many CSS pixels a metre takes up once that may have changed.
    */
   constructor(
     canvas: HTMLCanvasElement,
     room: Room,
-    gridStep: number,
+    grid: GridLines,
     site: Bounds,
     surroundings: Backdrop | null,
     look: VehicleLook,
     onReading: (reading: SpotReading | null) => void,
+    onScale: (pixelsPerMetre: number) => void = () => {},
   ) {
+    this.onScale = onScale;
     this.onReading = onReading;
     this.vehicle = new VehicleView(look);
     this.site = site;
@@ -228,11 +239,10 @@ export class Viewport {
     this.road = new RoadView(2 * room.inner);
     this.railings = new Railings(room.inner);
     this.loads = new LoadView(width);
-    this.grid = new Grid(gridStep);
+    this.grid = new Grid(grid);
     this.grid.setPale(!this.scenery);
     this.clearances.setPale(!this.scenery);
-    // Just behind the front face, so that members cover the grid.
-    this.grid.object.position.z = width / 2 - 0.01;
+    this.setGridLines(grid);
     this.clearances.object.position.z = width / 2 - 0.02;
     // A little narrower, so that members show where they reach into the ground.
     this.stillSoil.scale.z = 0.998;
@@ -330,6 +340,13 @@ export class Viewport {
   /** Whether to show the grid that points snap to. */
   setGrid(shown: boolean): void {
     this.grid.object.visible = shown;
+    this.requestFrame(false);
+  }
+
+  setGridLines(lines: GridLines): void {
+    // Just off the front face, so that either the members or the lines cover the other.
+    this.grid.object.position.z = this.width / 2 + (lines.over ? 0.01 : -0.01);
+    this.grid.setLines(lines);
     this.requestFrame(false);
   }
 
@@ -589,6 +606,7 @@ export class Viewport {
     // Picking may happen before the next frame is drawn.
     this.camera.updateMatrixWorld();
     this.grid.follow(view);
+    this.tellScale();
     this.requestFrame(false);
   }
 
@@ -675,6 +693,11 @@ export class Viewport {
     this.requestFrame();
   }
 
+  private tellScale(): void {
+    const { fov } = this.camera;
+    this.onScale(pixelsPerMetre(this.view, fov, this.renderer.domElement.clientHeight));
+  }
+
   private resize(): void {
     const { clientWidth, clientHeight } = this.renderer.domElement;
     if (clientWidth === 0 || clientHeight === 0) return;
@@ -683,6 +706,7 @@ export class Viewport {
     this.renderer.setSize(clientWidth, clientHeight, false);
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
+    this.tellScale();
     // Resizing clears the canvas, so draw now rather than flash an empty frame.
     this.dissolve.stop();
     this.drawnLook = null;

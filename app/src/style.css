@@ -765,7 +765,7 @@ body {
   pointer-events: none;
 }
 
-.toolbar .pick select {
+.pick select {
   position: absolute;
   inset: 0;
   width: 100%;

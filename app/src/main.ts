@@ -42,6 +42,7 @@ import {
 } from './engine';
 import { Glide } from './glide';
 import { showsSurroundings } from './graphics';
+import { GridSteps } from './grid-steps';
 import { areasOf, highlightOf } from './highlight';
 import { finishedJoints, givesWay, usedByJoint } from './joint-use';
 import { Journey } from './journey';
@@ -50,13 +51,14 @@ import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
 import {
   DRAWN_ROOM,
+  FINE_STEP,
   FINENESS,
   FIRST_CURVE,
   FIRST_LOAD,
   FIRST_PATTERN,
   FIRST_SHAPE,
   FIRST_SIDE,
-  GRID_STEP,
+  GRID,
   heightsOf,
   LARGEST_SHOWN_MOVEMENT,
   LOAD_MASSES,
@@ -100,6 +102,7 @@ import { ExampleList } from './ui/example-list';
 import type { ScreenPoint } from './ui/gestures';
 import { GoalPanel } from './ui/goal-panel';
 import { describeHindrance, nameAchievement } from './ui/goal-text';
+import { GridPicker } from './ui/grid-picker';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
 import { Manual } from './ui/manual';
@@ -148,6 +151,8 @@ const challenge = challengeOf(scenario);
 const { site, lesson } = scenario;
 const journey = new Journey(scenario, TREE, progress, dev);
 
+const grid = new GridSteps(GRID, () => window.localStorage);
+
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
 const label = new PlaceLabel(ui);
@@ -155,11 +160,12 @@ const spanLabel = new PlaceLabel(ui, true);
 const viewport = new Viewport(
   canvas,
   DRAWN_ROOM,
-  GRID_STEP,
+  grid.state.drawn,
   spaceAround(challenge.route, SPACE_AROUND_ROAD),
   showsSurroundings(() => window.localStorage) ? scenario.backdrop : null,
   scenario.vehicleLook,
   (reading) => label.show(reading && { at: reading.at, text: describeReading(reading) }),
+  (pixelsPerMetre) => grid.zoomTo(pixelsPerMetre),
 );
 const header = document.createElement('header');
 ui.append(header);
@@ -206,6 +212,15 @@ new Manual(document.body, header, {
   materials: () => offeredMaterials(journey.offer, scenario.materials),
   width: STRUCTURE_WIDTH,
   load: () => engine.handbook(site),
+});
+const gridPicker = new GridPicker(
+  header,
+  GRID.levels.map(({ step }) => step),
+  (choice) => grid.choose(choice),
+);
+grid.listen(({ choice, step, drawn }) => {
+  viewport.setGridLines(drawn);
+  gridPicker.showGrid(choice, step);
 });
 const editor = new Editor(startOf(lesson), () => {
   tools.designChanged();
@@ -276,7 +291,8 @@ const footings = new LoadFootings();
 const tools = new Toolbox({
   editor,
   camera: viewport,
-  gridStep: GRID_STEP,
+  gridStep: () => grid.step,
+  fineStep: () => Math.min(FINE_STEP, grid.step),
   heightOf: (material) => heightsOf(material).usual,
   shapes: SHAPES,
   stepsOf: heightsOf,
@@ -523,6 +539,7 @@ const sizes = new ResizeObserver(() => {
 for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
+showGridPicker();
 void showGround();
 showClearances();
 const kept = designs.enter(scenario.id);
@@ -558,6 +575,7 @@ function modeChanged(): void {
   modeSwitch.show(modes.current);
   viewport.soften();
   viewport.setGrid(modes.rules.edit);
+  showGridPicker();
   showClearances();
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
@@ -709,8 +727,16 @@ function clearProgress(): void {
   showToolbar();
 }
 
+/** It comes with bending, which is the first to ask for a fine touch. Until then the grid follows the zoom. */
+function showGridPicker(): void {
+  // One that was fixed before must not stay so without a way back.
+  const isWanted = journey.offer.has('bend') || grid.state.choice !== 'auto';
+  gridPicker.hidden = !modes.rules.edit || !isWanted;
+}
+
 /** After more has come on offer. */
 function showOffer(): void {
+  showGridPicker();
   layers.offer(journey.offer.has('layers'));
   updateMap();
   showToolbar();

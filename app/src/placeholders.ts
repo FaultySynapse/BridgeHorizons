@@ -6,6 +6,7 @@ import {
   type Side,
 } from './editor';
 import type { CurveType, MaterialId, ShapeType } from './engine';
+import type { GridRules } from './grid-steps';
 import type { Room } from './render/layout';
 import type { ShapeSizes } from './tools';
 
@@ -24,8 +25,28 @@ export const STRUCTURE_WIDTH = 1;
  */
 export const DRAWN_ROOM: Room = { front: 2.9, inner: 1.9, thickness: 0.8 };
 
-/** PLACEHOLDER: points snap to a grid of this many metres (#25). */
-export const GRID_STEP = 1;
+/**
+ * PLACEHOLDER: the grid that points snap to, in metres. Each step fits in the one before, so that what is on
+ * a coarse grid stays on a finer one. The finest is that of the thickness of members, so that edges can
+ * meet. Lines are about as far apart as a
+ * finger can aim. Fine lines lie over members, because those fill
+ * most of the view by then.
+ */
+export const GRID: GridRules = {
+  levels: [
+    { from: 0, step: 1, major: 5, over: false },
+    { from: 40, step: 0.5, major: 1, over: true },
+    { from: 80, step: 0.25, major: 1, over: true },
+    { from: 240, step: 0.05, major: 0.25, over: true },
+  ],
+  roomToSee: 8,
+};
+
+/**
+ * PLACEHOLDER: shapes, and what is moved with a button, go in steps of at most this many metres, also
+ * where the grid is coarser. Shapes have to fit in the middle of sloped members (#120, #185).
+ */
+export const FINE_STEP = 0.25;
 
 /** Heights of members, in metres. */
 export interface Heights {
@@ -57,20 +78,19 @@ export const heightsOf = (material: MaterialId): Heights => HEIGHTS[material];
 /** PLACEHOLDER: how far a drag from a button goes for each step of thickness, in CSS pixels (#32). */
 export const PIXELS_PER_STEP = 12;
 
-/** PLACEHOLDER: how far the buttons that move a member or a point do so, as a share of the drag (#25). */
+/** PLACEHOLDER: how far the buttons that move a member or a point do so, as a share of the drag. */
 export const FINENESS = 0.25;
 
 /**
  * PLACEHOLDER: in metres, the diameter of a circle and the length of another shape that one press
- * places, the steps of their width and the least (#120, #185). They snap to a finer grid than points,
- * to fit in the middle of sloped members. The dot that changes the width is `handle` past the side.
+ * places, the steps of their width and the least (#120, #185). The dot that
+ * changes the width is `handle` past the side.
  */
 export const SHAPES: ShapeSizes = {
   circle: 0.5,
   length: 2,
   sizeStep: 0.1,
   least: 0.1,
-  gridStep: 0.25,
   handle: 2,
 };
 

@@ -242,9 +242,9 @@ export class Shaping implements Pullable {
   /** Does what a drag of one step would. */
   step(pull: Pull, across: number, up: number): void {
     if (this.holds) return;
-    const { editor, fineness, shapes, pixelsPerStep } = this.options;
+    const { editor, fineness, fineStep, pixelsPerStep } = this.options;
     const { member } = this;
-    const step = shapes.gridStep / fineness;
+    const step = fineStep() / fineness;
     const by = { x: across * step, y: up * step };
     // A member with material on both sides of its line goes in steps twice as large.
     const isCentred = (member?.placement ?? 'centred') === 'centred' && !isShape(member);
@@ -300,20 +300,20 @@ export class Shaping implements Pullable {
    * neighbour.
    */
   private pulled(design: Design, pull: Pull, by: Point, pixels: number): Design | null {
-    const { fineness, pixelsPerStep, shapes, stepsOf } = this.options;
+    const { fineness, fineStep, pixelsPerStep, shapes, stepsOf } = this.options;
     const member = selectedMember(design);
     if (!member) return design;
     const point = design.selection?.point ?? null;
     if (pull === 'nudge') {
       const place = member.stations[point ?? -1]?.position;
-      const { x, y } = fineMove(by, fineness, shapes.gridStep);
+      const { x, y } = fineMove(by, fineness, fineStep());
       if (!place || (x === 0 && y === 0)) return design;
       const moved = movePoint(design, { x: place.x + x, y: place.y + y });
       return moved === design ? null : moved;
     }
     if (pull === 'move') {
       // In steps from where it was, so that it can stay off the grid.
-      return moveMember(design, fineMove(by, fineness, shapes.gridStep));
+      return moveMember(design, fineMove(by, fineness, fineStep()));
     }
     const change = pixels / pixelsPerStep;
     const width = isShape(member) ? member.stations[0]?.height : undefined;
@@ -422,7 +422,7 @@ export class Shaping implements Pullable {
     const place = { x: start.x + now.x - from.x, y: start.y + now.y - from.y };
     if (grip.on === 'size') return place;
     const { member } = this;
-    const fine = this.options.shapes.gridStep;
+    const fine = this.options.fineStep();
     if (grip.on === 'whole') {
       // In steps from where it was, so that it can stay off the grid.
       const by = snapToGrid({ x: place.x - start.x, y: place.y - start.y }, fine);
@@ -433,7 +433,7 @@ export class Shaping implements Pullable {
     const [before, after] =
       grip.on === 'path' ? [grip.addition.index - 1, grip.addition.index] : [point - 1, point + 1];
     const [a, b] = [member?.stations[before], member?.stations[after]];
-    const { gridStep } = this.options;
+    const gridStep = this.options.gridStep();
     return a && b
       ? snapBetween(place, gridStep, a.position, b.position)
       : snapToGrid(place, gridStep);

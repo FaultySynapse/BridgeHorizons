@@ -37,6 +37,7 @@ const PANELS = [
   '.hud',
   '.goals-button',
   '.manual-button',
+  '.grid-picker',
   '.goals',
   '.cost-panel',
   '.layers',

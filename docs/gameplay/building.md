@@ -39,6 +39,10 @@ Asked for on 2026-12-30, and built in a first version:
 - **A small menu at a point** changes or removes only that one, and moves it with a finer touch.
 - **Thickness** can lie above a member's line, below it, or half on each side, and the player can switch. (v wrote "switching the member profile between mid, bellow and above". This is our reading.)
 
+Asked for on 2027-01-01, and built in a first version:
+
+- The player controls how fine the grid is, and it adapts to the zoom. v found it hard to line up members when zoomed in.
+
 Asked for on 2026-12-31:
 
 - Joints can only be selected while the joint tool is in use.
@@ -88,7 +92,7 @@ How we read shaping by dragging, to be tried out:
 - Three buttons are pressed and dragged from, and the drag can go on anywhere on the screen. The member changes along with it, and one undo takes it all back. The arrow keys do the same in steps. How a player who cannot drag or use keys gets at Arch and Move, of a member or a point, is [open](https://github.com/FaultySynapse/BridgeHorizons/issues/201).
 - **Height** changes every point by the same. At the thickest point the edges go in fine steps from the line, so that members line up. How fine depends on the material, as below. Whether every point should land on the grid is open there too, because then they would not all change by the same. The plus and minus beside it take half such a step where the material lies on both sides of the line.
 - **Arch** makes the ends thicker or thinner, and leaves the middle. In between it follows a parabola, which is close to a catenary. A member with two points gains one in the middle. Dragged down, it turns the arch over: slender at the ends.
-- **Move** shifts the member at a quarter of the speed of the drag, in steps of a quarter metre.
+- **Move** shifts the member at a quarter of the speed of the drag, in steps of a quarter metre, or of the grid where that is finer.
 - It stops at the least thickness, and keeps its shape there.
 - How thick a member starts out, and the steps of its thickness, suit its material. v suspected that they were too thick and too coarse for a bridge to fail. The numbers are our guess ([#32](https://github.com/FaultySynapse/BridgeHorizons/issues/32)). In metres:
 
@@ -100,7 +104,7 @@ How we read shaping by dragging, to be tried out:
   | Cable | 0.2 | 0.05 | 0.05 |
 
   So short, straight wood starts out as [planks](vision.md#joints-and-members), and becomes a glued beam when it is made thicker than 0.75 m.
-- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed on a grid of a quarter metre, or removes it. v asked for the same fine touch when moving a whole member. That speed and grid are our guess for both ([#25](https://github.com/FaultySynapse/BridgeHorizons/issues/25)). It comes close to the point, on whichever side it covers least of the member, and goes away while the point is dragged itself. The controls for the whole member stay in the bar meanwhile. On phones it waits while the goals are open.
+- Pressing a point, or bending the member, brings up a small menu next to it. That changes the thickness only there, by dragging or with its own minus and plus, moves the point at a quarter of the speed in the same steps as Move, or removes it. v asked for the same fine touch when moving a whole member. That speed and those steps are our guess for both. It comes close to the point, on whichever side it covers least of the member, and goes away while the point is dragged itself. The controls for the whole member stay in the bar meanwhile. On phones it waits while the goals are open.
 
 How we read thickness above, on or below the line, to be tried out:
 
@@ -143,8 +147,9 @@ What works now, as a placeholder:
 - To drop what was just made, delete it or undo. Undo goes back to all of the tools when it takes back a new pattern or a member drawn with a drag. For a member drawn with two presses, it first takes back the second.
 - The **manual** opens from a **?** beside Scenario, in Design and in Test, and covers the screen of a phone. On an upright phone the button is hidden while the goals or the parts of the cost are open, and on the smallest ones also during a test. One page each is about the tools, the materials and the joints. It compares materials by price, weight, strength, stiffness and stretch, and says which ones the scenario offers. For each joint it says what it does, how much it holds, what it can join and what it costs. The numbers are those that the game counts with, at the prices of the level, and it says which joints the level does without.
 - With **no tool**, pressing selects a member, never a joint, and shows what can be changed about it.
-- The **build tool** draws a member with one drag, on a 1 m grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
-- That is all it does. The new member is then selected, and changed like any other. The next one takes the build tool again.
+- The **build tool** draws a member with one drag, on the grid. The shape, its middle, the cost and how far the drag goes across and up show along the way. The distance keeps clear of a finger. Pressing the start and then the end does the same, for a finger that would hide the place or a player who cannot drag.
+- The **grid** has lines 1 m apart while the whole bridge is in view. They go to 0.5 m, 0.25 m and 0.05 m as the player zooms in, and what is on a coarser grid is also on the finer ones. The finest is as fine as the steps of thickness, so that edges can meet. Fine lines lie over the members too. A **Grid** button says how fine it is, and lets the player fix it at any zoom or leave it on Auto. Where there is no room to draw the lines that were picked, coarser ones show, and points still snap to the finer. The choice is kept on the device. The button comes with bending, and is hidden in Test. On the smallest phones held sideways, it makes way for the menu at a point.
+- That is all the build tool does. The new member is then selected, and changed like any other. The next one takes the build tool again.
 - Curve type, material and the side for the thickness are in the bar before a member is drawn and while one is selected. New members get what was picked last, either way.
 - The **joint tool** is the only one that picks joints. It picks nothing else, so members never get in the way, and a press can be further off. Where there are several, the player picks from the list of them. Going back to the tools lets go of them.
 - **Paint select**, a button of the joint tool, is for changing many joints at once. While it is on, a drag selects every joint that it passes, and more drags add to them. The brush leaves the same trail as with the select tool, and is wider. A press adds a joint or takes it out, and two fingers still move the view. A new type then goes to all that are selected, as one step to undo. A type that only some can have says how many, and the others stay as they are.
@@ -160,7 +165,7 @@ What works now, as a placeholder:
 - A point between two others snaps to the grid, or to a place equally far from both. So an arch is even when its middle is not on the grid.
 - On a phone, the bar leaves a level bridge and its dots in view, with every control in sight. On one held sideways a line of text goes to the top. Only the smallest, 568 px wide, needs a second row there.
 - A height profile fills in the heights of the selected member. It keeps the greatest height and makes the slender part half of that. It is a starting point to tune, not a setting that stays. A taper is deep where the member was started.
-- The shape tool places a **circle** of the chosen material with one press, 0.5 m across, on a finer grid of 0.25 m. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
+- The shape tool places a **circle** of the chosen material with one press, 0.5 m across, on a grid of 0.25 m, or finer where the grid is. One handle at its centre moves it, and a dot beside it changes its size, as do minus and plus, in steps of 0.1 m. It has no road, profile or curve to choose.
 - A **preset shape** is drawn with one drag from end to end, with all sides equal and on the same fine grid as circles. A press without a drag places one 2 m long, level, or pointing up if it is a triangle.
 - Dragging a selected preset shape anywhere, or by the dot in its middle, moves it. Dragging an end scales and turns it, down to 0.1 m wide. Where the shape is small on screen, an end is taken from just beyond it. A dot beside it changes only its width, as do minus and plus, in steps of 0.1 m. It can become another preset shape in the same place, but not a circle. It has no height profile.
 - Road marks the selected member as road, or not. It gets a dark strip on top and becomes heavier, by about as much as 10 cm of asphalt.
@@ -200,7 +205,6 @@ Joints so far, as a placeholder:
 ## Open
 
 - [What should players be able to change about many members at once?](https://github.com/FaultySynapse/BridgeHorizons/issues/227)
-- [How precisely should players place points?](https://github.com/FaultySynapse/BridgeHorizons/issues/25)
 - [What should the view be while building?](https://github.com/FaultySynapse/BridgeHorizons/issues/26)
 - [How should drawing feel on a touch screen?](https://github.com/FaultySynapse/BridgeHorizons/issues/27)
 - [Is dragging a member anywhere a good way to bend it and make it longer?](https://github.com/FaultySynapse/BridgeHorizons/issues/93)

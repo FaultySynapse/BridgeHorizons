@@ -20,7 +20,7 @@ const bounds = { min: { x: from.x, y: -5, z: 0 }, max: { x: to.x, y: 5, z: 0 } }
 const viewport = new Viewport(
   canvas,
   DRAWN_ROOM,
-  1,
+  { step: 1, major: 5, over: false },
   bounds as never,
   backdrop,
   scenario.vehicleLook,
