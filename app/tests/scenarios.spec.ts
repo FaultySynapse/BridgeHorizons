@@ -35,7 +35,7 @@ test('passing a scenario opens the next, and says what costs points', async ({ p
   // The lesson before it. Nothing after it is open yet, so no road is built there.
   await expect(map(page).getByRole('link')).toHaveCount(1);
   await expect(map(page).locator('.to[data-built]')).toHaveCount(1);
-  await expect(map(page)).toContainText('Locked. Pass Heavy load, then pay 2 achievement points');
+  await expect(map(page)).toContainText('Locked. Pass Which road, then pay 2 achievement points');
   await page.keyboard.press('Escape');
   await expect(map(page)).toBeHidden();
   await press(page, 'Scenario');
@@ -68,7 +68,11 @@ test('passing a scenario opens the next, and says what costs points', async ({ p
 });
 
 test('points pay for a branch, which has its own ground and materials', async ({ page }) => {
-  await startAt(page, { 'first-crossing': ['thrifty', 'timber'], 'heavy-load': [] });
+  await startAt(page, {
+    'first-crossing': ['thrifty', 'timber'],
+    'heavy-load': [],
+    'which-road': [],
+  });
   await open(page);
   await openMap(page);
   await expect(map(page)).toContainText('2 achievement points to spend');
@@ -79,10 +83,10 @@ test('points pay for a branch, which has its own ground and materials', async ({
   await map(page).getByRole('link', { name: 'Step up' }).click();
   await expect(page).toHaveURL(/scenario=step-up$/);
   await expect(page.getByText('Cost $0')).toBeVisible();
+  // There is only timber, so there is nothing to pick.
   await toggleTool(page, 'Build');
-  const material = page.getByRole('combobox', { name: 'Material' });
-  await expect(material.getByRole('option')).toHaveText(['Concrete', 'Timber']);
-  await expect(material).toHaveValue('concrete');
+  await expect(page.getByRole('combobox', { name: 'Curve' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Material' })).toBeHidden();
 });
 
 test('each scenario keeps its design, and the game goes on where the player was', async ({
@@ -153,7 +157,7 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await press(page, 'Dev mode');
   await expect(links).toHaveCount(3);
   await press(page, 'Unlock all');
-  await expect(links).toHaveCount(12);
+  await expect(links).toHaveCount(13);
   await expect(map(page)).toContainText('1 achievement point to spend');
 
   await map(page).getByRole('link', { name: 'Middle pier' }).click();
@@ -161,7 +165,7 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await expect(page.getByText('Cost $0')).toBeVisible();
   await openMap(page);
   await expect(map(page).locator('[aria-current]')).toContainText('Middle pier');
-  await expect(links).toHaveCount(12);
+  await expect(links).toHaveCount(13);
   await press(page, 'Lock again');
   await expect(links).toHaveCount(4);
   await expect(map(page).locator('[aria-current]')).toContainText('Locked');
@@ -271,8 +275,8 @@ test('the address of a locked scenario leads to the first', async ({ page }) => 
 });
 
 test('a level says what is not as usual, and does not offer what it lacks', async ({ page }) => {
-  await startWith(page, { 'middle-pier': [] });
-  await open(page, 'long-gap');
+  await startWith(page, { 'first-crossing': [] });
+  await open(page, 'rocky-gorge');
   await press(page, 'Scenario');
   const goals = page.getByRole('region', { name: 'Scenario', exact: true });
   await expect(goals).toContainText('Cable: 50% off');
@@ -349,8 +353,8 @@ test('all of a scenario comes into view when keys reach it', async ({ page }) =>
   await startAt(page, { 'first-crossing': [], 'heavy-load': [], 'middle-pier': [] });
   await open(page);
   await openMap(page);
-  // Four others are open.
-  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  // Five others are open.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
   const last = map(page).locator('.stage', { hasText: 'Middle pier' });
   await expect(last.getByRole('link')).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 0.99 });

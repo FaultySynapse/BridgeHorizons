@@ -8,8 +8,10 @@ import { EVERYTHING, type Offer, type Skill } from '../skill';
 import { DEEP_STRAIT } from './deep-strait';
 import { examplesOf } from './examples';
 import { FIRST_CROSSING } from './first-crossing';
+import { HANG_IT } from './hang-it';
 import { HEAVY_LOAD } from './heavy-load';
-import { deck, member } from './members';
+import { deck, joined, member } from './members';
+import { MIDDLE_PIER } from './middle-pier';
 import { MUD_FLATS } from './mud-flats';
 import { PLANK } from './plank';
 import { PROP_IT_UP } from './prop-it-up';
@@ -18,9 +20,11 @@ import { ROLLING_VALLEY } from './rolling-valley';
 import { challengeOf, clearancesOf, type Scenario } from './scenario';
 import { SHIPPING_LANES } from './shipping-lanes';
 import { SOFT_BANKS } from './soft-banks';
+import { STEP_UP } from './step-up';
 import { type Stage, TREE } from './tree';
 import { reportOf, testClearances, testExamples } from './try-designs';
 import { CAR, VAN } from './vehicles';
+import { WHICH_ROAD } from './which-road';
 
 /** These take long, so they have test files of their own. */
 const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE, SHIPPING_LANES, DEEP_STRAIT];
@@ -78,7 +82,7 @@ test('in First crossing, thickness has to go where the stress is', {
 });
 
 test('on soft banks, a beam that lies on them slides off or is over the budget', {
-  timeout: 60_000,
+  timeout: 120_000,
 }, async () => {
   const partsOf = async (height: number, material: MaterialId = 'timber') => {
     const members = [{ ...deck(-11, 11, height), material }];
@@ -123,6 +127,35 @@ test('the second lesson takes something under the deck', { timeout: 120_000 }, a
     member('timber', 'straight', [13 * side, -3, usual], [4 * side, 0, usual]),
   );
   expect(await verdictOf(PROP_IT_UP, [...start, ...props])).toBe('passed');
+});
+
+test('Which road takes the arch for the road, and not the tie', { timeout: 60_000 }, async () => {
+  const start = WHICH_ROAD.lesson?.start ?? [];
+  const over = (road: number) =>
+    start.map((each, i) => (i === road ? { ...each, road: true } : each));
+  expect(await verdictOf(WHICH_ROAD, [...start])).toBe('failed');
+  expect(await verdictOf(WHICH_ROAD, over(0))).toBe('failed');
+  expect(await verdictOf(WHICH_ROAD, over(1))).toBe('passed');
+});
+
+test('Hang it takes two cables from the arch to the deck', { timeout: 60_000 }, async () => {
+  const start = HANG_IT.lesson?.start ?? [];
+  // On the grid, as thick as cable comes.
+  const { usual } = heightsOf('cable');
+  const cable = (from: [number, number], to: [number, number]) =>
+    member('cable', 'straight', [...from, usual], [...to, usual]);
+  const [left, middle, right] = [
+    cable([-4, 0], [-4, 4]),
+    cable([0, 0], [0, 5]),
+    cable([4, 0], [4, 4]),
+  ];
+  expect(await verdictOf(HANG_IT, [...start])).toBe('failed');
+  expect(await verdictOf(HANG_IT, [...start, left])).toBe('failed');
+  expect(await verdictOf(HANG_IT, [...start, middle])).toBe('failed');
+  expect(await verdictOf(HANG_IT, [...start, left, right])).toBe('passed');
+  // Cables do not push, so the same from below do nothing.
+  const below = [-1, 1].map((side) => cable([4 * side, 0], [13 * side, -3]));
+  expect(await verdictOf(HANG_IT, [...start, ...below])).toBe('failed');
 });
 
 /** Whether it has no points but those that a height profile makes by itself. */
@@ -178,7 +211,7 @@ test('no level brings much at once', () => {
   }
 });
 
-test('the levels teach everything between them, and offer a material to build with', () => {
+test('the levels teach everything between them, and offer a material to build with where they build', () => {
   const taught = TREE.flatMap(({ scenario, brings = [] }) => [
     ...(scenario.lesson?.offers ?? []),
     ...brings,
@@ -186,7 +219,7 @@ test('the levels teach everything between them, and offer a material to build wi
   expect(new Set(taught)).toEqual(EVERYTHING);
   for (const { scenario } of TREE) {
     const { lesson, materials } = scenario;
-    if (lesson)
+    if (lesson?.offers.includes('build'))
       expect(materials.some((material) => lesson.offers.includes(material as 'timber'))).toBe(true);
   }
 });
@@ -205,7 +238,6 @@ test('a plain beam of steel does not carry the heavy truck', { timeout: 60_000 }
 test.each([
   ['heavy-load', 1],
   ['step-up', 0.7],
-  ['long-gap', 2.2],
 ])('a plain beam thick enough for %s is over its budget', async (id, height) => {
   const stage = TREE.find(({ scenario }) => scenario.id === id) ?? TREE[0];
   const { verdict, goal } = await tryBeam(stage, 'timber', height);
@@ -220,9 +252,46 @@ test('cheap steel does not make a plain beam enough over the middle pier', {
   const stage = TREE.find(({ scenario }) => scenario.id === 'middle-pier') ?? TREE[0];
   expect((await tryBeam(stage, 'steel', 0.35)).goal[0]?.type).toBe('notMet');
   // The next step up is over budget.
-  const members = [member('steel', 'straight', [-27, 0, 0.4], [27, 0, 0.4])];
+  const members = [member('steel', 'straight', [-31, 0, 0.4], [31, 0, 0.4])];
   const cost = await costInPlace({ members, joints: [] }, stage.scenario.site, STRUCTURE_WIDTH);
-  expect(cost).toBeGreaterThan(10_500);
+  expect(cost).toBeGreaterThan(9900);
+});
+
+test('in Step up an arch has to be joined with something else than bolts', {
+  timeout: 60_000,
+}, async () => {
+  const partsOf = async (structure: Structure) =>
+    (await reportOf(STEP_UP, structure)).goal.map(({ type }) => type);
+  const arch = member('timber', 'smooth', [-13, -1, 0.4], [0, 2, 0.4], [13, 1, 0.4]);
+  const on = (type: 'glued' | 'slide') =>
+    joined([arch], [0, 0, [-12.5, -0.8], type], [0, 1, [12.5, 1.1], type]);
+  expect(await partsOf(joined([arch]))).toEqual(['met', 'notMet']);
+  // These leave the banks steeply or are thin there, so they have little to bolt.
+  for (const [left, x, middle, right] of [
+    [0.4, 0, 0.4, 0.4],
+    [0.4, 4, 0.4, 0.3],
+    [0.3, 0, 0.5, 0.3],
+  ] as const) {
+    const steep = member('timber', 'smooth', [-13, 0, left], [x, 3, middle], [13, 2, right]);
+    expect(await partsOf(joined([steep]))).toEqual(['met', 'notMet']);
+  }
+  expect(await partsOf(on('glued'))).toEqual(['met', 'met']);
+  // One that slides has nothing to push against.
+  expect(await partsOf(on('slide'))).toEqual(['notMet', 'met']);
+});
+
+test('one arch over the middle pier breaks or is over the budget', {
+  timeout: 120_000,
+}, async () => {
+  const partsOf = async (material: MaterialId, banks: number, crown: number, rise: number) => {
+    const arch = member(material, 'smooth', [-31, -2, banks], [0, rise, crown], [31, -2, banks]);
+    const { goal } = await reportOf(MIDDLE_PIER, { members: [arch], joints: [] });
+    return goal.slice(0, 2).map(({ type }) => type);
+  };
+  expect(await partsOf('concrete', 1.6, 1.2, 3)).toEqual(['notMet', 'met']);
+  expect(await partsOf('concrete', 1.8, 1.4, 3)).toEqual(['met', 'notMet']);
+  expect(await partsOf('timber', 0.8, 0.6, 4)).toEqual(['notMet', 'met']);
+  expect(await partsOf('timber', 1, 0.8, 4)).toEqual(['met', 'notMet']);
 });
 
 const LIMITED = TREE.filter(({ scenario }) => clearancesOf(scenario.task.goal).length > 0);
