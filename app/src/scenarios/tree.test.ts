@@ -4,6 +4,7 @@ import type { Achievement, GoalPart, MaterialId, Member, Supply } from '../engin
 import { costInPlace, testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
 import { EVERYTHING } from '../skill';
+import { DEEP_STRAIT } from './deep-strait';
 import { examplesOf } from './examples';
 import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
@@ -14,6 +15,7 @@ import { PROP_IT_UP } from './prop-it-up';
 import { ROCKY_GORGE } from './rocky-gorge';
 import { ROLLING_VALLEY } from './rolling-valley';
 import { challengeOf, clearancesOf, type Scenario } from './scenario';
+import { SHIPPING_LANES } from './shipping-lanes';
 import { SOFT_BANKS } from './soft-banks';
 import { STIFFER_PLANK } from './stiffer-plank';
 import { type Stage, TREE } from './tree';
@@ -21,7 +23,7 @@ import { testExamples } from './try-designs';
 import { CAR } from './vehicles';
 
 /** These take long, so they have test files of their own. */
-const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE];
+const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE, SHIPPING_LANES, DEEP_STRAIT];
 const TRIED_HERE = TREE.filter(({ scenario }) => !TRIED_ELSEWHERE.includes(scenario));
 
 describe.each(TRIED_HERE.map(({ scenario }) => scenario))('$name', testExamples);

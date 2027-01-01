@@ -407,7 +407,13 @@ test('no sky shows between the ground under the bridge and the land behind it, o
     // Water is see-through, so the land has to go on as far.
     const water = meshes(backdrop, site).filter(({ renderOrder }) => renderOrder === -1);
     const ends = water.map((mesh) => new Box3().setFromObject(mesh, true).min.z);
-    expect(boxes.map(({ min }) => min.z)).toContainEqual(expect.closeTo(Math.min(...ends), 3));
+    const end = Math.min(...ends);
+    expect(boxes.map(({ min }) => min.z)).toContainEqual(expect.closeTo(end, 3));
+    // There it goes up to the water, or one would look out below the hills.
+    const last = boxes.filter(({ min, max }) => min.z === max.z && Math.abs(max.z - end) < 1e-3);
+    expect(last).toHaveLength(1);
+    const surface = Math.max(...water.map((mesh) => new Box3().setFromObject(mesh, true).max.y));
+    expect(last[0]?.max.y).toBeGreaterThanOrEqual(surface - 1e-6);
   }
 });
 

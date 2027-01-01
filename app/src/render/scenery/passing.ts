@@ -3,6 +3,7 @@ import type { Clearance, Passing, Rectangle } from '../../engine';
 import { airliner } from './aircraft';
 import { coaster, riverBoat } from './harbour';
 import { afloat, sway } from './motion';
+import { waterOf } from './relief';
 import { Batch } from './shapes';
 import type { Place } from './template';
 
@@ -32,7 +33,8 @@ const WAYS: Partial<Record<Passing, Way>> = {
  * into it, so that the player sees why nothing can be built there.
  */
 export function thatPass(place: Place, clearances: readonly Clearance[]): Object3D[] {
-  const { floor, motion, surfaces } = place;
+  const { motion, surfaces } = place;
+  const floor = waterOf(place);
   return clearances.flatMap(({ of, area }) => {
     const way = WAYS[of];
     const hasRoom = area.top > (way?.floats ? floor : area.bottom);

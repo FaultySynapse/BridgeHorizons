@@ -57,6 +57,8 @@ What we made of v's list, for v to react to:
 | Valley | A stream in the lowest place | Grassy slopes with firs and broad trees, rock where the ground is rock, hills |
 | Estuary | Wide, shallow water over mud | Low meadows with single trees |
 | Gorge | A river far below | Bare rock on both sides, firs on top, high hills |
+| Sound | Deep, wide water | Low shores with trees, a city across the water |
+| Strait | Deep water between headlands | High slopes with firs, hills across the water |
 
 v wants to see through water to the bed, and to build supports on it. The last three places do that: the ground is cut open at the front, with the water on it. Building on the bed may be ruled out in some scenarios, and other water may be very deep, like the Golden Gate, the Bay Bridge or a viaduct.
 

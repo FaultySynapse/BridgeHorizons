@@ -101,8 +101,16 @@ export function lieOf(place: Place, { course, rise }: Pick<Look, 'course' | 'ris
   return { at, water };
 }
 
+/** The height of the water, whether it follows the ground or only lies at the bottom of the gap. */
+export const waterOf = (place: Place): number =>
+  place.stream > 0 ? lieOf(place, { course: {}, rise: 0 }).water : place.floor;
+
 /** The land itself, in the colours of what it is made of. */
-export function land({ floor, gap, room, surfaces }: Place, { at }: Lie, far: number): Mesh[] {
+export function land(
+  { floor, gap, room, surfaces }: Place,
+  { at, water }: Lie,
+  far: number,
+): Mesh[] {
   const half = (gap.right - gap.left) / 2 + 24;
   const inner = Math.ceil((2 * half) / ACROSS);
   const outer = Array.from({ length: BESIDE }, (_, i) => WIDE * ((i + 1) / BESIDE) ** 1.7);
@@ -128,12 +136,23 @@ export function land({ floor, gap, room, surfaces }: Place, { at }: Lie, far: nu
     colour.toArray(colours, 3 * i);
   });
   geometry.setAttribute('color', new BufferAttribute(colours, 3));
+  sink(geometry, water);
+  const sunk = geometry.getAttribute('color').array;
+  /** An upright strip from a row down to these heights, or up, in the colours of that row all the way. */
+  const strip = (row: number, to: (y: number) => number, side: 'down' | 'up') => {
+    const edge = points[row] ?? [];
+    const other = edge.map(({ x, y, z }) => new Vector3(x, to(y), z));
+    // It is seen from the front.
+    const part = loft(side === 'down' ? [other, edge] : [edge, other]);
+    const along = sunk.slice(3 * width * row, 3 * width * (row + 1));
+    part.setAttribute('color', new BufferAttribute(new Float32Array([...along, ...along]), 3));
+    return part;
+  };
   // It cannot follow every bend of the ground under the bridge. Where it is higher, this closes the gap.
-  const edge = points[0] ?? [];
-  const skirt = loft([edge.map(({ x, y, z }) => new Vector3(x, Math.min(y, floor), z)), edge]);
-  const twice = [...colours.subarray(0, 3 * width), ...colours.subarray(0, 3 * width)];
-  skirt.setAttribute('color', new BufferAttribute(new Float32Array(twice), 3));
-  return shaded([geometry, skirt].map((part) => new Mesh(part, surfaces('relief'))));
+  const skirt = strip(0, (y) => Math.min(y, floor), 'down');
+  // Where deep water ends one would look out below the hills.
+  const end = strip(rows.length - 1, (y) => Math.max(y, water), 'up');
+  return shaded([geometry, skirt, end].map((part) => new Mesh(part, surfaces('relief'))));
 }
 
 /**
