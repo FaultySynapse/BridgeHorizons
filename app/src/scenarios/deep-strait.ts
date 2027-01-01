@@ -69,7 +69,7 @@ export const DEEP_STRAIT: Scenario = {
     route: { from: { x: -52, y: 0 }, to: { x: 52, y: 0 } },
     goal: [
       { type: 'vehiclesCross', within: 60 },
-      { type: 'costsAtMost', cost: 27000 },
+      { type: 'costsAtMost', cost: 25700 },
       // Down to the bed, because nothing may stand in the way of a ship below the water either.
       keepClear('ships', { left: -25, right: 25, bottom: -42, top: -2 }),
     ],

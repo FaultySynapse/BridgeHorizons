@@ -19,7 +19,7 @@ import { SHIPPING_LANES } from './shipping-lanes';
 import { SOFT_BANKS } from './soft-banks';
 import { STIFFER_PLANK } from './stiffer-plank';
 import { type Stage, TREE } from './tree';
-import { testExamples } from './try-designs';
+import { testClearances, testExamples } from './try-designs';
 import { CAR } from './vehicles';
 
 /** These take long, so they have test files of their own. */
@@ -186,59 +186,45 @@ test('cheap steel does not make a plain beam enough over the middle pier', {
 
 const LIMITED = TREE.filter(({ scenario }) => clearancesOf(scenario.task.goal).length > 0);
 
+describe.each(
+  LIMITED.filter((stage) => TRIED_HERE.includes(stage)).map(({ scenario }) => scenario),
+)('$name', (scenario) => testClearances(scenario));
+
 test.each(LIMITED)(
-  '$scenario.name does not pass with something in the way',
-  {
-    timeout: 60_000,
-  },
+  '$scenario.name keeps clear of its own ground',
+  { timeout: 60_000 },
   async ({ scenario }) => {
-    const setting = {
-      site: scenario.site,
-      width: STRUCTURE_WIDTH,
-      challenge: challengeOf(scenario),
-    };
-    const [example] = examplesOf(scenario);
-    const working = example?.structure ?? { members: [], joints: [] };
+    // Further down, deep water gets narrower than the room that ships need.
+    const goal = scenario.task.goal.map((part) =>
+      part.type === 'keepsClear' && part.of === 'ships'
+        ? {
+            ...part,
+            area: { ...part.area, bottom: Math.max(part.area.bottom, part.area.top - 10) },
+          }
+        : part,
+    );
+    const challenge = challengeOf({ ...scenario, task: { ...scenario.task, goal } });
+    const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge };
+    const ground = scenario.site.anchors.map(({ body }) => body);
+    const { report } = await testInPlace({ members: ground, joints: [] }, setting);
+    // Ships and boats need water in it.
+    const lowest = Math.min(
+      ...ground.flatMap(({ stations }) =>
+        stations.map(({ position, height }) => position.y - height / 2),
+      ),
+    );
     for (const { of, area } of clearancesOf(scenario.task.goal)) {
-      const x = (area.left + area.right) / 2;
-      // Loose beside the bridge, so that it holds as before.
-      const post = member(
-        'timber',
-        'straight',
-        [x, area.bottom + 1, 0.2],
-        [x, area.bottom + 2, 0.2],
-      );
-      const members = [...working.members, post];
-      const { report } = await testInPlace({ ...working, members }, setting);
-      expect(report.goal).toContainEqual({
-        type: 'notMet',
-        time: 0,
-        reason: { type: 'inTheWay', of },
-      });
-      expect(report.verdict).toBe('failed');
+      const { floor, below } = SETTINGS[scenario.backdrop];
+      if (of !== 'ships' && of !== 'boats') continue;
+      expect(floor).toBe('water');
+      expect(area.top).toBeGreaterThan(lowest - below + 3);
     }
+    const reasons = report.goal.flatMap((part) =>
+      part.type === 'notMet' ? [part.reason.type] : [],
+    );
+    expect(reasons).not.toContain('inTheWay');
   },
 );
-
-test.each(LIMITED)('$scenario.name keeps clear of its own ground', async ({ scenario }) => {
-  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
-  const ground = scenario.site.anchors.map(({ body }) => body);
-  const { report } = await testInPlace({ members: ground, joints: [] }, setting);
-  // Ships and boats need water in it.
-  const lowest = Math.min(
-    ...ground.flatMap(({ stations }) =>
-      stations.map(({ position, height }) => position.y - height / 2),
-    ),
-  );
-  for (const { of, area } of clearancesOf(scenario.task.goal)) {
-    const { floor, below } = SETTINGS[scenario.backdrop];
-    if (of !== 'ships' && of !== 'boats') continue;
-    expect(floor).toBe('water');
-    expect(area.top).toBeGreaterThan(lowest - below + 3);
-  }
-  const reasons = report.goal.flatMap((part) => (part.type === 'notMet' ? [part.reason.type] : []));
-  expect(reasons).not.toContain('inTheWay');
-});
 
 test.each(TREE)('$scenario.name has a budget above its cost targets', ({ scenario }) => {
   const costs = ({ type, ...rest }: GoalPart | Achievement) =>

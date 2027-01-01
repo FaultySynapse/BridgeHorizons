@@ -390,6 +390,13 @@ test('land that rolls goes on behind the bridge at the height it has there, with
   expect(at(-19, -120).y).toBeGreaterThan(at(-19, -ROOM.front).y + 1);
 });
 
+test('water that is deeper than the ground stays below the road', () => {
+  const land = landAround(SITES['rolling from bank to bank'], 2);
+  if (!land) throw new Error('No land');
+  const place = { ...land, room: ROOM, surfaces: makeSurfaces(ROOM), motion: new Motion() };
+  expect(lieOf({ ...place, stream: 30 }, { course: {}, rise: 10 }).water).toBeCloseTo(-2, 5);
+});
+
 test('no sky shows between the ground under the bridge and the land behind it, or the hills', () => {
   const site = 'rolling from bank to bank';
   for (const backdrop of BACKDROPS.filter(followsGround)) {

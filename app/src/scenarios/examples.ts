@@ -295,7 +295,7 @@ const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
     {
       name: 'Arch above the deck, with cables',
       structure: joined([
-        deck(-48, 48, 0.6),
+        deck(-48, 48, 0.5),
         ...onLedges(0.5),
         member('timber', 'smooth', [-28, 0, 0.8], [0, 11, 0.7], [28, 0, 0.8]),
         ...[

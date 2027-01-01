@@ -70,8 +70,10 @@ export function lieOf(place: Place, { course, rise }: Pick<Look, 'course' | 'ris
     else if (!here) profile.push({ x, y: floor - 1, material: 'soil' });
   }
   const lowest = Math.min(...profile.map(({ y }) => y));
-  const water = Math.max(floor, lowest + stream);
-  const top = Math.max(...banks.map((bank) => bank.top));
+  const tops = banks.map((bank) => bank.top);
+  // Where the ground is not as deep as the water would be, the road stays dry.
+  const water = Math.max(floor, Math.min(lowest + stream, Math.min(...tops) - 2));
+  const top = Math.max(...tops);
 
   const natural = (x: number) => {
     const next = profile.findIndex((point) => point.x >= x);

@@ -7,7 +7,7 @@ The aim: a player starts with nothing explained, learns the tools one at a time,
 - [The rest of the tutorial](gameplay/tutorial.md): the first lessons are in the game, and [eight more](https://github.com/FaultySynapse/BridgeHorizons/issues/264) are planned.
 - [Tests of long bridges on soft ground](https://github.com/FaultySynapse/BridgeHorizons/issues/270) that keep up with playback. They pause to be worked out now, more so on phones.
 - Measure speed and look [on real phones](https://github.com/FaultySynapse/BridgeHorizons/issues/17), and [package the app for them](https://github.com/FaultySynapse/BridgeHorizons/issues/8).
-- Real scenarios in place of the placeholders, after v's answers to the [open questions](#questions-for-v). [Three of them](https://github.com/FaultySynapse/BridgeHorizons/issues/279) also need budgets from the optimizer.
+- Real scenarios in place of the placeholders, after v's answers to the [open questions](#questions-for-v). [Five of them](https://github.com/FaultySynapse/BridgeHorizons/issues/279) also need budgets from the optimizer.
 
 ## Done
 

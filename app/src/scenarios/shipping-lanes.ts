@@ -6,7 +6,7 @@ import { FAST_TRUCK } from './vehicles';
 const LANE = { bottom: -39, top: -2 };
 
 /**
- * PLACEHOLDER: 88 m over water that is 30 m deep. Two shipping lanes leave a strip in the middle to
+ * PLACEHOLDER: 88 m over water that is 29 m deep. Two shipping lanes leave a strip in the middle to
  * stand on, where supports are so tall that thin ones buckle. None of its numbers are tuned (#279).
  */
 export const SHIPPING_LANES: Scenario = {

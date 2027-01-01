@@ -65,8 +65,8 @@ Before and after First crossing there are lessons, which the [tutorial](tutorial
 | Rolling valley | The truck, faster, over 60 m of slopes from bare rock to a bank of soil, with a knoll of rock to stand on | Valley | | $12,000 | Soft banks | |
 | Mud flats | The same truck over 70 m of shallow water and mud, with rock deep below. Concrete on one side, soil on the other | Estuary | | $16,000 | Rolling valley | |
 | Rocky gorge | The same truck over 90 m, 34 m deep, all of rock | Gorge | | $28,000 | Rolling valley | |
-| Shipping lanes | The same truck over 88 m of water, up to 30 m deep, between banks of clay. In the middle there is room for supports, 39 m below the road | Sound | Ships in two lanes of 25 m, down to the bed | $24,000 | Rocky gorge | |
-| Deep strait | The same truck over 92 m of deep water, between banks of clay. Supports only stand on a ledge at each side | Strait | Ships in the middle 50 m, down to the bed | $27,000 | Shipping lanes | |
+| Shipping lanes | The same truck over 88 m of water, up to 29 m deep, between banks of clay. In the middle there is room for supports, 39 m below the road | Sound | Ships in two lanes of 25 m, down to the bed | $24,000 | Rocky gorge | |
+| Deep strait | The same truck over 92 m of deep water, between banks of clay. Supports only stand on a ledge at each side | Strait | Ships in the middle 50 m, down to the bed | $25,700 | Shipping lanes | |
 
 - The first idea of most players is a beam from bank to bank, as thick as it starts out. In timber or steel it carries the car. With the trucks it breaks, in any material. A thicker one can do it, but in Heavy load, Middle pier, Long gap and Step up it is over the budget in our tries. An arch or props do it for less.
 - v asked for rolling ground of different materials instead of piles with a sharp drop: long spans from good ground, and weight that is spread or carried deeper on soft ground. Not every level should offer clean concrete at both ends.
@@ -75,7 +75,7 @@ Before and after First crossing there are lessons, which the [tutorial](tutorial
   - Water does not push on the bridge.
 - v asked for deep water, and for levels where building down to the bed is blocked, such as the Golden Gate Bridge beside the Bay Bridge. Two levels try this, each with one idea. Whether these are the right ones is open.
   - **Shipping lanes: tall supports buckle, so make them stiff or brace them.** Two thin legs buckle. With two braces between them they hold, for less than thicker legs cost.
-  - **Deep strait: where nothing can stand below, hold the deck from above.** A frame or an arch above the deck passes. An arch from bank to bank pushes the clay aside, and a beam that is thick enough is over the budget.
+  - **Deep strait: where nothing can stand below, hold the deck from above.** A frame or an arch above the deck passes. An arch from bank to bank pushes the clay aside, and the beams that we found to be thick enough are over the budget.
 - A bridge also fails where it is held. A thin plate that hangs between the banks tears its bolts out of them.
 - Every achievement is worth one point, wherever it was earned. A scenario that costs points can be opened once the one before it is passed, and stays open. The prices are low enough that no choice leaves the player stuck.
 - **All scenarios**, at the top of the Scenario list, opens the scenario screen: a map that fills the view, with a road from each scenario to those it leads to. A road is only a dashed line until the scenario at its end is open. The map goes from left to right on wide screens and downwards on others, and starts at the scenario that the player is in.
