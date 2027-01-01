@@ -221,6 +221,8 @@ let drawn: Drawn = {
   preview: false,
 };
 let problem: string | null = null;
+/** Whether to fit the view once the design is drawn, such as after all of it was replaced. */
+let fitsOnceDrawn = false;
 /** What can change about the new pattern. For the design that it was last worked out for, because it takes long enough to slow a drag. */
 let madePattern: { design: Design; state: PatternState['made'] } | null = null;
 /** What the cost of the design decides already about each part of the goal. */
@@ -248,6 +250,10 @@ const shapes = new LiveShapes(engine, editor, site, STRUCTURE_WIDTH, challenge, 
     joints: latest.joints,
     road: latest.road,
   });
+  if (fitsOnceDrawn && settled()) {
+    fitsOnceDrawn = false;
+    tools.fitView();
+  }
   showHandles();
   showAnalysis();
   outcomesSoFar = latest.goal;
@@ -736,11 +742,13 @@ function buildExample(index: number): void {
   if (!example) return;
   modes.switchTo('build');
   tools.cancel();
-  tools.leave();
+  fitsOnceDrawn = true;
   editor.apply((design) => buildAnew(design, example.structure));
-  // It covers much of the bridge on a phone.
+  // Afterwards, so that a member that was only started takes no undo step of its own.
+  tools.leave();
+  // It covers much of the bridge on a phone. The button that was pressed goes with it.
   drawers.close();
-  tools.fitView();
+  modeSwitch.focus();
 }
 
 /** What is on its way to the view: how the design stands, or the first moment of a test. */

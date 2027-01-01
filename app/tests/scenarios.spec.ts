@@ -197,6 +197,7 @@ test('dev mode builds example bridges that pass, and undo brings back what was t
   await example.click();
   await expect(timeline(page)).toBeHidden();
   await expect(about).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Design', exact: true })).toBeFocused();
   const cost = page.getByText(/^Cost \$[1-9]/);
   await expect(cost).not.toHaveText(own);
   await press(page, 'Test');
