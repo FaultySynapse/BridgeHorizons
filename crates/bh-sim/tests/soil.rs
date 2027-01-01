@@ -1,11 +1,11 @@
 //! Bridges that stand on soil, which slides under what is too heavy for it.
 
-use bh_fea::{MaterialPoint, Motion};
+use bh_fea::{MaterialPoint, Motion, Vec2};
 use bh_model::{
-    Anchor, CurveType, End, JointType, MaterialId, Member, Placement, Point, Site, Station,
-    Structure,
+    Anchor, Axle, CurveType, End, JointType, MaterialId, Member, Placement, Point, Route, Site,
+    Station, Structure, Vehicle,
 };
-use bh_sim::{Analysis, Force, LoadCase, OwnWeightOnly, TestRun};
+use bh_sim::{Analysis, Crossing, Driving, Force, LoadCase, OwnWeightOnly, TestRun};
 
 const WIDTH: f64 = 4.0;
 
@@ -150,6 +150,67 @@ fn soil_carries_all_of_the_weight_and_moves_little_under_it() {
         assert!((up / weight + 1.0).abs() < 0.01, "{up} {weight}");
         assert_eq!(result.ground.len(), 2);
     }
+}
+
+fn level(material: MaterialId, height: f64, end: f64) -> Member {
+    straight(material, [(-end, 0.0), (end, 0.0)], height)
+}
+
+/// Drives a van of 4.5 tonnes over a beam, and tells whether it got across and where everything is at the end.
+fn cross(members: Vec<Member>, floor: Option<f64>) -> (bool, Vec<Vec2>) {
+    let site = Site { floor, ..banks() };
+    let axle = |position, mass| Axle { position, mass };
+    let van = Vehicle {
+        axles: vec![axle(0.0, 2250.0), axle(2.6, 2250.0)],
+        centre_height: 0.6,
+        speed: 5.0,
+    };
+    let route = Route {
+        from: Point { x: -18.0, y: 0.0 },
+        to: Point { x: 18.0, y: 0.0 },
+    };
+    let mut crossing = Crossing::new(&Structure::from(members), &site, 1.0, &van, &route).unwrap();
+    for _ in 0..300 {
+        crossing.record(1);
+        // It has fallen.
+        if crossing.vehicle().wheels[0].bottom[1] < -3.0 {
+            break;
+        }
+    }
+    let has_arrived = crossing.vehicle().driving == Driving::Arrived;
+    (has_arrived, crossing.structure().displacements().to_vec())
+}
+
+#[test]
+fn the_floor_makes_no_difference_to_a_deck_that_sinks_into_soft_banks() {
+    for (material, height, end) in [
+        (MaterialId::Steel, 0.15, 10.3),
+        (MaterialId::Timber, 0.4, 10.3),
+    ] {
+        let deck = || vec![level(material, height, end)];
+        // Side by side, because each takes long.
+        let (without, with) = std::thread::scope(|scope| {
+            let without = scope.spawn(|| cross(deck(), None));
+            let with = cross(deck(), Some(-6.5));
+            (without.join().unwrap(), with)
+        });
+        assert!(without.0 && without == with, "{material:?}");
+        // Far enough to count as falling, if it did not rest on anything.
+        let moved = without.1.iter().map(|u| u[0].hypot(u[1]));
+        assert!(moved.fold(0.0, f64::max) > 0.3, "{material:?}");
+    }
+}
+
+#[test]
+fn a_deck_that_is_too_thin_for_soft_banks_fails_with_a_floor_below_as_well() {
+    assert!(!cross(vec![level(MaterialId::Steel, 0.1, 11.0)], Some(-6.5)).0);
+}
+
+#[test]
+fn a_vehicle_gets_past_debris_beside_a_deck_that_stands() {
+    let plank = straight(MaterialId::Timber, [(-11.1, 1.5), (-10.1, 1.5)], 0.2);
+    let deck = level(MaterialId::Steel, 0.15, 11.0);
+    assert!(cross(vec![deck, plank], Some(-6.5)).0);
 }
 
 #[test]

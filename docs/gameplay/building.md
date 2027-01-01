@@ -83,7 +83,7 @@ How we read v's five joints, to be tried out:
 
 - Merged members have the material they share once, in weight and in price. Bolted members keep and pay for both, because both are there.
 - In a glued or sliding joint the other member is cut back to the edge of the one that is kept, so nobody pays twice. It starts with the stiffer material kept.
-- A sliding part follows the whole edge of the one that is kept. Where that has a corner, such as a beam that ends inside a bank, it is stopped one way. A part that slides past an end runs off and can fall. There is no friction yet. For now it falls through anything that it has no joint with.
+- A sliding part follows the whole edge of the one that is kept. Where that has a corner, such as a beam that ends inside a bank, it is stopped one way. A part that slides past an end runs off and can fall. There is no friction yet. For now it falls through other members that it has no joint with, down to the ground.
 - Glue and bolts are one kind of bond, with a strength and a stiffness. Glue acts along the edge between the two. Bolts act evenly over the whole overlap, so a larger one holds more. A bond can fail bit by bit and pass its load on, so that a joint peels.
 - A circle is a real member with its own material and price. The members it goes through slide around it and ignore each other.
 

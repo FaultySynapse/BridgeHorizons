@@ -70,6 +70,13 @@ impl UpperColumns {
         (matrix, places)
     }
 
+    /// Adds to an entry that has a place. Needs `row <= column`.
+    pub fn add_at(&mut self, row: usize, column: usize, value: f64) {
+        let mut places = self.starts[column]..self.starts[column + 1];
+        let place = places.find(|&place| self.rows[place] == row);
+        self.values[place.expect("the entry has a place")] += value;
+    }
+
     /// `y -= A x`, for the full symmetric matrix.
     pub fn subtract_product(&self, x: &[f64], y: &mut [f64]) {
         for column in 0..x.len() {

@@ -94,7 +94,7 @@ pub struct Moment {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Progress {
     OnTheWay,
-    /// Nothing holds it up at this moment.
+    /// Nothing holds it up at this moment, or only what has fallen.
     InTheAir,
     /// It stands still.
     Stopped,

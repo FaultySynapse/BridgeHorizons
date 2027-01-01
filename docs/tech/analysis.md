@@ -52,7 +52,7 @@ A [bond](../../crates/bh-fea/src/bond.rs) is glue or bolts: ties that let go for
 [Contacts](../../crates/bh-fea/src/contact.rs) let parts push each other, slide without friction and come apart. Points on one part press on a line of element edges on the other, as springs that only push.
 
 - For a still picture, everything is solved once as if the contacts were soft springs that also pull. A [small system](../../crates/bh-fea/src/release.rs) then finds the points that lift off and what the others need to be stiff, with one unknown for each. So a load still costs little. If the parts cannot balance without a pull, one of them tips or falls, and it is reported as loose.
-- In [movement](collapse.md) a point follows the line as it slides, and drops off its ends. It only meets the line it was given, so parts that fall onto others still pass through.
+- In [movement](collapse.md) a point follows the line as it slides, and drops off its ends. It only meets the line it was given, so parts that fall onto others still pass through. Falling onto the ground is [another matter](collapse.md#landing).
 
 [`contact.rs`](../../crates/bh-fea/tests/contact.rs) checks a block that slides, falls and bounces, and a bar that swings on a peg, against rigid bodies.
 

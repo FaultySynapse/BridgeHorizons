@@ -83,7 +83,21 @@ Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each st
 - **For a material that snaps, the limit is the stress the player sees**: the strongest pull and push at a node, averaged over its elements, each against its own strength. One that gives way breaks at its limit of stretch instead, also averaged at a node, but only while it still carries that stress.
 - **Hard ground breaks in the same way**, if it is of a material that snaps, so of concrete. Its mesh is not cut where a member sits in it, so it is as strong there as if it were whole. The recording has it as a mesh of its own, `pilings`, next to that of the members, and [`ground-view.ts`](../../app/src/render/ground-view.ts) draws the pieces.
 - **Nothing is ever removed**, so mass is kept, and joints and loads stay attached to the same material. Loads must be made again after a break, because there are new nodes.
-- Pieces pass through each other. v has said that is fine.
+- Pieces pass through each other. v has said that is fine. They do not pass through the ground.
+
+## Landing
+
+Code: [`landing.rs`](../../crates/bh-sim/src/landing.rs), with [`hold.rs`](../../crates/bh-fea/src/hold.rs) for what the solver needs to know.
+
+- **A node that falls into the ground forms a joint with it there**, as v suggested. Each is a soft spring with a damper, so a piece sinks in by a few centimetres and stops without a bounce. It turns about the first node that lands until others do.
+- **A joint slips** when it is pulled along the ground harder than it is pressed on, so pieces slide down steep banks. It lets go once it would hold a piece down.
+- **Only what has come loose lands on the banks.** It has to have moved by more than 0.3 m, with nothing that holds it up for a tenth of a second. So landing has no part in how a deck rests on soft ground, which can sink by more than a metre with it, and leaves alone what is built into the ground. Something that starts just above the ground can end up about half a metre deep in it.
+- **What was built deeper than 0.1 m into a bank falls out of it freely**, and lands on the ground after that. Otherwise the foot of a huge arch wedges itself in there, and crushes soft ground until the solver finds no way on.
+- **What is still held up lands on the floor**, such as half a span that hangs on one bank. It goes into the side of a bank, or into anchor ground close below, until it has moved by 3 m, which is more than soft ground takes a deck. Then it stays as deep as it is.
+- **Vehicles drive on a wreck as on any road.** Once one has stood on a piece that lies on the ground, or for one that still hangs on a bank on the part that does, it counts as fallen and can no longer arrive, or a heavy truck could pass on the plainest steel beam, down to the road below and up again. A piece more than about a metre deep that still hangs on a bank is not noticed. The rule is a placeholder ([#295](https://github.com/FaultySynapse/BridgeHorizons/issues/295)).
+- **The ground is one line from left to right**: the top of all anchors, as it is now, without pieces that have cracked off. It goes on level beyond the outermost ones. Between them it is at `Site.floor`, without which nothing lands at all. The app takes it from the [backdrop](../../app/src/backdrop.ts) in `testSiteOf`. Where that shows water, things sink to about its bed.
+- **A piece that has landed no longer breaks**, unless it still hangs on to the ground it was built on. A timber truss that went on to shatter on the ground took twice as long to work out as its whole fall. A joint itself costs next to nothing, but thin parts that buckle when they hit the ground do: the truss of the lesson Truss takes about twice as long as if it fell for ever. It would be five times as long if the solver did not settle for less accuracy once anything has landed (`ROUGH` in [`motion.rs`](../../crates/bh-fea/src/motion.rs)).
+- The ground does not feel what lands on it. Only nodes are stopped, so a corner of the ground can reach into a piece between two of them, by less than half an element.
 
 ## Letting go
 
@@ -146,6 +160,7 @@ So a test can play while it is still being computed until it breaks up, when a l
 
 ## Limits
 
+- Nothing floats or is slowed down by water. The arrows for forces leave out what the ground does to pieces that have landed.
 - Ground is stronger with coarser elements: a bank of four elements high slides at about 120% of the known height, one of eight at about 110%. Its shear stress at nodes is never more than it can take. That goes past its strength only by what sliding adds, which is little until the brake is on. It never cracks if `crack` is given an infinite strength for it, and holds a pull as well as a push.
 - A cable that snaps under a high pull whips back, and a heavy load that comes on at once makes cables shake. Either can take several times longer to compute than it plays ([#62](https://github.com/FaultySynapse/BridgeHorizons/issues/62)).
 - Merged joints never break. Members break beside them.

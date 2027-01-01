@@ -449,6 +449,18 @@ impl Parts {
         &self.all[..self.member_count]
     }
 
+    /// The model's elements that are ground.
+    pub fn ground_elements(&self) -> Range<usize> {
+        let end = |parts: &[Part]| parts.last().map_or(0, |part| part.elements.end);
+        end(self.members())..end(&self.all)
+    }
+
+    /// The nodes of those as built, without the copies that breaks make.
+    pub fn ground_nodes(&self) -> Range<usize> {
+        let end = |parts: &[Part]| parts.last().map_or(0, |part| part.nodes.end);
+        end(self.members())..end(&self.all)
+    }
+
     /// What vehicles can drive on: members that are road, and the ground.
     pub fn ways(&self) -> Ways {
         Ways {

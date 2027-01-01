@@ -7,6 +7,11 @@ use crate::{Member, Supply};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Site {
     pub anchors: Vec<Anchor>,
+    /// The height of the ground that nothing can be built on, wherever there is no anchor. Those reach
+    /// down to it, and the outermost ones go on to both sides. Only what falls in a test takes any notice
+    /// of all this. Without it, that falls through everything.
+    #[serde(default)]
+    pub floor: Option<f64>,
     #[serde(default)]
     pub supply: Supply,
 }

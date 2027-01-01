@@ -21,7 +21,7 @@ const { values, positionals } = parseArgs({
 
 // Vite reads the scenarios as the game does.
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
-const { TREE, challengeOf } = await vite.ssrLoadModule('/src/scenarios/index.ts');
+const { TREE, challengeOf, testSiteOf } = await vite.ssrLoadModule('/src/scenarios/index.ts');
 const { STRUCTURE_WIDTH, GRID_STEP, heightsOf } = await vite.ssrLoadModule('/src/placeholders.ts');
 await vite.close();
 
@@ -38,7 +38,7 @@ const briefs = scenarios
   .map((scenario) => ({
     id: scenario.id,
     name: scenario.name,
-    site: scenario.site,
+    site: testSiteOf(scenario),
     challenge: challengeOf(scenario),
     stocks: scenario.materials.map((material) => ({ material, ...heightsOf(material) })),
     width: STRUCTURE_WIDTH,

@@ -13,7 +13,7 @@ import { MIDDLE_PIER } from './middle-pier';
 import { MUD_FLATS } from './mud-flats';
 import { ROCKY_GORGE } from './rocky-gorge';
 import { ROLLING_VALLEY } from './rolling-valley';
-import { challengeOf, clearancesOf } from './scenario';
+import { challengeOf, clearancesOf, testSiteOf } from './scenario';
 import { SHIPPING_LANES } from './shipping-lanes';
 import { SOFT_BANKS } from './soft-banks';
 import { STEP_UP } from './step-up';
@@ -57,7 +57,11 @@ async function tryBeam(
       [b, to.y, height],
     ),
   ];
-  const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge: challengeOf(scenario) };
+  const setting = {
+    site: testSiteOf(scenario),
+    width: STRUCTURE_WIDTH,
+    challenge: challengeOf(scenario),
+  };
   return (await testInPlace({ members, joints: [] }, setting)).report;
 }
 
@@ -186,6 +190,7 @@ test.each(LIMITED)(
         : part,
     );
     const challenge = challengeOf({ ...scenario, task: { ...scenario.task, goal } });
+    // Without a floor, or so much ground takes minutes to land.
     const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge };
     const ground = scenario.site.anchors.map(({ body }) => body);
     const { report } = await testInPlace({ members: ground, joints: [] }, setting);

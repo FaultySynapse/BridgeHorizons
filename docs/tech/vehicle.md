@@ -35,7 +35,7 @@ Fixed, level road lies beyond both ends of the route. Members that lie on it the
 | `position`, `angle`, `velocity` | Of its centre of mass |
 | `wheels` | Where each one is, how hard it presses, and how far the surface there has moved |
 | `support()` | `AllWheels`, `SomeWheels` or `Nothing`. `Nothing` can be a hop after a bump, so also look at its height |
-| `driving` | `Arrived` once all wheels have stood on the road at the far end. It then brakes |
+| `driving` | `Arrived` once all wheels have stood on the road at the far end. It then brakes. `Fallen` once it stands on a piece that [lies on the ground](collapse.md#landing) |
 
 A `Crossing` never ends by itself, and a vehicle that falls keeps falling. [`Trial`](../../crates/bh-sim/src/trial.rs) ends the test two seconds after the [goal](../../crates/bh-model/src/rules.rs), which reads `progress()`, is decided. Leave room in the time limit: at 4 m/s, crossing a 20 m gap takes 10 to 15 seconds.
 

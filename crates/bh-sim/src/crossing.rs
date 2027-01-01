@@ -108,6 +108,10 @@ impl Crossing {
     fn add_frames(&mut self, count: usize, recording: &mut CrossingRecording) {
         let before = self.vehicle.state().clone();
         let part = self.run.record(count, &mut self.vehicle);
+        let mut stands_on = self.vehicle.stands_on().iter();
+        if stands_on.any(|&(element, at)| self.run.has_brought_down(element, at)) {
+            self.vehicle.fall();
+        }
         if let Some((_, repeated)) = part.frames.split_last() {
             recording
                 .vehicle

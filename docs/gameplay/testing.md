@@ -11,7 +11,7 @@ Stresses are visualised to help the player understand the mechanics. The player 
 - **Test** simulates the design over time and decides whether the [scenario is passed](scenarios.md).
   - The load is applied and the structure stretches under it.
   - Materials like steel stretch a bit before they snap, so that loads can move to other parts. This need not be realistic.
-  - Where it fails it splits, and the structure collapses. This is mostly for spectacle, but it also shows how one failure leads to the next. Falling pieces may pass through each other.
+  - Where it fails it splits, and the structure collapses. This is mostly for spectacle, but it also shows how one failure leads to the next. Falling pieces may pass through each other, but not through the ground, which breaks the illusion. That need not be accurate. v suggested on 2027-01-01 that they form a joint where they touch it.
   - The player can pause, reverse and slow down. This can be faked from saved moments, so the simulation does not have to repeat exactly.
 
 On 2026-12-30 v said how overlays, such as stress and movement, go together with tools:
@@ -69,11 +69,12 @@ What works now, as a placeholder:
 - Movement is enlarged enough to see, and the player is told by how much. On a low screen the number is in the Movement button. A thin outline shows where the structure was built.
 - A test can be played, paused, reversed, slowed down, and dragged to any moment. Red marks on the timeline show when something broke. While a test is still being worked out, the timeline grows smoothly, and keeps its length while the player has hold of it. When that takes longer than it plays, as it can when a large bridge breaks up, playback slows down gradually rather than stop and start. A bar then shows about how much of the test is worked out, with a button that stops it and goes back to Design. The bar also shows when a test takes more than a second to begin. This is a placeholder. Layers can be switched at any moment.
 - During a test the structure moves at its real size. The Movement layer enlarges it, less so if it sags very far. Once something breaks, movement returns to its real size within half a second, so that the collapse looks right.
-- A car or truck drives from left to right, slowing down for steep bends. The structure bends and its stress changes as it goes. If its road breaks, it tips and falls with the pieces. It stops in front of a deck that starts more than about a metre above the bank. On a road that is too steep, it tips over backwards and falls out of sight, which is a placeholder.
+- A car or truck drives from left to right, slowing down for steep bends. The structure bends and its stress changes as it goes. If its road breaks, it tips and falls with the pieces. It can drive on over pieces that lie on the ground, but has failed then, which is a placeholder. Where nothing is below it, it still falls through the ground. It stops in front of a deck that starts more than about a metre above the bank. On a road that is too steep, it tips over backwards and falls out of sight, which is a placeholder.
 - It drives only on [road](building.md) and the ground. It passes everything else as if that stood beside the road. It rolls over cracks, and falls into wide holes. How fast it goes decides whether it clears a hole of about a metre.
 
 ## Open
 
+- [Does a bridge pass if the vehicle crosses on its wreck?](https://github.com/FaultySynapse/BridgeHorizons/issues/295) For now it does not.
 - [What should a slow test do while it is still being worked out?](https://github.com/FaultySynapse/BridgeHorizons/issues/216)
 - [How should test loads behave?](https://github.com/FaultySynapse/BridgeHorizons/issues/75)
 - [Should movement look larger than life during a test?](https://github.com/FaultySynapse/BridgeHorizons/issues/47)

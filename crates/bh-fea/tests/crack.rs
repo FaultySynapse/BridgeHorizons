@@ -100,6 +100,7 @@ fn a_beam_breaks_in_the_middle_once_bending_exceeds_its_strength() {
 fn a_crack_opens_from_the_surface_and_waits_a_step_at_a_time() {
     let (mut motion, peak) = span(20.0, 1.0, 40);
     let nodes = motion.model().mesh.nodes.len();
+    assert_eq!(motion.crack_unless(&[equal(0.98 * peak)], |_| true), Ok(0));
     assert_eq!(motion.crack(&[equal(0.98 * peak)]), Ok(1));
     // The surface node and the one halfway along the side come apart. The tip does not.
     assert_eq!(motion.model().mesh.nodes.len(), nodes + 2);

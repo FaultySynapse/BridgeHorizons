@@ -84,6 +84,10 @@ pub enum Driving {
     Crossing,
     /// All its wheels have stood on the road at the end of the route. It stays that way.
     Arrived,
+    /// It has come down with road that lies on the ground, and can drive on there. It stays that way.
+    ///
+    /// PLACEHOLDER (#295): whether it could still arrive.
+    Fallen,
 }
 
 /// What holds a vehicle up.
@@ -112,7 +116,7 @@ impl VehicleState {
     pub fn progress(&self) -> Progress {
         match (self.driving, self.support()) {
             (Driving::Arrived, _) => Progress::Arrived,
-            (Driving::Crossing, Support::Nothing) => Progress::InTheAir,
+            (Driving::Fallen, _) | (Driving::Crossing, Support::Nothing) => Progress::InTheAir,
             _ if self.velocity[0].hypot(self.velocity[1]) < STOPPED => Progress::Stopped,
             (Driving::Crossing, Support::AllWheels | Support::SomeWheels) => Progress::OnTheWay,
         }
@@ -134,6 +138,8 @@ pub(crate) struct MovingVehicle {
     time: f64,
     spin: f64,
     state: VehicleState,
+    /// The elements of road that wheels press on, and where.
+    stands_on: Vec<(usize, Vec2)>,
 }
 
 struct Axle {
@@ -214,11 +220,24 @@ impl MovingVehicle {
                 driving: Driving::Crossing,
             },
             axles,
+            stands_on: Vec::new(),
         }
     }
 
     pub fn state(&self) -> &VehicleState {
         &self.state
+    }
+
+    /// The elements of road that wheels press on, and where.
+    pub fn stands_on(&self) -> &[(usize, Vec2)] {
+        &self.stands_on
+    }
+
+    /// Says that the road it stands on has come down.
+    pub fn fall(&mut self) {
+        if self.state.driving == Driving::Crossing {
+            self.state.driving = Driving::Fallen;
+        }
     }
 
     /// Moves on by `duration` seconds and returns what the wheels do to the structure.
@@ -303,7 +322,7 @@ impl MovingVehicle {
         }
 
         let target = match self.state.driving {
-            Driving::Crossing => careful_speed(surface, &wheels, self.speed),
+            Driving::Crossing | Driving::Fallen => careful_speed(surface, &wheels, self.speed),
             Driving::Arrived => 0.0,
         };
         let all_pressing: f64 = wheels.iter().map(|w| w.pressing).sum();
@@ -341,6 +360,13 @@ impl MovingVehicle {
                 });
             }
         }
+        self.stands_on = (wheels.iter().zip(&contacts))
+            .filter_map(|(wheel, contact)| {
+                let Contact { ground, pressing } = contact.as_ref()?;
+                let at = ground.at.filter(|_| ground.is_road && *pressing > 0.0)?;
+                Some((at.element, wheel.bottom))
+            })
+            .collect();
         let all_on_far_road =
             (wheels.iter()).all(|w| w.pressing > 0.0 && w.bottom[0] >= self.route.to.x);
 
@@ -350,10 +376,9 @@ impl MovingVehicle {
             angle,
             velocity: [0, 1].map(|c| velocity[c] + duration * push[c] / self.mass),
             wheels,
-            driving: if all_on_far_road {
-                Driving::Arrived
-            } else {
-                self.state.driving
+            driving: match self.state.driving {
+                Driving::Crossing if all_on_far_road => Driving::Arrived,
+                driving => driving,
             },
         };
         forces
@@ -507,6 +532,7 @@ mod tests {
             (Driving::Crossing, [0.0, 1.0], -1.0, Progress::OnTheWay),
             (Driving::Crossing, [1.0, 1.0], 0.0, Progress::Stopped),
             (Driving::Crossing, [0.0, 0.0], 0.0, Progress::InTheAir),
+            (Driving::Fallen, [1.0, 1.0], 1.0, Progress::InTheAir),
             (Driving::Arrived, [0.0, 0.0], 1.0, Progress::Arrived),
             (Driving::Arrived, [1.0, 1.0], 0.0, Progress::Arrived),
         ] {
