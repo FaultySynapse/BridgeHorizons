@@ -1,7 +1,8 @@
 import { IcosahedronGeometry } from 'three';
 import { random } from '../../textures';
+import { City, skyline } from '../buildings';
 import { type Buried, bury } from '../buried/buried';
-import { AMPHORA, ANCHOR, MINE_CART, ROOTS } from '../buried/finds';
+import { AMPHORA, ANCHOR, CABLES, MINE_CART, ROOTS, WATER_MAIN } from '../buried/finds';
 import { BURROW, CHEST, DUCK, GNOME, MOLE, SAUCER, SHIPWRECK } from '../buried/jokes';
 import { type Course, cutBank } from '../ground';
 import { hills } from '../horizon';
@@ -28,6 +29,8 @@ interface Style {
   readonly cut: SurfaceName;
   readonly buried: Buried;
   readonly birds: { readonly colour: number; readonly count: number; readonly span: number };
+  /** How many towers stand on the far shore. None without it. */
+  readonly towers?: number;
   /** How high the hills at the back are. */
   readonly back: number;
 }
@@ -41,7 +44,7 @@ const TALL: Record<Plant, readonly [number, number]> = {
 
 /** Land that goes on behind the bridge as it lies under it. */
 function rolling(style: Style): Template {
-  const { course, far, rise, trees, boulders, cut, back } = style;
+  const { course, far, rise, trees, boulders, cut, back, towers = 0 } = style;
   return (place) => {
     const { banks, gap, surfaces } = place;
     const lie = lieOf(place, { course, rise });
@@ -65,12 +68,15 @@ function rolling(style: Style): Template {
     const rocks = new Batch();
     for (let i = 0; i < boulders; i++) {
       const { x, y, z, material } = spot(7);
-      if (material !== 'rock') continue;
+      if (material !== 'rock' || y < lie.water - 3) continue;
       const size = 0.4 + 1.8 * next() ** 3;
       const rock = new IcosahedronGeometry(size, 0).scale(1.3, 0.8, 1).rotateY(6 * next());
       rocks.add(rock.translate(x, y + 0.2 * size, z), 0x8a8780);
     }
     const flock = { x: gap.middle + 12, y: lie.water + rise + 32, z: -110, radius: 40 };
+    const city = new City();
+    const shore = { x: gap.middle, y: lie.water, z: -far - 20, tallest: 24 };
+    if (towers > 0) skyline(city, next, { ...shore, count: towers });
     return [
       ...birds(place.motion, surfaces, { ...flock, ...style.birds, round: 40, beat: 0.7 }),
       ...banks.flatMap((bank) => cutBank(bank, place, { land: 'grass', cut })),
@@ -81,6 +87,7 @@ function rolling(style: Style): Template {
       ...bury(place, style.buried),
       ...plants,
       ...rocks.meshes(surfaces('plain')),
+      ...city.meshes(surfaces),
       ...hills({ ...place, floor: lie.water }, { surface: 'hills', from: far, rise: back }),
     ];
   };
@@ -129,4 +136,35 @@ export const gorge = rolling({
   buried: { left: [[MINE_CART]], right: [[SAUCER], [CHEST]] },
   birds: { colour: 0x2f2824, count: 3, span: 3.6 },
   back: 48,
+});
+
+/** A wide arm of the sea between low shores, with a city across the water. */
+export const sound = rolling({
+  course: { bend: (d) => 12 * Math.sin(d / 90) * Math.min(1, d / 60), widen: (d) => 0.5 * d },
+  far: 330,
+  speed: 0.3,
+  bed: 'silt',
+  rise: 7,
+  trees: { oak: 170, bush: 200 },
+  boulders: 60,
+  cut: 'coast',
+  buried: { left: [[CABLES], [DUCK]], right: [[SHIPWRECK], [WATER_MAIN]] },
+  birds: { colour: 0xdfe3e4, count: 8, span: 1.7 },
+  towers: 34,
+  back: 12,
+});
+
+/** High headlands on both sides of deep water that opens to the sea. */
+export const strait = rolling({
+  course: { bend: (d) => 10 * Math.sin(d / 80) * Math.min(1, d / 60), widen: (d) => 0.22 * d },
+  far: 300,
+  speed: 0.5,
+  bed: 'silt',
+  rise: 46,
+  trees: { fir: 190, bush: 260 },
+  boulders: 220,
+  cut: 'coast',
+  buried: { left: [[ANCHOR, CHEST]], right: [[AMPHORA], [GNOME]] },
+  birds: { colour: 0xdfe3e4, count: 6, span: 1.9 },
+  back: 40,
 });

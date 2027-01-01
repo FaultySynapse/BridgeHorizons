@@ -3,10 +3,13 @@ import type { Member, Structure } from '../engine';
 import { testInPlace } from '../engine/run-in-place';
 import { STRUCTURE_WIDTH } from '../placeholders';
 import { examplesOf } from './examples';
-import { challengeOf, type Scenario } from './scenario';
+import { member } from './members';
+import { challengeOf, clearancesOf, type Scenario } from './scenario';
 
 // Helpers for the unit tests of levels that take long to try, which have a file each so that they run
 // side by side.
+
+export const NOTHING: Structure = { members: [], joints: [] };
 
 const TIME = { timeout: 240_000 };
 
@@ -39,4 +42,32 @@ export function testFails(scenario: Scenario, name: string, members: Member[]): 
   test(`it is not enough to build ${name}`, TIME, async () => {
     expect((await reportOf(scenario, { members, joints: [] })).goal[0]?.type).toBe('notMet');
   });
+}
+
+/**
+ * Tests that what passes fails as soon as something stands where there has to be room. Where a crossing
+ * takes long to work out, `working` can be less than a whole bridge.
+ */
+export function testClearances(
+  scenario: Scenario,
+  working: Structure = examplesOf(scenario)[0]?.structure ?? NOTHING,
+): void {
+  test.each(clearancesOf(scenario.task.goal))(
+    'it does not pass with something in the way of $of, from $area.left m',
+    TIME,
+    async ({ of, area }) => {
+      const x = (area.left + area.right) / 2;
+      // Loose beside the bridge, so that it holds as before.
+      const loose = member(
+        'timber',
+        'straight',
+        [x, area.bottom + 1, 0.2],
+        [x, area.bottom + 2, 0.2],
+      );
+      const members = [...working.members, loose];
+      const { goal, verdict } = await reportOf(scenario, { ...working, members });
+      expect(goal).toContainEqual({ type: 'notMet', time: 0, reason: { type: 'inTheWay', of } });
+      expect(verdict).toBe('failed');
+    },
+  );
 }

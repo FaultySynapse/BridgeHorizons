@@ -1,4 +1,5 @@
 import type { Skill } from '../skill';
+import { DEEP_STRAIT } from './deep-strait';
 import { FIRST_CROSSING } from './first-crossing';
 import { HEAVY_LOAD } from './heavy-load';
 import { LONG_GAP } from './long-gap';
@@ -9,6 +10,7 @@ import { PROP_IT_UP } from './prop-it-up';
 import { ROCKY_GORGE } from './rocky-gorge';
 import { ROLLING_VALLEY } from './rolling-valley';
 import type { Scenario } from './scenario';
+import { SHIPPING_LANES } from './shipping-lanes';
 import { SOFT_BANKS } from './soft-banks';
 import { STEP_UP } from './step-up';
 
@@ -54,4 +56,6 @@ export const TREE: readonly [Stage, ...Stage[]] = [
   { scenario: ROLLING_VALLEY, after: SOFT_BANKS.id, price: 0, brings: ['select'] },
   { scenario: MUD_FLATS, after: ROLLING_VALLEY.id, price: 0, brings: ['pattern'] },
   { scenario: ROCKY_GORGE, after: ROLLING_VALLEY.id, price: 0 },
+  { scenario: SHIPPING_LANES, after: ROCKY_GORGE.id, price: 0 },
+  { scenario: DEEP_STRAIT, after: SHIPPING_LANES.id, price: 0 },
 ];

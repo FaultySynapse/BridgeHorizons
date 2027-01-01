@@ -8,7 +8,9 @@ export type Backdrop =
   | 'airport'
   | 'valley'
   | 'estuary'
-  | 'gorge';
+  | 'gorge'
+  | 'sound'
+  | 'strait';
 
 /** What the picture of a place and the view of it have to agree on. */
 export interface Setting {
@@ -35,8 +37,11 @@ export const SETTINGS: Readonly<Record<Backdrop, Setting>> = {
   shippingChannel: { floor: 'water', below: 8, horizon: 'buildings' },
   canyon: { floor: 'water', below: 34, horizon: 'rocks' },
   airport: { floor: 'road', below: 2.5, horizon: 'buildings' },
-  // These three follow the ground, which goes on from bank to bank.
+  // All from here on follow the ground, which goes on from bank to bank.
   valley: { floor: 'water', below: 2, stream: 1, horizon: 'hills' },
   estuary: { floor: 'water', below: 2, stream: 1.5, horizon: 'hills' },
   gorge: { floor: 'water', below: 2, stream: 2, horizon: 'hills' },
+  // Deep enough for ships, and low enough for them to pass under the bridge.
+  sound: { floor: 'water', below: 2, stream: 29, horizon: 'buildings' },
+  strait: { floor: 'water', below: 2, stream: 31, horizon: 'hills' },
 };
