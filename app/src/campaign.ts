@@ -75,20 +75,20 @@ export function withLessons(tree: Tree, progress: Progress): Progress {
 }
 
 /**
- * What the player can use in a scenario: in a lesson only what it is about, and in a challenge all that
- * they have learned. `unlocksAll` offers everything in challenges.
+ * What the player can use in a scenario: in a lesson only what it is about, and in a challenge what it
+ * brings and all that they have learned. `unlocksAll` offers everything in challenges.
  */
 export function offerIn(
-  { lesson }: Scenario,
+  { id, lesson }: Scenario,
   tree: Tree,
   progress: Progress,
   unlocksAll = false,
 ): Offer {
   if (lesson) return new Set(lesson.offers);
   if (unlocksAll) return EVERYTHING;
-  const passed = tree.filter(({ scenario }) => progress.passed[scenario.id]);
+  const known = tree.filter(({ scenario }) => scenario.id === id || progress.passed[scenario.id]);
   return new Set(
-    passed.flatMap(({ scenario, brings = [] }) => [...(scenario.lesson?.offers ?? []), ...brings]),
+    known.flatMap(({ scenario, brings = [] }) => [...(scenario.lesson?.offers ?? []), ...brings]),
   );
 }
 

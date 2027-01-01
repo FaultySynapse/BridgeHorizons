@@ -4,7 +4,7 @@
 
 The aim: a player starts with nothing explained, learns the tools one at a time, and gets through nine scenarios with bridges worth a screenshot. All nine can be played and passed, but they are placeholders. What is left:
 
-- [The rest of the tutorial](gameplay/tutorial.md): the first lessons are in the game, and [eight more](https://github.com/FaultySynapse/BridgeHorizons/issues/264) are planned.
+- [The rest of the tutorial](gameplay/tutorial.md): tools now come a few per level, and [the levels still need situations](https://github.com/FaultySynapse/BridgeHorizons/issues/264) that call for each.
 - [Tests of long bridges on soft ground](https://github.com/FaultySynapse/BridgeHorizons/issues/270) that keep up with playback. They pause to be worked out now, more so on phones.
 - Measure speed and look [on real phones](https://github.com/FaultySynapse/BridgeHorizons/issues/17), and [package the app for them](https://github.com/FaultySynapse/BridgeHorizons/issues/8).
 - Real scenarios in place of the placeholders, after v's answers to the [open questions](#questions-for-v). [Three of them](https://github.com/FaultySynapse/BridgeHorizons/issues/279) also need budgets from the optimizer.

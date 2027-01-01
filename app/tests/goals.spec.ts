@@ -5,6 +5,7 @@ import {
   drawStrongBridge,
   openWithTruck,
   press,
+  startBeforeHeavyLoad,
   startWith,
   thicken,
   wholeTest,
@@ -110,7 +111,8 @@ test('opens by itself when a test adds something, and points that out for a whil
   page,
 }) => {
   const fresh = goals(page).locator('[data-new]');
-  // It earns enough points for the branch.
+  await startBeforeHeavyLoad(page);
+  await page.reload();
   await drawBridge(page, 'timber');
   await expect(goals(page)).toBeHidden();
   await runTest(page);
@@ -239,6 +241,8 @@ test('a bridge over budget holds in the test, but does not pass', async ({ page 
 });
 
 test('the list and the verdict fit on a narrow phone', async ({ page }) => {
+  await startBeforeHeavyLoad(page);
+  await page.reload();
   await drawStrongBridge(page);
   await runTest(page);
   await page.setViewportSize({ width: 320, height: 640 });

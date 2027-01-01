@@ -35,7 +35,7 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 - The first budget leaves room for a plain beam of any material, as thick as it starts out. In Heavy load, Middle pier, Long gap and Step up the budget rules out just making a plain beam thicker, so that a clever shape is the way through. The cost targets among the achievements are below the budget.
 - What a player passed before there were budgets stays passed.
 - What is not as usual in a level is listed with its goals, such as "Steel: 50% off" or "No glued joints". What is left out is not offered, and a joint that would start out as a missing type starts out as the next one that is there. Sliding is always there, so that anything can rest on the ground. How a level should tell the player is open.
-- The rules so far only try this out, and do not yet follow that order: Step up comes early but leaves out steel and cable, and First crossing leaves out nothing. Only [lessons](tutorial.md) hold back tools. A challenge offers all that the player has learned.
+- The rules so far only try this out, and do not yet follow that order: Step up comes early but leaves out steel and cable, and First crossing leaves out nothing. No challenge has a rule of its own that holds back tools. They [come with the levels](tutorial.md).
 - A bridge from before a level lost a material comes back in the first material that the level has, as thick as suits that. A joint of a type that the level lost is again as if the player had not chosen.
 - **Areas to keep clear** are where something else gets past: ships, boats, traffic or planes. Stripes mark each while building, with the ship, boat or plane just behind it. Building there is not refused, so that nothing blocks a drag. The area turns orange at once and a line says what the bridge is in the way of. As with the budget, such a design can be tested but does not pass. Only the bridge as drawn counts, not how it bends or breaks. Nothing hits it.
 - A main goal can have several parts. All have to be met, and the player learns which were not and why.
@@ -52,15 +52,15 @@ Each scenario is a place with something to carry, something to avoid, and a pric
 
 What works now, as a placeholder. The scenarios, their order and their numbers only serve to try out the tree:
 
-Before and after First crossing there are lessons, which the [tutorial](tutorial.md) describes. They offer few tools, have no achievements and can be skipped. A challenge offers what the player has learned, of the materials that it has.
+Before First crossing there are two lessons. They offer few tools, have no achievements and can be skipped. A challenge offers what it brings and what the player has learned, of the materials that it has. The [tutorial](tutorial.md) says what each level teaches and brings.
 
 | Scenario | What is special | [Place](vision.md#places) | Keep clear | Budget | Opens after | Points |
 | --- | --- | --- | --- | --- | --- | --- |
-| First crossing | A car of 1.5 tonnes over 20 m | Forest river | | $9,000 | Stiffer plank, a lesson | |
-| Heavy load | A truck of 60 tonnes over 30 m | City over a road | The traffic, from 1.6 m below the banks | $6,000 | Prop it up, a lesson | |
+| First crossing | A car of 1.5 tonnes over 20 m | Forest river | | $9,000 | Prop it up, a lesson | |
+| Heavy load | A truck of 60 tonnes over 30 m | City over a road | The traffic, from 1.6 m below the banks | $6,000 | First crossing | |
 | Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway. Steel is at half price | City river | Boats on the right, from 2 m below the banks | $10,500 | Heavy load | 4 |
 | Long gap | The heavy truck over 50 m, with nothing to stand on. Cable is at half price, and there are no glued joints | Shipping channel | Ships in the middle 28 m, from 1 m below the banks | $13,000 | Middle pier | |
-| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, there is no steel or cable, and bolted joints cost three times as much | Canyon | | $3,500 | Prop it up | 2 |
+| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, there is no steel or cable, and bolted joints cost three times as much | Canyon | | $3,500 | Heavy load | 2 |
 | Soft banks | The first gap and the car again, between banks of soil, without concrete | Airport | Planes, from 6 m above the banks | $3,500 | Step up | |
 | Rolling valley | The truck, faster, over 60 m of slopes from bare rock to a bank of soil, with a knoll of rock to stand on | Valley | | $12,000 | Soft banks | |
 | Mud flats | The same truck over 70 m of shallow water and mud, with rock deep below. Concrete on one side, soil on the other | Estuary | | $16,000 | Rolling valley | |

@@ -11,7 +11,6 @@ import { ROLLING_VALLEY } from './rolling-valley';
 import type { Scenario } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { STEP_UP } from './step-up';
-import { STIFFER_PLANK } from './stiffer-plank';
 
 /** A scenario's place in the tree, and what it takes to get there. */
 export interface Stage {
@@ -20,49 +19,34 @@ export interface Stage {
   readonly after: string | null;
   /** The achievement points that it costs to open. */
   readonly price: number;
-  /** What passing it brings, besides what a lesson offers. */
+  /** What a challenge brings: on offer in it, and everywhere once it is passed. */
   readonly brings?: readonly Skill[];
 }
 
 /**
- * PLACEHOLDER: everything that has no lesson yet comes with the last of the lessons that are there (#132).
- */
-const WITHOUT_LESSON: readonly Skill[] = [
-  'joint',
-  'shape',
-  'pattern',
-  'trim',
-  'select',
-  'load',
-  'profile',
-  'side',
-  'road',
-  'layers',
-  'concrete',
-  'steel',
-  'cable',
-];
-
-/**
  * Every scenario, each after the one that leads to it. The first is where the game starts.
  *
- * It starts with two lessons, and has another after the first challenge.
+ * Each teaches one idea and brings little that is new: first two lessons, then challenges.
  *
- * PLACEHOLDER: the main line goes over a checkpoint at the middle pier to the long gap, and the step
- * up is a side branch, which goes on to the soft banks, and from there to longer gaps over varied ground.
- * The order and the prices are only for trying it out (#132).
+ * PLACEHOLDER: after the heavy load one branch goes over a checkpoint at the middle pier to the long gap.
+ * The other goes up the step to the soft banks, and from there to longer gaps over varied ground. The
+ * order, the prices and what each level brings are only for trying it out (#132, #264).
  */
 export const TREE: readonly [Stage, ...Stage[]] = [
   { scenario: PLANK, after: null, price: 0 },
-  { scenario: STIFFER_PLANK, after: PLANK.id, price: 0 },
-  { scenario: FIRST_CROSSING, after: STIFFER_PLANK.id, price: 0 },
-  { scenario: PROP_IT_UP, after: FIRST_CROSSING.id, price: 0, brings: WITHOUT_LESSON },
-  { scenario: HEAVY_LOAD, after: PROP_IT_UP.id, price: 0 },
-  { scenario: MIDDLE_PIER, after: HEAVY_LOAD.id, price: 4 },
-  { scenario: LONG_GAP, after: MIDDLE_PIER.id, price: 0 },
-  { scenario: STEP_UP, after: PROP_IT_UP.id, price: 2 },
+  { scenario: PROP_IT_UP, after: PLANK.id, price: 0 },
+  { scenario: FIRST_CROSSING, after: PROP_IT_UP.id, price: 0, brings: ['layers', 'load'] },
+  { scenario: HEAVY_LOAD, after: FIRST_CROSSING.id, price: 0, brings: ['concrete', 'road'] },
+  {
+    scenario: MIDDLE_PIER,
+    after: HEAVY_LOAD.id,
+    price: 4,
+    brings: ['steel', 'profile', 'side'],
+  },
+  { scenario: LONG_GAP, after: MIDDLE_PIER.id, price: 0, brings: ['cable', 'trim'] },
+  { scenario: STEP_UP, after: HEAVY_LOAD.id, price: 2, brings: ['joint', 'shape'] },
   { scenario: SOFT_BANKS, after: STEP_UP.id, price: 0 },
-  { scenario: ROLLING_VALLEY, after: SOFT_BANKS.id, price: 0 },
-  { scenario: MUD_FLATS, after: ROLLING_VALLEY.id, price: 0 },
+  { scenario: ROLLING_VALLEY, after: SOFT_BANKS.id, price: 0, brings: ['select'] },
+  { scenario: MUD_FLATS, after: ROLLING_VALLEY.id, price: 0, brings: ['pattern'] },
   { scenario: ROCKY_GORGE, after: ROLLING_VALLEY.id, price: 0 },
 ];

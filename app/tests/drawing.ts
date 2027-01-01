@@ -1,4 +1,5 @@
 import { expect, type Page, type PageScreenshotOptions } from '@playwright/test';
+import { EVERY_TOOL } from './every-tool';
 
 /** Presses the button with exactly this name. */
 export const press = (page: Page, name: string) =>
@@ -308,12 +309,9 @@ export async function slowTest(page: Page) {
   return { letThrough };
 }
 
-/** Starts with these achievements, as if from an earlier visit, and past the lessons. */
-export async function startWith(page: Page, progress: Record<string, string[]>): Promise<void> {
-  const saved = Object.entries({ 'prop-it-up': [], ...progress }).map(([id, achievements]) => [
-    id,
-    { achievements },
-  ]);
+/** Starts with exactly these passes and their achievements. Call it before the page loads. */
+export async function startAt(page: Page, progress: Record<string, string[]>): Promise<void> {
+  const saved = Object.entries(progress).map(([id, achievements]) => [id, { achievements }]);
   await page.addInitScript(
     (text) => {
       // This also runs when the page moves on, which must not undo what happened since.
@@ -325,6 +323,17 @@ export async function startWith(page: Page, progress: Record<string, string[]>):
   );
 }
 
+/** Starts with these passes besides those that bring every tool, as if from an earlier visit. */
+export async function startWith(page: Page, progress: Record<string, string[]>): Promise<void> {
+  const tools = Object.keys(EVERY_TOOL).map((id) => [id, []]);
+  await startAt(page, { ...Object.fromEntries(tools), ...progress });
+}
+
+/** Starts with every tool but concrete, which Heavy load brings, so that First crossing leads on to it. */
+export async function startBeforeHeavyLoad(page: Page): Promise<void> {
+  await startAnew(page, ...Object.keys(EVERY_TOOL).filter((id) => id !== 'heavy-load'));
+}
+
 /** Opens the scenario with a heavy truck, which matters more beside the weight of a bridge than a car does. */
 export async function openWithTruck(page: Page): Promise<void> {
   await startWith(page, { 'first-crossing': [] });
@@ -334,14 +343,5 @@ export async function openWithTruck(page: Page): Promise<void> {
 
 /** Starts as someone who has only passed these, or has never played. Call it before the page loads. */
 export async function startAnew(page: Page, ...passed: string[]): Promise<void> {
-  const saved = passed.map((id) => [id, { achievements: [] }]);
-  await page.addInitScript(
-    (text) => {
-      if (window.sessionStorage.getItem('started')) return;
-      window.sessionStorage.setItem('started', 'yes');
-      window.localStorage.setItem('bridge-horizons.progress.1', text);
-      window.localStorage.removeItem('bridge-horizons.scenario.1');
-    },
-    JSON.stringify({ passed: Object.fromEntries(saved), bought: {} }),
-  );
+  await startAt(page, Object.fromEntries(passed.map((id) => [id, []])));
 }
