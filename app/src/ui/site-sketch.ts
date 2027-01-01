@@ -13,7 +13,12 @@ const LEVEL = 0.3;
 const WHEEL = 0.55;
 const CAR_WHEEL = 0.36;
 
-const HORIZONS: Record<Setting['horizon'], (foot: number) => string> = { hills, buildings, rocks };
+const HORIZONS: Record<Setting['horizon'], (foot: number) => string> = {
+  hills,
+  buildings,
+  rocks,
+  cranes,
+};
 const DRAW: Record<VehicleLook, typeof truck> = { car, truck };
 
 /**
@@ -138,6 +143,18 @@ function rocks(foot: number): string {
     return `<path class="${kind}" d="M${start - FAR} ${-foot}${rock}V${FAR}H${-FAR}Z"/>`;
   };
   return row('rocks', 5, 26, 3.4) + row('sand', 0, 15, 0.7);
+}
+
+/** Tower cranes over trees, and bare ground in front of them. */
+function cranes(foot: number): string {
+  const width = 21;
+  const one = (left: number) => {
+    const top = -foot - 4.3;
+    return `M${left} ${-foot}V${top}h-2v-.45h2v-.5h.5v.5h7v.45h-7V${-foot}z`;
+  };
+  const count = Math.ceil((2 * FAR) / width);
+  const all = Array.from({ length: count }, (_, i) => one(4 + i * width - FAR)).join('');
+  return `${hills(foot)}<path class="crane" d="${all}"/>${box('dirt', -FAR, FAR, foot, -FAR)}`;
 }
 
 /** Its cab is above the first axle, and what it carries above the others. */

@@ -109,12 +109,13 @@ export function mapOf(
   unlocksAll = false,
 ): MapEntry[] {
   const entry = (stage: Stage): MapEntry => {
-    const { scenario, after, price } = stage;
+    const { scenario, branch, after, price } = stage;
     const { id, name, site, task, vehicleLook, backdrop, achievements } = scenario;
     const earned = progress.passed[id]?.achievements ?? [];
     return {
       id,
       name,
+      branch,
       access: accessTo(id, stage, progress, unlocksAll),
       afterName: tree.find((other) => other.scenario.id === after)?.scenario.name ?? null,
       price,

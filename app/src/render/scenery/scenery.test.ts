@@ -14,13 +14,13 @@ import { expect, test } from 'vitest';
 import { type Backdrop, SETTINGS } from '../../backdrop';
 import type { MaterialId } from '../../engine';
 import { Grid } from '../grid';
+import { TRAFFIC } from './flow';
 import { type Ground, landAround } from './land';
 import { Motion } from './motion';
 import { bedsAtCut, lieOf } from './relief';
 import { FADED, Scenery } from './scenery';
 import { DRAWN } from './section';
 import { makeSurfaces, TRAFFIC_ENDS } from './surfaces';
-import { TRAFFIC } from './templates/city-road';
 
 const ROOM = { front: 2.9, inner: 1.9, thickness: 0.42 };
 const part = (material: MaterialId, ...outline: number[]): Ground => ({
@@ -276,6 +276,21 @@ test.each(BACKDROPS)('what moves in %s never gets to where the bridge goes', (ba
       } else expect(max.z).toBeLessThan(-ROOM.front);
     }
   }
+});
+
+test('lorries in the yard do not run into a pier', () => {
+  const traffic = (...piers: Ground[]) => {
+    const scenery = new Scenery(ROOM, 'yard');
+    scenery.set([...SITES.level, ...piers]);
+    let count = 0;
+    scenery.object.traverse(({ name }) => {
+      if (name === TRAFFIC) count++;
+    });
+    return count;
+  };
+  expect(traffic()).toBeGreaterThan(0);
+  expect(traffic(block(4, 6, -3))).toBe(traffic());
+  expect(traffic(block(-1, 3, -3))).toBe(0);
 });
 
 test('what is built again takes the place of what was there, and frees it', () => {

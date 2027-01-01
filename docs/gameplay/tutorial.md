@@ -40,7 +40,7 @@ What works now, as a placeholder:
 - **Skip tutorial** shows in every lesson, and on the map. (On a narrow phone it makes way for an open panel in Weak link.) It leads to the first regular level that is left to pass. The lessons stay on the map.
 - Regular levels offer every tool from the start, and every material that the level has. None of them waits for a lesson.
 - **Select** and deleting are in every lesson. So are undo and redo.
-- On the map the lessons are together on a board of their own, each smaller than a level in the tree. They still take their places from the regular levels. A place and a theme for each branch are to come.
+- On the map the lessons are together on a board of their own, each smaller than a level in the tree. They all stand in a [builders' yard](vision.md#places), which no regular level uses.
 - Each lesson fails as it starts, and passes with what it teaches:
   - In Plank a plank as thick as it comes breaks, and one step thicker holds.
   - In Arch the beam starts level, and has to rise about 2 m or more.
@@ -51,7 +51,7 @@ What works now, as a placeholder:
   - In Slipping an arch slides off both banks. Bolts or glue at both ends hold it.
   - In Stepping stone a deck breaks over a pier that it does not reach. A circle of 4 m between them holds it up, and one of 3 m is too small.
   - In Truss two thin members break, and hold once a pattern fills the space between them.
-  - In Loose ends the bridge holds, but its hangers reach down to where ships pass.
+  - In Loose ends the bridge holds, but its hangers reach down to where lorries pass.
 - What is not on offer does not show. The [manual](building.md) still describes everything, for those who look, and says which materials are there now. With one material there is no material to pick.
 - A lesson starts afresh each time, and undo stops at what was there.
 - Who has played before goes on where they were, and what they passed or bought stays open. Some levels have moved in the tree. One that they had not passed can be locked again, and then they start at the first that is left to pass. Their bridge is there when they get back.

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { describeAccess, type MapEntry } from './scenario-map';
 
 const entry: MapEntry = {
+  branch: 'town',
   id: 'hill',
   name: 'Hill',
   access: { state: 'open' },

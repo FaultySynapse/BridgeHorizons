@@ -15,6 +15,7 @@ import { type Link, skipLink } from './skip-link';
 export interface MapEntry {
   id: string;
   name: string;
+  branch: 'tutorial' | 'town' | 'waterways' | 'highlands';
   access: Access;
   /** The name of the scenario to pass first, if there is one. */
   afterName: string | null;
@@ -49,6 +50,13 @@ export interface MapState {
   dev: DevState;
   hasAll: boolean;
 }
+
+/** What the map calls each part of the tree, except the lessons, which have a board of their own. */
+const BRANCHES: Partial<Record<MapEntry['branch'], string>> = {
+  town: 'Town',
+  waterways: 'Waterways',
+  highlands: 'Highlands',
+};
 
 const STATE_ICONS: Record<Access['state'], IconName> = {
   passed: 'check',
@@ -201,27 +209,31 @@ export class ScenarioMap {
     return element;
   }
 
-  private list(entries: MapEntry[]): HTMLUListElement {
+  /** `from` is the branch that they come after, if any. */
+  private list(entries: MapEntry[], from?: MapEntry['branch']): HTMLUListElement {
     const element = listElement();
-    element.append(...entries.map((entry, i) => this.item(entry, entries.slice(i + 1))));
+    element.append(...entries.map((entry, i) => this.item(entry, entries.slice(i + 1), from)));
     return element;
   }
 
   /** `later` are those that the same scenario leads to, further on. */
-  private item(entry: MapEntry, later: MapEntry[]): HTMLLIElement {
+  private item(entry: MapEntry, later: MapEntry[], from?: MapEntry['branch']): HTMLLIElement {
     const element = document.createElement('li');
     element.className = 'place';
+    const starts = entry.branch !== from;
+    if (starts) element.setAttribute('data-branch', entry.branch);
     if (entry.afterName !== null) {
       element.classList.add('next');
       element.append(road('to', isOpen(entry)));
     }
     if (later.length > 0) element.append(road('past', later.some(isOpen)));
-    element.append(this.stage(entry));
-    if (entry.next.length > 0) element.append(this.list(entry.next));
+    element.append(this.stage(entry, starts ? BRANCHES[entry.branch] : undefined));
+    if (entry.next.length > 0) element.append(this.list(entry.next, entry.branch));
     return element;
   }
 
-  private stage(entry: MapEntry): HTMLElement {
+  /** `branch` is the name of the one that starts here. */
+  private stage(entry: MapEntry, branch?: string): HTMLElement {
     const { id, name, access, price, achievements, current, href } = entry;
     const box = document.createElement('div');
     box.className = 'stage';
@@ -232,6 +244,12 @@ export class ScenarioMap {
     picture.className = 'picture';
     const { site, route, vehicle, vehicleLook, backdrop, clear } = entry;
     picture.innerHTML = sketchSite(site, route, vehicle, vehicleLook, backdrop, clear);
+    if (branch) {
+      const label = document.createElement('span');
+      label.className = 'branch';
+      label.textContent = branch;
+      picture.append(label);
+    }
     if (current) {
       const here = document.createElement('span');
       here.className = 'here';
