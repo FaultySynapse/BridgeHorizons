@@ -1,4 +1,4 @@
-import { mapOf, newlyOpen, nextAfter, offerIn, scenarioAt, withLessons } from './campaign';
+import { scenarioAt, withLessons } from './campaign';
 import { hinders, keptClear } from './clearances';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
@@ -43,6 +43,7 @@ import { Glide } from './glide';
 import { showsSurroundings } from './graphics';
 import { areasOf, highlightOf } from './highlight';
 import { finishedJoints, givesWay, usedByJoint } from './joint-use';
+import { Journey } from './journey';
 import { type Footing, LoadFootings } from './load-footings';
 import { Modes } from './modes';
 import { OwnWeight } from './own-weight';
@@ -70,7 +71,7 @@ import {
   TEST_MEMORY,
   TEST_SPEEDS,
 } from './placeholders';
-import { type Progress, ProgressStore, pointsLeft } from './progress';
+import { ProgressStore } from './progress';
 import { MovementScale } from './render/deformation';
 import { FORCE_COLOURS } from './render/force-view';
 import { fullForce, weightOf } from './render/forces';
@@ -81,7 +82,7 @@ import { Viewport } from './render/viewport';
 import { SavedDesigns } from './saved-designs';
 import { challengeOf, clearancesOf, type Lesson, TREE } from './scenarios';
 import { scoreAt, scoreOfDesign } from './score';
-import { EVERYTHING, type Offer, offeredMaterials } from './skill';
+import { offeredMaterials } from './skill';
 import { prefersStillness } from './stillness';
 import { TestLoads } from './test-loads';
 import { TestPlayer } from './test-player';
@@ -95,7 +96,7 @@ import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
 import { Drawers } from './ui/drawers';
 import type { ScreenPoint } from './ui/gestures';
-import { GoalPanel, type Kept } from './ui/goal-panel';
+import { GoalPanel } from './ui/goal-panel';
 import { describeHindrance } from './ui/goal-text';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
@@ -143,8 +144,7 @@ const scenario = scenarioAt(
 );
 const challenge = challengeOf(scenario);
 const { site, lesson } = scenario;
-/** What the player can use here. It only ever grows until they leave. */
-let offer: Offer = offerIn(scenario, TREE, progress.all, dev.unlocksAll);
+const journey = new Journey(scenario, TREE, progress, dev);
 
 const canvas = element('viewport', HTMLCanvasElement);
 const ui = element('ui', HTMLDivElement);
@@ -179,7 +179,7 @@ const map = new ScenarioMap(
   buyScenario,
   skipLesson,
   switchDev,
-  () => offerMore(EVERYTHING),
+  offerEverything,
   clearProgress,
 );
 const goals = new GoalPanel(
@@ -198,7 +198,7 @@ showKept();
 
 const engine = startEngine();
 new Manual(document.body, header, {
-  materials: () => offeredMaterials(offer, scenario.materials),
+  materials: () => offeredMaterials(journey.offer, scenario.materials),
   width: STRUCTURE_WIDTH,
   load: () => engine.handbook(site),
 });
@@ -272,11 +272,11 @@ const tools = new Toolbox({
   pixelsPerStep: PIXELS_PER_STEP,
   fineness: FINENESS,
   style: {
-    material: offeredMaterials(offer, scenario.materials)[0] ?? scenario.materials[0],
+    material: offeredMaterials(journey.offer, scenario.materials)[0] ?? scenario.materials[0],
     curve: FIRST_CURVE,
     side: FIRST_SIDE,
   },
-  canBend: () => offer.has('bend'),
+  canBend: () => journey.offer.has('bend'),
   shape: FIRST_SHAPE,
   pattern: FIRST_PATTERN,
   patterns: { limits: PATTERN_LIMITS, heightOf: patternHeightOf },
@@ -344,7 +344,7 @@ const layers = new LayersPanel(
   { stress: stressSwatches(), forces: FORCE_COLOURS },
   switchLayers,
 );
-layers.offer(offer.has('layers'));
+layers.offer(journey.offer.has('layers'));
 const player: TestPlayer = new TestPlayer({
   view: viewport,
   controls: new PlaybackPanel(dock, TEST_SPEEDS, {
@@ -365,8 +365,6 @@ const player: TestPlayer = new TestPlayer({
   onHeldUp: () => designTest.holdUp(),
 });
 let failedJoints: JointShape[] = [];
-/** Progress before the test on screen added to it, or null if it has not. */
-let progressBefore: Progress | null = null;
 let exaggeration = 0;
 const movementScale = new MovementScale({
   usual: SHOWN_MOVEMENT,
@@ -413,7 +411,7 @@ const commands = {
   remove: () => {
     if (loads.selected !== null) loads.remove();
     // Also from the keys, which do not show whether it is on offer.
-    else if (!offer.has('remove')) return;
+    else if (!journey.offer.has('remove')) return;
     else if (editor.design.group.length > 0) tools.removeGroup();
     else if (editor.design.pattern || editor.design.copies) tools.removePattern();
     else editor.apply(removeSelected);
@@ -611,7 +609,7 @@ function showAnalysis(): void {
   showWaiting();
   // Both draw on the same view, so one leaves before the other enters.
   if (!testing) {
-    progressBefore = null;
+    journey.leaveTest();
     designTest.stop();
     if (player.active) {
       player.stop();
@@ -648,98 +646,71 @@ function showScore(time = player.active ? player.time : 0): void {
     status.state === 'playing'
       ? scoreAt(status.report, time)
       : scoreOfDesign(outcomesSoFar, withinReach);
-  const before = progress.all;
-  const isNew = score.verdict === 'passed' && keep(score.achievements);
-  goals.update(score, nextAfter(scenario, TREE, progress.all, dev.unlocksAll));
+  // Only once playback shows it, so that the list does not give it away.
+  const isNew = score.verdict === 'passed' && journey.pass(score.achievements);
+  goals.update(score, journey.next);
   if (!isNew) return;
-  progressBefore = before;
   // Last, because the verdict and what the bar says take room from the list, which scrolls to what is new.
   showToolbar();
-  goals.celebrate(keptHere(), scenariosOpened().length > 0);
-}
-
-/**
- * Saves a pass, and says whether it adds anything. Only once playback shows it, so that the list does not
- * give it away.
- */
-function keep(standings: AchievementStanding[]): boolean {
-  const earned = Object.keys(scenario.achievements).filter((_, i) => standings[i] === 'earned');
-  return progress.addPass(scenario.id, earned);
+  goals.celebrate(journey.kept, journey.opened.length > 0);
 }
 
 function showMap(): void {
-  progress.refresh();
-  dev.refresh();
+  journey.refresh();
   showKept();
   updateMap();
   map.open();
 }
 
 function buyScenario(id: string): void {
-  const stage = TREE.find(({ scenario }) => scenario.id === id);
-  if (stage) progress.buy(id, stage);
+  journey.buy(id);
   showScore();
   updateMap();
   showToolbar();
 }
 
-/** The player gets what it teaches all the same. */
 function skipLesson(id: string): void {
-  progress.addPass(id, []);
+  journey.skip(id);
   showKept();
   showScore();
-  offerMore(offerIn(scenario, TREE, progress.all, dev.unlocksAll));
+  showOffer();
 }
 
-/** Never takes anything away, because the player may be using it. */
-function offerMore(more: Offer): void {
-  offer = new Set([...offer, ...more]);
-  layers.offer(offer.has('layers'));
+function switchDev(state: DevState): void {
+  journey.switchDev(state);
+  showScore();
+  showOffer();
+}
+
+function offerEverything(): void {
+  journey.offerEverything();
+  showOffer();
+}
+
+function clearProgress(): void {
+  // Or a test on screen that was passed would count again at once.
+  modes.switchTo('build');
+  journey.clear();
+  showKept();
+  updateMap();
+  showToolbar();
+}
+
+/** After more has come on offer. */
+function showOffer(): void {
+  layers.offer(journey.offer.has('layers'));
   updateMap();
   showToolbar();
   showHandles();
 }
 
-function switchDev(state: DevState): void {
-  dev.set(state);
-  showScore();
-  offerMore(offerIn(scenario, TREE, progress.all, dev.unlocksAll));
-}
-
-/** The game goes on as for a new player, except that the designs stay. */
-function clearProgress(): void {
-  // Or a test on screen that was passed would count again at once.
-  modes.switchTo('build');
-  progress.clear();
-  if (dev.unlocksAll) dev.set('on');
-  showKept();
-  updateMap();
-  showToolbar();
-}
-
 function updateMap(): void {
-  const first = mapOf(TREE, progress.all, scenario, dev.unlocksAll);
-  const hasAll = offer.size === EVERYTHING.size;
-  map.update(pointsLeft(progress.all), first, progress.lasts, dev.state, hasAll);
+  const { points, first, lasts, dev, hasAll } = journey.overview;
+  map.update(points, first, lasts, dev, hasAll);
 }
 
 function showKept(): void {
-  goals.showKept(keptHere());
-}
-
-function keptHere(): Kept {
-  const result = progress.of(scenario.id);
-  return {
-    passed: result !== null,
-    achievements: Object.keys(scenario.achievements).map(
-      (key) => result?.achievements.includes(key) ?? false,
-    ),
-  };
-}
-
-/** The names of those that the test on screen opened. */
-function scenariosOpened(): string[] {
-  return progressBefore ? newlyOpen(TREE, progressBefore, progress.all, dev.unlocksAll) : [];
+  goals.showKept(journey.kept);
 }
 
 /** What is on its way to the view: how the design stands, or the first moment of a test. */
@@ -843,8 +814,8 @@ function settled(): boolean {
 function testNote(): string {
   const { status } = designTest;
   // The verdict leads to the next one already.
-  const next = nextAfter(scenario, TREE, progress.all, dev.unlocksAll)?.name;
-  const opened = scenariosOpened().filter((name) => name !== next);
+  const next = journey.next?.name;
+  const opened = journey.opened.filter((name) => name !== next);
   switch (status.state) {
     case 'none':
       return editor.design.structure.members.length === 0 ? 'Build something to test first' : '';
@@ -919,7 +890,7 @@ function choiceState(): ChoiceListState | null {
 function showPointMenu(): void {
   const { point, dragged, choosing } = tools;
   // One floating menu at a time.
-  const at = !choosing && offer.has('bend') && point && viewport.pixelAt(point.position);
+  const at = !choosing && journey.offer.has('bend') && point && viewport.pixelAt(point.position);
   const { clientWidth, clientHeight } = canvas;
   const inView = at && at.x >= 0 && at.y >= 0 && at.x <= clientWidth && at.y <= clientHeight;
   const now = selectedMember(dragged)?.stations[dragged.selection?.point ?? -1];
@@ -934,7 +905,7 @@ function showPointMenu(): void {
           line: selectedLine(),
           height: now.height,
           canRemove,
-          canThicken: offer.has('height'),
+          canThicken: journey.offer.has('height'),
           held,
         }
       : null,
@@ -1007,7 +978,7 @@ function showToolbar(): void {
   toolbar.update({
     editing: modes.rules.edit,
     tool: tools.active,
-    offer,
+    offer: journey.offer,
     note: modes.rules.results === 'test' ? testNote() : designNote(),
     warning: hinders(outcomesSoFar).map(describeHindrance).join('. '),
     newStyle: tools.style,

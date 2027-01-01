@@ -14,7 +14,8 @@ app/src/main.ts          wires the parts together
   load-footings.ts       where to draw them, also while results are missing
   test-player.ts         plays a recorded test in the view
   highlight.ts           what to light up for what the player points at
-  campaign.ts            which scenario is open, what it offers, and the tree as the player sees it
+  journey.ts             what the player has passed, opened and can use, as they go
+  campaign.ts            the rules behind that: what is open, what a scenario offers, and the map
   skill.ts               everything that a player learns to use
   dev-mode.ts            whether every scenario is open for testing, saved on the device
   saved-designs.ts       the latest design of each scenario, saved on the device
@@ -67,7 +68,7 @@ Cargo enforces the Rust boundaries, and lint rules in [`biome.json`](../../app/b
 - A test reaches the app as a [`TestRecording`](../../app/src/engine/types.ts), whole or in parts. `Recording` blends between its frames and thins them out to stay within its memory, so the simulation need not repeat exactly.
 - Each test gets [a worker of its own](../../app/src/engine/run-test.ts), which sends it in parts and ends with it. Ending the worker is also how a test is cut short, and it frees all its memory.
 - One worker answers one kind of question, so that shapes keep updating while the solver runs. [`analysis-worker.ts`](../../app/src/engine/analysis-worker.ts) starts only when first needed.
-- What the player can use is an [`Offer`](../../app/src/skill.ts), from `offerIn` in [`campaign.ts`](../../app/src/campaign.ts). `main.ts` holds it and passes it to the controls, each of which hides what is not in it. Only the app knows about it: the core takes any design. A new tool or control needs a skill there, has to ask the offer itself, also for its keys, and needs a lesson that brings it. `tree.test.ts` only checks the last.
+- What the player can use is an [`Offer`](../../app/src/skill.ts), from `offerIn` in [`campaign.ts`](../../app/src/campaign.ts). [`Journey`](../../app/src/journey.ts) holds it, with everything else about the player's way through the scenarios, and `main.ts` passes it to the controls, each of which hides what is not in it. Only the app knows about it: the core takes any design. A new tool or control needs a skill there, has to ask the offer itself, also for its keys, and needs a lesson that brings it. `tree.test.ts` only checks the last.
 - Progress is the one set of rules outside the core, because nothing in the core needs it. Moving to another scenario loads the page again with its id in the address, so nothing of the last one can stay behind.
 - [`run-in-place.ts`](../../app/src/engine/run-in-place.ts) runs the core in unit tests. They use the last build of it, so build first after a change in Rust.
 - No shared-memory threads, because they need special server headers.
