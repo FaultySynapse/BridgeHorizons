@@ -209,6 +209,12 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText('Cost $0')).toBeVisible();
   await drawStrongBridge(page);
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  // The cost already shows while a member is dragged, and the design is only kept once it is let go.
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('bridge-horizons.design.1.first-crossing') ?? ''),
+    )
+    .toContain('stations');
 });
 
 test('nothing covers anything else in Build with a member selected, at any phone size', async ({
@@ -564,12 +570,6 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
 test('nothing covers anything else while a slow test is worked out, at any phone size', async ({
   page,
 }) => {
-  // The cost already shows while a member is dragged, and the design is only kept once it is let go.
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('bridge-horizons.design.1.first-crossing') ?? ''),
-    )
-    .toContain('stations');
   const slow = await slowTest(page);
   await page.reload();
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
