@@ -1,0 +1,113 @@
+import { expect, test } from 'vitest';
+import { DevMode } from './dev-mode';
+import { Journey } from './journey';
+import { ProgressStore } from './progress';
+import type { Stage } from './scenarios';
+import { FIRST_CROSSING } from './scenarios/first-crossing';
+import { EVERYTHING, type Skill } from './skill';
+
+const stage = (id: string, after: string | null, price = 0): Stage => ({
+  scenario: { ...FIRST_CROSSING, id, name: id.toUpperCase() },
+  after,
+  price,
+});
+const lesson = (id: string, after: string | null, ...offers: Skill[]): Stage => {
+  const { scenario } = stage(id, after);
+  return { scenario: { ...scenario, achievements: {}, lesson: { offers } }, after, price: 0 };
+};
+const TREE = [
+  lesson('plank', null, 'build', 'timber'),
+  stage('gap', 'plank'),
+  lesson('bends', 'gap', 'bend'),
+  stage('river', 'bends'),
+  stage('hill', 'gap', 2),
+] as const;
+const COUNT = Object.keys(FIRST_CROSSING.achievements).length;
+/** The first so many achievements earned, and the others missed. */
+const earning = (count: number) =>
+  Array.from({ length: COUNT }, (_, i) => (i < count ? ('earned' as const) : ('missed' as const)));
+
+/** In one of the scenarios, with what was saved before. */
+function start(at: number, ...passed: string[]) {
+  const saved = new Map<string, string>();
+  const storage = () => ({
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+  });
+  const progress = new ProgressStore(storage);
+  for (const id of passed) progress.addPass(id, []);
+  const { scenario } = TREE[at] ?? TREE[0];
+  const enter = () => new Journey(scenario, TREE, new ProgressStore(storage), new DevMode(storage));
+  return { journey: enter(), enter };
+}
+
+test('a pass is kept, leads on, and tells what it opened until the test has gone', () => {
+  const { journey, enter } = start(1, 'plank');
+  expect(journey.kept.passed).toBe(false);
+  expect(journey.opened).toEqual([]);
+  expect(journey.next).toBeNull();
+
+  expect(journey.pass(earning(2))).toBe(true);
+  expect(journey.kept).toEqual({
+    passed: true,
+    achievements: earning(2).map((standing) => standing === 'earned'),
+  });
+  expect(journey.opened).toEqual(['BENDS', 'HILL (for 2 achievement points)']);
+  expect(journey.next?.name).toBe('BENDS');
+  expect(journey.overview.points).toBe(2);
+  // The same again adds nothing, and is no reason to forget what the first one opened.
+  expect(journey.pass(earning(1))).toBe(false);
+  expect(journey.opened).toHaveLength(2);
+
+  journey.leaveTest();
+  expect(journey.opened).toEqual([]);
+  expect(enter().kept.passed).toBe(true);
+});
+
+test('a skipped lesson leads on, and brings what it teaches at once', () => {
+  const { journey } = start(1, 'plank', 'gap');
+  expect([...journey.offer]).toEqual(['build', 'timber']);
+  expect(journey.next?.name).toBe('BENDS');
+  journey.skip('bends');
+  expect([...journey.offer]).toEqual(['build', 'timber', 'bend']);
+  expect(journey.next?.name).toBe('RIVER');
+});
+
+test('a scenario is bought for its price, if there are enough points', () => {
+  const { journey } = start(1, 'plank');
+  journey.pass(earning(1));
+  journey.buy('hill');
+  expect(journey.overview.points).toBe(1);
+  journey.pass(earning(3));
+  journey.buy('hill');
+  expect(journey.overview.points).toBe(1);
+});
+
+test('nothing on offer is taken away before the player leaves', () => {
+  const { journey, enter } = start(1, 'plank');
+  journey.switchDev('unlocked');
+  expect(journey.offer).toEqual(EVERYTHING);
+  expect(journey.overview).toMatchObject({ dev: 'unlocked', hasAll: true });
+  journey.switchDev('off');
+  expect(journey.offer).toEqual(EVERYTHING);
+  expect([...enter().offer]).toEqual(['build', 'timber']);
+});
+
+test('a lesson keeps to what it is about, until everything is asked for', () => {
+  const { journey } = start(0);
+  journey.switchDev('unlocked');
+  expect([...journey.offer]).toEqual(['build', 'timber']);
+  expect(journey.overview.hasAll).toBe(false);
+  journey.offerEverything();
+  expect(journey.overview.hasAll).toBe(true);
+});
+
+test('clearing starts as a new player, and locks what dev mode had opened', () => {
+  const { journey, enter } = start(1, 'plank');
+  journey.pass(earning(2));
+  journey.switchDev('unlocked');
+  journey.clear();
+  expect(journey.kept.passed).toBe(false);
+  expect(journey.overview).toMatchObject({ points: 0, dev: 'on' });
+  expect([...enter().offer]).toEqual([]);
+});
