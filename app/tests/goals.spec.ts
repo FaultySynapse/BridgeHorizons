@@ -278,9 +278,11 @@ test('the verdict does not move the controls for playback on phones', async ({ p
   await runTest(page);
   const controls = page.getByRole('region', { name: 'Playback' });
   for (const [width, height] of [
+    [320, 568],
     [360, 640],
     [390, 844],
-    [844, 390],
+    [568, 320],
+    [734, 340],
     [932, 430],
   ] as const) {
     await page.setViewportSize({ width, height });
@@ -291,7 +293,20 @@ test('the verdict does not move the controls for playback on phones', async ({ p
     await expect(verdict(page)).toBeVisible();
     expect.soft(await controls.boundingBox(), `${width}×${height}`).toEqual(before);
     await expect(controls.getByRole('button', { name: 'Fit' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: /^Next: / })).toBeInViewport({ ratio: 1 });
   }
+});
+
+test('the buttons at the top stay in one row with a large budget on a phone held sideways', async ({
+  page,
+}) => {
+  await startWith(page, { 'soft-banks': [], 'rolling-valley': [] });
+  await page.setViewportSize({ width: 734, height: 340 });
+  await page.goto('./?scenario=mud-flats');
+  await expect(page.getByText('of $16,000', { exact: true })).toBeVisible();
+  const first = await page.getByRole('button', { name: 'Scenario', exact: true }).boundingBox();
+  const last = await page.locator('.manual-button').boundingBox();
+  expect(last?.y).toBe(first?.y);
 });
 
 test('shows which button the keys are on', async ({ page }) => {

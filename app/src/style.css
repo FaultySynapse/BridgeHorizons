@@ -50,9 +50,12 @@ body {
   position: fixed;
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
-  /* The header, what it opens, the view and the dock. The second and the last scroll if they do not fit. */
+  /*
+   * The header, what it opens, the view and the dock. What opens scrolls before the dock does, so that the
+   * controls stay on screen.
+   */
   display: grid;
-  grid-template: auto minmax(0, max-content) 1fr auto / minmax(0, 1fr);
+  grid-template: auto minmax(0, max-content) 1fr max-content / minmax(0, 1fr);
   padding: 1rem;
   pointer-events: none;
 }
@@ -141,6 +144,8 @@ body {
   /* For the edges of the plates in it. */
   box-sizing: border-box;
   padding: 4px 0;
+  /* Leaves room for what is above it. */
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 10.5rem);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -599,8 +604,13 @@ body {
 
 .verdict {
   --sign: var(--sign-red);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
   margin: 0;
   padding: 0.5rem 1rem;
+  text-align: center;
 }
 
 .verdict[data-verdict="passed"] {
@@ -608,7 +618,7 @@ body {
 }
 
 .verdict .sign-button {
-  margin-left: 0.5rem;
+  flex: none;
   pointer-events: auto;
   text-decoration: none;
 }
@@ -963,7 +973,7 @@ body {
 @media (max-width: 34.99rem) {
   #ui {
     /* The second row always has room for the button for the goals. */
-    grid-template-rows: auto minmax(calc(44px + 0.5rem), auto) minmax(0, max-content) 1fr auto;
+    grid-template-rows: auto minmax(calc(44px + 0.5rem), auto) minmax(0, max-content) 1fr max-content;
   }
 
   /* The rest of the row is for that button. */
@@ -987,6 +997,13 @@ body {
   /* An open drawer leaves less of the view, so the explanation makes way. */
   #ui:has(> .drawer:not([hidden])) .legend p {
     display: none;
+  }
+}
+
+/* The way on goes below the verdict, where there is no room beside it. */
+@media (max-width: 34.99rem) {
+  .verdict {
+    flex-direction: column;
   }
 }
 
@@ -1128,6 +1145,20 @@ body {
     margin: 0 auto 0 0.5rem;
     padding: 0.375rem 0.75rem;
     font-size: 0.875rem;
+  }
+
+  .verdict:has(.sign-button) {
+    padding-block: 0;
+  }
+
+  /* So that all of it stays in one row with the prices of the largest levels. */
+  #ui > header {
+    gap: 0.375rem;
+  }
+
+  .goals-button,
+  .hud button {
+    padding-inline: 0.5rem;
   }
 }
 
