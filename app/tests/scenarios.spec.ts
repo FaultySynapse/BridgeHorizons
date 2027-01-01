@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   dragMouse,
-  draw,
   drawStrongBridge,
+  openPassing,
   press,
   screenshot,
   settledCost,
@@ -41,8 +41,7 @@ test('passing a scenario opens the next, and says what costs points', async ({ p
   await press(page, 'Scenario');
 
   // Of timber, which is all that a new player has.
-  await draw(page, 0.07, 0.93, 0.5);
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  await openPassing(page);
   await press(page, 'Test');
   await expect(timeline(page)).toBeVisible();
   const end = await wholeTest(page);
@@ -218,7 +217,7 @@ test('dev mode builds example bridges that pass, and undo brings back what was t
 test('clearing progress asks first, then starts again and keeps the bridges', async ({ page }) => {
   await startWith(page, { 'first-crossing': ['thrifty'], 'heavy-load': ['timber'] });
   await open(page);
-  await drawStrongBridge(page);
+  await openPassing(page);
   const cost = page.getByText(/^Cost \$[1-9]/);
   await expect(cost).toBeVisible();
   // A test that was passed is still on screen, and must not count again.

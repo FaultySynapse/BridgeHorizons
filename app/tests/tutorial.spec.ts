@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { press, startAnew, startDrag, wholeTest } from './drawing';
+import { draw, press, startAnew, startDrag, wholeTest } from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
@@ -102,6 +102,25 @@ test('a challenge has what it brings, and the next one keeps it', async ({ page 
   await expect(page.getByText('Cost $0')).toBeVisible();
   await press(page, 'Build');
   await expect(material).toBeHidden();
+});
+
+test('First crossing takes a beam that is thick at the banks and thin in the middle', async ({
+  page,
+}) => {
+  await startAnew(page, 'plank', 'prop-it-up');
+  await page.goto('./?scenario=first-crossing');
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  // A metre or two onto each bank. Further costs more, for nothing.
+  await draw(page, 0.14, 0.86, 0.5);
+  const over = page.getByRole('img', { name: 'Over budget' });
+  await expect(over).toBeVisible();
+  const height = page.locator('.member output.heights');
+  while ((await height.textContent()) !== 'Height 0.3 m') await press(page, 'Lower');
+  await expect(over).toBeVisible();
+  await page.getByRole('combobox', { name: 'Height profile' }).selectOption('arched');
+  await expect(over).toBeHidden();
+  await runTest(page);
+  await expect(page.locator('.verdict')).toHaveText(/^Passed/);
 });
 
 test('dev mode gives every tool, in a lesson only when asked', async ({ page }) => {

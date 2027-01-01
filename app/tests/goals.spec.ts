@@ -3,11 +3,11 @@ import {
   draw,
   drawBridge,
   drawStrongBridge,
+  openPassing,
   openWithTruck,
   press,
   startBeforeHeavyLoad,
   startWith,
-  thicken,
   wholeTest,
 } from './drawing';
 
@@ -40,7 +40,7 @@ test('says while building what the design rules out', async ({ page }) => {
   await drawStrongBridge(page);
   await press(page, 'Scenario');
   await expect(mark(page, /timber/)).toHaveAccessibleName('missed');
-  await expect(mark(page, /\$850/)).toHaveAccessibleName('missed');
+  await expect(mark(page, /\$950/)).toHaveAccessibleName('missed');
   // Steel is bolted to the concrete banks until the player chooses otherwise.
   await expect(mark(page, /bolted/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('open');
@@ -68,9 +68,9 @@ test('says while building that the bridge is in the way of what passes below', a
 });
 
 test('a bridge that carries the vehicle passes, once playback gets there', async ({ page }) => {
-  await drawStrongBridge(page);
+  await openPassing(page);
   await runTest(page);
-  await expect(verdict(page)).toHaveText(/^Passed, with 1 of 5 achievements/);
+  await expect(verdict(page)).toHaveText(/^Passed, with 2 of 5 achievements/);
   await expect(mark(page, /across/)).toHaveAccessibleName('done');
   await expect(mark(page, /stress/)).toHaveAccessibleName('done');
   // Going back takes the verdict away again.
@@ -84,15 +84,15 @@ test('a bridge that carries the vehicle passes, once playback gets there', async
 
 test('what a test earned is kept for other designs and the next visit', async ({ page }) => {
   const line = (text: RegExp) => goals(page).getByRole('listitem').filter({ hasText: text });
-  await drawStrongBridge(page);
+  await openPassing(page);
   await press(page, 'Scenario');
   await expect(goals(page).getByText('Earned')).toHaveCount(0);
   await runTest(page);
   await expect(goals(page).getByText('Passed')).toBeVisible();
   await expect(line(/stress/)).toContainText('Earned');
-  await expect(line(/timber/)).not.toContainText('Earned');
+  await expect(line(/bolted/)).not.toContainText('Earned');
   await expect(line(/stress/).locator('.medal[data-earned]')).toBeVisible();
-  await expect(goals(page).locator('.medal[data-earned]')).toHaveCount(1);
+  await expect(goals(page).locator('.medal[data-earned]')).toHaveCount(2);
 
   await page.reload();
   // The design is still there. Take it away.
@@ -104,7 +104,7 @@ test('what a test earned is kept for other designs and the next visit', async ({
   await expect(line(/stress/)).toContainText('Earned');
   // The new design still has to earn it for itself.
   await expect(mark(page, /stress/)).toHaveAccessibleName('open');
-  await expect(goals(page).getByText('Earned')).toHaveCount(1);
+  await expect(goals(page).getByText('Earned')).toHaveCount(2);
 });
 
 test('opens by itself when a test adds something, and points that out for a while', async ({
@@ -112,8 +112,7 @@ test('opens by itself when a test adds something, and points that out for a whil
 }) => {
   const fresh = goals(page).locator('[data-new]');
   await startBeforeHeavyLoad(page);
-  await page.reload();
-  await drawBridge(page, 'timber');
+  await openPassing(page);
   await expect(goals(page)).toBeHidden();
   await runTest(page);
   await expect(goals(page)).toBeVisible();
@@ -134,8 +133,7 @@ test('opens by itself when a test adds something, and points that out for a whil
 
 test('points out only the achievement that is new, in place of the cost', async ({ page }) => {
   await startWith(page, { 'first-crossing': ['thrifty', 'timber'] });
-  await page.reload();
-  await drawStrongBridge(page);
+  await openPassing(page);
   await page.getByRole('button', { name: /^Cost / }).click();
   await runTest(page);
   await expect(goals(page).locator('[data-new]')).toHaveText([/stress.*Earned/]);
@@ -148,8 +146,7 @@ for (const [width, height] of [
 ] as const) {
   test(`scrolls to a new achievement at ${width}×${height}`, async ({ page }) => {
     await startWith(page, { 'first-crossing': ['thrifty', 'timber'] });
-    await page.reload();
-    await drawStrongBridge(page);
+    await openPassing(page);
     await page.setViewportSize({ width, height });
     await runTest(page);
     const fresh = goals(page).locator('li[data-new]');
@@ -199,7 +196,7 @@ for (const [motion, name] of [
 }
 
 test('nothing is kept before playback shows it', async ({ page }) => {
-  await drawStrongBridge(page);
+  await openPassing(page);
   await press(page, 'Scenario');
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await press(page, 'Test');
@@ -208,13 +205,13 @@ test('nothing is kept before playback shows it', async ({ page }) => {
   await timeline(page).fill('2');
   await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(0);
   await timeline(page).fill(end);
-  await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(2);
+  await expect(goals(page).getByText(/Passed|Earned/)).toHaveCount(3);
 });
 
 test('a bridge that drops the vehicle does not pass', async ({ page }) => {
   await drawBridge(page);
   await runTest(page);
-  await expect(verdict(page)).toHaveText('Not passed: The vehicle fell');
+  await expect(verdict(page)).toHaveText(/^Not passed: The vehicle fell/);
   await press(page, 'Scenario');
   await expect(mark(page, /across/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('missed');
@@ -223,10 +220,10 @@ test('a bridge that drops the vehicle does not pass', async ({ page }) => {
 
 test('a bridge over budget holds in the test, but does not pass', async ({ page }) => {
   const cross = page.getByRole('img', { name: 'Over budget' });
-  await drawStrongBridge(page);
-  await expect(page.getByText(/^of \$9.000$/)).toBeVisible();
+  await openPassing(page);
+  await expect(page.getByText(/^of \$1.300$/)).toBeVisible();
   await expect(cross).toBeHidden();
-  await thicken(page);
+  await drawStrongBridge(page);
   // Known before any test.
   await expect(cross).toBeVisible();
   await press(page, 'Scenario');
@@ -242,8 +239,7 @@ test('a bridge over budget holds in the test, but does not pass', async ({ page 
 
 test('the list and the verdict fit on a narrow phone', async ({ page }) => {
   await startBeforeHeavyLoad(page);
-  await page.reload();
-  await drawStrongBridge(page);
+  await openPassing(page);
   await runTest(page);
   await page.setViewportSize({ width: 320, height: 640 });
   const button = await page.getByRole('button', { name: 'Scenario', exact: true }).boundingBox();
@@ -264,8 +260,7 @@ test('the list and the verdict fit on a narrow phone', async ({ page }) => {
 
 test('the layers do not cover the verdict on a phone held sideways', async ({ page }) => {
   await startBeforeHeavyLoad(page);
-  await page.reload();
-  await drawStrongBridge(page);
+  await openPassing(page);
   await runTest(page);
   await expect(verdict(page).getByRole('link', { name: 'Next: Heavy load' })).toBeVisible();
   for (const [width, height] of [
@@ -282,8 +277,7 @@ test('the layers do not cover the verdict on a phone held sideways', async ({ pa
 
 test('the verdict does not move the controls for playback on phones', async ({ page }) => {
   await startBeforeHeavyLoad(page);
-  await page.reload();
-  await drawStrongBridge(page);
+  await openPassing(page);
   await runTest(page);
   const controls = page.getByRole('region', { name: 'Playback' });
   for (const [width, height] of [

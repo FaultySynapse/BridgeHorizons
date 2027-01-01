@@ -22,12 +22,12 @@ Players learn one tool at a time, from situations that call for it, between chal
 | --- | --- | --- |
 | Plank, a lesson | Draw across a gap. A thicker plank is stronger | Drawing in timber, height, deleting |
 | Prop it up, a lesson | Support from below beats a thicker deck | Bending |
-| First crossing | Stress shows where material is needed | Layers, test loads |
+| First crossing | Stress shows where material is needed, and where to spare it | Layers, test loads, uneven thickness |
 | Heavy load | An arch carries what a beam cannot | Concrete, choosing the road |
-| Middle pier | Two short spans beat one long one | Steel, uneven thickness, sides |
+| Middle pier | Two short spans beat one long one | Steel, sides |
 | Long gap | With nothing to stand on, hang the deck | Cable, trimming |
 | Step up | How parts are joined costs money too | Joints, circles and other shapes |
-| Soft banks | Weak ground needs a light bridge and a spread load | |
+| Soft banks | Do not lie on weak ground, but reach into it | |
 | Rolling valley | Choose where to stand | Selecting many |
 | Mud flats | Go down to firm ground, or spread out on the mud | Patterns |
 | Rocky gorge | Tall supports or one huge span | |
@@ -35,7 +35,8 @@ Players learn one tool at a time, from situations that call for it, between chal
 What works now, as a placeholder:
 
 - Plank is over 22 m. As thick as it comes, it breaks under the truck, and one step thicker holds. In Prop it up a thin deck over 24 m breaks and cannot be made thicker. An arch or props below it hold.
-- In First crossing, Middle pier, Long gap and Soft banks an easy bridge passes without the idea. They still need [limits](https://github.com/FaultySynapse/BridgeHorizons/issues/264) that stop it, and choosing the road, cable and the other tools still need situations that call for them.
+- In First crossing a beam of one thickness breaks or is over the budget. Thick at the banks and thin in the middle it holds, and the other way around it breaks. On Soft banks a beam that lies on the clay slides off or costs too much, and one that bends down into it holds.
+- In Middle pier and Long gap an easy bridge passes without the idea. They still need [limits](https://github.com/FaultySynapse/BridgeHorizons/issues/264) that stop it, and choosing the road, cable and the other tools still need situations that call for them.
 - Each challenge can be passed with what the way to it brings. Some of its achievements take a tool or material from another branch, so they are for coming back.
 - What is not on offer does not show. The [manual](building.md) still describes everything, for those who look, and says which materials are there now. With one material there is no material to pick, and a member that cannot be bent yet can still be made longer.
 - A pass leads straight to the next level, with a button beside the verdict. It does so after challenges too.

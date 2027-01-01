@@ -35,13 +35,18 @@ export interface Stage {
 export const TREE: readonly [Stage, ...Stage[]] = [
   { scenario: PLANK, after: null, price: 0 },
   { scenario: PROP_IT_UP, after: PLANK.id, price: 0 },
-  { scenario: FIRST_CROSSING, after: PROP_IT_UP.id, price: 0, brings: ['layers', 'load'] },
+  {
+    scenario: FIRST_CROSSING,
+    after: PROP_IT_UP.id,
+    price: 0,
+    brings: ['layers', 'load', 'profile'],
+  },
   { scenario: HEAVY_LOAD, after: FIRST_CROSSING.id, price: 0, brings: ['concrete', 'road'] },
   {
     scenario: MIDDLE_PIER,
     after: HEAVY_LOAD.id,
     price: 3,
-    brings: ['steel', 'profile', 'side'],
+    brings: ['steel', 'side'],
   },
   { scenario: LONG_GAP, after: MIDDLE_PIER.id, price: 0, brings: ['cable', 'trim'] },
   { scenario: STEP_UP, after: HEAVY_LOAD.id, price: 2, brings: ['joint', 'shape'] },

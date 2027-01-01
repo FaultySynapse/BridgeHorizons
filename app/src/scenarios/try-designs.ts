@@ -10,7 +10,7 @@ import { challengeOf, type Scenario } from './scenario';
 
 const TIME = { timeout: 240_000 };
 
-async function reportOf(scenario: Scenario, structure: Structure) {
+export async function reportOf(scenario: Scenario, structure: Structure) {
   const challenge = challengeOf(scenario);
   const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge };
   return (await testInPlace(structure, setting)).report;

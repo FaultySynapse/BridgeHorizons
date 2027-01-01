@@ -17,8 +17,8 @@ import { ROLLING_VALLEY } from './rolling-valley';
 import { challengeOf, clearancesOf, type Scenario } from './scenario';
 import { SOFT_BANKS } from './soft-banks';
 import { type Stage, TREE } from './tree';
-import { testExamples } from './try-designs';
-import { CAR } from './vehicles';
+import { reportOf, testExamples } from './try-designs';
+import { CAR, VAN } from './vehicles';
 
 /** These take long, so they have test files of their own. */
 const TRIED_ELSEWHERE = [ROLLING_VALLEY, MUD_FLATS, ROCKY_GORGE];
@@ -59,14 +59,32 @@ async function tryBeam(
   return (await testInPlace({ members, joints: [] }, setting)).report;
 }
 
-test.each(['timber', 'steel'] as const)(
-  'a plain beam of %s carries the car',
-  { timeout: 60_000 },
-  async (material) => {
-    const stage = { scenario: FIRST_CROSSING, after: null, price: 0 };
-    expect((await tryBeam(stage, material)).verdict).toBe('passed');
-  },
-);
+test('in First crossing, thickness has to go where the stress is', {
+  timeout: 60_000,
+}, async () => {
+  const shaped = (ends: number, middle: number) => [
+    member('timber', 'straight', [-11, 0, ends], [0, 0, middle], [11, 0, ends]),
+  ];
+  const partsOf = async (members: Member[]) =>
+    (await reportOf(FIRST_CROSSING, { members, joints: [] })).goal.map(({ type }) => type);
+  // The same all along, it breaks or costs too much.
+  expect(await partsOf([deck(-11, 11, 0.2)])).toEqual(['notMet', 'met']);
+  expect(await partsOf([deck(-11, 11, 0.3)])).toEqual(['met', 'notMet']);
+  // Thin in the middle it holds, and thick in the middle it does not.
+  expect(await partsOf(shaped(0.3, 0.2))).toEqual(['met', 'met']);
+  expect(await partsOf(shaped(0.2, 0.3))).toEqual(['notMet', 'met']);
+});
+
+test('on soft banks, a beam that lies on them slides off or is over the budget', {
+  timeout: 60_000,
+}, async () => {
+  const partsOf = async (height: number) =>
+    (await reportOf(SOFT_BANKS, { members: [deck(-11, 11, height)], joints: [] })).goal.map(
+      ({ type }) => type,
+    );
+  expect((await partsOf(0.3)).slice(0, 2)).toEqual(['notMet', 'met']);
+  expect((await partsOf(0.4)).slice(0, 2)).toEqual(['met', 'notMet']);
+});
 
 // On soft banks it is the ground that fails.
 const HARDER = TRIED_HERE.filter(
@@ -182,28 +200,6 @@ test.each([
   expect(verdict).toBe('failed');
 });
 
-test.each([
-  // The thinnest that hold, and as short as the banks allow.
-  ['first-crossing', 11, 0.2],
-  ['soft-banks', 11, 0.3],
-])(
-  'a plain beam is not cheap enough for a cost target in %s',
-  { timeout: 60_000 },
-  async (id, end, height) => {
-    const { scenario } = TREE.find((stage) => stage.scenario.id === id) ?? TREE[0];
-    const members = [member('timber', 'straight', [-end, 0, height], [end, 0, height])];
-    const setting = {
-      site: scenario.site,
-      width: STRUCTURE_WIDTH,
-      challenge: challengeOf(scenario),
-    };
-    const { report } = await testInPlace({ members, joints: [] }, setting);
-    expect(report.verdict).toBe('passed');
-    const thrifty = Object.keys(scenario.achievements).indexOf('thrifty');
-    expect(report.achievements[thrifty]?.standing).toBe('missed');
-  },
-);
-
 test('cheap steel does not make a plain beam enough over the middle pier', {
   timeout: 60_000,
 }, async () => {
@@ -308,7 +304,7 @@ test('a level can change what the same bridge costs', async () => {
 });
 
 test.each(TREE)('$scenario.name shows the kind of vehicle that it has', ({ scenario }) => {
-  expect(scenario.vehicleLook).toBe(scenario.task.vehicle === CAR ? 'car' : 'truck');
+  expect(scenario.vehicleLook).toBe([CAR, VAN].includes(scenario.task.vehicle) ? 'car' : 'truck');
 });
 
 test('each scenario comes after one that is listed before it, and has an id of its own', () => {

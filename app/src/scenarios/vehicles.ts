@@ -10,6 +10,12 @@ export const CAR: Vehicle = {
   speed: 5,
 };
 
+/** PLACEHOLDER: a loaded van of 4.5 tonnes, three times the car. */
+export const VAN: Vehicle = {
+  ...CAR,
+  axles: CAR.axles.map(({ position, mass }) => ({ position, mass: 3 * mass })),
+};
+
 /**
  * PLACEHOLDER: a loaded truck of 24 tonnes. It goes slowly enough to watch, and not to flip over
  * where an arch leaves the bank.

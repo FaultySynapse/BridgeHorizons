@@ -1,22 +1,28 @@
 import { keepClear, type Scenario, soil } from './scenario';
-import { CAR } from './vehicles';
+import { VAN } from './vehicles';
 
 /**
- * PLACEHOLDER: the first crossing again, but between banks of clay that slide under too much weight,
- * and without concrete. Only for trying out soil. Only its budget and cost targets are tuned (#267).
+ * The first crossing again, but between banks of clay that slide under too much weight, and without
+ * concrete. A thin beam that lies on them slides off, and one that holds is over the budget. One that bends
+ * down into the ground at its ends holds for half of that.
+ *
+ * PLACEHOLDER: only its budget and cost targets are tuned (#264, #267).
  */
 export const SOFT_BANKS: Scenario = {
   id: 'soft-banks',
   name: 'Soft banks',
-  site: { anchors: [soil(-20, -10, 'start'), soil(10, 20, 'end')] },
+  site: {
+    anchors: [soil(-20, -10, 'start'), soil(10, 20, 'end')],
+    supply: { materials: { steel: 0.5 } },
+  },
   backdrop: 'airport',
   materials: ['timber', 'steel', 'cable'],
   task: {
-    vehicle: CAR,
+    vehicle: VAN,
     route: { from: { x: -20, y: 0 }, to: { x: 20, y: 0 } },
     goal: [
       { type: 'vehiclesCross', within: 40 },
-      { type: 'costsAtMost', cost: 3500 },
+      { type: 'costsAtMost', cost: 1750 },
       keepClear('planes', { left: -30, right: 30, bottom: 6, top: 40 }),
     ],
   },
