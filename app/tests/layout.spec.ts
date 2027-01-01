@@ -37,6 +37,7 @@ const PANELS = [
   '.hud',
   '.goals-button',
   '.manual-button',
+  '#ui .skip',
   '.goals',
   '.cost-panel',
   '.layers',
@@ -565,6 +566,18 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
   for (const layer of ['Stress', 'Movement', 'Forces']) await press(page, layer);
   await expectRoomWithGoals(page, 'Test with every layer');
   await expectRoomWithCosts(page, 'Test with every layer');
+});
+
+test('nothing covers anything else in a lesson, with the way past it, at any phone size', async ({
+  page,
+}) => {
+  // This one has layers too.
+  for (const lesson of ['weak-link', 'hang-it']) {
+    await page.goto(`./?scenario=${lesson}`);
+    await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Skip tutorial' })).toBeVisible();
+    await expectRoomWithGoals(page, lesson);
+  }
 });
 
 test('nothing covers anything else while a slow test is worked out, at any phone size', async ({

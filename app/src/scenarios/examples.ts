@@ -1,4 +1,5 @@
 import type { MaterialId, Member, Structure } from '../engine';
+import { LESSON_EXAMPLES } from './lesson-examples';
 import { beam, beside, deck, joined, member, post, props } from './members';
 import type { Scenario } from './scenario';
 
@@ -16,30 +17,7 @@ export interface Example {
  * tests try them all. The cheapest are from the optimizer, see docs/tech/optimizer.md.
  */
 const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
-  plank: [{ name: 'Thick plank', structure: joined([deck(-12, 12, 0.6)]), earns: [] }],
-  'prop-it-up': [
-    {
-      name: 'Arch under the deck',
-      structure: joined([
-        deck(-13, 13, 0.3),
-        member('timber', 'smooth', [-13, -3, 0.5], [0, 0, 0.5], [13, -3, 0.5]),
-      ]),
-      earns: [],
-    },
-    {
-      name: 'Props from both banks',
-      structure: joined([
-        deck(-13, 13, 0.3),
-        ...[-1, 1].map((side) =>
-          beam(0.5, [
-            [13 * side, -3],
-            [4 * side, 0],
-          ]),
-        ),
-      ]),
-      earns: [],
-    },
-  ],
+  ...LESSON_EXAMPLES,
   'first-crossing': [
     {
       name: 'Timber, thick at the banks',
@@ -70,39 +48,6 @@ const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
       name: 'Timber arch',
       structure: joined([member('timber', 'smooth', [-16, -2, 0.7], [0, 1, 0.7], [16, -2, 0.7])]),
       earns: ['thrifty', 'timber'],
-    },
-  ],
-  'which-road': [
-    {
-      name: 'Over the arch',
-      structure: joined([
-        deck(-13, 13, 0.2),
-        {
-          ...member('timber', 'smooth', [-13, -1, 0.5], [0, 2, 0.5], [13, -1, 0.5]),
-          road: true,
-        },
-      ]),
-      earns: [],
-    },
-  ],
-  'hang-it': [
-    {
-      name: 'Two cables from the arch',
-      structure: joined([
-        { ...deck(-13, 13, 0.3), road: true },
-        member('concrete', 'smooth', [-13, -1, 1.2], [0, 5, 1.2], [13, -1, 1.2]),
-        ...[-1, 1].map((side) =>
-          beam(
-            0.1,
-            [
-              [4 * side, 0],
-              [4 * side, 4.4],
-            ],
-            'cable',
-          ),
-        ),
-      ]),
-      earns: [],
     },
   ],
   'middle-pier': [

@@ -112,7 +112,7 @@ test('opens by itself when a test adds something, and points that out for a whil
   page,
 }) => {
   const fresh = goals(page).locator('[data-new]');
-  await startAnew(page, 'plank');
+  await startAnew(page);
   await openPassing(page);
   await expect(goals(page)).toBeHidden();
   await runTest(page);

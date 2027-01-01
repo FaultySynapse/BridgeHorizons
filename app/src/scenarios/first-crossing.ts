@@ -4,9 +4,9 @@ import { VAN } from './vehicles';
 /**
  * A van over a 20 m gap between level banks. A plain beam that holds is over the budget. Stress is highest
  * where it leaves the banks, so one that is thick there and thin in the middle holds for less. The other
- * way around it breaks. It comes before bending, because a thin beam that rises in the middle does too.
+ * way around it breaks. A thin beam that rises in the middle holds too, which is another way through.
  *
- * PLACEHOLDER: only its budget and cost targets are tuned (#264, #267).
+ * PLACEHOLDER: only its budget and cost targets are tuned (#267).
  */
 export const FIRST_CROSSING: Scenario = {
   id: 'first-crossing',

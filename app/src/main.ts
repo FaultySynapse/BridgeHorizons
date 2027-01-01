@@ -1,4 +1,4 @@
-import { scenarioAt, withLessons } from './campaign';
+import { scenarioAt } from './campaign';
 import { hinders, keptClear } from './clearances';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
@@ -111,6 +111,7 @@ import { listenToPointer } from './ui/pointer-input';
 import type { PullActions } from './ui/pull-button';
 import { ScenarioMap } from './ui/scenario-map';
 import { listenToShortcuts } from './ui/shortcuts';
+import { skipLink } from './ui/skip-link';
 import { describeSupply } from './ui/supply-text';
 import { Toolbar } from './ui/toolbar';
 import { WaitPanel } from './ui/wait-panel';
@@ -130,10 +131,7 @@ const LOAD_REACH = 22;
 /** How much of the view the small pictures in a list show, in CSS pixels. */
 const PICTURED = 160;
 
-const progress = new ProgressStore(
-  () => window.localStorage,
-  (all) => withLessons(TREE, all),
-);
+const progress = new ProgressStore(() => window.localStorage);
 const dev = new DevMode(() => window.localStorage);
 // Moving to another one loads the page again, so nothing of the last one can stay behind.
 const designs = new SavedDesigns(() => window.localStorage);
@@ -176,14 +174,7 @@ const hud = new Hud(
 const dock = document.createElement('div');
 dock.className = 'dock';
 ui.append(dock);
-const map = new ScenarioMap(
-  document.body,
-  buyScenario,
-  skipLesson,
-  switchDev,
-  offerEverything,
-  clearProgress,
-);
+const map = new ScenarioMap(document.body, buyScenario, switchDev, offerEverything, clearProgress);
 const goals = new GoalPanel(
   ui,
   header,
@@ -196,6 +187,8 @@ const goals = new GoalPanel(
   lesson ? [] : describeSupply(scenario.materials, site.supply),
   showMap,
 );
+let skip: HTMLAnchorElement | null = null;
+showSkip();
 const exampleList = new ExampleList(buildExample);
 goals.append(exampleList.element);
 showKept();
@@ -541,7 +534,7 @@ function startOf(lesson: Lesson | undefined): Design {
   const { start, selected } = lesson;
   return {
     ...EMPTY_DESIGN,
-    structure: { members: [...start], joints: [] },
+    structure: start,
     selection: selected === undefined ? null : { member: selected, point: null },
   };
 }
@@ -681,13 +674,6 @@ function buyScenario(id: string): void {
   showToolbar();
 }
 
-function skipLesson(id: string): void {
-  journey.skip(id);
-  showKept();
-  showScore();
-  showOffer();
-}
-
 function switchDev(state: DevState): void {
   journey.switchDev(state);
   showExamples();
@@ -717,9 +703,18 @@ function showOffer(): void {
   showHandles();
 }
 
+/** In a lesson, the way past all of them. What it leads to changes with what is open. */
+function showSkip(): void {
+  const before = skip;
+  skip = journey.skip && skipLink(journey.skip);
+  if (!skip) return;
+  if (before) before.replaceWith(skip);
+  else header.append(skip);
+}
+
 function updateMap(): void {
-  const { points, first, lasts, dev, hasAll } = journey.overview;
-  map.update(points, first, lasts, dev, hasAll);
+  showSkip();
+  map.update(journey.overview);
 }
 
 function showKept(): void {
