@@ -427,7 +427,7 @@ export class Shaping implements Pullable {
     if (grip.on === 'whole') {
       // In steps from where it was, so that it can stay off the grid.
       const by = snapToGrid({ x: place.x - start.x, y: place.y - start.y }, fine);
-      return movedBy(start, by);
+      return { x: start.x + by.x, y: start.y + by.y };
     }
     if (isShape(member)) return snapToGrid(place, fine);
     const point = this.options.editor.design.selection?.point ?? 0;

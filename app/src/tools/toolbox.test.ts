@@ -988,6 +988,20 @@ describe('on a finer grid', () => {
     expect(positions(world, 1)).toEqual([at(0.6, 5), at(0.55, 5), at(10.6, 5)]);
   });
 
+  test('a shape that is let go of where it was leaves no undo step', () => {
+    // Its centre is no round number.
+    const stations = [-20, 12.05].map((x) => ({ position: at(x), height: 1 }));
+    const world = fine({
+      ...EMPTY_DESIGN,
+      structure: { members: [{ material: 'steel', curve: 'oval', stations }], joints: [] },
+      selection: { member: 0, point: null },
+    });
+    drag(world, [-3.975, 0], [-3.97, 0]);
+    expect(world.editor.canUndo).toBe(false);
+    drag(world, [-3.975, 0], [-3.875, 0]);
+    expect(positions(world, 0)).toEqual([at(-19.9), at(12.15)]);
+  });
+
   test('a pattern and copies go there too', () => {
     const world = fine();
     world.tools.pick('pattern');
