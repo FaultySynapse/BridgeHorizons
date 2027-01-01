@@ -190,7 +190,8 @@ test.each(LIMITED)(
         : part,
     );
     const challenge = challengeOf({ ...scenario, task: { ...scenario.task, goal } });
-    const setting = { site: testSiteOf(scenario), width: STRUCTURE_WIDTH, challenge };
+    // Without a floor, or so much ground takes minutes to land.
+    const setting = { site: scenario.site, width: STRUCTURE_WIDTH, challenge };
     const ground = scenario.site.anchors.map(({ body }) => body);
     const { report } = await testInPlace({ members: ground, joints: [] }, setting);
     // Ships and boats need water in it.

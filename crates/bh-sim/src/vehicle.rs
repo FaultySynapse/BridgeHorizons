@@ -45,10 +45,6 @@ const CRAWL: f64 = 1.5;
 const CATCH: f64 = 0.3;
 /// Road further below a wheel than this does not count as the bottom of a hop, in metres.
 const DEEP: f64 = 3.0;
-/// Road lies on the ground if it has moved further than `DROPPED` and is held by the ground within
-/// `THICK` of the wheel, in metres. That is more than the height of a deck.
-const DROPPED: f64 = 0.3;
-const THICK: f64 = 1.2;
 /// Wheels no longer reach the ground once it leans over further than this. Cosine of the angle.
 const TIPPED: f64 = 0.4;
 
@@ -142,6 +138,8 @@ pub(crate) struct MovingVehicle {
     time: f64,
     spin: f64,
     state: VehicleState,
+    /// The elements of road that wheels press on, and where.
+    stands_on: Vec<(usize, Vec2)>,
 }
 
 struct Axle {
@@ -222,11 +220,24 @@ impl MovingVehicle {
                 driving: Driving::Crossing,
             },
             axles,
+            stands_on: Vec::new(),
         }
     }
 
     pub fn state(&self) -> &VehicleState {
         &self.state
+    }
+
+    /// The elements of road that wheels press on, and where.
+    pub fn stands_on(&self) -> &[(usize, Vec2)] {
+        &self.stands_on
+    }
+
+    /// Says that the road it stands on has come down.
+    pub fn fall(&mut self) {
+        if self.state.driving == Driving::Crossing {
+            self.state.driving = Driving::Fallen;
+        }
     }
 
     /// Moves on by `duration` seconds and returns what the wheels do to the structure.
@@ -349,11 +360,13 @@ impl MovingVehicle {
                 });
             }
         }
-        let has_fallen = (wheels.iter().zip(&contacts)).any(|(wheel, contact)| {
-            contact.as_ref().is_some_and(|contact| {
-                wheel.pressing > 0.0 && contact.ground.is_road && lies(structure, wheel)
+        self.stands_on = (wheels.iter().zip(&contacts))
+            .filter_map(|(wheel, contact)| {
+                let Contact { ground, pressing } = contact.as_ref()?;
+                let at = ground.at.filter(|_| ground.is_road && *pressing > 0.0)?;
+                Some((at.element, wheel.bottom))
             })
-        });
+            .collect();
         let all_on_far_road =
             (wheels.iter()).all(|w| w.pressing > 0.0 && w.bottom[0] >= self.route.to.x);
 
@@ -364,20 +377,12 @@ impl MovingVehicle {
             velocity: [0, 1].map(|c| velocity[c] + duration * push[c] / self.mass),
             wheels,
             driving: match self.state.driving {
-                Driving::Crossing if has_fallen => Driving::Fallen,
                 Driving::Crossing if all_on_far_road => Driving::Arrived,
                 driving => driving,
             },
         };
         forces
     }
-}
-
-/// Whether the road under a wheel has come down and lies on the ground. Landing holds what does.
-fn lies(structure: &Motion, wheel: &Wheel) -> bool {
-    wheel.shift[0].hypot(wheel.shift[1]) > DROPPED
-        && (structure.holds().iter())
-            .any(|hold| (hold.to[0] - wheel.bottom[0]).hypot(hold.to[1] - wheel.bottom[1]) < THICK)
 }
 
 /// The speed at which it can still slow down for every bend, and stop before a wall.

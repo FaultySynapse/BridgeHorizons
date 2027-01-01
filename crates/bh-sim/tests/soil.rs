@@ -152,10 +152,13 @@ fn soil_carries_all_of_the_weight_and_moves_little_under_it() {
     }
 }
 
+fn level(material: MaterialId, height: f64, end: f64) -> Member {
+    straight(material, [(-end, 0.0), (end, 0.0)], height)
+}
+
 /// Drives a van of 4.5 tonnes over a beam, and tells whether it got across and where everything is at the end.
-fn cross(material: MaterialId, height: f64, end: f64, floor: Option<f64>) -> (bool, Vec<Vec2>) {
+fn cross(members: Vec<Member>, floor: Option<f64>) -> (bool, Vec<Vec2>) {
     let site = Site { floor, ..banks() };
-    let beam = straight(material, [(-end, 0.0), (end, 0.0)], height);
     let axle = |position, mass| Axle { position, mass };
     let van = Vehicle {
         axles: vec![axle(0.0, 2250.0), axle(2.6, 2250.0)],
@@ -166,8 +169,7 @@ fn cross(material: MaterialId, height: f64, end: f64, floor: Option<f64>) -> (bo
         from: Point { x: -18.0, y: 0.0 },
         to: Point { x: 18.0, y: 0.0 },
     };
-    let mut crossing =
-        Crossing::new(&Structure::from(vec![beam]), &site, 1.0, &van, &route).unwrap();
+    let mut crossing = Crossing::new(&Structure::from(members), &site, 1.0, &van, &route).unwrap();
     for _ in 0..300 {
         crossing.record(1);
         // It has fallen.
@@ -185,7 +187,8 @@ fn the_floor_makes_no_difference_to_a_deck_that_sinks_into_soft_banks() {
         (MaterialId::Steel, 0.15, 10.3),
         (MaterialId::Timber, 0.4, 10.3),
     ] {
-        let [without, with] = [None, Some(-6.5)].map(|floor| cross(material, height, end, floor));
+        let [without, with] =
+            [None, Some(-6.5)].map(|floor| cross(vec![level(material, height, end)], floor));
         assert!(without.0 && without == with, "{material:?}");
         // Far enough to count as falling, if it did not rest on anything.
         let moved = without.1.iter().map(|u| u[0].hypot(u[1]));
@@ -195,7 +198,14 @@ fn the_floor_makes_no_difference_to_a_deck_that_sinks_into_soft_banks() {
 
 #[test]
 fn a_deck_that_is_too_thin_for_soft_banks_fails_with_a_floor_below_as_well() {
-    assert!(!cross(MaterialId::Steel, 0.1, 11.0, Some(-6.5)).0);
+    assert!(!cross(vec![level(MaterialId::Steel, 0.1, 11.0)], Some(-6.5)).0);
+}
+
+#[test]
+fn a_vehicle_gets_past_debris_beside_a_deck_that_stands() {
+    let plank = straight(MaterialId::Timber, [(-11.1, 1.5), (-10.1, 1.5)], 0.2);
+    let deck = level(MaterialId::Steel, 0.15, 11.0);
+    assert!(cross(vec![deck, plank], Some(-6.5)).0);
 }
 
 #[test]

@@ -27,6 +27,10 @@ use crate::{
 /// A step ends when no node is thought to be further than this from its true place, as a share
 /// of the size of its elements. That is about the error in strain, and concrete cracks at 1e-4.
 const TOLERANCE: f64 = 1e-8;
+/// Good enough instead, once something has fallen onto what holds it and `ROUGH_AFTER` factorisations
+/// have not been enough. Thin parts that buckle as they land would take several times longer.
+const ROUGH: f64 = 1e-4;
+const ROUGH_AFTER: usize = 4;
 /// Solving with a kept factorisation until this many more tries would be needed is cheaper than
 /// making a new one.
 const PATIENCE: f64 = 8.0;
@@ -247,11 +251,6 @@ impl Motion {
         // again once those get too many.
         self.holds = holds;
         Ok(())
-    }
-
-    /// What holds single nodes from outside, in the order of these nodes.
-    pub fn holds(&self) -> &[Hold] {
-        &self.holds
     }
 
     fn elements_of(
@@ -913,7 +912,8 @@ impl Motion {
                 unbalanced = self.unbalanced(step, &u);
                 continue;
             }
-            if size <= TOLERANCE {
+            let is_rough = !self.holds.is_empty() && MAX_FACTORS - factors_left > ROUGH_AFTER;
+            if size <= if is_rough { ROUGH } else { TOLERANCE } {
                 self.factor = Some(factor);
                 return Some(u);
             }

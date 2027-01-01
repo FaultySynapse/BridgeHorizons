@@ -192,6 +192,21 @@ fn what_still_hangs_on_a_bank_lands_on_the_floor() {
 }
 
 #[test]
+fn what_falls_from_just_above_the_ground_stays_on_it() {
+    for above in [0.05, 0.3] {
+        let plank = straight(
+            MaterialId::Timber,
+            &[(-14.0, above + 0.1, 0.2), (-12.0, above + 0.1, 0.2)],
+        );
+        let mut run = start(vec![plank], &gap(Some(-7.0)));
+        run.record(60, &mut OwnWeightOnly);
+        // At most about half a metre deep.
+        let highest = run.structure().displacements()[0][1];
+        assert!(highest > -0.9, "{above}: {highest}");
+    }
+}
+
+#[test]
 fn a_structure_that_stands_is_not_changed_by_what_is_below() {
     // Just above the floor.
     let beam = || straight(MaterialId::Steel, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
@@ -244,9 +259,12 @@ fn drives_over(deck: Member, kilograms: f64, floor: f64) -> (Driving, f64) {
 fn a_vehicle_that_drives_over_a_wreck_does_not_arrive() {
     let level = |material, height| straight(material, &[(-13.0, 0.0, height), (13.0, 0.0, height)]);
     // One breaks by itself, and the other bends down to the floor.
+    // The last is as deep as a truss, and touches neither bank.
+    let short = straight(MaterialId::Timber, &[(-9.8, -1.0, 2.0), (9.8, -1.0, 2.0)]);
     for (deck, kilograms, floor) in [
         (level(MaterialId::Concrete, 0.5), 2250.0, -0.9),
         (level(MaterialId::Steel, 0.15), 15e3, -3.0),
+        (short, 2250.0, -2.5),
     ] {
         let (driving, height) = drives_over(deck, kilograms, floor);
         assert_eq!(driving, Driving::Fallen);

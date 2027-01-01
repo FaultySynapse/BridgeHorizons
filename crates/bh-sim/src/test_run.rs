@@ -255,6 +255,11 @@ impl TestRun {
         Ok(())
     }
 
+    /// Whether the road at a place on this element has come down and lies on the ground.
+    pub(crate) fn has_brought_down(&self, element: usize, at: Vec2) -> bool {
+        self.landing.has_brought_down(&self.motion, element, at)
+    }
+
     /// How much of its weight the structure feels, at a time in seconds.
     fn weight_share(&self, time: f64) -> f64 {
         if self.eases_in {

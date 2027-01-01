@@ -29,10 +29,9 @@ const LET_GO: u32 = 12;
 /// same. It lands on the ground of the anchors only once it has moved this far, which is further than a
 /// deck goes with soft ground that slides.
 const HANGING: f64 = 3.0;
-/// What starts to fall from deeper than this in the ground of an anchor, in metres, such as a strut that
-/// was built into a bank, passes through that. Caught on the edge of a bank, a truss of thin steel took
-/// more than twice as long to work out.
-const BURIED: f64 = 0.1;
+/// Road that is still held up lies on the ground if its own piece is held there within this distance, in
+/// metres. That is more than the height of most decks.
+const NEAR: f64 = 1.2;
 /// How far ground moves before its surface is looked at again, in metres.
 const STALE: f64 = 0.02;
 /// How far the land goes on at both ends, in metres.
@@ -95,19 +94,15 @@ impl Landing {
         }
         let before = self.sunk.len();
         for node in before..motion.displacements().len() {
+            if !has_begun {
+                self.sunk.push(None);
+                self.let_go.push(0);
+                continue;
+            }
             // A copy has been where its original was.
-            let original = if has_begun {
-                self.sunk[motion.node_among_first(before, node)]
-            } else {
-                None
-            };
-            self.sunk.push(original);
-            let steps = if has_begun {
-                self.let_go[motion.node_among_first(before, node)]
-            } else {
-                0
-            };
-            self.let_go.push(steps);
+            let original = motion.node_among_first(before, node);
+            self.sunk.push(self.sunk[original]);
+            self.let_go.push(self.let_go[original]);
         }
         let held_up = self.groups.held_up(motion);
         for (steps, is_held_up) in self.let_go.iter_mut().zip(held_up) {
@@ -149,10 +144,7 @@ impl Landing {
                 }
             };
             self.sunk[node] = Some(sunk);
-            // Until it has come out of it.
-            let is_through = |spot: &Spot| sunk > BURIED && spot.surface[1] > floor;
-            let Some(spot) = next_spot.filter(|spot| spot.depth > sunk + GIVE && !is_through(spot))
-            else {
+            let Some(spot) = next_spot.filter(|spot| spot.depth > sunk + GIVE) else {
                 continue;
             };
             let weight = self.groups.weights[node];
@@ -221,6 +213,26 @@ impl Landing {
     /// several times longer to work out than the whole fall, and shows little.
     pub fn spares(&self, element: usize) -> bool {
         self.lies.get(element).is_some_and(|lies| *lies)
+    }
+
+    /// Whether the road at a place on this element has come down and lies on the ground. Either its whole
+    /// piece does, or the part of it below that place.
+    pub fn has_brought_down(&self, motion: &Motion, element: usize, at: Vec2) -> bool {
+        if self.joined.is_empty() {
+            return false;
+        }
+        let node = motion.model().mesh.elements[element].nodes[0];
+        let groups = &self.groups;
+        // A copy from the last break, which is looked at in the next step.
+        let Some(&piece) = groups.of_nodes.get(node) else {
+            return false;
+        };
+        let has_let_go = self.let_go[node] >= LET_GO;
+        (self.joined.iter())
+            .filter(|(other, _)| groups.of_nodes[**other] == piece)
+            .any(|(_, Joined { hold, .. })| {
+                has_let_go || (hold.to[0] - at[0]).hypot(hold.to[1] - at[1]) < NEAR
+            })
     }
 
     /// A piece that still hangs on to the ground it was built on does not count, and nor does what does
