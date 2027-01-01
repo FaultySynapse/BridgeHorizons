@@ -21,7 +21,7 @@ Players learn one tool at a time, from situations that call for it, between chal
 | --- | --- | --- |
 | Plank, a lesson | Draw across a gap. A thicker plank is stronger | Drawing in timber, height, deleting |
 | First crossing | Stress shows where material is needed, and where to spare it | Layers, test loads, uneven thickness |
-| Prop it up, a lesson | Support from below beats a thicker deck | Bending, and picking how fine the grid is |
+| Prop it up, a lesson | Support from below beats a thicker deck | Bending |
 | Heavy load | An arch carries what a beam cannot | Concrete |
 | Which road, a lesson | The player chooses the road, not the game | Choosing the road |
 | Middle pier | Two short spans beat one long one | Steel, sides |

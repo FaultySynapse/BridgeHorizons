@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { dragMouse, drawn, drawStrongBridge, press, screenshot, toggleTool } from './drawing';
+import {
+  dragMouse,
+  drawn,
+  drawStrongBridge,
+  press,
+  screenshot,
+  startAnew,
+  toggleTool,
+} from './drawing';
 
 /** How many colours there are in the open air beside the middle of the view. */
 async function shades(page: Page): Promise<number> {
@@ -85,15 +93,10 @@ test('the grid gets finer while zooming in, until the player fixes it', async ({
   await expect(picker).toBeHidden();
 });
 
-test('a level from before the player can bend members has no button for the grid', async ({
-  page,
-}) => {
+test('the first level already has the button for the grid', async ({ page }) => {
+  await startAnew(page);
   await page.goto('./?scenario=plank');
   await expect(page.getByText('Cost $0')).toBeVisible();
-  await expect(page.locator('.grid-picker')).toBeHidden();
-  // One that the player fixed elsewhere still counts here, so there has to be a way back.
-  await page.evaluate(() => localStorage.setItem('bridge-horizons.grid.1', '0.25'));
-  await page.reload();
-  await expect(page.locator('.grid-picker')).toContainText('0.25 m');
+  await expect(page.locator('.grid-picker .now')).toHaveText('1 m');
   await expect(page.getByRole('combobox', { name: 'Grid' })).toBeVisible();
 });

@@ -539,7 +539,6 @@ const sizes = new ResizeObserver(() => {
 for (const part of [canvas, dock, header, ...panelsOnTop]) sizes.observe(part);
 new ResizeObserver(() => tools.viewResized()).observe(canvas);
 modeSwitch.show(modes.current);
-showGridPicker();
 void showGround();
 showClearances();
 const kept = designs.enter(scenario.id);
@@ -575,7 +574,7 @@ function modeChanged(): void {
   modeSwitch.show(modes.current);
   viewport.soften();
   viewport.setGrid(modes.rules.edit);
-  showGridPicker();
+  gridPicker.hidden = !modes.rules.edit;
   showClearances();
   if (!modes.rules.edit) profiles.cancel();
   // A press that began in one mode must not finish in another. This also shows everything again.
@@ -727,16 +726,8 @@ function clearProgress(): void {
   showToolbar();
 }
 
-/** It comes with bending, which is the first to ask for a fine touch. Until then the grid follows the zoom. */
-function showGridPicker(): void {
-  // One that was fixed before must not stay so without a way back.
-  const isWanted = journey.offer.has('bend') || grid.state.choice !== 'auto';
-  gridPicker.hidden = !modes.rules.edit || !isWanted;
-}
-
 /** After more has come on offer. */
 function showOffer(): void {
-  showGridPicker();
   layers.offer(journey.offer.has('layers'));
   updateMap();
   showToolbar();
