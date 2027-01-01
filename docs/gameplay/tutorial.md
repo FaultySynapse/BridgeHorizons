@@ -31,6 +31,8 @@ Players learn one tool at a time, from situations that call for it, between chal
 | Rolling valley | Choose where to stand | Selecting many |
 | Mud flats | Go down to firm ground, or spread out on the mud | Patterns |
 | Rocky gorge | Tall supports or one huge span | |
+| Shipping lanes | Tall supports buckle, so make them stiff or brace them | |
+| Deep strait | Where nothing can stand below, hold the deck from above | |
 
 What works now, as a placeholder:
 

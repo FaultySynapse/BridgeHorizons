@@ -256,6 +256,66 @@ const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
       earns: ['thrifty', 'concrete', 'shoestring'],
     },
   ],
+  'shipping-lanes': [
+    {
+      name: 'Thin legs with braces',
+      structure: joined([
+        ...onLegs(46, 0.6, 0.2, 0.2),
+        beam(0.2, [
+          [-4, -26],
+          [4, -18],
+        ]),
+        beam(0.2, [
+          [4, -18],
+          [-4, -10],
+        ]),
+      ]),
+      earns: ['thrifty', 'timber', 'shoestring'],
+    },
+    {
+      name: 'Thick legs without',
+      structure: joined(onLegs(47, 0.7, 0.4, 0.3)),
+      earns: ['sturdy', 'timber'],
+    },
+  ],
+  'deep-strait': [
+    {
+      name: 'Tall frame above the deck',
+      structure: joined([deck(-48, 48, 0.5), ...onLedges(0.4), ...frameAbove(10, 0.5, 0.2)]),
+      earns: ['thrifty', 'timber', 'shoestring'],
+    },
+    {
+      name: 'Low, thick frame above the deck',
+      structure: joined([deck(-48, 48, 0.6), ...onLedges(0.5), ...frameAbove(8, 0.7, 0.3)]),
+      earns: ['sturdy', 'timber'],
+    },
+    {
+      name: 'Arch above the deck, with cables',
+      structure: joined([
+        deck(-48, 48, 0.5),
+        ...onLedges(0.5),
+        member('timber', 'smooth', [-28, 0, 0.8], [0, 11, 0.7], [28, 0, 0.8]),
+        ...[
+          [-20, 5],
+          [-12, 9],
+          [-4, 11],
+          [4, 11],
+          [12, 9],
+          [20, 5],
+        ].map(([x = 0, y = 0]) =>
+          beam(
+            0.1,
+            [
+              [x, y],
+              [x, 0],
+            ],
+            'cable',
+          ),
+        ),
+      ]),
+      earns: [],
+    },
+  ],
 };
 
 export function examplesOf({ id }: Scenario): readonly Example[] {
@@ -269,5 +329,50 @@ function onKnoll(thickness: number, prop: number) {
     ...props([-3, -5.5], prop, [-15, -7, 3, 11]),
     post(-23, -8, 0.2),
     post(20, -12, 0.25),
+  ];
+}
+
+/** A deck on two legs between the shipping lanes, and on a prop from each shore. */
+function onLegs(end: number, thickness: number, leg: number, prop: number) {
+  return [
+    deck(-end, end, thickness),
+    ...[-1, 1].flatMap((side) => [
+      post(4 * side, -39, leg),
+      beam(prop, [
+        [33 * side, -12],
+        [30.5 * side, 0],
+      ]),
+    ]),
+  ];
+}
+
+/** A post on the ledge at each side of the strait. */
+function onLedges(height: number) {
+  return [-28, 28].map((x) => post(x, -14, height));
+}
+
+/** Three members that carry the middle of a deck from above, as high as this over it. */
+function frameAbove(high: number, height: number, hanger: number) {
+  return [
+    beam(height, [
+      [-28, 0],
+      [-14, high],
+    ]),
+    beam(height, [
+      [-14, high],
+      [14, high],
+    ]),
+    beam(height, [
+      [14, high],
+      [28, 0],
+    ]),
+    ...[-14, 14].flatMap((x) =>
+      [0, x].map((to) =>
+        beam(hanger, [
+          [x, high],
+          [to, 0],
+        ]),
+      ),
+    ),
   ];
 }

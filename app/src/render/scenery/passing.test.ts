@@ -47,6 +47,21 @@ test.each([
   expect(Math.max(width, height)).toBeGreaterThan(0.4);
 });
 
+test('a ship floats on the water where the ground goes on below it', () => {
+  // A bed 30 m down, between slopes.
+  const outline = new Float64Array([-24, -40, 24, -40, 24, 0, 12, -30, -12, -30, -24, 0]);
+  const bed: Ground = { areas: [{ outline, holes: [] }], material: 'rock' };
+  const deep = { ...place, ...landAround([...GROUND, bed], 2), stream: 20 } as Place;
+  const area = { left: -10, right: 10, bottom: -30, top: -2 };
+  const ships = thatPass(deep, [{ type: 'keepsClear', of: 'ships', area }]);
+  motion.at(0);
+  const box = new Box3();
+  for (const mesh of ships) box.expandByObject(mesh, true);
+  expect(box.min.y).toBeGreaterThan(-13);
+  expect(box.min.y).toBeLessThan(-10);
+  expect(box.max.y).toBeLessThanOrEqual(area.top);
+});
+
 test('nothing is drawn where there is no room above the water, or for traffic', () => {
   const low = { left: -5, right: 5, bottom: -20, top: -13 };
   expect(thatPass(place, [{ type: 'keepsClear', of: 'ships', area: low }])).toEqual([]);
