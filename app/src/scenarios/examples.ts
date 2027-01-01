@@ -159,7 +159,7 @@ const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
         [beside('right', member('steel', 'straight', [-11, -1, 0.1], [0, 2, 0.1], [11, -1, 0.1]))],
         [0, 0, [-10.5, -0.9], 'glued'],
       ),
-      earns: ['thrifty', 'steel'],
+      earns: ['steel'],
     },
   ],
   'rolling-valley': [

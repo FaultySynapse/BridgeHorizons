@@ -6,6 +6,7 @@ import {
   openPassing,
   openWithTruck,
   press,
+  startAnew,
   startBeforeHeavyLoad,
   startWith,
   wholeTest,
@@ -111,7 +112,7 @@ test('opens by itself when a test adds something, and points that out for a whil
   page,
 }) => {
   const fresh = goals(page).locator('[data-new]');
-  await startBeforeHeavyLoad(page);
+  await startAnew(page, 'plank');
   await openPassing(page);
   await expect(goals(page)).toBeHidden();
   await runTest(page);

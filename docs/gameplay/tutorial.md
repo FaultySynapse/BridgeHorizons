@@ -16,13 +16,12 @@ Players learn one tool at a time, from situations that call for it, between chal
 
 - Every level teaches one idea. Most bring one to three new things, and none more except Plank, where there is nothing else. Each is on offer in its level, and everywhere once that is passed. v found the first version "a bit too slow followed by everything", and chose this pace.
 - A lesson offers only what it is about. It can start with a bridge that is almost right, so that one thing is left to do. It has a name and a goal, and no explanation.
-- There are never more than two lessons in a row.
 
 | Level | What it teaches | What it brings |
 | --- | --- | --- |
 | Plank, a lesson | Draw across a gap. A thicker plank is stronger | Drawing in timber, height, deleting |
-| Prop it up, a lesson | Support from below beats a thicker deck | Bending |
 | First crossing | Stress shows where material is needed, and where to spare it | Layers, test loads, uneven thickness |
+| Prop it up, a lesson | Support from below beats a thicker deck | Bending |
 | Heavy load | An arch carries what a beam cannot | Concrete, choosing the road |
 | Middle pier | Two short spans beat one long one | Steel, sides |
 | Long gap | With nothing to stand on, hang the deck | Cable, trimming |
@@ -35,7 +34,7 @@ Players learn one tool at a time, from situations that call for it, between chal
 What works now, as a placeholder:
 
 - Plank is over 22 m. As thick as it comes, it breaks under the truck, and one step thicker holds. In Prop it up a thin deck over 24 m breaks and cannot be made thicker. An arch or props below it hold.
-- In First crossing a beam of one thickness breaks or is over the budget. Thick at the banks and thin in the middle it holds, and the other way around it breaks. On Soft banks a beam that lies on the clay slides off or costs too much, and one that bends down into it holds.
+- In First crossing a straight beam of one thickness breaks or is over the budget. Thick at the banks and thin in the middle it holds, and the other way around it breaks. A thin beam that rises in the middle holds too, so bending comes after it. Coming back with it earns more medals. On Soft banks a beam that lies on the clay slides off or costs too much, and one that bends down into it holds.
 - In Middle pier and Long gap an easy bridge passes without the idea. They still need [limits](https://github.com/FaultySynapse/BridgeHorizons/issues/264) that stop it, and choosing the road, cable and the other tools still need situations that call for them.
 - Each challenge can be passed with what the way to it brings. Some of its achievements take a tool or material from another branch, so they are for coming back.
 - What is not on offer does not show. The [manual](building.md) still describes everything, for those who look, and says which materials are there now. With one material there is no material to pick, and a member that cannot be bent yet can still be made longer.

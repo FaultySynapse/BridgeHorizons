@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, press, startAnew, startDrag, wholeTest } from './drawing';
+import { draw, openPassing, press, startAnew, startDrag, wholeTest } from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
@@ -63,10 +63,11 @@ test('a new player learns to draw and to make it thicker, and goes on to the nex
   await next(page).focus();
   await page.keyboard.press('Enter');
 
-  await expect(page).toHaveURL(/scenario=prop-it-up$/);
-  // The deck is there already.
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
-  expect(await offered(page)).toEqual(['Build']);
+  await expect(page).toHaveURL(/scenario=first-crossing$/);
+  await expect(page.getByText('Cost $0')).toBeVisible();
+  // It brings loads and the layers.
+  expect(await offered(page)).toEqual(['Build', 'Loads']);
+  await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
   await press(page, 'Manual');
   const manual = page.getByRole('dialog', { name: 'Manual' });
   await manual.getByRole('tab', { name: 'Materials' }).click();
@@ -79,14 +80,11 @@ test('a lesson can be skipped, and leads on to the next', async ({ page }) => {
   await openMap(page);
   await expect(map(page).getByRole('button', { name: /^Skip/ })).toHaveCount(1);
   await press(page, 'Skip Plank');
-  await expect(map(page).getByRole('link', { name: 'Prop it up' })).toBeFocused();
-  await press(page, 'Skip Prop it up');
+  await expect(map(page).getByRole('link', { name: 'First crossing' })).toBeFocused();
   await map(page).getByRole('link', { name: 'First crossing' }).click();
   await expect(page).toHaveURL(/scenario=first-crossing$/);
   await expect(page.getByText('Cost $0')).toBeVisible();
-  // It brings loads and the layers.
   expect(await offered(page)).toEqual(['Build', 'Loads']);
-  await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
 });
 
 test('a challenge has what it brings, and the next one keeps it', async ({ page }) => {
@@ -107,7 +105,7 @@ test('a challenge has what it brings, and the next one keeps it', async ({ page 
 test('First crossing takes a beam that is thick at the banks and thin in the middle', async ({
   page,
 }) => {
-  await startAnew(page, 'plank', 'prop-it-up');
+  await startAnew(page, 'plank');
   await page.goto('./?scenario=first-crossing');
   await expect(page.getByText('Cost $0')).toBeVisible();
   // A metre or two onto each bank. Further costs more, for nothing.
@@ -175,7 +173,7 @@ test('a lesson starts afresh each time, and undo keeps what was there', async ({
 test('a bridge of a material that is not learned yet stays, and can still change', async ({
   page,
 }) => {
-  await startAnew(page, 'plank', 'prop-it-up');
+  await startAnew(page, 'plank');
   const stations = [-11, 11].map((x) => ({ position: { x, y: 0 }, height: 0.3 }));
   const design = { members: [{ material: 'steel', curve: 'straight', stations }], joints: [] };
   await page.addInitScript(
@@ -196,19 +194,14 @@ test('a bridge of a material that is not learned yet stays, and can still change
 });
 
 test('the way on follows what is skipped on the map', async ({ page }) => {
-  await startAnew(page);
+  await startAnew(page, 'plank');
   await page.goto('./');
-  await press(page, 'Build');
-  const drag = await startDrag(page, false, 0.12, 0.5);
-  await drag.to(0.88, 0.5);
-  await drag.lift();
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
-  await press(page, 'Higher');
+  await openPassing(page);
   await runTest(page);
   await expect(page.getByRole('link', { name: 'Next: Prop it up' })).toBeVisible();
   await openMap(page);
   await press(page, 'Skip Prop it up');
   await press(page, 'Close');
-  await expect(page.getByRole('link', { name: 'Next: First crossing' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Next: Heavy load' })).toBeVisible();
   await expect(page.locator('.hint')).not.toContainText('New scenario');
 });

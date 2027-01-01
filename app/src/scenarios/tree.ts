@@ -26,7 +26,7 @@ export interface Stage {
 /**
  * Every scenario, each after the one that leads to it. The first is where the game starts.
  *
- * Each teaches one idea and brings little that is new: first two lessons, then challenges.
+ * Each teaches one idea and brings little that is new.
  *
  * PLACEHOLDER: after the heavy load one branch goes over a checkpoint at the middle pier to the long gap.
  * The other goes up the step to the soft banks, and from there to longer gaps over varied ground. The
@@ -34,14 +34,14 @@ export interface Stage {
  */
 export const TREE: readonly [Stage, ...Stage[]] = [
   { scenario: PLANK, after: null, price: 0 },
-  { scenario: PROP_IT_UP, after: PLANK.id, price: 0 },
   {
     scenario: FIRST_CROSSING,
-    after: PROP_IT_UP.id,
+    after: PLANK.id,
     price: 0,
     brings: ['layers', 'load', 'profile'],
   },
-  { scenario: HEAVY_LOAD, after: FIRST_CROSSING.id, price: 0, brings: ['concrete', 'road'] },
+  { scenario: PROP_IT_UP, after: FIRST_CROSSING.id, price: 0 },
+  { scenario: HEAVY_LOAD, after: PROP_IT_UP.id, price: 0, brings: ['concrete', 'road'] },
   {
     scenario: MIDDLE_PIER,
     after: HEAVY_LOAD.id,

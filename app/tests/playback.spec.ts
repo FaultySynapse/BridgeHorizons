@@ -46,7 +46,7 @@ test('asks for something to test when nothing is built', async ({ page }) => {
   await expect(playback(page)).toBeHidden();
 });
 
-test('a car crosses a strong bridge, and nothing breaks', async ({ page }) => {
+test('a van crosses a strong bridge, and nothing breaks', async ({ page }) => {
   await drawStrongBridge(page);
   await runTest(page);
   await expect(playback(page).locator('.marks i')).toHaveCount(0);

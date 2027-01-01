@@ -13,7 +13,7 @@ export const SOFT_BANKS: Scenario = {
   name: 'Soft banks',
   site: {
     anchors: [soil(-20, -10, 'start'), soil(10, 20, 'end')],
-    supply: { materials: { steel: 0.5 } },
+    supply: { materials: { steel: 0.6 } },
   },
   backdrop: 'airport',
   materials: ['timber', 'steel', 'cable'],

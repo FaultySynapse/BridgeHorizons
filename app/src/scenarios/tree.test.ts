@@ -78,12 +78,15 @@ test('in First crossing, thickness has to go where the stress is', {
 test('on soft banks, a beam that lies on them slides off or is over the budget', {
   timeout: 60_000,
 }, async () => {
-  const partsOf = async (height: number) =>
-    (await reportOf(SOFT_BANKS, { members: [deck(-11, 11, height)], joints: [] })).goal.map(
-      ({ type }) => type,
-    );
+  const partsOf = async (height: number, material: MaterialId = 'timber') => {
+    const members = [{ ...deck(-11, 11, height), material }];
+    return (await reportOf(SOFT_BANKS, { members, joints: [] })).goal.map(({ type }) => type);
+  };
   expect((await partsOf(0.3)).slice(0, 2)).toEqual(['notMet', 'met']);
   expect((await partsOf(0.4)).slice(0, 2)).toEqual(['met', 'notMet']);
+  // Steel is stronger, but dear.
+  expect((await partsOf(0.1, 'steel')).slice(0, 2)).toEqual(['notMet', 'met']);
+  expect((await partsOf(0.15, 'steel')).slice(0, 2)).toEqual(['met', 'notMet']);
 });
 
 // On soft banks it is the ground that fails.
@@ -120,6 +123,10 @@ test('the second lesson takes something under the deck', { timeout: 120_000 }, a
   expect(await verdictOf(PROP_IT_UP, [...start, ...props])).toBe('passed');
 });
 
+/** Whether it has no points but those that a height profile makes by itself. */
+const isLevel = (stations: Member['stations']) =>
+  stations.length <= 3 && stations.every(({ position }) => position.y === stations[0]?.position.y);
+
 /** What it takes to build this. The rest of the tools only make it easier. */
 function skillsFor({ members, joints, trims = [] }: Structure): Set<Skill> {
   const skills = new Set<Skill>(['build']);
@@ -127,7 +134,7 @@ function skillsFor({ members, joints, trims = [] }: Structure): Set<Skill> {
     const heights = stations.map(({ height }) => height);
     skills.add(material as Skill);
     if (curve !== 'straight' && curve !== 'smooth') skills.add('shape');
-    else if (curve === 'smooth' || stations.length > 2) skills.add('bend');
+    else if (curve === 'smooth' || !isLevel(stations)) skills.add('bend');
     if (road) skills.add('road');
     if (heights.some((height) => height !== heightsOf(material).usual)) skills.add('height');
     if (new Set(heights).size > 1) skills.add('profile');
@@ -155,6 +162,11 @@ const within = (scenario: Scenario, offer: Offer) =>
 
 test.each(CHALLENGES)('$scenario.name can be passed with what the way to it brings', (stage) => {
   expect(within(stage.scenario, leastOffer(stage))).not.toEqual([]);
+});
+
+test('First crossing comes before bending, which is a way around its idea', () => {
+  const stage = TREE.find(({ scenario }) => scenario === FIRST_CROSSING) ?? TREE[0];
+  expect(leastOffer(stage)).not.toContain('bend');
 });
 
 test('no level brings much at once', () => {
