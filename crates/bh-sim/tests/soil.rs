@@ -187,8 +187,13 @@ fn the_floor_makes_no_difference_to_a_deck_that_sinks_into_soft_banks() {
         (MaterialId::Steel, 0.15, 10.3),
         (MaterialId::Timber, 0.4, 10.3),
     ] {
-        let [without, with] =
-            [None, Some(-6.5)].map(|floor| cross(vec![level(material, height, end)], floor));
+        let deck = || vec![level(material, height, end)];
+        // Side by side, because each takes long.
+        let (without, with) = std::thread::scope(|scope| {
+            let without = scope.spawn(|| cross(deck(), None));
+            let with = cross(deck(), Some(-6.5));
+            (without.join().unwrap(), with)
+        });
         assert!(without.0 && without == with, "{material:?}");
         // Far enough to count as falling, if it did not rest on anything.
         let moved = without.1.iter().map(|u| u[0].hypot(u[1]));

@@ -258,17 +258,18 @@ fn drives_over(deck: Member, kilograms: f64, floor: f64) -> (Driving, f64) {
 #[test]
 fn a_vehicle_that_drives_over_a_wreck_does_not_arrive() {
     let level = |material, height| straight(material, &[(-13.0, 0.0, height), (13.0, 0.0, height)]);
-    // One breaks by itself, and the other bends down to the floor.
-    // The last is as deep as a truss, and touches neither bank.
+    // One breaks by itself, the next bends down to the floor, and the last is as deep as a truss and
+    // touches neither bank. Side by side, because each takes long.
     let short = straight(MaterialId::Timber, &[(-9.8, -1.0, 2.0), (9.8, -1.0, 2.0)]);
-    for (deck, kilograms, floor) in [
-        (level(MaterialId::Concrete, 0.5), 2250.0, -0.9),
-        (level(MaterialId::Steel, 0.15), 15e3, -3.0),
-        (short, 2250.0, -2.5),
-    ] {
+    let check = |deck: Member, kilograms: f64, floor: f64| {
         let (driving, height) = drives_over(deck, kilograms, floor);
         assert_eq!(driving, Driving::Fallen);
         // It went on to the other bank all the same.
         assert!(height > 0.0, "{height}");
-    }
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| check(level(MaterialId::Concrete, 0.5), 2250.0, -0.9));
+        scope.spawn(|| check(level(MaterialId::Steel, 0.15), 15e3, -3.0));
+        scope.spawn(|| check(short, 2250.0, -2.5));
+    });
 }
