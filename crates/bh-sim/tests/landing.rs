@@ -217,12 +217,15 @@ fn what_is_built_into_the_ground_stays_there_when_something_falls() {
     assert!(moved < 1e-4, "{moved}");
 }
 
-/// Whether a van of 4.5 tonnes gets across on a concrete deck that is too weak for itself.
-fn crosses_on_wreck(floor: Option<f64>) -> bool {
-    let deck = straight(MaterialId::Concrete, &[(-13.0, 0.0, 0.5), (13.0, 0.0, 0.5)]);
-    let axle = |position, mass| Axle { position, mass };
-    let van = Vehicle {
-        axles: vec![axle(0.0, 2400.0), axle(2.6, 2100.0)],
+/// Drives a vehicle with this much on each of its two axles over a deck. Tells how far it gets within
+/// 10 s, and how high it is then.
+fn drives_over(deck: Member, kilograms: f64, floor: f64) -> (Driving, f64) {
+    let axle = |position| Axle {
+        position,
+        mass: kilograms,
+    };
+    let vehicle = Vehicle {
+        axles: vec![axle(0.0), axle(2.6)],
         centre_height: 0.6,
         speed: 5.0,
     };
@@ -230,15 +233,24 @@ fn crosses_on_wreck(floor: Option<f64>) -> bool {
         from: Point { x: -15.0, y: 0.0 },
         to: Point { x: 15.0, y: 0.0 },
     };
-    let mut crossing =
-        Crossing::new(&Structure::from(vec![deck]), &gap(floor), 1.0, &van, &route).unwrap();
+    let (structure, site) = (Structure::from(vec![deck]), gap(Some(floor)));
+    let mut crossing = Crossing::new(&structure, &site, 1.0, &vehicle, &route).unwrap();
     crossing.record(300);
-    crossing.vehicle().driving == Driving::Arrived
+    (crossing.vehicle().driving, crossing.vehicle().position[1])
 }
 
-/// PLACEHOLDER: whether that should count as a pass is an open question. See `docs/gameplay/testing.md`.
+/// PLACEHOLDER (#295): whether that should count as a pass.
 #[test]
-fn a_vehicle_can_drive_over_a_wreck_just_below_the_road() {
-    assert!(crosses_on_wreck(Some(-0.9)));
-    assert!(!crosses_on_wreck(Some(-4.0)));
+fn a_vehicle_that_drives_over_a_wreck_does_not_arrive() {
+    let level = |material, height| straight(material, &[(-13.0, 0.0, height), (13.0, 0.0, height)]);
+    // One breaks by itself, and the other bends down to the floor.
+    for (deck, kilograms, floor) in [
+        (level(MaterialId::Concrete, 0.5), 2250.0, -0.9),
+        (level(MaterialId::Steel, 0.15), 15e3, -3.0),
+    ] {
+        let (driving, height) = drives_over(deck, kilograms, floor);
+        assert_eq!(driving, Driving::Fallen);
+        // It went on to the other bank all the same.
+        assert!(height > 0.0, "{height}");
+    }
 }

@@ -249,6 +249,11 @@ impl Motion {
         Ok(())
     }
 
+    /// What holds single nodes from outside, in the order of these nodes.
+    pub fn holds(&self) -> &[Hold] {
+        &self.holds
+    }
+
     fn elements_of(
         &mut self,
         section: usize,

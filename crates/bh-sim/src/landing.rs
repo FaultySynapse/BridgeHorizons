@@ -29,6 +29,10 @@ const LET_GO: u32 = 12;
 /// same. It lands on the ground of the anchors only once it has moved this far, which is further than a
 /// deck goes with soft ground that slides.
 const HANGING: f64 = 3.0;
+/// What starts to fall from deeper than this in the ground of an anchor, in metres, such as a strut that
+/// was built into a bank, passes through that. Caught on the edge of a bank, a truss of thin steel took
+/// more than twice as long to work out.
+const BURIED: f64 = 0.1;
 /// How far ground moves before its surface is looked at again, in metres.
 const STALE: f64 = 0.02;
 /// How far the land goes on at both ends, in metres.
@@ -145,7 +149,10 @@ impl Landing {
                 }
             };
             self.sunk[node] = Some(sunk);
-            let Some(spot) = next_spot.filter(|spot| spot.depth > sunk + GIVE) else {
+            // Until it has come out of it.
+            let is_through = |spot: &Spot| sunk > BURIED && spot.surface[1] > floor;
+            let Some(spot) = next_spot.filter(|spot| spot.depth > sunk + GIVE && !is_through(spot))
+            else {
                 continue;
             };
             let weight = self.groups.weights[node];
