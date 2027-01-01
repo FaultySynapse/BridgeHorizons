@@ -87,7 +87,7 @@ Code: [`crack.rs`](../../crates/bh-fea/src/crack.rs). Call `crack` after each st
 
 ## Landing
 
-Code: [`landing.rs`](../../crates/bh-sim/src/landing.rs), with [`hold.rs`](../../crates/bh-fea/src/hold.rs) for what the solver needs to know.
+Code: [`landing.rs`](../../crates/bh-sim/src/landing.rs), with [`hold.rs`](../../crates/bh-fea/src/hold.rs) for what the solver needs to know and [`land.rs`](../../crates/bh-sim/src/land.rs) for the line of the ground. [Vehicles](vehicle.md#limits) land on the same line.
 
 - **A node that falls into the ground forms a joint with it there**, as v suggested. Each is a soft spring with a damper, so a piece sinks in by a few centimetres and stops without a bounce. It turns about the first node that lands until others do.
 - **A joint slips** when it is pulled along the ground harder than it is pressed on, so pieces slide down steep banks. It lets go once it would hold a piece down.

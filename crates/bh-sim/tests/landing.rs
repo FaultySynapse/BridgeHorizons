@@ -324,3 +324,24 @@ fn a_vehicle_that_falls_comes_to_lie_on_the_ground() {
         assert!(end.velocity[1].abs() < 0.05, "{case}: {end:?}");
     }
 }
+
+#[test]
+fn a_gap_that_a_vehicle_gets_over_is_no_different_with_a_floor_below() {
+    // Its front wheel hangs over the gap for longer than a hop.
+    let truck = vehicle(&[0.0, 1.5, 3.0, 6.0, 7.5, 9.0], 1e4, 1.6, 3.0);
+    let route = Route {
+        from: Point { x: -15.0, y: 0.0 },
+        to: Point { x: 15.0, y: 0.0 },
+    };
+    let halves = [[-15.0, -6.5], [-5.0, 15.0]].map(|[from, to]| {
+        let ends = [(from, 0.0, 1.5), (to, 0.0, 1.5)];
+        straight(MaterialId::Steel, &ends)
+    });
+    let [without, with] = [None, Some(-2.0)].map(|floor| {
+        let structure = Structure::from(halves.to_vec());
+        let mut crossing = Crossing::new(&structure, &gap(floor), 4.0, &truck, &route).unwrap();
+        crossing.record(600).vehicle
+    });
+    assert_eq!(without.last().unwrap().driving, Driving::Arrived);
+    assert!(without == with);
+}
