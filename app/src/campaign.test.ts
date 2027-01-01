@@ -29,8 +29,10 @@ test('the address picks the scenario, unless it is locked or unknown', () => {
   expect(at('?scenario=river', gapWith())).toBe('river');
   const sea = { achievements: [] };
   expect(at('?scenario=sea', { passed: { sea }, bought: {} })).toBe('sea');
-  // It can be bought, but has not been.
-  expect(at('?scenario=hill', gapWith('thrifty', 'sturdy'))).toBe('gap');
+  // It can be bought, but has not been, so the first that is left to pass opens.
+  expect(at('?scenario=hill', gapWith('thrifty', 'sturdy'))).toBe('river');
+  const all = { gap: sea, river: sea, sea };
+  expect(at('?scenario=hill', { passed: all, bought: {} })).toBe('gap');
   expect(at('?scenario=hill', { ...gapWith('thrifty', 'sturdy'), bought: { hill: 2 } })).toBe(
     'hill',
   );
@@ -40,7 +42,7 @@ test('without an address, the player goes on where they were', () => {
   const at = (search: string, last: string) => scenarioAt(search, last, tree, gapWith()).id;
   expect(at('', 'river')).toBe('river');
   expect(at('?scenario=gap', 'river')).toBe('gap');
-  expect(at('', 'hill')).toBe('gap');
+  expect(at('', 'hill')).toBe('river');
 });
 
 test('tells what a pass lets the player open', () => {
@@ -82,15 +84,15 @@ test('the map follows the tree', () => {
   expect(hill?.access).toEqual({ state: 'forSale', affordable: true });
 });
 
-const lesson = (id: string, after: string | null, offers: Skill[], brings: Skill[] = []): Stage => {
+const lesson = (id: string, after: string | null, offers: Skill[]): Stage => {
   const { scenario, ...rest } = stage(id, after, 0);
-  return { ...rest, scenario: { ...scenario, achievements: {}, lesson: { offers } }, brings };
+  return { ...rest, scenario: { ...scenario, achievements: {}, lesson: { offers } } };
 };
 const taught = [
   lesson('draw', null, ['build', 'timber']),
   stage('gap', 'draw', 0),
-  lesson('bend', 'gap', ['bend', 'timber'], ['steel']),
-  stage('river', 'bend', 0),
+  lesson('bend', 'gap', ['bend', 'timber']),
+  { ...stage('river', 'bend', 0), brings: ['steel'] },
   stage('hill', 'bend', 2),
 ] as const;
 const offered = (index: 0 | 1 | 2 | 3, progress: Progress, unlocksAll = false) =>
@@ -105,12 +107,14 @@ test('a lesson offers only what it is about, whatever the player has learned', (
   expect(offered(2, passedAll('draw', 'gap', 'bend'), true)).toEqual(['bend', 'timber']);
 });
 
-test('a challenge offers all that was learned, also later on', () => {
+test('a challenge offers what it brings and all that was learned, also later on', () => {
   expect(offered(1, passedAll('draw'))).toEqual(['build', 'timber']);
   expect(offered(1, passedAll('draw', 'gap'))).toEqual(['build', 'timber']);
-  const learned = ['bend', 'build', 'steel', 'timber'];
-  expect(offered(1, passedAll('draw', 'gap', 'bend'))).toEqual(learned);
-  expect(offered(3, passedAll('draw', 'gap', 'bend'))).toEqual(learned);
+  const learned = passedAll('draw', 'gap', 'bend');
+  const all = ['bend', 'build', 'steel', 'timber'];
+  expect(offered(1, learned)).toEqual(['bend', 'build', 'timber']);
+  expect(offered(3, learned)).toEqual(all);
+  expect(offered(1, passedAll('draw', 'gap', 'bend', 'river'))).toEqual(all);
   expect(offered(1, none, true)).toHaveLength(EVERYTHING.size);
 });
 

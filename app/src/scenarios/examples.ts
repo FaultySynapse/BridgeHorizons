@@ -16,10 +16,7 @@ export interface Example {
  * tests try them all. The cheapest are from the optimizer, see docs/tech/optimizer.md.
  */
 const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
-  plank: [{ name: 'Timber plank', structure: joined([deck(-4, 4, 0.3)]), earns: [] }],
-  'stiffer-plank': [
-    { name: 'The plank, twice as thick', structure: joined([deck(-9, 9, 0.6)]), earns: [] },
-  ],
+  plank: [{ name: 'Thick plank', structure: joined([deck(-12, 12, 0.6)]), earns: [] }],
   'prop-it-up': [
     {
       name: 'Arch under the deck',

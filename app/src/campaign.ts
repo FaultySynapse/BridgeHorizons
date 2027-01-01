@@ -9,8 +9,9 @@ type Tree = readonly [Stage, ...Stage[]];
 const PARAMETER = 'scenario';
 
 /**
- * The scenario that the address asks for, or else the one that was played last. The first if that is
- * still locked or not known. Here and below, `unlocksAll` is whether every scenario is open anyway.
+ * The scenario that the address asks for, or else the one that was played last. If that is still locked or
+ * not known, the first that is open and not passed yet, or else the first of all. Here and below,
+ * `unlocksAll` is whether every scenario is open anyway.
  */
 export function scenarioAt(
   search: string,
@@ -21,7 +22,11 @@ export function scenarioAt(
 ): Scenario {
   const id = new URLSearchParams(search).get(PARAMETER) ?? last;
   const stage = tree.find(({ scenario }) => scenario.id === id);
-  return stage && isOpen(stage, progress, unlocksAll) ? stage.scenario : tree[0].scenario;
+  if (stage && isOpen(stage, progress, unlocksAll)) return stage.scenario;
+  const left = tree.find(
+    (each) => accessTo(each.scenario.id, each, progress, unlocksAll).state === 'open',
+  );
+  return (left ?? tree[0]).scenario;
 }
 
 /**
@@ -75,20 +80,20 @@ export function withLessons(tree: Tree, progress: Progress): Progress {
 }
 
 /**
- * What the player can use in a scenario: in a lesson only what it is about, and in a challenge all that
- * they have learned. `unlocksAll` offers everything in challenges.
+ * What the player can use in a scenario: in a lesson only what it is about, and in a challenge what it
+ * brings and all that they have learned. `unlocksAll` offers everything in challenges.
  */
 export function offerIn(
-  { lesson }: Scenario,
+  { id, lesson }: Scenario,
   tree: Tree,
   progress: Progress,
   unlocksAll = false,
 ): Offer {
   if (lesson) return new Set(lesson.offers);
   if (unlocksAll) return EVERYTHING;
-  const passed = tree.filter(({ scenario }) => progress.passed[scenario.id]);
+  const known = tree.filter(({ scenario }) => scenario.id === id || progress.passed[scenario.id]);
   return new Set(
-    passed.flatMap(({ scenario, brings = [] }) => [...(scenario.lesson?.offers ?? []), ...brings]),
+    known.flatMap(({ scenario, brings = [] }) => [...(scenario.lesson?.offers ?? []), ...brings]),
   );
 }
 

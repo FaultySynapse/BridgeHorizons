@@ -1,13 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
+import { EVERY_TOOL } from './tests/every-tool';
 
 // The public site lives under this path, so the tests catch links that only work from the root.
 const base = '/BridgeHorizons/';
 const url = `http://localhost:4173${base}`;
 
-const PAST_LESSONS = JSON.stringify({
-  passed: { 'prop-it-up': { achievements: [] } },
-  bought: {},
-});
+const SAVED = JSON.stringify({ passed: EVERY_TOOL, bought: {} });
 
 export default defineConfig({
   testDir: 'tests',
@@ -22,8 +20,8 @@ export default defineConfig({
   use: {
     baseURL: url,
     // The surroundings, shadows and reflections take long to draw without a graphics card. One test
-    // turns them on. Most tests need every tool, so they start in the first challenge, as a player who is
-    // past the lessons.
+    // turns them on. Most tests need every tool, so they start in the first challenge, as a player who has
+    // passed the levels that bring one.
     storageState: {
       cookies: [],
       origins: [
@@ -32,7 +30,7 @@ export default defineConfig({
           localStorage: [
             { name: 'bridge-horizons.surroundings', value: 'plain' },
             { name: 'bridge-horizons.scenario.1', value: 'first-crossing' },
-            { name: 'bridge-horizons.progress.1', value: PAST_LESSONS },
+            { name: 'bridge-horizons.progress.1', value: SAVED },
           ],
         },
       ],
