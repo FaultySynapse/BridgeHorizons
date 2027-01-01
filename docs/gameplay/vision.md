@@ -123,7 +123,7 @@ Where a member goes into a piling or another hard anchor, the seat is cut out of
 
 ## Open
 
-- [What else should be buried in the ground?](https://github.com/FaultySynapse/BridgeHorizons/issues/257)
+- [Which odd things should be buried in the ground?](https://github.com/FaultySynapse/BridgeHorizons/issues/257)
 - [Where should ships, boats, traffic and planes limit the bridge, and how strictly?](https://github.com/FaultySynapse/BridgeHorizons/issues/248)
 - [Is the look right, and does it run well on real phones?](https://github.com/FaultySynapse/BridgeHorizons/issues/17)
 - [Do joints and members look natural?](https://github.com/FaultySynapse/BridgeHorizons/issues/159)
