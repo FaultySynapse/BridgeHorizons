@@ -30,15 +30,21 @@ async function colourAt(page: Page, x: number, y: number) {
     await image.decode();
     const context = document.createElement('canvas').getContext('2d');
     if (!context) throw new Error('No 2D context');
-    context.drawImage(image, 0, 0, 1, 1);
-    return [...context.getImageData(0, 0, 1, 1).data];
+    context.drawImage(image, 0, 0);
+    // Shrinking the picture to a point would leave it to the browser which pixels count.
+    const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+    const sums = [0, 0, 0];
+    for (const [index, value] of pixels.entries()) {
+      if (index % 4 < 3) sums[index % 4] = (sums[index % 4] ?? 0) + value;
+    }
+    return sums.map((sum) => sum / (image.width * image.height));
   }, png);
   return { red, green, blue };
 }
 
-/** How much redder than grey the land is beside the gap, behind the road. */
+/** How much redder than grey the land is beside the gap, behind the road and clear of plants. */
 const sand = async (page: Page) => {
-  const { red, blue } = await colourAt(page, 0.06, 0.44);
+  const { red, blue } = await colourAt(page, 0.06, 0.42);
   return red - blue;
 };
 
