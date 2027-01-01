@@ -10,7 +10,8 @@ const PARAMETER = 'scenario';
 
 /**
  * The scenario that the address asks for, or else the one that was played last. If that is still locked or
- * not known, the first that is open and not passed yet, or else the first of all. Here and below, `unlocksAll` is whether every scenario is open anyway.
+ * not known, the first that is open and not passed yet, or else the first of all. Here and below,
+ * `unlocksAll` is whether every scenario is open anyway.
  */
 export function scenarioAt(
   search: string,
