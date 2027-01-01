@@ -1,7 +1,6 @@
 import type { Point } from '../engine';
-import { rounded } from './adjust';
 import { addCopies } from './copies';
-import { type Design, samePoint } from './design';
+import { type Design, rounded, samePoint } from './design';
 import type { Pattern } from './pattern';
 import { changePattern, withoutLast } from './pattern-edits';
 import {

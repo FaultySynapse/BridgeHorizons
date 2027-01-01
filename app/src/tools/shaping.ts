@@ -9,6 +9,7 @@ import {
   isInBox,
   isPreset,
   isShape,
+  movedBy,
   moveMember,
   movePoint,
   nearestOnPath,
@@ -306,9 +307,9 @@ export class Shaping implements Pullable {
     const point = design.selection?.point ?? null;
     if (pull === 'nudge') {
       const place = member.stations[point ?? -1]?.position;
-      const { x, y } = fineMove(by, fineness, fineStep());
-      if (!place || (x === 0 && y === 0)) return design;
-      const moved = movePoint(design, { x: place.x + x, y: place.y + y });
+      const step = fineMove(by, fineness, fineStep());
+      if (!place || (step.x === 0 && step.y === 0)) return design;
+      const moved = movePoint(design, movedBy(place, step));
       return moved === design ? null : moved;
     }
     if (pull === 'move') {
@@ -426,7 +427,7 @@ export class Shaping implements Pullable {
     if (grip.on === 'whole') {
       // In steps from where it was, so that it can stay off the grid.
       const by = snapToGrid({ x: place.x - start.x, y: place.y - start.y }, fine);
-      return { x: start.x + by.x, y: start.y + by.y };
+      return movedBy(start, by);
     }
     if (isShape(member)) return snapToGrid(place, fine);
     const point = this.options.editor.design.selection?.point ?? 0;

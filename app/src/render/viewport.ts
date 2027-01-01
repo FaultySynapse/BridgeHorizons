@@ -242,7 +242,7 @@ export class Viewport {
     this.grid = new Grid(grid);
     this.grid.setPale(!this.scenery);
     this.clearances.setPale(!this.scenery);
-    this.setGridLines(grid);
+    this.grid.object.position.z = width / 2;
     this.clearances.object.position.z = width / 2 - 0.02;
     // A little narrower, so that members show where they reach into the ground.
     this.stillSoil.scale.z = 0.998;
@@ -344,8 +344,6 @@ export class Viewport {
   }
 
   setGridLines(lines: GridLines): void {
-    // Just off the front face, so that either the members or the lines cover the other.
-    this.grid.object.position.z = this.width / 2 + (lines.over ? 0.01 : -0.01);
     this.grid.setLines(lines);
     this.requestFrame(false);
   }

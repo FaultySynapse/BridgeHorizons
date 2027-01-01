@@ -9,8 +9,8 @@ import type { View } from './view';
 
 const LIGHT = 0xf2f7fb;
 const DARK = 0x7f97ab;
-/** Fine lines blur into a solid colour beyond this many steps away. */
-const MINOR_VISIBLE_STEPS = 100;
+/** How far the lines are off the plane, in metres, so that either they or what ends there cover the other. */
+const OFF_PLANE = 0.01;
 
 /** How far apart the lines are, in metres. */
 export interface GridLines {
@@ -21,7 +21,7 @@ export interface GridLines {
   readonly over: boolean;
 }
 
-/** The drawing grid, in the plane z = 0 of its own group. It follows the view, so it never ends. */
+/** The drawing grid, at the plane z = 0 of its own group. It follows the view, so it never ends. */
 export class Grid {
   readonly object = new Group();
   private lines: GridLines;
@@ -31,8 +31,9 @@ export class Grid {
   private reach = 0;
 
   constructor(lines: GridLines) {
-    this.lines = lines;
     this.object.add(this.minor, this.major);
+    this.lines = lines;
+    this.place();
   }
 
   /** Light lines show on the scenery, and dark ones where it is pale. */
@@ -42,8 +43,14 @@ export class Grid {
 
   setLines(lines: GridLines): void {
     this.lines = lines;
+    this.place();
     this.reach = 0;
     this.follow(this.view);
+  }
+
+  private place(): void {
+    for (const { position } of [this.minor, this.major])
+      position.z = this.lines.over ? OFF_PLANE : -OFF_PLANE;
   }
 
   follow(view: View): void {
@@ -52,7 +59,7 @@ export class Grid {
     const { step, major } = this.lines;
     this.object.position.x = Math.round(target.x / major) * major;
     this.object.position.y = Math.round(target.y / major) * major;
-    this.minor.visible = distance < step * MINOR_VISIBLE_STEPS;
+    this.minor.visible = step < major;
 
     const reach = gridReach(distance);
     if (reach === this.reach) return;

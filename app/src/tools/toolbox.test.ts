@@ -975,6 +975,19 @@ describe('on a finer grid', () => {
     expect(positions(world, 1)?.[0]).toEqual(near(0.1, 5.05));
   });
 
+  test('a point steps over its neighbour, which is in exactly the same place', () => {
+    const world = fine(SELECTED);
+    const { tools } = world;
+    // A new point near the start, and then to just beside it.
+    drag(world, [5, 5], [0.6, 5]);
+    for (let i = 0; i < 11; i++) tools.step('nudge', -1, 0);
+    expect(positions(world, 1)).toEqual([at(0, 5), at(0.05, 5), at(10, 5)]);
+    tools.step('nudge', -1, 0);
+    expect(positions(world, 1)?.[1]).toEqual(at(-0.05, 5));
+    for (let i = 0; i < 12; i++) tools.step('move', 1, 0);
+    expect(positions(world, 1)).toEqual([at(0.6, 5), at(0.55, 5), at(10.6, 5)]);
+  });
+
   test('a pattern and copies go there too', () => {
     const world = fine();
     world.tools.pick('pattern');

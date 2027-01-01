@@ -26,17 +26,16 @@ export const STRUCTURE_WIDTH = 1;
 export const DRAWN_ROOM: Room = { front: 2.9, inner: 1.9, thickness: 0.8 };
 
 /**
- * PLACEHOLDER: the grid that points snap to, in metres. Each step fits in the one before, so that what is on
- * a coarse grid stays on a finer one. The finest is that of the thickness of members, so that edges can
- * meet. Lines are about as far apart as a
- * finger can aim. Fine lines lie over members, because those fill
- * most of the view by then.
+ * PLACEHOLDER: the grid that points snap to, in metres (#25). Each step fits in the one before, so that
+ * what is on a coarse grid stays on a finer one. The finest is that of the thickness of members, so that
+ * edges can meet. Few screens are so wide that a whole bridge starts below 1 m. Fine lines lie over
+ * members, because those fill most of the view by then.
  */
 export const GRID: GridRules = {
   levels: [
     { from: 0, step: 1, major: 5, over: false },
-    { from: 40, step: 0.5, major: 1, over: true },
-    { from: 80, step: 0.25, major: 1, over: true },
+    { from: 60, step: 0.5, major: 1, over: true },
+    { from: 120, step: 0.25, major: 1, over: true },
     { from: 240, step: 0.05, major: 0.25, over: true },
   ],
   roomToSee: 8,
@@ -78,7 +77,7 @@ export const heightsOf = (material: MaterialId): Heights => HEIGHTS[material];
 /** PLACEHOLDER: how far a drag from a button goes for each step of thickness, in CSS pixels (#32). */
 export const PIXELS_PER_STEP = 12;
 
-/** PLACEHOLDER: how far the buttons that move a member or a point do so, as a share of the drag. */
+/** PLACEHOLDER: how far the buttons that move a member or a point do so, as a share of the drag (#25). */
 export const FINENESS = 0.25;
 
 /**

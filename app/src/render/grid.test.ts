@@ -27,7 +27,9 @@ test('the lines change with how fine the grid is, and start on a strong one', ()
   const gap = ([next, first]: [number, number]) => next - first;
   expect(gap(columns())).toBeCloseTo(1, 6);
   expect(grid.object.position.x).toBe(5);
+  expect(minor?.position.z).toBeLessThan(0);
   grid.setLines({ step: 0.25, major: 1, over: true });
+  expect(minor?.position.z).toBeGreaterThan(0);
   expect(gap(columns())).toBeCloseTo(0.25, 6);
   expect(grid.object.position.x).toBe(7);
   expect(grid.object.position.y).toBe(-2);

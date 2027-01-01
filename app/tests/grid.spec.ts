@@ -37,6 +37,13 @@ const newestStart = (page: Page) =>
     return JSON.parse(saved ?? '{"members":[]}').members.at(-1)?.stations[0]?.position ?? null;
   });
 
+/** Turns the wheel by one notch. Playwright cannot do so in WebKit for phones. */
+const zoomIn = (page: Page) =>
+  page.locator('#viewport').evaluate((view) => {
+    const at = { clientX: 0.5 * view.clientWidth, clientY: 0.4 * view.clientHeight };
+    view.dispatchEvent(new WheelEvent('wheel', { ...at, deltaY: -100, cancelable: true }));
+  });
+
 test('the grid gets finer while zooming in, until the player fixes it', async ({ page }) => {
   await page.goto('./');
   const grid = page.locator('.grid-picker');
@@ -48,14 +55,15 @@ test('the grid gets finer while zooming in, until the player fixes it', async ({
   const coarse = await newestStart(page);
   expect([coarse.x % 1, coarse.y % 1].map(Math.abs)).toEqual([0, 0]);
 
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await page.mouse.move(0.5 * width, 0.4 * height);
   for (const step of ['0.5 m', '0.25 m', '0.05 m']) {
     await expect
-      .poll(async () => {
-        await page.mouse.wheel(0, -100);
-        return grid.locator('.now').textContent();
-      })
+      .poll(
+        async () => {
+          await zoomIn(page);
+          return grid.locator('.now').textContent();
+        },
+        { intervals: [50] },
+      )
       .toBe(step);
   }
   await toggleTool(page, 'Build');
@@ -83,4 +91,9 @@ test('a level from before the player can bend members has no button for the grid
   await page.goto('./?scenario=plank');
   await expect(page.getByText('Cost $0')).toBeVisible();
   await expect(page.locator('.grid-picker')).toBeHidden();
+  // One that the player fixed elsewhere still counts here, so there has to be a way back.
+  await page.evaluate(() => localStorage.setItem('bridge-horizons.grid.1', '0.25'));
+  await page.reload();
+  await expect(page.locator('.grid-picker')).toContainText('0.25 m');
+  await expect(page.getByRole('combobox', { name: 'Grid' })).toBeVisible();
 });

@@ -34,6 +34,8 @@ export interface GridState {
 /** Knows how fine the grid is. What the player chose is saved on the device. */
 export class GridSteps {
   private readonly rules: GridRules;
+  /** Only the strong lines, for when all others would blur together. */
+  private readonly farthest: GridLevel;
   private readonly storage: () => Pick<Storage, 'getItem' | 'setItem'>;
   private choice: GridChoice;
   private pixelsPerMetre = 0;
@@ -43,6 +45,8 @@ export class GridSteps {
   /** `storage` may throw, as `localStorage` does where it is blocked. */
   constructor(rules: GridRules, storage: () => Pick<Storage, 'getItem' | 'setItem'>) {
     this.rules = rules;
+    const [coarsest] = rules.levels;
+    this.farthest = { ...coarsest, step: coarsest.major };
     this.storage = storage;
     this.choice = this.saved();
     this.current = this.work();
@@ -99,7 +103,7 @@ export class GridSteps {
     const { step } = own ?? levels[0];
     const isSeen = (level: GridLevel) =>
       level.step >= step && level.step * pixelsPerMetre >= roomToSee;
-    return { choice, step, drawn: levels.findLast(isSeen) ?? levels[0] };
+    return { choice, step, drawn: levels.findLast(isSeen) ?? this.farthest };
   }
 
   private saved(): GridChoice {
