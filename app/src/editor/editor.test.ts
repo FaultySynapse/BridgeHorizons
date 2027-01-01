@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import {
   addMember,
+  buildAnew,
   type Design,
   dropDraft,
   Editor,
@@ -118,4 +119,16 @@ test('rolling back forgets the edit and all after it, and cannot be redone', () 
   expect(editor.canRedo).toBe(false);
   editor.undo();
   expect(editor.design).toBe(EMPTY_DESIGN);
+});
+
+test('another structure takes the place of everything, until an undo brings that back', () => {
+  const { editor } = editorWith(draw(0, 5), start(7));
+  const before = editor.design;
+  const structure = { members: [], joints: [] };
+  editor.apply((design) => buildAnew(design, structure));
+  expect(editor.design).toEqual({ ...EMPTY_DESIGN, structure });
+  // The same again is no edit.
+  editor.apply((design) => buildAnew(design, structure));
+  editor.undo();
+  expect(editor.design).toBe(before);
 });

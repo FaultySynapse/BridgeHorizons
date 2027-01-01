@@ -3,6 +3,7 @@ import { hinders, keptClear } from './clearances';
 import { DesignTest } from './design-test';
 import { DevMode, type DevState } from './dev-mode';
 import {
+  buildAnew,
   canMovePattern,
   canRemovePoint,
   changeHeight,
@@ -95,9 +96,10 @@ import type { SelectedState } from './ui/controls/member-controls';
 import type { PatternState } from './ui/controls/pattern-controls';
 import type { GroupState } from './ui/controls/select-controls';
 import { Drawers } from './ui/drawers';
+import { ExampleList } from './ui/example-list';
 import type { ScreenPoint } from './ui/gestures';
 import { GoalPanel } from './ui/goal-panel';
-import { describeHindrance } from './ui/goal-text';
+import { describeHindrance, nameAchievement } from './ui/goal-text';
 import { Hud } from './ui/hud';
 import { type LayerChoice, LayersPanel } from './ui/layers-panel';
 import { Manual } from './ui/manual';
@@ -194,7 +196,10 @@ const goals = new GoalPanel(
   lesson ? [] : describeSupply(scenario.materials, site.supply),
   showMap,
 );
+const exampleList = new ExampleList(buildExample);
+goals.append(exampleList.element);
 showKept();
+showExamples();
 
 const engine = startEngine();
 new Manual(document.body, header, {
@@ -658,6 +663,7 @@ function showScore(time = player.active ? player.time : 0): void {
 function showMap(): void {
   journey.refresh();
   showKept();
+  showExamples();
   updateMap();
   map.open();
 }
@@ -678,6 +684,7 @@ function skipLesson(id: string): void {
 
 function switchDev(state: DevState): void {
   journey.switchDev(state);
+  showExamples();
   showScore();
   showOffer();
 }
@@ -711,6 +718,29 @@ function updateMap(): void {
 
 function showKept(): void {
   goals.showKept(journey.kept);
+}
+
+function showExamples(): void {
+  const { achievements } = scenario;
+  exampleList.show(
+    journey.examples.map(({ name, earns }) => ({
+      name,
+      earns: earns.flatMap((key) => (achievements[key] ? nameAchievement(achievements[key]) : [])),
+    })),
+  );
+}
+
+/** Builds an example in place of the player's bridge, which an undo brings back. */
+function buildExample(index: number): void {
+  const example = journey.examples[index];
+  if (!example) return;
+  modes.switchTo('build');
+  tools.cancel();
+  tools.leave();
+  editor.apply((design) => buildAnew(design, example.structure));
+  // It covers much of the bridge on a phone.
+  drawers.close();
+  tools.fitView();
 }
 
 /** What is on its way to the view: how the design stands, or the first moment of a test. */

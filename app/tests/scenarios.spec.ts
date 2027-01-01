@@ -5,6 +5,7 @@ import {
   drawStrongBridge,
   press,
   screenshot,
+  settledCost,
   startAnew,
   startWith,
   toggleTool,
@@ -175,6 +176,42 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await open(page);
   await press(page, 'Scenario');
   await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText('Plank');
+});
+
+test('dev mode builds example bridges that pass, and undo brings back what was there', async ({
+  page,
+}) => {
+  await open(page);
+  await drawStrongBridge(page);
+  const own = await settledCost(page);
+  const about = page.getByRole('region', { name: 'Scenario', exact: true });
+  const example = about.getByRole('button', { name: 'Thin concrete arch' });
+  await openMap(page);
+  await press(page, 'Dev mode');
+  await press(page, 'Close');
+  await expect(example).toBeVisible();
+
+  // From a test, which ends.
+  await press(page, 'Test');
+  await expect(timeline(page)).toBeVisible();
+  await example.click();
+  await expect(timeline(page)).toBeHidden();
+  await expect(about).toBeHidden();
+  const cost = page.getByText(/^Cost \$[1-9]/);
+  await expect(cost).not.toHaveText(own);
+  await press(page, 'Test');
+  await expect(timeline(page)).toBeVisible();
+  await timeline(page).fill(await wholeTest(page));
+  await expect(page.locator('.verdict')).toHaveText(/^Passed, with 4 of 5 achievements/);
+
+  await press(page, 'Design');
+  await press(page, 'Undo');
+  await expect(cost).toHaveText(own);
+  await openMap(page);
+  await press(page, 'Leave dev mode');
+  await press(page, 'Close');
+  await expect(about).toBeVisible();
+  await expect(example).toBeHidden();
 });
 
 test('clearing progress asks first, then starts again and keeps the bridges', async ({ page }) => {

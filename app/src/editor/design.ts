@@ -77,6 +77,11 @@ export const EMPTY_DESIGN: Design = {
   structure: { members: [], joints: [] },
 };
 
+/** Puts another structure in place of the present one. Nothing of that stays in hand. */
+export function buildAnew(design: Design, structure: Structure): Design {
+  return design.structure === structure ? design : { ...NOTHING_IN_HAND, structure };
+}
+
 /** Selects a member, or nothing at all. */
 export function select(design: Design, selection: Selection | null): Design {
   const { draft, structure, selection: current } = design;

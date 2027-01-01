@@ -42,6 +42,11 @@ export class Drawers {
     if (drawer && drawer !== this.current) this.show(drawer);
   }
 
+  /** Closes the one that is open. */
+  close(): void {
+    this.show(null);
+  }
+
   private show(open: Drawer | null): void {
     this.current = open;
     for (const drawer of this.all) {
