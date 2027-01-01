@@ -187,8 +187,8 @@ const goals = new GoalPanel(
   lesson ? [] : describeSupply(scenario.materials, site.supply),
   showMap,
 );
-const { skip } = journey;
-if (skip) header.append(skipLink(skip));
+let skip: HTMLAnchorElement | null = null;
+showSkip();
 const exampleList = new ExampleList(buildExample);
 goals.append(exampleList.element);
 showKept();
@@ -703,7 +703,17 @@ function showOffer(): void {
   showHandles();
 }
 
+/** In a lesson, the way past all of them. What it leads to changes with what is open. */
+function showSkip(): void {
+  const before = skip;
+  skip = journey.skip && skipLink(journey.skip);
+  if (!skip) return;
+  if (before) before.replaceWith(skip);
+  else header.append(skip);
+}
+
 function updateMap(): void {
+  showSkip();
   map.update(journey.overview);
 }
 

@@ -67,6 +67,7 @@ The ten lessons of the [tutorial](tutorial.md) come before these. They are optio
 | Rolling valley | Highlands | The truck, faster, over 60 m of slopes from bare rock to a bank of soil, with a knoll of rock to stand on | Valley | | $12,000 | Step up | |
 | Rocky gorge | Highlands | The same truck over 90 m, 34 m deep, all of rock. Cable is at half price, and there are no glued joints | Gorge | | $28,000 | Rolling valley | |
 
+- In First crossing a thin beam that rises in the middle holds too. It is a second way through, open to everyone now that bending is there from the start.
 - The first idea of most players is a beam from bank to bank, as thick as it starts out. In First crossing it holds but costs too much. With the trucks it breaks, in any material. A thicker one can do it, but in Heavy load, Middle pier and Step up it is over the budget in our tries. An arch or props do it for less.
 - v asked for rolling ground of different materials instead of piles with a sharp drop: long spans from good ground, and weight that is spread or carried deeper on soft ground. Not every level should offer clean concrete at both ends.
   - **Rock** holds anything, and takes bolts. **Soil** needs some care. **Mud** (silt in the code) is far weaker: narrow posts sink into it.

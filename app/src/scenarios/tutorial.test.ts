@@ -137,6 +137,10 @@ test('Stepping stone takes a block that fills the space over the pier', TIME, as
     stations: [{ position: { x: 0, y: -2 }, height: 3 }],
   };
   expect((await partsOf('stepping-stone', adding(start, small)))[0]).toBe('notMet');
+  // A thicker deck is no way around it.
+  const deckOf = (height: number) => partsOf('stepping-stone', joined([deck(-13, 13, height)]));
+  expect(await deckOf(0.7)).toEqual(['notMet', 'met']);
+  expect(await deckOf(0.8)).toEqual(['met', 'notMet']);
 });
 
 test('Loose ends needs its hangers, and only their ends are in the way', TIME, async () => {

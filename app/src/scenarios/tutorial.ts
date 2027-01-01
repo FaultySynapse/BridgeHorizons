@@ -174,7 +174,8 @@ const STEPPING_STONE = lesson({
   name: 'Stepping stone',
   between: [block(-3, 3, -3.5)],
   materials: ['concrete', 'timber'],
-  budget: 6000,
+  // Just too little for a deck so thick that it needs no block.
+  budget: 4200,
   lesson: {
     offers: ['shape', 'height', 'concrete'],
     start: joined([deck(-13, 13, 0.4)]),

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { SETTINGS } from '../backdrop';
+import { scenarioAt } from '../campaign';
 import type { Achievement, GoalPart, MaterialId, Member, Structure, Supply } from '../engine';
 import { costInPlace, testInPlace } from '../engine/run-in-place';
 import { heightsOf, STRUCTURE_WIDTH } from '../placeholders';
@@ -278,4 +279,19 @@ test('nobody gets stuck: whatever was bought first, the rest can still be earned
       }
     }
   }
+});
+
+test('those who played an earlier version go on at a level that is left', () => {
+  const at = (last: string, ...passed: string[]) =>
+    scenarioAt('', last, TREE, {
+      passed: Object.fromEntries(passed.map((id) => [id, { achievements: [] }])),
+      bought: {},
+    }).id;
+  // A lesson that is gone.
+  expect(at('prop-it-up', 'plank')).toBe('arch');
+  expect(at('prop-it-up', 'plank', 'first-crossing')).toBe('heavy-load');
+  // It came after the valley then, and is now on the other branch.
+  const passed = ['first-crossing', 'heavy-load', 'step-up', 'soft-banks', 'rolling-valley'];
+  expect(at('mud-flats', ...passed)).toBe('rocky-gorge');
+  expect(at('rocky-gorge', ...passed)).toBe('rocky-gorge');
 });

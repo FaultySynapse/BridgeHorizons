@@ -6,7 +6,7 @@ import { VAN } from './vehicles';
  * concrete. A thin beam that lies on them slides off, and one that holds is over the budget. One that bends
  * down into the ground at its ends holds for half of that.
  *
- * PLACEHOLDER: only its budget and cost targets are tuned (#264, #267).
+ * PLACEHOLDER: only its budget and cost targets are tuned (#267).
  */
 export const SOFT_BANKS: Scenario = {
   id: 'soft-banks',

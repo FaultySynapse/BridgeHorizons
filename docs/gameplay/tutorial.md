@@ -37,7 +37,7 @@ Each level teaches one idea. It offers only the tools and the material that it i
 What works now, as a placeholder:
 
 - All ten are open from the start and can be played in any order. A pass leads to the next one that is left, and after the last to the regular levels.
-- **Skip tutorial** shows in every lesson, and on the map. It leads to the first regular level that is left to pass. The lessons stay on the map.
+- **Skip tutorial** shows in every lesson, and on the map. (On a narrow phone it makes way for an open panel in Weak link.) It leads to the first regular level that is left to pass. The lessons stay on the map.
 - Regular levels offer every tool from the start, and every material that the level has. None of them waits for a lesson.
 - **Select** and deleting are in every lesson. So are undo and redo.
 - On the map the lessons are together on a board of their own, each smaller than a level in the tree. They still take their places from the regular levels. A place and a theme for each branch are to come.
@@ -54,10 +54,13 @@ What works now, as a placeholder:
   - In Loose ends the bridge holds, but its hangers reach down to where ships pass.
 - What is not on offer does not show. The [manual](building.md) still describes everything, for those who look, and says which materials are there now. With one material there is no material to pick.
 - A lesson starts afresh each time, and undo stops at what was there.
-- Who has played before goes on where they were. Lessons that they passed in an earlier version stay passed if they are still there.
+- Who has played before goes on where they were, and what they passed or bought stays open. Some levels have moved in the tree. One that they had not passed can be locked again, and then they start at the first that is left to pass. Their bridge is there when they get back.
 - In [dev mode](scenarios.md), **All tools here** gives everything in a lesson too, until the player leaves it.
 
 ## Open
+
+- Should lessons be open in any order, or one after the other?
+- Regular levels now offer every tool, also to those who skipped the lessons. Should some still hold tools back, as a challenge?
 
 - [How should lessons show hidden gestures and be rewarded?](https://github.com/FaultySynapse/BridgeHorizons/issues/265)
 - [Which scenarios should there be, and how do they branch?](https://github.com/FaultySynapse/BridgeHorizons/issues/132)
