@@ -56,10 +56,10 @@ The ten lessons of the [tutorial](tutorial.md) come before these. They are optio
 
 | Scenario | Branch | What is special | [Place](vision.md#places) | Keep clear | Budget | Opens after | Points |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| First crossing | Town | A van of 4.5 tonnes over 20 m | Forest river | | $1,300 | The start | |
+| First crossing | Town | A van of 4.5 tonnes over 20 m | City river | | $1,300 | The start | |
 | Heavy load | Town | A truck of 60 tonnes over 30 m | City over a road | The traffic, from 1.6 m below the banks | $6,000 | First crossing | |
 | Soft banks | Town | The gap of First crossing and its van again, between banks of soil, without concrete. Steel is 40% off | Airport | Planes, from 6 m above the banks | $1,750 | Heavy load | |
-| Middle pier, a checkpoint | Waterways | The heavy truck over 60 m, with a block 6 m wide to stand on halfway. Steel is at half price | City river | Boats on the right, from 2 m below the banks | $9,900 | Heavy load | 3 |
+| Middle pier, a checkpoint | Waterways | The heavy truck over 60 m, with a block 6 m wide to stand on halfway. Steel is at half price | Shipping channel | Boats on the right, from 2 m below the banks | $9,900 | Heavy load | 3 |
 | Mud flats | Waterways | A truck of 24 tonnes over 70 m of shallow water and mud, with rock deep below. Concrete on one side, soil on the other | Estuary | | $16,000 | Middle pier | |
 | Shipping lanes | Waterways | The same truck over 88 m of water, up to 29 m deep, between banks of clay. In the middle there is room for supports, 39 m below the road | Sound | Ships in two lanes of 25 m, down to the bed | $24,000 | Mud flats | |
 | Deep strait | Waterways | A truck of 24 tonnes, fast, over 92 m of deep water, between banks of clay. Supports only stand on a ledge at each side | Strait | Ships in the middle 50 m, down to the bed | $25,700 | Middle pier | |
@@ -78,7 +78,7 @@ The ten lessons of the [tutorial](tutorial.md) come before these. They are optio
   - **Deep strait: where nothing can stand below, hold the deck from above.** A frame or an arch above the deck passes. An arch from bank to bank pushes the clay aside, and the beams that we found to be thick enough are over the budget.
 - A bridge also fails where it is held. A thin plate that hangs between the banks tears its bolts out of them.
 - Every achievement is worth one point, wherever it was earned. A scenario that costs points can be opened once the one before it is passed, and stays open. The prices are low enough that no choice leaves the player stuck.
-- **All scenarios**, at the top of the Scenario list, opens the scenario screen: a map that fills the view, with a road from each scenario to those it leads to. A road is only a dashed line until the scenario at its end is open. The map goes from left to right on wide screens and downwards on others, and starts at the scenario that the player is in. Dragging with the right mouse button moves it, as v expected from the levels. It also scrolls with a finger, the wheel and the arrow keys.
+- **All scenarios**, at the top of the Scenario list, opens the scenario screen: a map that fills the view, with a road from each scenario to those it leads to. A road is only a dashed line until the scenario at its end is open. The waterways lie on blue ground and the highlands on brown, each with its name where it starts. The town is the rest of the map. The map goes from left to right on wide screens and downwards on others, and starts at the scenario that the player is in. Dragging with the right mouse button moves it, as v expected from the levels. It also scrolls with a finger, the wheel and the arrow keys.
 - Each scenario shows a picture of its gap and its vehicle to scale, with a hint of the place around it, its name on a road sign, and what a locked one still takes. The sign is green when passed, blue when open, yellow when only points are missing, and grey when locked, each with its own icon.
 - Each achievement is a token with a word or two on what it asks. It is an empty place until earned, and a brass medal after. Locked scenarios show theirs too, so the player can see what is coming.
 - The points left to spend are at the top. They are spent with one press on a button that names the price.

@@ -7,7 +7,6 @@ type Parts = Pick<Scenario, 'id' | 'name' | 'materials'> & {
   /** What it teaches. */
   lesson: Lesson;
   budget: number;
-  backdrop?: Scenario['backdrop'];
   /** Half the width of the gap between the banks, which are 4 m wide. */
   half?: number;
   /** What stands in the gap. */
@@ -20,7 +19,6 @@ type Parts = Pick<Scenario, 'id' | 'name' | 'materials'> & {
 /** A lesson in which a truck, or something lighter, goes over a gap between two banks. */
 function lesson({
   budget,
-  backdrop = 'forestRiver',
   half = 12,
   between = [],
   isLight = false,
@@ -31,7 +29,7 @@ function lesson({
   return {
     ...rest,
     site: { anchors: [block(-end, -half), block(half, end), ...between] },
-    backdrop,
+    backdrop: 'yard',
     task: {
       vehicle: isLight ? VAN : TRUCK,
       route: { from: { x: -end, y: 0 }, to: { x: end, y: 0 } },
@@ -66,7 +64,6 @@ const PLANK = lesson({
 const ARCH = lesson({
   id: 'arch',
   name: 'Arch',
-  backdrop: 'canyon',
   materials: ['concrete'],
   budget: 4000,
   lesson: {
@@ -84,7 +81,6 @@ const WEAK_LINK = lesson({
   id: 'weak-link',
   name: 'Weak link',
   between: [block(-7, -5, -6), block(5, 7, -6)],
-  backdrop: 'cityRiver',
   materials: ['timber'],
   budget: 3300,
   lesson: {
@@ -122,7 +118,6 @@ const THICK_AND_THIN = lesson({
 const HANG_IT = lesson({
   id: 'hang-it',
   name: 'Hang it',
-  backdrop: 'shippingChannel',
   materials: ['cable', 'timber', 'concrete'],
   budget: 8000,
   lesson: {
@@ -155,7 +150,6 @@ const WHICH_ROAD = lesson({
 const SLIPPING = lesson({
   id: 'slipping',
   name: 'Slipping',
-  backdrop: 'canyon',
   materials: ['timber'],
   budget: 4000,
   lesson: {
@@ -186,7 +180,6 @@ const STEPPING_STONE = lesson({
 const TRUSS = lesson({
   id: 'truss',
   name: 'Truss',
-  backdrop: 'cityRoad',
   half: 10,
   materials: ['steel'],
   budget: 12_000,
@@ -199,14 +192,13 @@ const TRUSS = lesson({
   },
 });
 
-/** The bridge holds, but its hangers go on below the deck, where ships pass. */
+/** The bridge holds, but its hangers go on below the deck, where lorries pass. */
 const LOOSE_ENDS = lesson({
   id: 'loose-ends',
   name: 'Loose ends',
-  backdrop: 'shippingChannel',
   materials: ['timber', 'concrete'],
   budget: 8000,
-  clear: [keepClear('ships', { left: -9, right: 9, bottom: -12, top: -2 })],
+  clear: [keepClear('traffic', { left: -9, right: 9, bottom: -12, top: -2 })],
   lesson: {
     offers: ['trim', 'timber'],
     start: joined([

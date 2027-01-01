@@ -327,6 +327,22 @@ test('the map fits on a narrow phone, and keys do not reach the design behind it
   await expect(cost).toBeVisible();
 });
 
+test('the map names each branch once, where nothing else is', async ({ page }) => {
+  await startWith(page, {});
+  await open(page, 'middle-pier');
+  await openMap(page);
+  const names = map(page).locator('.branch');
+  await expect(names).toHaveText(['Town', 'Waterways', 'Highlands']);
+  for (const width of [320, 640, 900, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    const name = await names.nth(1).boundingBox();
+    const here = await map(page).getByText('You are here').boundingBox();
+    if (!name || !here) throw new Error('Not shown');
+    const isBeside = name.x + name.width <= here.x || name.y + name.height <= here.y;
+    expect.soft(isBeside, `${width}`).toBe(true);
+  }
+});
+
 test('the map opens where the player is, and scrolls with keys', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await startWith(page, { 'middle-pier': [] });

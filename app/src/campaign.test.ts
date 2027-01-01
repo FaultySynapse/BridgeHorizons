@@ -8,6 +8,7 @@ import { EVERYTHING } from './skill';
 const stage = (id: string, after: string | null, price: number): Stage => ({
   scenario: { ...FIRST_CROSSING, id, name: id.toUpperCase() },
   after,
+  branch: 'town',
   price,
 });
 const tree = [

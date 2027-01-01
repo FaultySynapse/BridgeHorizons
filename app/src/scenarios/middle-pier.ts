@@ -12,7 +12,7 @@ export const MIDDLE_PIER: Scenario = {
     anchors: [block(-34, -30), block(-3, 3, -3), block(30, 34)],
     supply: { materials: { steel: 0.5 } },
   },
-  backdrop: 'cityRiver',
+  backdrop: 'shippingChannel',
   materials: ['concrete', 'steel', 'timber', 'cable'],
   task: {
     vehicle: HEAVY_TRUCK,

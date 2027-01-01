@@ -413,6 +413,8 @@ const MAKE = {
   apron: () => floor(slabs([140, 140, 136], 6, 0.8), 0.92, LINED),
   tarmac: () =>
     floor(grain(noise(31, [64, 64], 3), [84, 86, 88], 0.8, 0.4), 0.92, LOOSE, 'asphalt'),
+  /** Earth that lorries have driven flat. */
+  dirt: () => floor(grain(cloud(), [150, 122, 88], 0.7, 0.45), 0.92, LOOSE, 'sand'),
   /** The bed of a river, with colours that get darker with depth. */
   gravel: () => underWater(grain(cloud(), [150, 136, 110], 0.6, 0.75, 6)),
   silt: () => underWater(grain(cloud(), [128, 122, 100], 0.7, 0.5, 9)),
@@ -474,6 +476,7 @@ const MAKE = {
   /** Seen by nobody. It moves what was drawn there so far to behind the bridge. */
   behind: (front) => behind(3 * front),
   shadeOnGrass: () => lit({ color: 0x2f3a22 }),
+  shadeOnSand: () => lit({ color: 0x6b5138 }),
   shadeOnStone: () => lit({ color: 0x4a4d52 }),
 } satisfies Record<string, (front: number) => Material>;
 
@@ -481,6 +484,7 @@ const MAKE = {
 const SEEN_THROUGH: ReadonlyMap<string, Thinner> = new Map([
   ['apron', { over: 0.01, less: 0.2 }],
   ['tarmac', { over: 0.01, less: 0.2 }],
+  ['dirt', { over: 0.01, less: 0.2 }],
   ['lane', { over: 0.01, less: 0.2 }],
   ['river', { over: 9, less: 0.2 }],
   ['sea', { over: 9, less: 0.2 }],

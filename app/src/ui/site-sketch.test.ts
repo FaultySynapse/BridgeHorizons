@@ -150,3 +150,12 @@ test('the road ends where the ground begins to slope down', () => {
   const site = { anchors: [rock, block(10, 14, 0)] };
   expect(sketchSite(site, route, vehicle, 'truck', 'valley')).toContain('d="M-12 0L10 0"');
 });
+
+test('the yard is bare earth under cranes', () => {
+  const site = { anchors: [block(-14, -10, 0), block(10, 14, 0)] };
+  const route = { from: { x: -14, y: 0 }, to: { x: 14, y: 0 } };
+  const sketch = sketchSite(site, route, vehicle, 'truck', 'yard');
+  expect(sketch).toContain('class="dirt"');
+  expect(sketch).toContain('class="crane"');
+  expect(sketch).not.toMatch(/class="(water|road)" x="-300" y="[^"]*" width="600"/);
+});
