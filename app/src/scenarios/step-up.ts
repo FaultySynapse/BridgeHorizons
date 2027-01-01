@@ -11,7 +11,7 @@ export const STEP_UP: Scenario = {
   name: 'Step up',
   site: {
     anchors: [block(-16, -12), block(12, 16, 2)],
-    supply: { joints: { bolted: 40 } },
+    supply: { joints: { bolted: 60 } },
   },
   backdrop: 'canyon',
   materials: ['timber'],

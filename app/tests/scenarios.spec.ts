@@ -35,7 +35,7 @@ test('passing a scenario opens the next, and says what costs points', async ({ p
   // The lesson before it. Nothing after it is open yet, so no road is built there.
   await expect(map(page).getByRole('link')).toHaveCount(1);
   await expect(map(page).locator('.to[data-built]')).toHaveCount(1);
-  await expect(map(page)).toContainText('Locked. Pass Heavy load, then pay 2 achievement points');
+  await expect(map(page)).toContainText('Locked. Pass Which road, then pay 2 achievement points');
   await page.keyboard.press('Escape');
   await expect(map(page)).toBeHidden();
   await press(page, 'Scenario');

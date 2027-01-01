@@ -266,9 +266,15 @@ test('in Step up an arch has to be joined with something else than bolts', {
   const on = (type: 'glued' | 'slide') =>
     joined([arch], [0, 0, [-12.5, -0.8], type], [0, 1, [12.5, 1.1], type]);
   expect(await partsOf(joined([arch]))).toEqual(['met', 'notMet']);
-  // This one leaves the banks steeply, so it has little to bolt.
-  const steep = member('timber', 'smooth', [-13, 0, 0.4], [0, 3, 0.4], [13, 2, 0.4]);
-  expect(await partsOf(joined([steep]))).toEqual(['met', 'notMet']);
+  // These leave the banks steeply or are thin there, so they have little to bolt.
+  for (const [left, x, middle, right] of [
+    [0.4, 0, 0.4, 0.4],
+    [0.4, 4, 0.4, 0.3],
+    [0.3, 0, 0.5, 0.3],
+  ] as const) {
+    const steep = member('timber', 'smooth', [-13, 0, left], [x, 3, middle], [13, 2, right]);
+    expect(await partsOf(joined([steep]))).toEqual(['met', 'notMet']);
+  }
   expect(await partsOf(on('glued'))).toEqual(['met', 'met']);
   // One that slides has nothing to push against.
   expect(await partsOf(on('slide'))).toEqual(['notMet', 'met']);

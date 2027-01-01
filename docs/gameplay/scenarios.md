@@ -60,7 +60,7 @@ Plank, Prop it up, Which road and Hang it are lessons. They offer few tools, hav
 | Heavy load | A truck of 60 tonnes over 30 m | City over a road | The traffic, from 1.6 m below the banks | $6,000 | Prop it up, a lesson | |
 | Middle pier, a checkpoint | The heavy truck over 60 m, with a block 6 m wide to stand on halfway. Steel is at half price | City river | Boats on the right, from 2 m below the banks | $9,900 | Which road, a lesson | 3 |
 | Deep strait | A truck of 24 tonnes, fast, over 92 m of deep water, between banks of clay. Supports only stand on a ledge at each side | Strait | Ships in the middle 50 m, down to the bed | $25,700 | Hang it, a lesson | |
-| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, there is only timber, and bolted joints cost 40 times as much | Canyon | | $2,800 | Which road, a lesson | 2 |
+| Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, there is only timber, and bolted joints cost 60 times as much | Canyon | | $2,800 | Which road, a lesson | 2 |
 | Soft banks | The first gap and the van again, between banks of soil, without concrete. Steel is 40% off | Airport | Planes, from 6 m above the banks | $1,750 | Step up | |
 | Rolling valley | The truck, faster, over 60 m of slopes from bare rock to a bank of soil, with a knoll of rock to stand on | Valley | | $12,000 | Soft banks | |
 | Mud flats | The same truck over 70 m of shallow water and mud, with rock deep below. Concrete on one side, soil on the other | Estuary | | $16,000 | Rolling valley | |
