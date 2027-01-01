@@ -14,6 +14,9 @@ use crate::build::{GRAVITY, Parts};
 
 /// How far a piece sinks in where one node carries all of it, in metres.
 const SINK: f64 = 0.03;
+/// The ground gives way where a node is further than this from where its joint wants it, in metres. Without
+/// that, a deep node near a ridge can be thrown to its other side.
+const MOST: f64 = 0.3;
 /// Share of the friction at which a piece on one node would only just not bounce.
 const DAMPING: f64 = 1.0;
 /// How hard the ground holds a node back along itself, as a share of how hard the node presses.
@@ -29,6 +32,10 @@ const LET_GO: u32 = 12;
 /// same. It lands on the ground of the anchors only once it has moved this far, which is further than a
 /// deck goes with soft ground that slides.
 const HANGING: f64 = 3.0;
+/// What was built deeper than this in the ground of an anchor, in metres, such as the foot of an arch,
+/// falls out of that freely. It would wedge itself in there instead, and can crush soft ground so much
+/// that the solver finds no way on.
+const BURIED: f64 = 0.1;
 /// Road that is still held up lies on the ground if its own piece is held there within this distance, in
 /// metres. That is more than the height of most decks.
 const NEAR: f64 = 1.2;
@@ -48,6 +55,8 @@ pub(crate) struct Landing {
     /// How deep each node that falls has been in the ground ever since, such as where a member was built
     /// into it. `None` for all others.
     sunk: Vec<Option<f64>>,
+    /// Whether each node was built deep in the ground. Found once something falls.
+    buried: Vec<bool>,
     /// For how many steps nothing has held up each node.
     let_go: Vec<u32>,
     joined: BTreeMap<usize, Joined>,
@@ -71,6 +80,7 @@ impl Landing {
             land: None,
             seen: Vec::new(),
             sunk: Vec::new(),
+            buried: Vec::new(),
             let_go: Vec::new(),
             joined: BTreeMap::new(),
             lies: Vec::new(),
@@ -92,6 +102,17 @@ impl Landing {
             self.groups = Groups::of(motion, parts, weight);
             self.land = None;
         }
+        if !has_begun {
+            let built = Land::new(&tops(motion, &self.groups.held_ground, built), floor);
+            self.buried = (0..motion.displacements().len())
+                .map(|node| {
+                    let spot = built
+                        .as_ref()
+                        .and_then(|land| land.under(self::built(motion, node)));
+                    spot.is_some_and(|spot| spot.depth > BURIED)
+                })
+                .collect();
+        }
         let before = self.sunk.len();
         for node in before..motion.displacements().len() {
             if !has_begun {
@@ -103,6 +124,7 @@ impl Landing {
             let original = motion.node_among_first(before, node);
             self.sunk.push(self.sunk[original]);
             self.let_go.push(self.let_go[original]);
+            self.buried.push(self.buried[original]);
         }
         let held_up = self.groups.held_up(motion);
         for (steps, is_held_up) in self.let_go.iter_mut().zip(held_up) {
@@ -144,7 +166,11 @@ impl Landing {
                 }
             };
             self.sunk[node] = Some(sunk);
-            let Some(spot) = next_spot.filter(|spot| spot.depth > sunk + GIVE) else {
+            // Until it has come out of it.
+            let is_through =
+                |spot: &Spot| self.buried[node] && sunk > GIVE && spot.surface[1] > floor;
+            let Some(spot) = next_spot.filter(|spot| spot.depth > sunk + GIVE && !is_through(spot))
+            else {
                 continue;
             };
             let weight = self.groups.weights[node];
@@ -172,6 +198,11 @@ impl Landing {
         let sunk = &self.sunk;
         self.joined.retain(|&node, Joined { hold, normal }| {
             let (at, velocity) = (position(motion, node), motion.velocities()[node]);
+            let stretch = [0, 1].map(|c| hold.to[c] - at[c]);
+            let share = MOST / stretch[0].hypot(stretch[1]);
+            if share < 1.0 {
+                hold.to = [0, 1].map(|c| at[c] + share * stretch[c]);
+            }
             let force = hold.force(at, velocity);
             let pressing = dot(force, *normal);
             if pressing <= 0.0 {
@@ -263,7 +294,7 @@ impl Landing {
             return;
         }
         self.seen = now.to_vec();
-        self.land = Land::new(&tops(motion, &self.groups.held_ground), floor);
+        self.land = Land::new(&tops(motion, &self.groups.held_ground, position), floor);
         // Nothing stays joined to ground that is gone.
         let land = &self.land;
         self.joined
@@ -271,6 +302,11 @@ impl Landing {
     }
 }
 
+fn built(motion: &Motion, node: usize) -> Vec2 {
+    motion.model().mesh.nodes[node]
+}
+
+/// Where a node is now.
 fn position(motion: &Motion, node: usize) -> Vec2 {
     let (built, moved) = (
         motion.model().mesh.nodes[node],
@@ -404,9 +440,9 @@ fn root(parents: &mut [usize], mut node: usize) -> usize {
     node
 }
 
-/// The sides of these elements that no other of them shares and that face up, where they are now. Each
-/// from left to right.
-fn tops(motion: &Motion, elements: &[usize]) -> Vec<[Vec2; 2]> {
+/// The sides of these elements that no other of them shares and that face up, with each node where
+/// `place` says. Each from left to right.
+fn tops(motion: &Motion, elements: &[usize], place: fn(&Motion, usize) -> Vec2) -> Vec<[Vec2; 2]> {
     let mesh: &Mesh = &motion.model().mesh;
     let mut sides: BTreeMap<[usize; 2], Option<[usize; 2]>> = BTreeMap::new();
     for &element in elements {
@@ -420,7 +456,7 @@ fn tops(motion: &Motion, elements: &[usize]) -> Vec<[Vec2; 2]> {
     }
     // Corners go anticlockwise, so the top of an element goes from right to left.
     (sides.into_values().flatten())
-        .map(|ends| ends.map(|node| position(motion, node)))
+        .map(|ends| ends.map(|node| place(motion, node)))
         .filter(|[left, right]| left[0] < right[0])
         .collect()
 }
