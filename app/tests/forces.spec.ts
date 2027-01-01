@@ -70,7 +70,10 @@ test('the forces layer shows weight and the ground, also in Test', async ({ page
   await expect.poll(async () => (await arrows(page)).ground).toBe(0);
 });
 
-/** The arrow of a weight hangs below the deck, so any above it belongs to what stands there. */
+/**
+ * The arrow of a weight hangs below the deck, so any above it belongs to what stands there. The buttons at
+ * the top of a phone come down to just above that.
+ */
 test('each load and each wheel presses with an arrow of its own', async ({ page }) => {
   await openWithTruck(page);
   // Thick, so that it holds. One that gives way takes much longer to work out.
@@ -83,7 +86,7 @@ test('each load and each wheel presses with an arrow of its own', async ({ page 
   await expect(page.getByRole('button', { name: 'Remove load' })).toBeVisible();
   // The heavier, the longer. The block is another shade.
   for (let i = 0; i < 4; i++) await press(page, 'Heavier');
-  const above = async () => (await arrows(page, [0.3, 0.49])).loads;
+  const above = async () => (await arrows(page, [0.35, 0.49])).loads;
   await expect.poll(above).toBeGreaterThan(10);
   await press(page, 'Forces');
   await expect.poll(above).toBe(0);

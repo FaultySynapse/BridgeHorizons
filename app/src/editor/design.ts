@@ -131,9 +131,21 @@ export function isShape(member: Member | null | undefined): boolean {
   return isCircle(member) || isPreset(member);
 }
 
+/** Without the rounding errors of decimal steps, which would count as a change. */
+export function rounded(metres: number): number {
+  return Number(metres.toFixed(6));
+}
+
 export function snapToGrid({ x, y }: Point, step: number): Point {
-  // Adding zero turns -0 into 0.
-  return { x: Math.round(x / step) * step + 0, y: Math.round(y / step) * step + 0 };
+  // Decimal steps add up to slightly different numbers, and the same place has to be the same. Adding zero
+  // turns -0 into 0.
+  const snap = (at: number) => rounded(Math.round(at / step) * step) + 0;
+  return { x: snap(x), y: snap(y) };
+}
+
+/** A place moved by this much. Rounded, so that it is the same as one that was snapped there. */
+export function movedBy(at: Point, by: Point): Point {
+  return { x: rounded(at.x + by.x) + 0, y: rounded(at.y + by.y) + 0 };
 }
 
 /** How far something moves for a drag from a button: only a share of it, in steps from where it was. */

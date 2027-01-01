@@ -1,6 +1,5 @@
 import type { JointSetting, Member, PartId, Point, Structure } from '../engine';
-import { rounded } from './adjust';
-import { type Design, NOTHING_IN_HAND } from './design';
+import { type Design, NOTHING_IN_HAND, rounded } from './design';
 import { withoutLast } from './pattern-edits';
 
 // Members that are repeated along a line. The copies are the last members of the structure, and can

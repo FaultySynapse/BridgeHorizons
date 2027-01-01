@@ -70,6 +70,11 @@ export const MEMBER_ENTRIES: readonly ToolEntry[] = [
     name: 'Road',
     text: 'Vehicles drive on it. The surface is free, but adds weight. If you mark none, the game picks a road.',
   },
+  {
+    icon: 'grid',
+    name: 'Grid',
+    text: 'What points snap to. On Auto it gets finer as you zoom in. Or pick how fine it is at any zoom.',
+  },
   { icon: 'bin', name: 'Delete', text: 'Removes it. Undo brings it back.' },
   {
     icon: 'shape',

@@ -199,7 +199,10 @@ export class CopyTool extends Tool {
   private get step(): Point | null {
     const { drag, options } = this;
     if (!drag) return null;
-    return snapToGrid({ x: drag.to.x - drag.from.x, y: drag.to.y - drag.from.y }, options.gridStep);
+    return snapToGrid(
+      { x: drag.to.x - drag.from.x, y: drag.to.y - drag.from.y },
+      options.gridStep(),
+    );
   }
 
   private withCopy(members: Member[], step: Point): Design {

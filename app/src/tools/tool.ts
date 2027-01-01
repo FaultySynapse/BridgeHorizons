@@ -65,8 +65,6 @@ export interface ShapeSizes extends SizeSteps {
   /** The diameter of a circle that one press places, and the length of another shape. */
   readonly circle: number;
   readonly length: number;
-  /** Their centres and ends snap to this. */
-  readonly gridStep: number;
   /** How far past the side the dot that changes the width is. */
   readonly handle: number;
 }
@@ -88,7 +86,10 @@ export interface Drawn {
 export interface ToolOptions {
   editor: Editor;
   camera: Camera;
-  gridStep: number;
+  /** What points snap to now, in metres. It can change with the zoom. */
+  gridStep(): number;
+  /** The same for shapes, and for what is moved with a button. Never coarser than the grid. */
+  fineStep(): number;
   /** Height of a new member of this material. */
   heightOf(material: MaterialId): number;
   shapes: ShapeSizes;

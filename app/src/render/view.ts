@@ -6,7 +6,8 @@ export interface View {
   readonly distance: number;
 }
 
-const MIN_DISTANCE = 5;
+/** Near enough to tell 5 cm apart on a phone held sideways. */
+const MIN_DISTANCE = 1.25;
 const MAX_DISTANCE = 1000;
 /** Space left around a fitted structure, as a multiple of its size. */
 const FIT_MARGIN = 1.2;
@@ -29,6 +30,11 @@ export function zoomView({ target, distance }: View, fixed: Point, scale: number
     },
     distance: next,
   };
+}
+
+/** How large a metre is in the middle of a view this many pixels high. `fov` is upright, in degrees. */
+export function pixelsPerMetre({ distance }: View, fov: number, height: number): number {
+  return height / (2 * distance * Math.tan((fov * Math.PI) / 360));
 }
 
 /** A rectangle on the drawing plane, in metres. */

@@ -30,7 +30,7 @@ test('marks, arrows and lines leave out the tone mapping', () => {
   const views = {
     joints: joints.object,
     forces: new ForceView().object,
-    grid: new Grid(1).object,
+    grid: new Grid({ step: 1, major: 5, over: false }).object,
     outline: new AnalysisView(1).object.children[1],
   };
   for (const [name, object] of Object.entries(views)) {
