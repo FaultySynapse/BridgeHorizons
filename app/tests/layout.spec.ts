@@ -8,6 +8,7 @@ import {
   results,
   showStress,
   slowTest,
+  startBeforeHeavyLoad,
   toggleTool,
   wholeTest,
 } from './drawing';
@@ -541,6 +542,10 @@ test('a low screen tells how much movement is enlarged in its button', async ({ 
 });
 
 test('nothing covers anything else after a test, at any phone size', async ({ page }) => {
+  // So that the verdict has the button to the next level.
+  await startBeforeHeavyLoad(page);
+  await page.reload();
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
   await press(page, 'Test');
   const timeline = page.getByRole('slider', { name: 'Time' });
   await expect(timeline).toBeVisible();

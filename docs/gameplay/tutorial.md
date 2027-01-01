@@ -14,25 +14,35 @@ Players learn one tool at a time, from situations that call for it, between chal
 
 ## Current direction
 
-- A lesson offers only what it is about. Most start with a bridge that is almost right, so that one thing is left to do. It has a name and a goal, and no explanation.
-- There are never more than two lessons in a row. After the first few the tree branches, and the player chooses what to learn next.
-- [The sketch of the whole tree](https://claude.ai/artifact/E2k8YuQqWi5yezwGxm5Whh) has 11 lessons between 10 challenges.
+- Every level teaches one idea. Most bring one to three new things, and none more except Plank, where there is nothing else. Each is on offer in its level, and everywhere once that is passed. v found the first version "a bit too slow followed by everything", and chose this pace.
+- A lesson offers only what it is about. It can start with a bridge that is almost right, so that one thing is left to do. It has a name and a goal, and no explanation.
+- There are never more than two lessons in a row.
+
+| Level | What it teaches | What it brings |
+| --- | --- | --- |
+| Plank, a lesson | Draw across a gap. A thicker plank is stronger | Drawing in timber, height, deleting |
+| Prop it up, a lesson | Support from below beats a thicker deck | Bending |
+| First crossing | Stress shows where material is needed | Layers, test loads |
+| Heavy load | An arch carries what a beam cannot | Concrete, choosing the road |
+| Middle pier | Two short spans beat one long one | Steel, uneven thickness, sides |
+| Long gap | With nothing to stand on, hang the deck | Cable, trimming |
+| Step up | How parts are joined costs money too | Joints, circles and other shapes |
+| Soft banks | Weak ground needs a light bridge and a spread load | |
+| Rolling valley | Choose where to stand | Selecting many |
+| Mud flats | Go down to firm ground, or spread out on the mud | Patterns |
+| Rocky gorge | Tall supports or one huge span | |
 
 What works now, as a placeholder:
 
-| Lesson | On offer | Situation |
-| --- | --- | --- |
-| Plank | Drawing in timber, deleting | A car and a gap of 6 m, with nothing built |
-| Stiffer plank | Height | A thin plank over 16 m, already selected, breaks under a truck |
-| Prop it up | Drawing in timber, bending, deleting | A thin deck over 24 m breaks, and cannot be made thicker. An arch or props below it hold |
-
-- First crossing comes after Stiffer plank. On a first visit it has only timber, drawing, deleting and height, which is enough. Prop it up follows, and then the rest of the [tree](scenarios.md). For now it also brings everything that has no lesson yet ([#264](https://github.com/FaultySynapse/BridgeHorizons/issues/264)).
+- Plank is over 22 m. As thick as it comes, it breaks under the truck, and one step thicker holds. In Prop it up a thin deck over 24 m breaks and cannot be made thicker. An arch or props below it hold.
+- In First crossing, Middle pier, Long gap and Soft banks an easy bridge passes without the idea. They still need [limits](https://github.com/FaultySynapse/BridgeHorizons/issues/264) that stop it, and choosing the road, cable and the other tools still need situations that call for them.
+- Each challenge can be passed with what the way to it brings. Some of its achievements take a tool or material from another branch, so they are for coming back.
 - What is not on offer does not show. The [manual](building.md) still describes everything, for those who look, and says which materials are there now. With one material there is no material to pick, and a member that cannot be bent yet can still be made longer.
 - A pass leads straight to the next level, with a button beside the verdict. It does so after challenges too.
 - A lesson starts afresh each time, and undo stops at what was there.
 - **Skip**, on the scenario screen, passes a lesson without playing it. The player gets what it teaches.
-- Lessons before a level that the player has passed or bought count as passed, and so do those right after one that was passed before there were lessons. Only someone who had built in First crossing without passing it starts at Plank. Their bridge is there when they get back.
-- In [dev mode](scenarios.md), **Unlock all** also gives every tool and material in challenges. Lessons stay as they are, so that they can be tried, until **All tools here** gives everything there too. Neither is taken away again before the player leaves the level. Passing a challenge this way also counts the lessons before it, and right after it, as passed.
+- Lessons before a level that the player has passed or bought count as passed. Who goes back to a level that is locked now starts at the first that is left to pass. Their bridge is there when they get back. Who had every tool from the first version gets each again at its level.
+- In [dev mode](scenarios.md), **Unlock all** also gives every tool and material in challenges. Lessons stay as they are, so that they can be tried, until **All tools here** gives everything there too. Neither is taken away again before the player leaves the level. Passing a challenge this way also counts the lessons before it as passed.
 
 ## Open
 
