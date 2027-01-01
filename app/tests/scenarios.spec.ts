@@ -348,6 +348,41 @@ test('the map opens where the player is, and scrolls with keys', async ({ page }
   await expect.poll(scrolled).toBeLessThan(before);
 });
 
+test('the right mouse button drags the map, also from a scenario, and opens no menu', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 500 });
+  await startWith(page, { 'first-crossing': [] });
+  await open(page, 'heavy-load');
+  await openMap(page);
+  const tree = map(page).getByRole('region', { name: 'Map' });
+  const link = map(page).getByRole('link', { name: 'First crossing' });
+  await link.scrollIntoViewIfNeeded();
+  const menus = await page.evaluateHandle(() => {
+    const prevented: boolean[] = [];
+    window.addEventListener('contextmenu', (event) => prevented.push(event.defaultPrevented));
+    return prevented;
+  });
+  const scroll = () => tree.evaluate(({ scrollLeft, scrollTop }) => [scrollLeft, scrollTop]);
+  const [left = 0, top = 0] = await scroll();
+  const box = await link.boundingBox();
+  if (!box) throw new Error('The link is not shown');
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(x - 60, y - 40, { steps: 3 });
+  expect(await scroll()).toEqual([left + 60, top + 40]);
+  await page.mouse.move(x - 20, y - 10);
+  expect(await scroll()).toEqual([left + 20, top + 10]);
+  await page.mouse.up({ button: 'right' });
+  await page.mouse.move(x, y);
+  expect(await scroll()).toEqual([left + 20, top + 10]);
+  expect(await menus.jsonValue()).toEqual([true]);
+  await expect(map(page)).toBeVisible();
+  await expect(page).toHaveURL(/scenario=heavy-load$/);
+});
+
 test('all of a scenario comes into view when keys reach it', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 420 });
   await startAt(page, { 'first-crossing': [], 'heavy-load': [], 'middle-pier': [] });
