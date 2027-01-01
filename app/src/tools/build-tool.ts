@@ -119,7 +119,7 @@ export class BuildTool extends Tool {
 
   private gridPointAt(at: ScreenPoint): Point | null {
     const point = this.options.camera.pointAt(at);
-    return point && snapToGrid(point, this.options.gridStep);
+    return point && snapToGrid(point, this.options.gridStep());
   }
 }
 

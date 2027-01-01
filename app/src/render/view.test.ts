@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { around, fitBounds, panView, spaceAround, zoomView } from './view';
+import { around, fitBounds, panView, pixelsPerMetre, spaceAround, zoomView } from './view';
 
 const view = { target: { x: 10, y: 4 }, distance: 40 };
 
@@ -55,4 +55,11 @@ test('what is around two places takes in both, wherever they lie', () => {
   const inside = { min: { x: -1, y: 0 }, max: { x: 1, y: 1 } };
   expect(around(site, beside)).toEqual({ min: { x: -14, y: -5 }, max: { x: 20, y: 12 } });
   expect(around(inside, site)).toEqual(site);
+});
+
+test('tells how large a metre is on screen', () => {
+  // From as far away as half the view is high, which an angle of 90° is.
+  const view = { target: { x: 3, y: 4 }, distance: 10 };
+  expect(pixelsPerMetre(view, 90, 800)).toBeCloseTo(40, 9);
+  expect(pixelsPerMetre({ ...view, distance: 5 }, 90, 800)).toBeCloseTo(80, 9);
 });

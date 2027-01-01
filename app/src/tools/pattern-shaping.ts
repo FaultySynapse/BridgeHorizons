@@ -113,7 +113,7 @@ export class PatternShaping implements Pullable {
     // The step from the originals to the first copy is on the grid. Their middle need not be.
     const origin = editor.design.copies && patternPoints(editor.design)[index]?.from;
     const { x, y } = origin ?? { x: 0, y: 0 };
-    const snapped = snapToGrid({ x: place.x - x, y: place.y - y }, gridStep);
+    const snapped = snapToGrid({ x: place.x - x, y: place.y - y }, gridStep());
     // Rounded like the points, so that the same place is the same.
     const to = moved ? { x: rounded(x + snapped.x), y: rounded(y + snapped.y) } : start;
     this.drag = { ...drag, to };
@@ -135,10 +135,10 @@ export class PatternShaping implements Pullable {
 
   pull(from: ScreenPoint, to: ScreenPoint): void {
     if (this.drag !== 'button') return;
-    const { camera, editor, fineness, shapes } = this.options;
+    const { camera, editor, fineness, fineStep } = this.options;
     const [a, b] = [camera.pointAt(from), camera.pointAt(to)];
     if (!a || !b) return;
-    const by = fineMove({ x: b.x - a.x, y: b.y - a.y }, fineness, shapes.gridStep);
+    const by = fineMove({ x: b.x - a.x, y: b.y - a.y }, fineness, fineStep());
     this.show(by.x === 0 && by.y === 0 ? null : movePattern(editor.design, by));
   }
 
@@ -151,8 +151,9 @@ export class PatternShaping implements Pullable {
 
   step(pull: Pull, across: number, up: number): void {
     if (this.holds || pull !== 'pattern') return;
-    const { editor, shapes } = this.options;
-    const by = { x: across * shapes.gridStep, y: up * shapes.gridStep };
+    const { editor } = this.options;
+    const step = this.options.fineStep();
+    const by = { x: across * step, y: up * step };
     editor.apply((design) => movePattern(design, by));
   }
 

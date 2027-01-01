@@ -10,17 +10,18 @@ import type {
   Passing,
   Rectangle,
   Site,
+  Structure,
 } from '../engine';
 import type { Skill } from '../skill';
 import type { VehicleLook } from '../vehicle-look';
 
 /** What makes a scenario a lesson: it leaves out all that it is not about. */
 export interface Lesson {
-  /** All that the player can use, and has learned once it is passed. */
+  /** All that the player can use, besides what is always there. */
   readonly offers: readonly Skill[];
   /** What is built already, such as a bridge that is almost right. Nothing without it. */
-  readonly start?: readonly Member[];
-  /** The index of the one of those that is selected at the start. None without it. */
+  readonly start?: Structure;
+  /** The index of the member of that which is selected at the start. None without it. */
   readonly selected?: number;
 }
 
@@ -36,7 +37,7 @@ export interface Scenario {
   readonly backdrop: Backdrop;
   /** What the player can build with. The first is selected at the start. */
   readonly materials: readonly [MaterialId, ...MaterialId[]];
-  /** Without it, this is a challenge, which offers everything that the player has learned. */
+  /** Without it, this is a challenge, which offers everything. */
   readonly lesson?: Lesson;
   /** What crosses, where, and the main goal. */
   readonly task: Omit<Challenge, 'achievements'>;

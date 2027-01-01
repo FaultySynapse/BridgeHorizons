@@ -1,6 +1,6 @@
 import type { MaterialId, Member, Point, PresetShape } from '../engine';
-import { movePoint, rounded } from './adjust';
-import { changeSelected, type Design, isPreset, isShape, selectedMember } from './design';
+import { movePoint } from './adjust';
+import { changeSelected, type Design, isPreset, isShape, rounded, selectedMember } from './design';
 
 // Edits for ready-made shapes: circles, and those that fill the box around the line between two ends.
 

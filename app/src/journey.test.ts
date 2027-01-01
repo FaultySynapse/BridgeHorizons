@@ -11,15 +11,15 @@ const stage = (id: string, after: string | null, price = 0): Stage => ({
   after,
   price,
 });
-const lesson = (id: string, after: string | null, ...offers: Skill[]): Stage => {
-  const { scenario } = stage(id, after);
-  return { scenario: { ...scenario, achievements: {}, lesson: { offers } }, after, price: 0 };
+const lesson = (id: string, ...offers: Skill[]): Stage => {
+  const { scenario } = stage(id, null);
+  return { scenario: { ...scenario, achievements: {}, lesson: { offers } }, after: null, price: 0 };
 };
 const TREE = [
-  lesson('plank', null, 'build', 'timber'),
-  stage('gap', 'plank'),
-  lesson('bends', 'gap', 'bend'),
-  stage('river', 'bends'),
+  lesson('plank', 'build', 'timber'),
+  stage('gap', null),
+  lesson('bends', 'bend'),
+  stage('river', 'gap'),
   stage('hill', 'gap', 2),
 ] as const;
 const COUNT = Object.keys(FIRST_CROSSING.achievements).length;
@@ -52,8 +52,8 @@ test('a pass is kept, leads on, and tells what it opened until the test has gone
     passed: true,
     achievements: earning(2).map((standing) => standing === 'earned'),
   });
-  expect(journey.opened).toEqual(['BENDS', 'HILL (for 2 achievement points)']);
-  expect(journey.next?.name).toBe('BENDS');
+  expect(journey.opened).toEqual(['RIVER', 'HILL (for 2 achievement points)']);
+  expect(journey.next?.name).toBe('RIVER');
   expect(journey.overview.points).toBe(2);
   // The same again adds nothing, and is no reason to forget what the first one opened.
   expect(journey.pass(earning(1))).toBe(false);
@@ -64,13 +64,16 @@ test('a pass is kept, leads on, and tells what it opened until the test has gone
   expect(enter().kept.passed).toBe(true);
 });
 
-test('a skipped lesson leads on, and brings what it teaches at once', () => {
-  const { journey } = start(1, 'plank', 'gap');
-  expect([...journey.offer]).toEqual(['build', 'timber']);
+test('lessons lead from one to the next, and skipping them to the first level that is left', () => {
+  const { journey } = start(0);
+  expect(journey.skip?.name).toBe('GAP');
   expect(journey.next?.name).toBe('BENDS');
-  journey.skip('bends');
-  expect([...journey.offer]).toEqual(['build', 'timber', 'bend']);
-  expect(journey.next?.name).toBe('RIVER');
+  expect(start(2).journey.next?.name).toBe('GAP');
+  const later = start(2, 'plank', 'gap').journey;
+  expect(later.skip?.name).toBe('RIVER');
+  expect(later.next?.name).toBe('RIVER');
+  // Nothing to skip outside of one.
+  expect(start(1).journey.skip).toBeNull();
 });
 
 test('a scenario is bought for its price, if there are enough points', () => {
@@ -83,41 +86,42 @@ test('a scenario is bought for its price, if there are enough points', () => {
   expect(journey.overview.points).toBe(1);
 });
 
-test('nothing on offer is taken away before the player leaves', () => {
-  const { journey, enter } = start(1, 'plank');
-  journey.switchDev('unlocked');
+test('a level offers everything from the start', () => {
+  const { journey } = start(1);
   expect(journey.offer).toEqual(EVERYTHING);
-  expect(journey.overview).toMatchObject({ dev: 'unlocked', hasAll: true });
-  journey.switchDev('off');
-  expect(journey.offer).toEqual(EVERYTHING);
-  expect([...enter().offer]).toEqual(['build', 'timber']);
-});
-
-test('a lesson keeps to what it is about, until everything is asked for', () => {
-  const { journey } = start(0);
-  journey.switchDev('unlocked');
-  expect([...journey.offer]).toEqual(['build', 'timber']);
-  expect(journey.overview.hasAll).toBe(false);
-  journey.offerEverything();
   expect(journey.overview.hasAll).toBe(true);
 });
 
+test('a lesson keeps to what it is about, until everything is asked for', () => {
+  const { journey, enter } = start(0);
+  const few = new Set(['select', 'remove', 'build', 'timber']);
+  journey.switchDev('unlocked');
+  expect(journey.offer).toEqual(few);
+  expect(journey.overview.hasAll).toBe(false);
+  journey.offerEverything();
+  expect(journey.overview.hasAll).toBe(true);
+  // Not taken away before the player leaves.
+  journey.switchDev('off');
+  expect(journey.offer).toEqual(EVERYTHING);
+  expect(enter().offer).toEqual(few);
+});
+
 test('clearing starts as a new player, and locks what dev mode had opened', () => {
-  const { journey, enter } = start(1, 'plank');
+  const { journey } = start(1, 'plank');
   journey.pass(earning(2));
   journey.switchDev('unlocked');
   journey.clear();
   expect(journey.kept.passed).toBe(false);
   expect(journey.overview).toMatchObject({ points: 0, dev: 'on' });
-  expect([...enter().offer]).toEqual([]);
 });
 
 test('unlocking everything leads on to what comes next, and is not told as opened', () => {
-  const { journey } = start(0);
+  const { journey } = start(1);
   expect(journey.next).toBeNull();
   journey.switchDev('unlocked');
-  expect(journey.next?.name).toBe('GAP');
-  expect(journey.overview.first.next[0]?.access.state).toBe('open');
+  expect(journey.next?.name).toBe('RIVER');
+  expect(journey.overview.starts.map(({ id }) => id)).toEqual(['plank', 'gap', 'bends']);
+  expect(journey.overview.starts[1]?.next[0]?.access.state).toBe('open');
   journey.pass([]);
   expect(journey.opened).toEqual([]);
 });

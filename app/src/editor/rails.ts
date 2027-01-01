@@ -1,5 +1,5 @@
 import type { Point, Station } from '../engine';
-import { rounded } from './adjust';
+import { rounded } from './design';
 import { nearestOnPath } from './path';
 
 // What a pattern runs along: the middle of a member, or a side of a new truss.

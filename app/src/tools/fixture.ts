@@ -36,6 +36,8 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     canBend: true,
     /** How far the view is zoomed in, around the origin. */
     zoom: 1,
+    /** What points snap to, in metres. */
+    grid: 1,
     preview: false,
     moved: null as number | null,
     parts: null as MemberPart[] | null,
@@ -51,7 +53,8 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
       zoom: vi.fn(),
       fitView: vi.fn(),
     },
-    gridStep: 1,
+    gridStep: () => mode.grid,
+    fineStep: () => Math.min(0.25, mode.grid),
     heightOf: (material) => (material === 'cable' ? 0.2 : 1),
     stepsOf: (material) =>
       material === 'cable'
@@ -61,7 +64,7 @@ export function setup(design: Design = DESIGN, joints: JointShape[] = []) {
     fineness: 0.25,
     style: { material: 'steel', curve: 'straight', side: 'middle' },
     shape: 'circle',
-    shapes: { circle: 0.5, length: 2, sizeStep: 0.1, least: 0.1, gridStep: 0.25, handle: 2 },
+    shapes: { circle: 0.5, length: 2, sizeStep: 0.1, least: 0.1, handle: 2 },
     pattern: 'zigzag',
     patterns: {
       limits: { narrowest: 2, mostSteps: 20, mostTimes: 20, mostMembers: 60 },

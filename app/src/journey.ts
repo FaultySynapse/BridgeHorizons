@@ -1,20 +1,12 @@
-import { mapOf, newlyOpen, nextAfter, offerIn } from './campaign';
+import { mapOf, newlyOpen, nextAfter, offerIn, pastLessons } from './campaign';
 import type { DevMode, DevState } from './dev-mode';
 import type { AchievementStanding } from './engine';
 import { type Progress, type ProgressStore, pointsLeft } from './progress';
 import { type Example, examplesOf, type Scenario, type Stage } from './scenarios';
 import { EVERYTHING, type Offer } from './skill';
 import type { Kept } from './ui/goal-panel';
-import type { MapEntry } from './ui/scenario-map';
-
-/** What the map of all scenarios shows. */
-interface Overview {
-  points: number;
-  first: MapEntry;
-  lasts: boolean;
-  dev: DevState;
-  hasAll: boolean;
-}
+import type { MapState } from './ui/scenario-map';
+import type { Link } from './ui/skip-link';
 
 /**
  * Where the player is on their way through the scenarios: what they have passed and earned, what that
@@ -39,7 +31,7 @@ export class Journey {
     this.tree = tree;
     this.progress = progress;
     this.dev = dev;
-    this.offered = this.earnedOffer();
+    this.offered = offerIn(scenario);
   }
 
   /** What the player can use here. It only ever grows until they leave, because they may be using it. */
@@ -48,8 +40,13 @@ export class Journey {
   }
 
   /** Where to go on from here, or null if nothing that it leads to is open and not passed yet. */
-  get next(): { name: string; href: string } | null {
+  get next(): Link | null {
     return nextAfter(this.scenario, this.tree, this.progress.all, this.dev.unlocksAll);
+  }
+
+  /** Where skipping the lessons leads, or null if this is not one. */
+  get skip(): Link | null {
+    return this.scenario.lesson ? this.pastLessons : null;
   }
 
   /** What is kept of this scenario. */
@@ -69,11 +66,12 @@ export class Journey {
     return newlyOpen(this.tree, this.before, this.progress.all, this.dev.unlocksAll);
   }
 
-  get overview(): Overview {
+  get overview(): MapState {
     const { tree, progress, scenario, dev } = this;
     return {
       points: pointsLeft(progress.all),
-      first: mapOf(tree, progress.all, scenario, dev.unlocksAll),
+      starts: mapOf(tree, progress.all, scenario, dev.unlocksAll),
+      pastLessons: this.pastLessons,
       lasts: progress.lasts,
       dev: dev.state,
       hasAll: this.offered.size === EVERYTHING.size,
@@ -111,32 +109,22 @@ export class Journey {
     if (stage) this.progress.buy(id, stage);
   }
 
-  /** Passes a lesson without playing it. The player gets what it teaches all the same. */
-  skip(id: string): void {
-    this.progress.addPass(id, []);
-    this.offerMore(this.earnedOffer());
-  }
-
   switchDev(state: DevState): void {
     this.dev.set(state);
-    this.offerMore(this.earnedOffer());
   }
 
+  /** Also in a lesson. */
   offerEverything(): void {
-    this.offerMore(EVERYTHING);
+    this.offered = EVERYTHING;
   }
 
-  /** Starts as a new player, except for what is on offer here until they leave. */
+  /** Starts as a new player. */
   clear(): void {
     this.progress.clear();
     if (this.dev.unlocksAll) this.dev.set('on');
   }
 
-  private offerMore(more: Offer): void {
-    this.offered = new Set([...this.offered, ...more]);
-  }
-
-  private earnedOffer(): Offer {
-    return offerIn(this.scenario, this.tree, this.progress.all, this.dev.unlocksAll);
+  private get pastLessons(): Link | null {
+    return pastLessons(this.tree, this.progress.all, this.dev.unlocksAll);
   }
 }

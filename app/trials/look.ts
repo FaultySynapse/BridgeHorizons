@@ -661,7 +661,7 @@ const [x, y] = [14, 5];
 const viewport = new Viewport(
   canvas,
   DRAWN_ROOM,
-  1,
+  { step: 1, major: 5, over: false },
   { min: { x: -x, y: -y, z: 0 }, max: { x, y, z: 0 } } as never,
   'forestRiver',
   'truck',

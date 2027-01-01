@@ -365,7 +365,7 @@ test('enter is done with the member after a button was clicked', async ({ page, 
 test('a member can cross itself, and leaves a hole where it loops', async ({ page, hasTouch }) => {
   await zoomOut(page, 2);
   // Below where the menu at the last point comes, with its shadow.
-  const middleColour = () => colourAt(page, 0.5, 0.42);
+  const middleColour = () => colourAt(page, 0.5, 0.455);
   const ground = await middleColour();
   await toggleTool(page, 'Build');
   await dragMouse(page, [0.1, 0.5], [0.2, 0.6]);
@@ -376,7 +376,7 @@ test('a member can cross itself, and leaves a hole where it loops', async ({ pag
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeVisible();
   // The middle of the loop is open, so pressing there deselects.
   await expect.poll(middleColour).toBe(ground);
-  await tap(page, hasTouch, 0.5, 0.42);
+  await tap(page, hasTouch, 0.5, 0.455);
   await expect(page.getByRole('button', { name: 'Delete member', exact: true })).toBeHidden();
 });
 

@@ -98,6 +98,6 @@ export class ShapeTool extends Tool {
 
   private gridPointAt(at: ScreenPoint): Point | null {
     const point = this.options.camera.pointAt(at);
-    return point && snapToGrid(point, this.options.shapes.gridStep);
+    return point && snapToGrid(point, this.options.fineStep());
   }
 }
