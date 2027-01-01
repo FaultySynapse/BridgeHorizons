@@ -3,13 +3,14 @@ import { terrain } from './terrain';
 import { FAST_TRUCK } from './vehicles';
 
 /**
- * PLACEHOLDER: 90 m from rim to rim, 34 m deep, all of it rock that holds anything. None of its numbers
- * are tuned (#132).
+ * PLACEHOLDER: 90 m from rim to rim, 34 m deep, all of it rock that holds anything. Cable is
+ * cheap, and there is no glue. None of its numbers are tuned (#132).
  */
 export const ROCKY_GORGE: Scenario = {
   id: 'rocky-gorge',
   name: 'Rocky gorge',
   site: {
+    supply: { materials: { cable: 0.5 }, withoutJoints: ['glued'] },
     anchors: terrain(
       [
         [-46, 0],

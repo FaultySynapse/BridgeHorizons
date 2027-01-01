@@ -1,9 +1,21 @@
 import { expect, type Page, test } from '@playwright/test';
-import { draw, openPassing, press, startAnew, startDrag, wholeTest } from './drawing';
+import {
+  dragMouse,
+  draw,
+  openPassing,
+  press,
+  startAnew,
+  startDrag,
+  toggleTool,
+  wholeTest,
+} from './drawing';
 
 const map = (page: Page) => page.getByRole('dialog', { name: 'Scenarios' });
 const timeline = (page: Page) => page.getByRole('slider', { name: 'Time' });
 const next = (page: Page) => page.getByRole('link', { name: /^Next: / });
+
+/** About as much as fits across the view in the lessons over 24 m. */
+const METRES = 39;
 
 /** The names of the buttons and pickers in the bar, without those that are always there. */
 async function offered(page: Page): Promise<string[]> {
@@ -204,4 +216,52 @@ test('the way on follows what is skipped on the map', async ({ page }) => {
   await press(page, 'Close');
   await expect(page.getByRole('link', { name: 'Next: Heavy load' })).toBeVisible();
   await expect(page.locator('.hint')).not.toContainText('New scenario');
+});
+
+test('Which road only lets the player choose the road', async ({ page }) => {
+  await startAnew(page, 'plank', 'first-crossing', 'prop-it-up', 'heavy-load');
+  await page.goto('./?scenario=which-road');
+  const cost = page.getByText(/^Cost \$[1-9]/);
+  await expect(cost).toBeVisible();
+  const before = await cost.innerText();
+  // The tie is in hand, and no key gets rid of it.
+  await expect.poll(() => offered(page)).toEqual(['Done', 'Road']);
+  await page.keyboard.press('Delete');
+  await expect(cost).toHaveText(before);
+  await press(page, 'Done');
+  expect(await offered(page)).toEqual([]);
+  await runTest(page);
+  await expect(page.locator('.verdict')).toHaveText(/^Not passed/);
+  await press(page, 'Design');
+  // The top of the arch, which is the same number of metres above the middle on every screen.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const metre = width / METRES;
+  await page.mouse.click(width / 2, height / 2 - 2 * metre);
+  await press(page, 'Road');
+  await runTest(page);
+  await expect(page.locator('.verdict')).toHaveText(/^Passed/);
+});
+
+test('Hang it offers only cable, and two of them hold the deck', async ({ page }) => {
+  await startAnew(
+    page,
+    'plank',
+    'first-crossing',
+    'prop-it-up',
+    'heavy-load',
+    'which-road',
+    'middle-pier',
+  );
+  await page.goto('./?scenario=hang-it');
+  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  expect(await offered(page)).toEqual(['Build']);
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const metre = width / METRES;
+  for (const x of [-4, 4]) {
+    const at = 0.5 + (x * metre) / width;
+    await toggleTool(page, 'Build');
+    await dragMouse(page, [at, 0.5 - (4.4 * metre) / height], [at, 0.5]);
+  }
+  await runTest(page);
+  await expect(page.locator('.verdict')).toHaveText(/^Passed/);
 });

@@ -1,4 +1,4 @@
-import type { Structure } from '../engine';
+import type { MaterialId, Member, Structure } from '../engine';
 import { beam, beside, deck, joined, member, post, props } from './members';
 import type { Scenario } from './scenario';
 
@@ -72,79 +72,74 @@ const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
       earns: ['thrifty', 'timber'],
     },
   ],
+  'which-road': [
+    {
+      name: 'Over the arch',
+      structure: joined([
+        deck(-13, 13, 0.2),
+        {
+          ...member('timber', 'smooth', [-13, -1, 0.5], [0, 2, 0.5], [13, -1, 0.5]),
+          road: true,
+        },
+      ]),
+      earns: [],
+    },
+  ],
+  'hang-it': [
+    {
+      name: 'Two cables from the arch',
+      structure: joined([
+        { ...deck(-13, 13, 0.3), road: true },
+        member('concrete', 'smooth', [-13, -1, 1.2], [0, 5, 1.2], [13, -1, 1.2]),
+        ...[-1, 1].map((side) =>
+          beam(
+            0.1,
+            [
+              [4 * side, 0],
+              [4 * side, 4.4],
+            ],
+            'cable',
+          ),
+        ),
+      ]),
+      earns: [],
+    },
+  ],
   'middle-pier': [
     {
       name: 'Two thin concrete arches',
-      structure: joined(
-        [
-          beside('right', member('concrete', 'smooth', [-26, 0, 0.9], [-11, 1, 1.1], [0, -3, 1.5])),
-          member('concrete', 'smooth', [0, -4, 0.9], [11, 1, 1.1], [26, 0, 1]),
-        ],
-        [1, 1, [0.5, -3.6], 'slide'],
-      ),
+      structure: joined(overPier('concrete', [1, 1.1, 1], 1)),
       earns: ['thrifty', 'boltless', 'shoestring'],
     },
     {
       name: 'Two thick concrete arches',
-      structure: joined(
-        [
-          member('concrete', 'smooth', [-26, -2, 1.3], [-12, 1, 1.6], [0, -3, 2]),
-          member('concrete', 'smooth', [0, -3, 1.4], [12, 1, 1.6], [26, -2, 1.4]),
-        ],
-        [0, 1, [-0.6, -3.4], 'glued'],
-        [1, 1, [0.5, -3.3], 'glued'],
-      ),
+      structure: joined(overPier('concrete', [1.4, 1.4, 1.6])),
       earns: ['sturdy', 'boltless'],
     },
     {
-      name: 'One timber arch',
-      structure: joined([member('timber', 'smooth', [-26, -2, 0.9], [-2, 5, 0.7], [26, -2, 0.8])]),
-      earns: ['thrifty', 'timber'],
-    },
-  ],
-  'long-gap': [
-    {
-      name: 'Thin concrete arch',
-      structure: joined(
-        [member('concrete', 'smooth', [-26, -2, 1.8], [0, 3, 1.1], [26, -2, 1.9])],
-        [0, 0, [-25.5, -1.7], 'slide'],
-        [0, 1, [25.5, -1.7], 'slide'],
-      ),
-      earns: ['thrifty', 'concrete', 'shoestring'],
-    },
-    {
-      name: 'Thick concrete arch',
-      structure: joined(
-        [member('concrete', 'smooth', [-26, -3, 1.5], [1, 5, 1.8], [26, -3, 1.4])],
-        [0, 0, [-25.6, -2.4], 'merged'],
-        [0, 1, [25.6, -2.4], 'merged'],
-      ),
-      earns: ['thrifty', 'sturdy', 'concrete'],
-    },
-    {
-      name: 'Timber arch',
-      structure: joined([member('timber', 'smooth', [-26, -2, 1.1], [0, 3, 0.7], [26, -2, 1.1])]),
-      earns: ['thrifty', 'timber'],
+      name: 'Two timber arches',
+      structure: joined(overPier('timber', [0.9, 0.7, 0.9], 1)),
+      earns: ['timber'],
     },
   ],
   'step-up': [
     {
-      name: 'Concrete arch',
-      structure: joined(
-        [member('concrete', 'smooth', [-13, -1, 0.7], [-1, 5, 0.7], [13, 2, 0.8])],
-        [0, 0, [-12.5, -1.6], 'merged'],
-      ),
-      earns: ['thrifty', 'sturdy', 'boltless', 'shoestring'],
-    },
-    {
-      // Bolts are dear here.
-      name: 'Glued timber arch',
+      name: 'Thin glued arch',
       structure: joined(
         [member('timber', 'smooth', [-13, -1, 0.4], [0, 2, 0.4], [13, 1, 0.4])],
         [0, 0, [-12.5, -0.8], 'glued'],
         [0, 1, [12.5, 1.1], 'glued'],
       ),
-      earns: ['thrifty', 'timber', 'boltless', 'shoestring'],
+      earns: ['thrifty', 'shoestring'],
+    },
+    {
+      name: 'Thick glued arch',
+      structure: joined(
+        [member('timber', 'smooth', [-13, 0, 0.5], [0, 2, 0.5], [13, 2, 0.5])],
+        [0, 0, [-12.7, 0.1], 'glued'],
+        [0, 1, [12.7, 2], 'glued'],
+      ),
+      earns: ['sturdy'],
     },
   ],
   'soft-banks': [
@@ -299,6 +294,18 @@ const EXAMPLES: Readonly<Record<string, readonly Example[]>> = {
 
 export function examplesOf({ id }: Scenario): readonly Example[] {
   return EXAMPLES[id] ?? [];
+}
+
+/** An arch from each bank to the middle pier, this thick at the bank, in the middle and on the pier. */
+function overPier(
+  material: MaterialId,
+  [bank, middle, pier]: [number, number, number],
+  crown = 2,
+): Member[] {
+  return [
+    member(material, 'smooth', [-31, -2, bank], [-16, crown, middle], [-1, -3, pier]),
+    member(material, 'smooth', [1, -3, pier], [16, crown, middle], [31, -2, bank]),
+  ];
 }
 
 /** A deck of this thickness over the rolling valley, on props from its knoll. */

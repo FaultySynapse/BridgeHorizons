@@ -16,7 +16,7 @@ The aim: a player starts with nothing explained, learns the tools one at a time,
 - **Tools and a smoother build flow** ([M3](https://github.com/FaultySynapse/BridgeHorizons/milestone/3)): drawing and shaping by dragging, and a list where a press could mean several things.
 - **Bridges worth a screenshot** ([M4](https://github.com/FaultySynapse/BridgeHorizons/milestone/4)): members in one layer with joints that look built, nine places with moving surroundings, and menus with a look of their own.
 - **More to build with** ([M5](https://github.com/FaultySynapse/BridgeHorizons/milestone/5)): cables, preset shapes, trimming, patterns and copies.
-- **A tree of scenarios**, as placeholders: a [map](gameplay/scenarios.md) where they open each other, with achievements, special prices and materials, room to keep clear, and three on varied ground. Six have budgets from an [optimizer](tech/optimizer.md).
+- **A tree of scenarios**, as placeholders: a [map](gameplay/scenarios.md) where they open each other, with achievements, special prices and materials, room to keep clear, and three on varied ground. Five have budgets from the cheapest bridges known, most of them from an [optimizer](tech/optimizer.md).
 - A **manual** with materials, joints and controls.
 
 ## Questions for v

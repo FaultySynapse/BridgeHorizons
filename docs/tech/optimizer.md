@@ -36,11 +36,11 @@ What a search with `--looks 300` found, which the budgets and cost targets are s
 | --- | --- | --- | --- | --- | --- | --- |
 | First crossing | $1,357 | $683 | $683 | $840 timber | $1,300 | $950, $800 |
 | Heavy load | $7,830 | $3,619 | $3,981 | $3,619 timber, $3,713 concrete | $6,000 | $5,000, $4,200 |
-| Middle pier | $23,155 | $6,174 | $9,062 | $8,394 timber | $10,500 | $8,500, $7,000 |
-| Long gap | none | $7,681 | $9,738 | $8,373 timber, $7,681 concrete | $13,000 | $10,500, $8,800 |
-| Step up | $4,473 | $1,922 | $2,158 | $2,138 timber | $3,500 | $2,700, $2,200 |
+| Middle pier* | over the budget | $6,967 | $9,657 | $9,824 timber, $6,967 concrete | $9,900 | $8,900, $7,800 |
+| Step up* | over the budget | $2,042 | $2,589 | | $2,800 | $2,500, $2,250 |
 | Soft banks | $1,810 | $947 | $947 | $947 timber | $1,750 | $1,300, $1,100 |
 
-- **Budget:** about 1.7 times the cheapest, and more than every achievement takes. In First crossing and Soft banks it is up to 1.9 times, just below the plain beam.
-- **First cost target:** about 1.4 times the cheapest, and less than any plain beam that holds. **Second:** 1.15 to 1.2 times, because the search may have missed something but a player does not have to find the very same bridge.
+- **Budget:** about 1.7 times the cheapest, and more than every achievement takes. In First crossing and Soft banks it is up to 1.9 times, just below the plain beam. In Middle pier and Step up it is 1.4 times, just below one arch from bank to bank and one that is bolted.
+- **First cost target:** about 1.4 times the cheapest, and less than any plain beam that holds. **Second:** 1.15 to 1.2 times, because the search may have missed something but a player does not have to find the very same bridge. In Middle pier and Step up both are lower, to fit below the budget.
+- **\*** These figures are from tries by hand. For Middle pier the search stopped at $8,335, and it has not run for Step up since that lost its concrete.
 - [`examples.ts`](../../app/src/scenarios/examples.ts) has a bridge for every achievement, some of them from this search.

@@ -1,8 +1,8 @@
 import type { Skill } from '../skill';
 import { DEEP_STRAIT } from './deep-strait';
 import { FIRST_CROSSING } from './first-crossing';
+import { HANG_IT } from './hang-it';
 import { HEAVY_LOAD } from './heavy-load';
-import { LONG_GAP } from './long-gap';
 import { MIDDLE_PIER } from './middle-pier';
 import { MUD_FLATS } from './mud-flats';
 import { PLANK } from './plank';
@@ -13,6 +13,7 @@ import type { Scenario } from './scenario';
 import { SHIPPING_LANES } from './shipping-lanes';
 import { SOFT_BANKS } from './soft-banks';
 import { STEP_UP } from './step-up';
+import { WHICH_ROAD } from './which-road';
 
 /** A scenario's place in the tree, and what it takes to get there. */
 export interface Stage {
@@ -30,7 +31,7 @@ export interface Stage {
  *
  * Each teaches one idea and brings little that is new.
  *
- * PLACEHOLDER: after the heavy load one branch goes over a checkpoint at the middle pier to the long gap.
+ * PLACEHOLDER: after choosing the road one branch goes over a checkpoint at the middle pier to the deep strait.
  * The other goes up the step to the soft banks, and from there to longer gaps over varied ground. The
  * order, the prices and what each level brings are only for trying it out (#132, #264).
  */
@@ -43,19 +44,20 @@ export const TREE: readonly [Stage, ...Stage[]] = [
     brings: ['layers', 'load', 'profile'],
   },
   { scenario: PROP_IT_UP, after: FIRST_CROSSING.id, price: 0 },
-  { scenario: HEAVY_LOAD, after: PROP_IT_UP.id, price: 0, brings: ['concrete', 'road'] },
+  { scenario: HEAVY_LOAD, after: PROP_IT_UP.id, price: 0, brings: ['concrete'] },
+  { scenario: WHICH_ROAD, after: HEAVY_LOAD.id, price: 0 },
   {
     scenario: MIDDLE_PIER,
-    after: HEAVY_LOAD.id,
+    after: WHICH_ROAD.id,
     price: 3,
     brings: ['steel', 'side'],
   },
-  { scenario: LONG_GAP, after: MIDDLE_PIER.id, price: 0, brings: ['cable', 'trim'] },
-  { scenario: STEP_UP, after: HEAVY_LOAD.id, price: 2, brings: ['joint', 'shape'] },
+  { scenario: HANG_IT, after: MIDDLE_PIER.id, price: 0 },
+  { scenario: DEEP_STRAIT, after: HANG_IT.id, price: 0, brings: ['trim'] },
+  { scenario: STEP_UP, after: WHICH_ROAD.id, price: 2, brings: ['joint', 'shape'] },
   { scenario: SOFT_BANKS, after: STEP_UP.id, price: 0 },
   { scenario: ROLLING_VALLEY, after: SOFT_BANKS.id, price: 0, brings: ['select'] },
   { scenario: MUD_FLATS, after: ROLLING_VALLEY.id, price: 0, brings: ['pattern'] },
+  { scenario: SHIPPING_LANES, after: MUD_FLATS.id, price: 0 },
   { scenario: ROCKY_GORGE, after: ROLLING_VALLEY.id, price: 0 },
-  { scenario: SHIPPING_LANES, after: ROCKY_GORGE.id, price: 0 },
-  { scenario: DEEP_STRAIT, after: SHIPPING_LANES.id, price: 0 },
 ];
