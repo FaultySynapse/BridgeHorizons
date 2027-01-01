@@ -212,7 +212,7 @@ test('nothing is kept before playback shows it', async ({ page }) => {
 test('a bridge that drops the vehicle does not pass', async ({ page }) => {
   await drawBridge(page);
   await runTest(page);
-  await expect(verdict(page)).toHaveText('Not passed: A vehicle fell');
+  await expect(verdict(page)).toHaveText('Not passed: The vehicle fell');
   await press(page, 'Scenario');
   await expect(mark(page, /across/)).toHaveAccessibleName('missed');
   await expect(mark(page, /stress/)).toHaveAccessibleName('missed');
@@ -271,6 +271,42 @@ test('the layers do not cover the verdict on a phone held sideways', async ({ pa
     if (!line || !layers) throw new Error('Not shown');
     expect(line.x + line.width).toBeLessThanOrEqual(layers.x);
   }
+});
+
+test('the verdict does not move the controls for playback on phones', async ({ page }) => {
+  await drawStrongBridge(page);
+  await runTest(page);
+  const controls = page.getByRole('region', { name: 'Playback' });
+  for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+    [390, 844],
+    [568, 320],
+    [734, 340],
+    [932, 430],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await timeline(page).fill('1');
+    await expect(verdict(page)).toBeHidden();
+    const before = await controls.boundingBox();
+    await timeline(page).press('End');
+    await expect(verdict(page)).toBeVisible();
+    expect.soft(await controls.boundingBox(), `${width}×${height}`).toEqual(before);
+    await expect(controls.getByRole('button', { name: 'Fit' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: /^Next: / })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('the buttons at the top stay in one row with a large budget on a phone held sideways', async ({
+  page,
+}) => {
+  await startWith(page, { 'soft-banks': [], 'rolling-valley': [] });
+  await page.setViewportSize({ width: 734, height: 340 });
+  await page.goto('./?scenario=mud-flats');
+  await expect(page.getByText('of $16,000', { exact: true })).toBeVisible();
+  const first = await page.getByRole('button', { name: 'Scenario', exact: true }).boundingBox();
+  const last = await page.locator('.manual-button').boundingBox();
+  expect(last?.y).toBe(first?.y);
 });
 
 test('shows which button the keys are on', async ({ page }) => {

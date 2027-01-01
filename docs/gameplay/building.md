@@ -136,7 +136,7 @@ How we read v's helpers, to be tried out. They are for players who want a truss 
 
 What works now, as a placeholder:
 
-- There is one bar of controls, at the bottom. It has all of the tools, until the player picks one or selects a member. Then what that offers takes their place, with the way back first. Undo, redo and Fit are always at its end. On an upright phone it grows by a second row, above the first, for a selected member and for a new pattern. Every control is a picture with a name or value under it. Test hides all but Fit.
+- There is one bar of controls, at the bottom. It has all of the tools, until the player picks one or selects a member. Then what that offers takes their place, with the way back first. Undo, redo and Fit are always at its end. On an upright phone it grows by a second row, above the first, for a selected member and for a new pattern. Every control is a picture with a name or value under it. Test hides all but Fit, which goes beside the timeline. Fit shows the whole road with both banks, and everything the player has built.
 - **Back**, or **Done** while a member or new pattern is in hand, is always the first button, and always does the same: it goes back to all of the tools, and keeps what was made. Only the start of a member that has no end is dropped. Escape goes one step at a time: it closes a list, stops a drag or takes back a first press or pick, and with none of these it does the same. Enter does what Done does.
 - A **line of text** tells of a drag that nothing on screen suggests: a new member or shape, a pattern, copies, or painting over members or joints. It goes as soon as the drag, or another way to the same end, begins. Once the player has finished such a drag, it stays away until the game is opened again, or another scenario is. Holding a button that is dragged from works the same. Otherwise the line only says what is wrong, or what cannot be seen elsewhere, such as why a shape is not possible, that there is nothing to put a load on, or how near a joint is to giving way. What else a tool can do is for the tutorial.
 - What is done ends its tool. Drawing a member, placing a shape, finishing a pattern, and deleting a pattern or what is selected with the select tool all do. The joint, trim and load tools stay, because the player often does several in a row.
@@ -169,7 +169,7 @@ What works now, as a placeholder:
 - Minus and plus below change the height of the whole member, and those in the menu at a point only there.
 - Undo steps back one drag at a time, even into a member that is done.
 - A shape that is not possible disappears while the player draws or drags, leaving its points and the reason. The member then goes back to how it was before the drag.
-- Two fingers, the mouse wheel or the right button move the view. One finger or the left button does too, except on what is selected, and with a tool that draws or paints. Fit brings everything back into view.
+- Two fingers, the mouse wheel or the right button move the view. One finger or the left button does too, except on what is selected, and with a tool that draws or paints.
 
 Cables, as a placeholder. They are in the material menu wherever steel is, and [how they should behave](https://github.com/FaultySynapse/BridgeHorizons/issues/166) is open:
 

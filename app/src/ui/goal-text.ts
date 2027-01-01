@@ -58,7 +58,7 @@ const NO_JOINTS: Record<JointType['type'], string> = {
 export function describeGoal(part: GoalPart): string {
   switch (part.type) {
     case 'vehiclesCross':
-      return 'Get every vehicle across';
+      return 'Get the vehicle across';
     case 'loadStays':
       return `Keep load ${part.load + 1} within ${metres(part.limit)} of its place after ${formatTime(part.at)}`;
     case 'costsAtMost':
@@ -98,11 +98,11 @@ export function nameAchievement(achievement: Achievement): string {
 export function describeFailure(reason: FailureReason): string {
   switch (reason.type) {
     case 'vehicleFell':
-      return 'A vehicle fell';
+      return 'The vehicle fell';
     case 'vehicleStuck':
-      return 'A vehicle got stuck';
+      return 'The vehicle got stuck';
     case 'vehicleTooLate':
-      return 'A vehicle ran out of time';
+      return 'The vehicle ran out of time';
     case 'loadMoved':
       return `Load ${reason.load + 1} moved ${metres(reason.distance)}`;
     case 'overBudget':

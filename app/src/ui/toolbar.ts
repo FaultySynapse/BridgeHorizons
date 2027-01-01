@@ -166,7 +166,7 @@ export function hintFor(state: ToolbarState): string {
   if (warning && (tool === 'build' || tool === 'shape')) return warning;
   // While something is added, what is wrong elsewhere can wait.
   if (tool === 'build' || tool === 'shape' || isPattern(tool)) return dragHint(state);
-  if (ownWeightProblem) return `Cannot show weight: ${ownWeightProblem}`;
+  if (ownWeightProblem) return `Cannot check the bridge: ${ownWeightProblem}`;
   if (tool === 'load') {
     if (!state.loads.canAdd) return 'Build something first, to put loads on';
     return state.loads.hanging ? HANGING : '';

@@ -502,10 +502,10 @@ test('nothing covers anything else when there is no stress to show, at any phone
 }) => {
   await draw(page, 0.3, 0.7, 0.35);
   await showStress(page);
-  await expect(page.locator('.hint')).toHaveText(/Cannot show/);
+  await expect(page.locator('.hint')).toHaveText(/Cannot check/);
   await expectRoomWithGoals(page, 'No stress');
   await press(page, 'Stress');
-  await expect(page.locator('.hint')).not.toHaveText(/Cannot show/);
+  await expect(page.locator('.hint')).not.toHaveText(/Cannot check/);
 });
 
 test('nothing covers anything else with stress and a member selected, at any phone size', async ({
@@ -559,7 +559,12 @@ test('nothing covers anything else after a test, at any phone size', async ({ pa
 test('nothing covers anything else while a slow test is worked out, at any phone size', async ({
   page,
 }) => {
-  await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();
+  // The cost already shows while a member is dragged, and the design is only kept once it is let go.
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('bridge-horizons.design.1.first-crossing') ?? ''),
+    )
+    .toContain('stations');
   const slow = await slowTest(page);
   await page.reload();
   await expect(page.getByText(/^Cost \$[1-9]/)).toBeVisible();

@@ -45,6 +45,14 @@ export function spaceAround({ from, to }: { from: Point; to: Point }, reach: num
   };
 }
 
+/** The smallest that takes in both. */
+export function around(a: Bounds, b: Bounds): Bounds {
+  return {
+    min: { x: Math.min(a.min.x, b.min.x), y: Math.min(a.min.y, b.min.y) },
+    max: { x: Math.max(a.max.x, b.max.x), y: Math.max(a.max.y, b.max.y) },
+  };
+}
+
 /** Centres the bounds and shows all of them. `verticalFov` is in degrees. */
 export function fitBounds({ min, max }: Bounds, verticalFov: number, aspect: number): View {
   const tangent = Math.tan((verticalFov * Math.PI) / 360);

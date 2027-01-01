@@ -172,7 +172,7 @@ test('says what is wrong, and what cannot be seen', () => {
 
 test('a problem comes first, and one with own weight waits while something is added', () => {
   const state = { ...STATE, ownWeightProblem: 'it is loose' };
-  expect(hintFor({ ...state, tool: 'joint' })).toBe('Cannot show weight: it is loose');
+  expect(hintFor({ ...state, tool: 'joint' })).toBe('Cannot check the bridge: it is loose');
   expect(hintFor({ ...state, tool: 'build' })).toBe(BUILD);
   expect(hintFor({ ...state, tool: 'build', problem: 'too thick' })).toBe(
     'Not possible: too thick',
