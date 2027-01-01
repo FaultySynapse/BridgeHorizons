@@ -1,8 +1,11 @@
 //! Tests of what becomes of pieces that fall onto the ground.
 
 use bh_fea::Vec2;
-use bh_model::{Anchor, CurveType, MaterialId, Member, Placement, Point, Site, Station, Structure};
-use bh_sim::{OwnWeightOnly, TestRun};
+use bh_model::{
+    Anchor, Axle, CurveType, MaterialId, Member, Placement, Point, Route, Site, Station, Structure,
+    Vehicle,
+};
+use bh_sim::{Crossing, Driving, OwnWeightOnly, TestRun};
 
 const WIDTH: f64 = 4.0;
 /// How far anything may be in the ground, in metres, at any moment after it has fallen.
@@ -174,6 +177,21 @@ fn a_piece_stays_on_a_gentle_slope_and_slides_down_a_steep_one() {
 }
 
 #[test]
+fn what_still_hangs_on_a_bank_lands_on_the_floor() {
+    // Its left end is held fast in the bank, and it bends down a long way. The banks reach down to -4.
+    let strip = straight(MaterialId::Steel, &[(-15.0, -1.0, 0.1), (5.0, -1.0, 0.1)]);
+    let lowest_with = |floor| {
+        let mut run = start(vec![strip.clone()], &gap(floor));
+        (0..40).fold(f64::INFINITY, |low, _| {
+            run.record(1, &mut OwnWeightOnly);
+            low.min(lowest(&run))
+        })
+    };
+    assert!(lowest_with(None) < -4.6, "{}", lowest_with(None));
+    assert!(lowest_with(Some(-4.2)) > -4.2 - SUNK);
+}
+
+#[test]
 fn a_structure_that_stands_is_not_changed_by_what_is_below() {
     // Just above the floor.
     let beam = || straight(MaterialId::Steel, &[(-13.0, 0.0, 1.0), (13.0, 0.0, 1.0)]);
@@ -197,4 +215,30 @@ fn what_is_built_into_the_ground_stays_there_when_something_falls() {
         .map(|(a, b)| (a[0] - b[0]).hypot(a[1] - b[1]))
         .fold(0.0, f64::max);
     assert!(moved < 1e-4, "{moved}");
+}
+
+/// Whether a van of 4.5 tonnes gets across on a concrete deck that is too weak for itself.
+fn crosses_on_wreck(floor: Option<f64>) -> bool {
+    let deck = straight(MaterialId::Concrete, &[(-13.0, 0.0, 0.5), (13.0, 0.0, 0.5)]);
+    let axle = |position, mass| Axle { position, mass };
+    let van = Vehicle {
+        axles: vec![axle(0.0, 2400.0), axle(2.6, 2100.0)],
+        centre_height: 0.6,
+        speed: 5.0,
+    };
+    let route = Route {
+        from: Point { x: -15.0, y: 0.0 },
+        to: Point { x: 15.0, y: 0.0 },
+    };
+    let mut crossing =
+        Crossing::new(&Structure::from(vec![deck]), &gap(floor), 1.0, &van, &route).unwrap();
+    crossing.record(300);
+    crossing.vehicle().driving == Driving::Arrived
+}
+
+/// PLACEHOLDER: whether that should count as a pass is an open question. See `docs/gameplay/testing.md`.
+#[test]
+fn a_vehicle_can_drive_over_a_wreck_just_below_the_road() {
+    assert!(crosses_on_wreck(Some(-0.9)));
+    assert!(!crosses_on_wreck(Some(-4.0)));
 }

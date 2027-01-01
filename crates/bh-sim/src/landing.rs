@@ -1,8 +1,8 @@
 //! Where falling pieces come to lie: they join the ground at each node that reaches it. The joints
 //! are soft, slip when pulled along the ground too hard, and never hold a piece down.
 //!
-//! This is for the looks of a collapse. It does nothing to what has hardly moved, so it has no part in
-//! how a structure stands. `docs/tech/collapse.md` explains it.
+//! This is for the looks of a collapse. What still rests on the ground it was built on, or is joined to
+//! it, is left alone unless it reaches the floor, so this has no part in how a structure stands. `docs/tech/collapse.md` explains it.
 
 use std::collections::BTreeMap;
 
@@ -21,8 +21,14 @@ const GRIP: f64 = 1.0;
 /// How far a node has to go into the ground before it joins, in metres. More than what rests on the
 /// ground moves by itself.
 const GIVE: f64 = 0.01;
-/// A node falls once it has moved this far, in metres. What bends or settles less is left alone.
+/// A node can fall once it has moved this far, in metres, and nothing has held it up for `LET_GO` steps.
+/// A vehicle can make a deck hop for a shorter time.
 const FALLEN: f64 = 0.3;
+const LET_GO: u32 = 12;
+/// What is still held up, such as half a broken bridge that hangs on one bank, lands on the floor all the
+/// same. It lands on the ground of the anchors only once it has moved this far, which is further than a
+/// deck goes with soft ground that slides.
+const HANGING: f64 = 3.0;
 /// How far ground moves before its surface is looked at again, in metres.
 const STALE: f64 = 0.02;
 /// How far the land goes on at both ends, in metres.
@@ -39,6 +45,8 @@ pub(crate) struct Landing {
     /// How deep each node that falls has been in the ground ever since, such as where a member was built
     /// into it. `None` for all others.
     sunk: Vec<Option<f64>>,
+    /// For how many steps nothing has held up each node.
+    let_go: Vec<u32>,
     joined: BTreeMap<usize, Joined>,
     /// For each element, whether it has come to lie with others that it hangs together with. Empty until
     /// anything has.
@@ -60,6 +68,7 @@ impl Landing {
             land: None,
             seen: Vec::new(),
             sunk: Vec::new(),
+            let_go: Vec::new(),
             joined: BTreeMap::new(),
             lies: Vec::new(),
         }
@@ -72,7 +81,8 @@ impl Landing {
             return;
         };
         let has_begun = !self.sunk.is_empty();
-        if !has_begun && !(0..motion.displacements().len()).any(|node| has_fallen(motion, node)) {
+        if !has_begun && !(0..motion.displacements().len()).any(|node| moved(motion, node) > FALLEN)
+        {
             return;
         }
         if !self.groups.are_of(motion) {
@@ -88,16 +98,27 @@ impl Landing {
                 None
             };
             self.sunk.push(original);
+            let steps = if has_begun {
+                self.let_go[motion.node_among_first(before, node)]
+            } else {
+                0
+            };
+            self.let_go.push(steps);
+        }
+        let held_up = self.groups.held_up(motion);
+        for (steps, is_held_up) in self.let_go.iter_mut().zip(held_up) {
+            *steps = if is_held_up { 0 } else { *steps + 1 };
         }
         let falling: Vec<usize> = (0..self.sunk.len())
             .filter(|&node| self.groups.weights[node] > 0.0)
-            .filter(|&node| self.sunk[node].is_some() || has_fallen(motion, node))
+            .filter(|&node| self.sunk[node].is_some() || moved(motion, node) > FALLEN)
             .collect();
         if falling.is_empty() {
             return;
         }
         self.look_at_land(motion, parts, floor);
         let Some(land) = &self.land else {
+            (motion.set_holds(Vec::new())).expect("nothing can be wrong with none");
             return;
         };
         for node in falling {
@@ -106,6 +127,16 @@ impl Landing {
             }
             let (at, velocity) = (position(motion, node), motion.velocities()[node]);
             let next = [0, 1].map(|c| at[c] + duration * velocity[c]);
+            let next_spot = land.under(next);
+            let is_falling = self.sunk[node].is_some()
+                || self.let_go[node] >= LET_GO
+                || moved(motion, node) > HANGING
+                || next_spot
+                    .as_ref()
+                    .is_some_and(|spot| spot.surface[1] <= floor);
+            if !is_falling {
+                continue;
+            }
             let sunk = match self.sunk[node] {
                 Some(0.0) => 0.0,
                 before => {
@@ -114,7 +145,7 @@ impl Landing {
                 }
             };
             self.sunk[node] = Some(sunk);
-            let Some(spot) = land.under(next).filter(|spot| spot.depth > sunk + GIVE) else {
+            let Some(spot) = next_spot.filter(|spot| spot.depth > sunk + GIVE) else {
                 continue;
             };
             let weight = self.groups.weights[node];
@@ -185,8 +216,8 @@ impl Landing {
         self.lies.get(element).is_some_and(|lies| *lies)
     }
 
-    /// A piece that still hangs on to the ground it was built on does not count, and nor does what has
-    /// hardly moved. Either can still be a part of a bridge that stands.
+    /// A piece that still hangs on to the ground it was built on does not count, and nor does what does
+    /// not fall. Either can still be a part of a bridge that stands.
     fn find_what_lies(&mut self, motion: &Motion) {
         self.lies.clear();
         if self.joined.is_empty() {
@@ -200,7 +231,7 @@ impl Landing {
         self.lies
             .extend(motion.model().mesh.elements.iter().map(|element| {
                 has_landed[groups.of_nodes[element.nodes[0]]]
-                    && element.nodes.iter().any(|&node| has_fallen(motion, node))
+                    && element.nodes.iter().any(|&node| self.sunk[node].is_some())
             }));
     }
 
@@ -229,9 +260,10 @@ fn position(motion: &Motion, node: usize) -> Vec2 {
     [built[0] + moved[0], built[1] + moved[1]]
 }
 
-fn has_fallen(motion: &Motion, node: usize) -> bool {
+/// How far a node is from where it was built, in metres.
+fn moved(motion: &Motion, node: usize) -> f64 {
     let [x, y] = motion.displacements()[node];
-    x.hypot(y) > FALLEN
+    x.hypot(y)
 }
 
 fn dot(a: Vec2, b: Vec2) -> f64 {
@@ -265,6 +297,31 @@ impl Groups {
     fn are_of(&self, motion: &Motion) -> bool {
         self.of_nodes.len() == motion.displacements().len()
             && self.ties == motion.model().all_ties().count()
+    }
+
+    /// For each node, whether it is joined to held ground or rests on it, if only through others.
+    fn held_up(&self, motion: &Motion) -> impl Iterator<Item = bool> + use<> {
+        let elements = &motion.model().mesh.elements;
+        let mut parents = self.of_nodes.clone();
+        // Stands for all held ground.
+        let ground = parents.len();
+        parents.push(ground);
+        for &element in &self.held_ground {
+            link(&mut parents, elements[element].nodes[0], ground);
+        }
+        for (group, _) in self
+            .is_loose
+            .iter()
+            .enumerate()
+            .filter(|(_, loose)| !**loose)
+        {
+            link(&mut parents, group, ground);
+        }
+        for push in motion.pushes() {
+            let [a, b] = push.at.map(|at| elements[at.element].nodes[0]);
+            link(&mut parents, a, b);
+        }
+        (0..ground).map(move |node| root(&mut parents, node) == root(&mut parents, ground))
     }
 
     fn of(motion: &Motion, parts: &Parts, weight: &Loads) -> Self {
