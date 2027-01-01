@@ -379,8 +379,48 @@ test('the right mouse button drags the map, also from a scenario, and opens no m
   await page.mouse.move(x, y);
   expect(await scroll()).toEqual([left + 20, top + 10]);
   expect(await menus.jsonValue()).toEqual([true]);
+
+  // Also while the left button is down, until the right one is released.
+  await page.mouse.move(5, y);
+  await page.mouse.down();
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(5, y - 30);
+  expect(await scroll()).toEqual([left + 20, top + 40]);
+  await page.mouse.up({ button: 'right' });
+  await page.mouse.move(5, y - 60);
+  expect(await scroll()).toEqual([left + 20, top + 40]);
+  await page.mouse.up();
   await expect(map(page)).toBeVisible();
   await expect(page).toHaveURL(/scenario=heavy-load$/);
+});
+
+test('only the menu of a press on the map stays closed, wherever it comes', async ({ page }) => {
+  await startWith(page, { 'first-crossing': [] });
+  await open(page, 'heavy-load');
+  await openMap(page);
+  // Made up, because some systems send the menu only after the release.
+  const closed = await map(page).evaluate((dialog) => {
+    const tree = dialog.querySelector('.tree');
+    const header = dialog.querySelector('header');
+    if (!tree || !header) throw new Error('The map is not complete');
+    // A made-up pointer cannot be captured.
+    tree.setPointerCapture = () => {};
+    const press = (at: Element) => {
+      const how = { bubbles: true, pointerType: 'mouse', button: 2, buttons: 2 };
+      at.dispatchEvent(new PointerEvent('pointerdown', how));
+    };
+    const menu = () =>
+      !header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    press(tree);
+    const released = [menu(), menu()];
+    press(tree);
+    press(header);
+    const elsewhere = menu();
+    press(tree);
+    tree.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ContextMenu' }));
+    return { released, elsewhere, key: menu() };
+  });
+  expect(closed).toEqual({ released: [true, false], elsewhere: false, key: false });
 });
 
 test('all of a scenario comes into view when keys reach it', async ({ page }) => {
