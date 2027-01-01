@@ -170,10 +170,12 @@ test('dev mode opens every scenario until it is left, and progress stays as it w
   await press(page, 'Leave dev mode');
   await expect(links).toHaveCount(4);
   expect(await progress()).toBe(before);
-  // It was played last, but is locked again.
+  // It was played last, but is locked again, so the first that is left to pass opens.
   await open(page);
   await press(page, 'Scenario');
-  await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText('Plank');
+  await expect(page.getByRole('region', { name: 'Scenario', exact: true })).toContainText(
+    'Heavy load',
+  );
 });
 
 test('dev mode builds example bridges that pass, and undo brings back what was there', async ({
@@ -229,7 +231,7 @@ test('clearing progress asks first, then starts again and keeps the bridges', as
   await press(page, 'Dev mode');
   await press(page, 'Unlock all');
   const passes = map(page).getByText(/^Passed, with/);
-  await expect(passes).toHaveCount(8);
+  await expect(passes).toHaveCount(7);
   const question = page.getByRole('dialog', { name: 'Clear all progress?' });
 
   await clear.click();
@@ -238,7 +240,7 @@ test('clearing progress asks first, then starts again and keeps the bridges', as
   await expect(question).toBeHidden();
   await clear.click();
   await question.getByRole('button', { name: 'Keep it' }).click();
-  await expect(passes).toHaveCount(8);
+  await expect(passes).toHaveCount(7);
 
   await clear.click();
   await question.getByRole('button', { name: 'Clear it all' }).click();

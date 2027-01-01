@@ -14,7 +14,7 @@ Players learn one tool at a time, from situations that call for it, between chal
 
 ## Current direction
 
-- Every level teaches one idea and brings one to three new things, which are on offer in it and everywhere once it is passed. v found the first version "a bit too slow followed by everything", and chose this pace.
+- Every level teaches one idea. Most bring one to three new things, and none more except Plank, where there is nothing else. Each is on offer in its level, and everywhere once that is passed. v found the first version "a bit too slow followed by everything", and chose this pace.
 - A lesson offers only what it is about. It can start with a bridge that is almost right, so that one thing is left to do. It has a name and a goal, and no explanation.
 - There are never more than two lessons in a row.
 
@@ -41,8 +41,8 @@ What works now, as a placeholder:
 - A pass leads straight to the next level, with a button beside the verdict. It does so after challenges too.
 - A lesson starts afresh each time, and undo stops at what was there.
 - **Skip**, on the scenario screen, passes a lesson without playing it. The player gets what it teaches.
-- Lessons before a level that the player has passed or bought count as passed. Only someone who had built in First crossing without passing it starts at Plank. Their bridge is there when they get back. Who had every tool from the first version gets each again at its level.
-- In [dev mode](scenarios.md), **Unlock all** also gives every tool and material in challenges. Lessons stay as they are, so that they can be tried, until **All tools here** gives everything there too. Neither is taken away again before the player leaves the level. Passing a challenge this way also counts the lessons before it, and right after it, as passed.
+- Lessons before a level that the player has passed or bought count as passed. Who goes back to a level that is locked now starts at the first that is left to pass. Their bridge is there when they get back. Who had every tool from the first version gets each again at its level.
+- In [dev mode](scenarios.md), **Unlock all** also gives every tool and material in challenges. Lessons stay as they are, so that they can be tried, until **All tools here** gives everything there too. Neither is taken away again before the player leaves the level. Passing a challenge this way also counts the lessons before it as passed.
 
 ## Open
 

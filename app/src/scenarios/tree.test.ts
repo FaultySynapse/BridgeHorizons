@@ -103,17 +103,20 @@ test('the second lesson takes something under the deck', { timeout: 120_000 }, a
 });
 
 /** What it takes to build this. The rest of the tools only make it easier. */
-function skillsFor({ members, joints }: Structure): Set<Skill> {
+function skillsFor({ members, joints, trims = [] }: Structure): Set<Skill> {
   const skills = new Set<Skill>(['build']);
-  for (const { material, curve, stations, placement = 'middle' } of members) {
+  for (const { material, curve, stations, placement = 'centred', road } of members) {
     const heights = stations.map(({ height }) => height);
     skills.add(material as Skill);
-    if (curve !== 'straight' || stations.length > 2) skills.add('bend');
+    if (curve !== 'straight' && curve !== 'smooth') skills.add('shape');
+    else if (curve === 'smooth' || stations.length > 2) skills.add('bend');
+    if (road) skills.add('road');
     if (heights.some((height) => height !== heightsOf(material).usual)) skills.add('height');
     if (new Set(heights).size > 1) skills.add('profile');
-    if (placement !== 'middle') skills.add('side');
+    if (placement !== 'centred') skills.add('side');
   }
   if (joints.length > 0) skills.add('joint');
+  if (trims.length > 0) skills.add('trim');
   return skills;
 }
 

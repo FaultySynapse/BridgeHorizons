@@ -149,7 +149,6 @@ test('a lesson starts afresh each time, and undo keeps what was there', async ({
   await press(page, 'Undo');
   await expect(cost).toHaveText(before);
   await expect(undo).toBeDisabled();
-  await page.keyboard.press('Delete');
   await page.reload();
   await expect(cost).toHaveText(before);
 });

@@ -29,8 +29,10 @@ test('the address picks the scenario, unless it is locked or unknown', () => {
   expect(at('?scenario=river', gapWith())).toBe('river');
   const sea = { achievements: [] };
   expect(at('?scenario=sea', { passed: { sea }, bought: {} })).toBe('sea');
-  // It can be bought, but has not been.
-  expect(at('?scenario=hill', gapWith('thrifty', 'sturdy'))).toBe('gap');
+  // It can be bought, but has not been, so the first that is left to pass opens.
+  expect(at('?scenario=hill', gapWith('thrifty', 'sturdy'))).toBe('river');
+  const all = { gap: sea, river: sea, sea };
+  expect(at('?scenario=hill', { passed: all, bought: {} })).toBe('gap');
   expect(at('?scenario=hill', { ...gapWith('thrifty', 'sturdy'), bought: { hill: 2 } })).toBe(
     'hill',
   );
@@ -40,7 +42,7 @@ test('without an address, the player goes on where they were', () => {
   const at = (search: string, last: string) => scenarioAt(search, last, tree, gapWith()).id;
   expect(at('', 'river')).toBe('river');
   expect(at('?scenario=gap', 'river')).toBe('gap');
-  expect(at('', 'hill')).toBe('gap');
+  expect(at('', 'hill')).toBe('river');
 });
 
 test('tells what a pass lets the player open', () => {

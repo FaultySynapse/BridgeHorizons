@@ -263,8 +263,11 @@ test('the list and the verdict fit on a narrow phone', async ({ page }) => {
 });
 
 test('the layers do not cover the verdict on a phone held sideways', async ({ page }) => {
+  await startBeforeHeavyLoad(page);
+  await page.reload();
   await drawStrongBridge(page);
   await runTest(page);
+  await expect(verdict(page).getByRole('link', { name: 'Next: Heavy load' })).toBeVisible();
   for (const [width, height] of [
     [568, 320],
     [740, 360],
@@ -278,6 +281,8 @@ test('the layers do not cover the verdict on a phone held sideways', async ({ pa
 });
 
 test('the verdict does not move the controls for playback on phones', async ({ page }) => {
+  await startBeforeHeavyLoad(page);
+  await page.reload();
   await drawStrongBridge(page);
   await runTest(page);
   const controls = page.getByRole('region', { name: 'Playback' });

@@ -9,8 +9,8 @@ type Tree = readonly [Stage, ...Stage[]];
 const PARAMETER = 'scenario';
 
 /**
- * The scenario that the address asks for, or else the one that was played last. The first if that is
- * still locked or not known. Here and below, `unlocksAll` is whether every scenario is open anyway.
+ * The scenario that the address asks for, or else the one that was played last. If that is still locked or
+ * not known, the first that is open and not passed yet, or else the first of all. Here and below, `unlocksAll` is whether every scenario is open anyway.
  */
 export function scenarioAt(
   search: string,
@@ -21,7 +21,11 @@ export function scenarioAt(
 ): Scenario {
   const id = new URLSearchParams(search).get(PARAMETER) ?? last;
   const stage = tree.find(({ scenario }) => scenario.id === id);
-  return stage && isOpen(stage, progress, unlocksAll) ? stage.scenario : tree[0].scenario;
+  if (stage && isOpen(stage, progress, unlocksAll)) return stage.scenario;
+  const left = tree.find(
+    (each) => accessTo(each.scenario.id, each, progress, unlocksAll).state === 'open',
+  );
+  return (left ?? tree[0]).scenario;
 }
 
 /**

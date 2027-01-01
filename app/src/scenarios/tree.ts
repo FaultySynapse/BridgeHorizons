@@ -40,7 +40,7 @@ export const TREE: readonly [Stage, ...Stage[]] = [
   {
     scenario: MIDDLE_PIER,
     after: HEAVY_LOAD.id,
-    price: 4,
+    price: 3,
     brings: ['steel', 'profile', 'side'],
   },
   { scenario: LONG_GAP, after: MIDDLE_PIER.id, price: 0, brings: ['cable', 'trim'] },

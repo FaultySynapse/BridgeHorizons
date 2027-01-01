@@ -58,7 +58,7 @@ Before First crossing there are two lessons. They offer few tools, have no achie
 | --- | --- | --- | --- | --- | --- | --- |
 | First crossing | A car of 1.5 tonnes over 20 m | Forest river | | $9,000 | Prop it up, a lesson | |
 | Heavy load | A truck of 60 tonnes over 30 m | City over a road | The traffic, from 1.6 m below the banks | $6,000 | First crossing | |
-| Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway. Steel is at half price | City river | Boats on the right, from 2 m below the banks | $10,500 | Heavy load | 4 |
+| Middle pier, a checkpoint | The heavy truck over 50 m, with a block to stand on halfway. Steel is at half price | City river | Boats on the right, from 2 m below the banks | $10,500 | Heavy load | 3 |
 | Long gap | The heavy truck over 50 m, with nothing to stand on. Cable is at half price, and there are no glued joints | Shipping channel | Ships in the middle 28 m, from 1 m below the banks | $13,000 | Middle pier | |
 | Step up, a branch | A truck of 24 tonnes over 24 m. The far bank is 2 m higher, there is no steel or cable, and bolted joints cost three times as much | Canyon | | $3,500 | Heavy load | 2 |
 | Soft banks | The first gap and the car again, between banks of soil, without concrete | Airport | Planes, from 6 m above the banks | $3,500 | Step up | |
