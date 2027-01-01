@@ -4,6 +4,7 @@ import type { Achievement, Rectangle, Route, Site, Vehicle } from '../engine';
 import type { Access } from '../progress';
 import type { VehicleLook } from '../vehicle-look';
 import { ConfirmDialog } from './confirm-dialog';
+import { scrollByRightDrag } from './drag-scroll';
 import { describeAchievement, nameAchievement } from './goal-text';
 import { type IconName, icon } from './icons';
 import { medal, setEarned } from './medal';
@@ -108,6 +109,7 @@ export class ScenarioMap {
     // The keys that scroll work from the start, also when nothing on the map can be pressed.
     this.tree.tabIndex = 0;
     this.tree.autofocus = true;
+    scrollByRightDrag(this.tree);
     // The browser only brings the name into view, not the box around it.
     this.tree.addEventListener('focusin', ({ target }) => {
       if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
