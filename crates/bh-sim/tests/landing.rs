@@ -273,3 +273,76 @@ fn a_vehicle_that_drives_over_a_wreck_does_not_arrive() {
         scope.spawn(|| check(short, 2250.0, -2.5));
     });
 }
+
+/// A vehicle with this much on each axle, and its centre this high.
+fn vehicle(axles: &[f64], kilograms: f64, centre_height: f64, speed: f64) -> Vehicle {
+    Vehicle {
+        axles: (axles.iter())
+            .map(|&position| Axle {
+                position,
+                mass: kilograms,
+            })
+            .collect(),
+        centre_height,
+        speed,
+    }
+}
+
+#[test]
+fn a_vehicle_that_falls_comes_to_lie_on_the_ground() {
+    let route = Route {
+        from: Point { x: -15.0, y: 0.0 },
+        to: Point { x: 15.0, y: 0.0 },
+    };
+    let car = || vehicle(&[0.0, 2.6], 750.0, 0.6, 5.0);
+    let truck = || vehicle(&[0.0, 3.8, 5.1], 8e3, 1.4, 4.0);
+    let long_truck = || vehicle(&[0.0, 1.5, 3.0, 6.0, 7.5, 9.0], 1e4, 1.6, 3.0);
+    let weak = straight(MaterialId::Timber, &[(-13.0, 0.0, 0.15), (13.0, 0.0, 0.15)]);
+    // All but the last drive off the bank.
+    for (vehicle, members, floor) in [
+        (car(), vec![], -6.5),
+        (car(), vec![], -30.0),
+        (truck(), vec![], -6.5),
+        (truck(), vec![], -30.0),
+        // It stays with its rear on the bank.
+        (long_truck(), vec![], -2.0),
+        (long_truck(), vec![], -30.0),
+        (car(), vec![weak], -6.5),
+    ] {
+        let case = format!("{} axles, {floor}", vehicle.axles.len());
+        let structure = Structure::from(members);
+        let site = gap(Some(floor));
+        let mut crossing = Crossing::new(&structure, &site, 1.0, &vehicle, &route).unwrap();
+        for state in crossing.record(300).vehicle {
+            let wheels = state.wheels.iter().map(|wheel| wheel.bottom[1]);
+            let lowest = wheels.fold(state.position[1], f64::min);
+            // From 30 m up it digs in.
+            assert!(lowest > floor - 3.0 * SUNK, "{case}: {state:?}");
+        }
+        let end = crossing.vehicle();
+        assert_eq!(end.driving, Driving::Fallen, "{case}");
+        assert!(end.velocity[1].abs() < 0.05, "{case}: {end:?}");
+    }
+}
+
+#[test]
+fn a_gap_that_a_vehicle_gets_over_is_no_different_with_a_floor_below() {
+    // Its front wheel hangs over the gap for longer than a hop.
+    let truck = vehicle(&[0.0, 1.5, 3.0, 6.0, 7.5, 9.0], 1e4, 1.6, 3.0);
+    let route = Route {
+        from: Point { x: -15.0, y: 0.0 },
+        to: Point { x: 15.0, y: 0.0 },
+    };
+    let [without, with] = [None, Some(-5.0)].map(|floor| {
+        let site = Site {
+            anchors: vec![block(-16.0, -0.75, 0.0), block(0.75, 16.0, 0.0)],
+            floor,
+            ..Site::default()
+        };
+        let nothing = Structure::from(vec![]);
+        let mut crossing = Crossing::new(&nothing, &site, 4.0, &truck, &route).unwrap();
+        crossing.record(600).vehicle
+    });
+    assert_eq!(without.last().unwrap().driving, Driving::Arrived);
+    assert!(without == with);
+}

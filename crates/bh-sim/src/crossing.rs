@@ -112,6 +112,9 @@ impl Crossing {
         if stands_on.any(|&(element, at)| self.run.has_brought_down(element, at)) {
             self.vehicle.fall();
         }
+        if self.vehicle.falls() {
+            self.vehicle.see_land(self.run.land());
+        }
         if let Some((_, repeated)) = part.frames.split_last() {
             recording
                 .vehicle
